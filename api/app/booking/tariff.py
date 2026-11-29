@@ -152,6 +152,29 @@ async def read(
         raise booking_error(exc) from None
 
 
+B2B_PREFIX = "b2b_"
+STUDIO_PREFIX = "agency_"
+
+
+def studio_view(body: bytes) -> dict[str, Any]:
+    """AA-1189 D1: the Content studio's JSON of a read tariff (the :func:`view` bytes the reader keeps): each row's
+    ``b2b_*`` price keys renamed ``agency_*`` (``agency_price_per_person``, ...), nothing else changed.
+
+    Why. Every ``/crm/v1`` answer passes the margin serializer, which strips ``b2b_*`` for a request without a CRM
+    role (:mod:`app.margin`: a studio member has none), so the studio page would get no price. The studio route checks
+    its own gate first (an active Content studio owner or editor, from CIS) and the price is the agency's own, so it
+    is answered under names that say so; any other margin-bearing key is still stripped by the serializer."""
+    data = json.loads(body)
+    items = data.get("items") if isinstance(data, dict) else None
+    if not isinstance(items, list):
+        raise ValueError("not a tariff view")
+    data["items"] = [
+        {(STUDIO_PREFIX + k.removeprefix(B2B_PREFIX) if k.startswith(B2B_PREFIX) else k): v for k, v in item.items()}
+        for item in items
+    ]
+    return data
+
+
 def fallback_filename(currency: str, today: dt.date) -> str:
     return f"aa-tariff-{currency.lower()}-{today.isoformat()}.csv"
 

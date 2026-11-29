@@ -885,6 +885,28 @@ studio rules. Deploy Web Dev verifies the studio paths and runs the studio smoke
   rotates (TripPlanner records `studio-member:<membership id>`); else 403 `not_studio_member` / `role_forbidden`
   before TripPlanner hears of it. These routes touch no CRM table (no `tenant_tx()`: there may be no agency), so the
   rotation is on record in TripPlanner and the API log, not in the agency audit.
+- **AA prices for your agency** (AA-1189 D1, S295 pricing audit decision D1; `docs/implementation-notes/AA-1189-D1.md`):
+  a read-only page in the Content studio, **Tours › AA prices** (`web/app/(studio)/portal/aa-prices`,
+  `lib/studio/aaPrices.ts`), for every agency AA has activated for B2B, with or without the CRM add-on: the agency's
+  own AA price per tour, season and group size (the CRM page's table, `AaTariffTable`, without its own search box),
+  USD only, a search box and a country filter, **Export CSV** of exactly the rows shown (built in the browser) and
+  **Print** (the `data-print` rules of `app/globals.css` plus the studio bars in `studio.css`). The studio's route
+  handler `web/app/api/studio/aa-prices` (GET only) checks the studio role first (owner, editor; a viewer gets
+  `{kind: "no_access"}` and the API is not asked), then calls the CRM API `GET /crm/v1/studio/aa-prices`
+  (`app/routers/studio_aa_prices.py`, server-only route of `lib/bff.ts`) with the person's partner token and the
+  verified studio tenant. The API: enabled currency (AA-1191) -> CIS `tenant.membership.v1` membership of that tenant
+  (`app.cis.studio_member`, as the studio Trip planner: 403 `not_studio_member` / `role_forbidden`, CIS down 503
+  `cis_unavailable`) -> one audit event -> Booking through the same `TariffReader` as the CRM page (shared bounds and
+  60 s cache per agency). Booking prices the header's tenant only and refuses an agency it has not activated or has
+  suspended (409 `aa_partner_not_active`; the page says "not available for your agency yet", 200 `{kind:
+  "not_linked"}`). The prices are answered as `agency_*` (`app.booking.tariff.studio_view`): the margin serializer
+  strips `b2b_*` for a caller without a CRM role, and the route checks its own gate; the route handler maps them back.
+  **Audit**: `aa_tariff_view` (object `aa_tariff`, the currency as id, reason `studio_view`, or `denied`
+  `role_forbidden` for a viewer; actor `studio-member:<CIS membership id>`, kind `user`) through
+  `app.tenancy.studio_member_tx` into `crm.audit_event` when the CRM holds an agency with that id (its Access log
+  shows it); a Content-only agency has no CRM agency (the table references one), so its view is on record in the API
+  log line `crm_studio_aa_prices_view` (ids and codes, `audited=log`), like the studio Trip planner key rotation. No
+  CRM table is read and no CRM feature is opened.
 - **AI paused banner** (AA-1036 R3): `GET /crm/v1/me` answers `ai_paused` (true while `crm.llm_app_profile.ai_enabled`
   is false: AA switched the CRM's AI off for the whole app from the CIS admin's App profiles; never the staff reason);
   the CRM layout shows the amber `components/ai/AiPausedBanner.tsx` on every page while it is.

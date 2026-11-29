@@ -81,6 +81,11 @@ feed through the crm-027 SELECT-only policy ``calendar_feed_token_lookup`` (``ap
 ``app.tenant_id``, the member (still active) and ``app.actor`` = ``calendar_feed:<id>``. Only
 ``app/calendar/public.py`` may open it.
 
+And (AA-1189 D1): :func:`studio_member_tx` is the audit context of a Content studio member's read (the studio's AA
+prices page): ``app.tenant_id`` = the CIS tenant, ``app.actor`` = ``studio-member:<CIS membership id>``; no CRM member
+(CIS confirmed the studio membership), no agency status refused; the audit is written only when the CRM holds the
+agency. Only ``app/routers/studio_aa_prices.py`` may open it.
+
 And (AA-958): :func:`messaging_hook_tx` is a Twilio webhook's context: the hook id in the URL finds the agency's
 text-message connection through the crm-036 SELECT-only policy ``messaging_connection_hook_lookup``
 (``app.messaging_hook_id``), then ``app.tenant_id`` and ``app.actor`` = ``job:crm_messaging_hook``. Only
@@ -289,6 +294,8 @@ def _system_actor_kind(actor: str) -> str:
         return "traveler"
     if actor.startswith("calendar_feed:"):
         return "user"  # a member's own calendar subscription (AA-961)
+    if actor.startswith("studio-member:"):
+        return "user"  # a Content studio member CIS confirmed (AA-1189 D1)
     if actor.startswith("support:"):
         return "support"  # AA-971: an AA support person inside the owner's grant (L2)
     if actor.startswith("breakglass:"):
@@ -563,6 +570,38 @@ async def entitlement_feed_tx(pool: asyncpg.Pool, tenant_id: uuid.UUID) -> Async
         ctx = SystemContext(conn=conn, tenant_id=tenant_id, actor=ENTITLEMENT_FEED_ACTOR, status=status)
         async with conn.transaction():  # savepoint: the projection's work
             yield ctx
+        if status is not None:
+            await _write_audit(ctx, ctx.audit_events)
+
+
+# AA-1189 D1: a Content studio member CIS confirmed (tenant.membership.v1), named by the CIS membership id. Not a CRM
+# member (there may be no crm.member row, or no CRM agency at all), so never a ``member:`` actor.
+STUDIO_MEMBER_ACTOR_PREFIX = "studio-member:"
+
+
+@asynccontextmanager
+async def studio_member_tx(
+    pool: asyncpg.Pool, tenant_id: uuid.UUID, *, membership_id: uuid.UUID
+) -> AsyncIterator[SystemContext]:
+    """The audit context of a Content studio member's read in one CIS tenant (AA-1189 D1, the studio's AA prices
+    page): ``app.tenant_id`` = the tenant, ``app.actor`` = ``studio-member:<CIS membership id>`` (audit actor kind
+    ``user``). The caller has already checked the studio membership with CIS (:mod:`app.cis.studio_member`); this
+    context reads and writes nothing of the agency but its audit.
+
+    Like :func:`membership_feed_tx` it refuses no agency status: ``ctx.status`` is the agency's status, ``None`` when
+    the CRM has no (untrashed) agency with that id (a Content-only agency, the usual case). The queued audit events are
+    written when the block ends normally, only when the agency exists (``crm.audit_event`` references it); the caller
+    logs the view otherwise. An exception rolls everything back. Only ``app/routers/studio_aa_prices.py`` may open it
+    (``tests/unit/test_code_rules.py``)."""
+    if not isinstance(tenant_id, uuid.UUID) or not isinstance(membership_id, uuid.UUID):
+        raise TypeError("tenant_id and membership_id must be UUIDs")
+    actor = f"{STUDIO_MEMBER_ACTOR_PREFIX}{membership_id}"
+    async with pool.acquire() as conn, conn.transaction():
+        await conn.execute("SELECT set_config('app.tenant_id', $1, true)", str(tenant_id))
+        status = await conn.fetchval(TENANT_SQL, tenant_id)
+        await conn.execute("SELECT set_config('app.actor', $1, true)", actor)
+        ctx = SystemContext(conn=conn, tenant_id=tenant_id, actor=actor, status=status)
+        yield ctx
         if status is not None:
             await _write_audit(ctx, ctx.audit_events)
 

@@ -83,7 +83,21 @@ export function AaTariffToolbar({ currency, currencies, lang }: { currency: stri
   );
 }
 
-export function AaTariffTable({ items, lang, locale }: { items: TariffItem[]; lang: Lang; locale: DateLocale }) {
+/** AA-1189 D1: the Content studio's page filters the rows itself (its CSV is the rows it shows), so it turns the
+ *  table's own search box off (`searchable={false}`) and names its own table id. */
+export function AaTariffTable({
+  items,
+  lang,
+  locale,
+  searchable = true,
+  tableId = "crm-aa-tariff",
+}: {
+  items: TariffItem[];
+  lang: Lang;
+  locale: DateLocale;
+  searchable?: boolean;
+  tableId?: string;
+}) {
   const tr = (key: string) => t(lang, key as MessageKey);
   const money = (m: { amount: string; currency: string } | null | undefined) => (m ? formatAmount(m.amount, m.currency, locale) : "—");
   const amountOf = (m: { amount: string } | null | undefined) => Number(m?.amount ?? 0);
@@ -191,8 +205,9 @@ export function AaTariffTable({ items, lang, locale }: { items: TariffItem[]; la
       <DataTable<TariffItem>
         data={items}
         columns={columns}
-        tableId="crm-aa-tariff"
+        tableId={tableId}
         getRowId={(i) => `${i.source_id}:${i.valid_from}:${i.pax_min}`}
+        searchable={searchable}
         searchPlaceholder={tr("tariff.search")}
         paginate={false}
         compact

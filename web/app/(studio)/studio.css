@@ -330,3 +330,10 @@ textarea::placeholder,
    add-on to request reads quieter than one that opens. Colours from the side-panel tokens, here and not inline. */
 [data-studio-app] { color: var(--aa-side-text); }
 [data-studio-app="request"] { color: var(--aa-side-text2); }
+
+/* AA-1189 D1 — Print of the AA prices page: the studio's own bars are left out too (the sidebar, the page's controls
+   and the table rules come from app/globals.css). */
+@media print {
+  [data-pshell="topbar"], [data-pshell="bottom-nav"] { display: none !important; }
+  [data-pshell="main"] { padding: 0 !important; }
+}

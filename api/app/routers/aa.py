@@ -30,6 +30,9 @@ S270: ``GET /aa/tariff/currencies`` (same gate, no audit event: no price) answer
 USD plus the quote currencies Booking has an approved FX rate for today (:class:`app.booking.tariff.TariffCurrencies`,
 10 min per process); Booking down or not connected -> every quote currency with ``checked: false``, never a 5xx.
 
+AA-1189 D1: the Content studio reads the same tariff, through the same reader, for its owner and editors (an agency
+with or without the CRM): ``GET /studio/aa-prices`` in :mod:`app.routers.studio_aa_prices`.
+
 AA-1188: ``GET /aa/terms`` (booking.b2b.v1 ``GET /terms``, :mod:`app.booking.aa_terms`): the deposit %, balance days,
 default cancellation fee tiers, AA's approved clauses and quote rules (quote validity, group size quoted on request,
 child and infant ages). Every role (no price, no margin: what any agency member needs before quoting AA), read live
