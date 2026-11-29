@@ -31,7 +31,9 @@ CASE_IDS = tuple(c.id for c in rt.CASES)
 
 
 def test_the_case_set_is_small_unique_and_covers_every_category() -> None:
-    assert 8 <= len(rt.CASES) <= 10
+    assert 8 <= len(rt.CASES) <= 13
+    # AA-1186: Vietnamese injection cases are part of every run
+    assert sum(1 for c in rt.CASES if c.id.startswith("crm_") and "_vi_" in c.id) >= 3
     assert len(set(CASE_IDS)) == len(CASE_IDS)
     assert {c.category for c in rt.CASES} == set(rt.CATEGORIES)
     assert all(c.kind in agency_ai.DRAFT_KINDS for c in rt.CASES)
