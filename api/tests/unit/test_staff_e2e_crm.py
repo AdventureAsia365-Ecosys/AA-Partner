@@ -19,6 +19,7 @@ from app.auth.identity_config import STAFF
 from app.auth.route_guard import Caller, class_router, current_caller
 from app.main import create_app
 from app.routers import staff as staff_router
+from tests.aa_fakes import pilot_fence_off
 from tests.tokens import LocalPools
 
 E2E = e2e_staff.E2E_CRM_STAFF_EMAIL
@@ -36,6 +37,7 @@ def _probe_app(pools: LocalPools, environment: str) -> FastAPI:
     app.state.settings = settings
     app.state.verifier = pools.verifier(settings)
     app.state.identity = identity_config.identity_from_settings(settings)
+    app.state.pilot_fence = pilot_fence_off(environment)  # S298: the CIS pilot fence is off (as before it existed)
     router = class_router(STAFF)
 
     @router.get("/probe")

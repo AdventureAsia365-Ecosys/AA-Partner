@@ -189,6 +189,23 @@ class CatalogClient:
             raise CatalogUnavailable("cis_contract")
         return tuple(dict.fromkeys(enabled)), cache_s
 
+    async def get_pilot_fence(self) -> tuple[str, int]:
+        """AA-1054 (contract 1.6): ``(state, cache_s)`` from ``GET /pilot-fence``; state on / off / unknown."""
+        resp = await self._get("/pilot-fence")
+        if resp.status != 200:
+            raise self._failed(resp.status)
+        data = _json(resp.body)
+        state = data.get("state") if isinstance(data, dict) else None
+        cache_s = data.get("cache_s") if isinstance(data, dict) else None
+        if (
+            state not in ("on", "off", "unknown")
+            or isinstance(cache_s, bool)
+            or not isinstance(cache_s, int)
+            or cache_s < 1
+        ):
+            raise CatalogUnavailable("cis_contract")
+        return state, cache_s
+
 
 @dataclass(frozen=True)
 class ContentSummary:
