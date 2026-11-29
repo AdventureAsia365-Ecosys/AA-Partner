@@ -14,6 +14,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
+from app.auth.pilot_fence import PilotFence
 from app.booking.client import BookingClient, BookingConfig
 from app.catalog.client import CatalogConfig
 from app.catalog.currencies import EnabledCurrencies
@@ -432,6 +433,8 @@ class FakeCis:
     calls: Counter[str] = field(default_factory=Counter)
     # AA-1191 (contract 1.5): the body of GET /currencies (enabled, base, cache_s)
     currencies: dict[str, Any] = field(default_factory=lambda: {"enabled": ["USD"], "base": "USD", "cache_s": 60})
+    # AA-1054 (contract 1.6): the body of GET /pilot-fence (state, cache_s)
+    pilot_fence: dict[str, Any] = field(default_factory=lambda: {"state": "off", "cache_s": 30})
 
     async def __call__(
         self, method: str, url: str, headers: Mapping[str, str], body: bytes | None, timeout_s: float
@@ -446,6 +449,9 @@ class FakeCis:
         if path == "/currencies":
             self.calls["currencies"] += 1
             return _resp(200, self.currencies)
+        if path == "/pilot-fence":
+            self.calls["pilot_fence"] += 1
+            return _resp(200, self.pilot_fence)
         if path == "/aa-content":
             self.calls["content_list"] += 1
             keys = sorted(k for k, v in self.content.items() if v["kind"] == query.get("kind"))
@@ -634,3 +640,9 @@ def terms_body(**over: Any) -> dict[str, Any]:
     }  # fmt: skip
     body.update(over)
     return body
+
+
+def pilot_fence_off(environment: str) -> PilotFence:
+    """S298: the CIS pilot fence confirmed off (``GET /catalog/v1/pilot-fence`` answered by a :class:`FakeCis`), for a
+    hand-built app that lets the Dev-only E2E identities through on ``dev`` as before the fence existed."""
+    return PilotFence(catalog_config(FakeCis()), environment=environment)

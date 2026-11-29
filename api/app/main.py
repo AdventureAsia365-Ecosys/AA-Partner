@@ -33,6 +33,7 @@ from app.audit_export.archive import AuditArchive, build_audit_archive
 from app.auth import identity_config
 from app.auth.ci import GithubDeployVerifier
 from app.auth.identity_verifier import MultiIssuerVerifier
+from app.auth.pilot_fence import PilotFence
 from app.bodylimit import BodyLimitMiddleware
 from app.booking.checker import BookingChecker
 from app.booking.client import BookingClient, BookingConfig
@@ -309,6 +310,9 @@ def create_app(
     # AA-1191: the platform's enabled currencies from CIS catalog.http.v1 1.5 (USD only without CIS_API_URL /
     # M2M_CLIENT, or until CIS answers); every agency shares the process cache.
     app.state.enabled_currencies = EnabledCurrencies(build_catalog(settings, tokens))
+    # S298 (AA-1054 follow-up): the CIS pilot fence from catalog.http.v1 1.6, read only for a WORKFORCE E2E identity;
+    # without CIS_API_URL / M2M_CLIENT it fails closed outside test / local (app.auth.pilot_fence).
+    app.state.pilot_fence = PilotFence(build_catalog(settings, tokens), environment=settings.environment)
     # AA-1139: TripPlanner's planner routes for the module page (the lead pull's origin and M2M client; None without
     # TRIPPLANNER_API_URL / M2M_CLIENT: the page shows usage, leads and the key as not available).
     app.state.tp_planner = build_tp_leads(settings, tokens)

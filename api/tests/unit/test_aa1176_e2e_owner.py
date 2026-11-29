@@ -19,6 +19,7 @@ from app import platform_settings as ps
 from app.auth import admin_mfa, e2e_staff, identity_config
 from app.auth.identity_config import GROUP_CRM_PLATFORM_ADMIN, OPS
 from app.auth.route_guard import Caller, class_router, current_caller, require_group
+from tests.aa_fakes import pilot_fence_off
 from tests.tokens import LocalPools
 
 OWNER = e2e_staff.E2E_OWNER_EMAIL
@@ -61,6 +62,7 @@ def _probe_app(pools: LocalPools, environment: str, seen: list | None = None) ->
     app.state.settings = settings
     app.state.verifier = pools.verifier(settings)
     app.state.identity = identity_config.identity_from_settings(settings)
+    app.state.pilot_fence = pilot_fence_off(environment)  # S298: the CIS pilot fence is off (as before it existed)
     router = class_router(OPS)
 
     @router.get("/probe")

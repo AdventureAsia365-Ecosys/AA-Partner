@@ -15,6 +15,9 @@ The guard, in order:
    **403** ``e2e_read_only`` (the token cannot exist elsewhere: this is the second lock); AA-1035 (A10d) the Dev-only
    CIS customer_success E2E identity likewise; AA-1176 (A10h) the Dev-only E2E owner likewise, and also with any group
    set other than exactly ``cis-admin`` + ``booking-admin`` or a non-ASCII look-alike address;
+5'. S298 (AA-1054 follow-up, root ADR 0006a A15, :mod:`app.auth.pilot_fence`): a WORKFORCE token of the E2E mailbox
+   domain while the CIS pilot fence is on -> **403** ``e2e_pilot_fence``, while it is unknown or unreadable -> **403**
+   ``e2e_pilot_fence_unknown`` (fail closed); every other caller passes without reading the switch;
 5a. AA-1111 (root ADR 0006c, :mod:`app.auth.admin_mfa`): a WORKFORCE session holding an operations group
    (``crm-platform-admin``, ``crm-ops``, ``cis-admin``) whose token's ``amr`` lacks ``otp`` (no authenticator code) ->
    **403** ``mfa_required`` while ``crm.platform.admin_mfa_required`` is on; off, it is only logged;
@@ -43,7 +46,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app import tenant_gate
-from app.auth import admin_mfa, e2e_staff
+from app.auth import admin_mfa, e2e_staff, pilot_fence
 from app.auth.identity_config import WORKFORCE, Identity, RouteClass
 from app.auth.identity_verifier import AuthUnavailable, InvalidToken, MultiIssuerVerifier
 from app.settings import DEV_ONLY_ENVIRONMENTS
@@ -122,6 +125,11 @@ def guard_for(route_class: RouteClass) -> Callable[..., Awaitable[Caller]]:
             raise HTTPException(status_code=403, detail="missing_group")
         e2e_crm_staff, e2e_cis_cs, e2e_cis_admin, e2e_owner = _e2e_identities(
             request, route_class, issuer_kind, principal
+        )
+        # S298 (AA-1054 follow-up, root ADR 0006a A15): the CIS pilot fence, right after the Dev-only lock above and
+        # before every other E2E rule (MFA exemption, flags).
+        await pilot_fence.check(
+            request.app.state, workforce=issuer_kind == WORKFORCE, email=principal.email, route_class=route_class.name
         )
         # AA-1111 (root ADR 0006c): an operations staff session without an authenticator code, 403 mfa_required while
         # crm.platform.admin_mfa_required is on (logged only while it is off).

@@ -97,6 +97,12 @@ admin at `/admin/docs?path=docs/architecture/diagrams/README.md`.
   "AA prices"); AA-1152: **1.11** `GET /add-ons` (the "AA add-on" drawer and the planner prices, section "CRM-19");
   AA-1188: **1.12** (the tariff's twin share, availability and coverage fields, `GET /terms` `quote_rules`; "AA prices"
   and "Booking conditions with AA").
+  **Pilot fence** (S298, AA-1054 follow-up, root ADR 0006a A15): the CIS switch `cis.platform.pilot_e2e_fence`, read
+  over `catalog.http.v1` **1.6** `GET /catalog/v1/pilot-fence` (`app/auth/pilot_fence.py`: one process cache kept for
+  the `cache_s` CIS sends, a failed read retried after 30 s). The class guard refuses a WORKFORCE token of the E2E
+  mailbox domain (A10b, A10c, A10d, A10h, any other local part) with 403 `e2e_pilot_fence` while it is on and 403
+  `e2e_pilot_fence_unknown` while CIS says unknown, cannot be read, or is not configured outside test / local (fail
+  closed); right after the Dev-only lock (outside dev the answer stays `e2e_read_only`). Real staff never read it.
   **Currency rule: USD only** (AA-1191, tech lead S295): which currencies the CRM shows and accepts for what an agency
   sells and is billed is the CIS setting `cis.billing.enabled_currencies` (CIS Platform › Settings › Enabled
   currencies; default USD only, USD always enabled), read over `catalog.http.v1` **1.5** `GET /catalog/v1/currencies`
