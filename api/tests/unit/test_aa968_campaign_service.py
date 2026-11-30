@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from app.booking import assortment as booking_assortment
 from app.campaigns import audience, send, service, unsubscribe
 from app.errors import Conflict, Forbidden, Invalid, NotFound
 from app.jobs.queue import Job
@@ -106,7 +107,7 @@ def test_routes_reach_their_helpers(client: TestClient, pools: LocalPools, monke
     names = [c[0] for c in calls]
     assert names == ["listing", "options", "tours", "block", "create", "detail", "update", "delete", "preview",
                      "schedule", "cancel"]  # fmt: skip
-    assert calls[2][1]["args"] == ("river",)
+    assert calls[2][1]["args"] == ("river", booking_assortment.OPEN)  # AA-1189 D2: no Booking here = every tour
     assert calls[4][1]["args"][1]["aa_tour_ids"] == [TOUR] and calls[4][1]["args"][2] == audience.Links(
         client_origin=None, tripplanner_origin=None
     )
@@ -360,7 +361,9 @@ async def test_preview_listing_detail_options() -> None:
     assert (await service.block(tenant_ctx(conn), CAMPAIGN))["body"] == "Hi"
     conn = _conn()
     await service.tours(tenant_ctx(conn), "50%_off")
-    assert conn.sql("FROM crm.aa_catalog_tour WHERE source_system = 'cis' AND served_state")[0] == ("50\\%\\_off",)
+    args = conn.sql("FROM crm.aa_catalog_tour WHERE source_system = 'cis' AND served_state")[0]
+    assert args[0] == "50\\%\\_off" and args[2] == service.TOURS_LIMIT
+    assert args[4:] == ([], [], [], [], True)  # AA-1189 D2: no assortment rule = every tour
 
 
 WITHDRAW = "UPDATE crm.dispatch_queue d SET status = 'cancelled'"

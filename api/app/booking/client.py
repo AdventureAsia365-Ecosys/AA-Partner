@@ -12,7 +12,7 @@ Two kinds of failure, both codes only (never a body, a token or a URL in a messa
   or an answer that breaks the contract (``booking_contract``).
 - :class:`BookingRefusal` (**final**): Booking answered with a contract ``Problem``: ``price_changed``,
   ``hold_expired``, ``sold_out``, ``rehold_limit``, ``extend_limit`` (AA-952 :meth:`BookingClient.extend`),
-  ``tour_not_served``, ``invalid``,
+  ``tour_not_served``, ``not_offered`` (1.13, AA-1189 D2), ``invalid``,
   ``unknown_partner``, ``forbidden``, ``not_found``; ``code`` is the contract's ``error`` and ``problem`` the parsed
   body (``price_hash``, ``tour_state``, ``retry_after_s``, ...).
 
@@ -248,6 +248,11 @@ class BookingClient:
         if "text/csv" not in _header(resp, "content-type").lower():
             raise BookingUnavailable("booking_contract")
         return resp.body, _attachment_name(_header(resp, "content-disposition"))
+
+    async def assortment(self, tenant_id: uuid.UUID) -> dict[str, Any]:
+        """AA-1189 D2 (contract 1.13 ``GET /assortment``): the agency's assortment rules (read with
+        :func:`app.booking.assortment.parse`)."""
+        return await self._call("GET", "/assortment", READ, tenant_id)
 
     async def terms(self, tenant_id: uuid.UUID) -> dict[str, Any]:
         """AA-1188 (contract 1.3 ``GET /terms``, 1.12 ``quote_rules``): the agency's booking conditions with AA (read

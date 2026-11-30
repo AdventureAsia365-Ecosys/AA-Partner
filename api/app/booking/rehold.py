@@ -51,7 +51,7 @@ MAX_INVOICES = 10
 UNFULFILLABLE_TASK = "payment_unfulfillable"
 # rehold_limit (Booking's 3 re-holds a UTC day) is waited out this long before the money goes back.
 LIMIT_WAIT = dt.timedelta(hours=26)
-REFUSALS = ("sold_out", "price_changed", "tour_not_served", "invalid", "not_found", "hold_expired")
+REFUSALS = ("sold_out", "price_changed", "tour_not_served", "not_offered", "invalid", "not_found", "hold_expired")
 REFUND_REASON = (
     "The AA services of this trip could not be held again after this payment arrived ({code}). Return the money, or "
     "reject this request if the client agreed another plan."

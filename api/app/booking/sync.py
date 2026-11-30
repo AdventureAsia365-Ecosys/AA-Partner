@@ -259,8 +259,7 @@ UPDATE crm.booking_feed_state
    SET failures = least(failures + 1, 1000000), last_error_class = $1, last_error_at = now()
 RETURNING failures
 """
-# A release calls Booking for a hold in these sub-statuses ("released": a hold that landed after its line was released;
-# apply() keeps its id and queues the release).
+# A release calls Booking for a hold in these sub-statuses ("released": a late hold; apply() keeps it, queues release).
 RELEASABLE = frozenset({"held", "pending", "quoted", "failed", "sold_out", "not_served", "released"})
 HOLD_STATUS = {"active": "held", "confirmed": "confirmed", "expired": "expired", "released": "released"}
 # A line Booking booked: (status, aa_sub_status, confirm_class) for BOOKED_SQL.
@@ -468,6 +467,7 @@ async def perform(client: BookingClient, tenant_id: uuid.UUID, w: Work) -> Outco
 REFUSED_SUB = {
     "sold_out": "sold_out",
     "tour_not_served": "not_served",
+    "not_offered": "not_served",  # AA-1189 D2 (1.13): outside the agency's assortment, like a tour AA stopped selling
     "hold_expired": "expired",
     "unknown_partner": "failed",
     "forbidden": "failed",

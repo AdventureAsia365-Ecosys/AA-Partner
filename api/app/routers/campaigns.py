@@ -32,6 +32,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth.identity_config import AGENCY
 from app.auth.route_guard import Caller, class_router, current_caller
+from app.booking.assortment import member_offer
 from app.campaigns import audience, model, service
 from app.db import request_pool
 from app.permissions import Action
@@ -101,8 +102,10 @@ async def get_tours(
     request: Request, caller: CallerDep, tenant_id: TenantDep, q: Annotated[str, Query(max_length=200)] = ""
 ) -> dict[str, Any]:
     pool = await request_pool(request)
+    # AA-1189 D2: only the tours the agency's AA assortment offers (membership first, then Booking, then the search)
+    offer = await member_offer(request, pool, caller, tenant_id, Action.MARKETING_VIEW, tx=tenant_tx)
     async with tenant_tx(pool, caller, tenant_id, action=Action.MARKETING_VIEW) as ctx:
-        return await service.tours(ctx, q)
+        return await service.tours(ctx, q, offer)
 
 
 @router.get("/campaigns/blocks/{content_id}")

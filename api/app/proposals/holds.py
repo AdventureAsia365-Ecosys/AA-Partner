@@ -240,7 +240,7 @@ def _refused(exc: BookingRefusal, released: str | None) -> Placed:
         return Placed(outcome="refused", code="recheck_limit", released=released)
     if exc.code == "sold_out":
         return Placed(outcome="refused", code="hold_sold_out", released=released)
-    code = exc.code if exc.code in ("tour_not_served", "price_changed", "invalid") else "hold_refused"
+    code = exc.code if exc.code in ("tour_not_served", "not_offered", "price_changed", "invalid") else "hold_refused"
     return Placed(outcome="refused", code=code, released=released)
 
 

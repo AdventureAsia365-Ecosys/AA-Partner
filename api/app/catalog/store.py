@@ -18,6 +18,7 @@ from typing import Any
 
 import asyncpg
 
+from app.booking.assortment import OPEN, Assortment
 from app.catalog import retired
 from app.catalog.client import Summary
 from app.jobs import queue
@@ -76,15 +77,24 @@ UPDATE crm.aa_catalog_state
    SET failures = least(failures + 1, 1000000), last_error_class = $1, last_error_at = now()
 RETURNING failures
 """
-SEARCH_SQL = """
+# AA-1189 D2: the agency's AA assortment (app.booking.assortment, Booking's rules), applied before the LIMIT: a tour
+# rule beats a country rule, a country rule beats the mode; no known country while a country is denied = not offered.
+OFFERED_SQL = """(CASE WHEN source_id = ANY($6::text[]) THEN false
+            WHEN source_id = ANY($5::text[]) THEN true
+            WHEN country_code IS NULL AND cardinality($8::text[]) > 0 THEN false
+            WHEN country_code = ANY($8::text[]) THEN false
+            WHEN country_code = ANY($7::text[]) THEN true
+            ELSE $9::boolean END)"""
+SEARCH_SQL = f"""
 SELECT source_id, title, country_code, duration_days
   FROM crm.aa_catalog_tour
  WHERE source_system = 'cis' AND served_state = 'served'
    AND ($1::text IS NULL OR title ILIKE '%' || $1 || '%' ESCAPE '\\' OR source_id = $4)
    AND ($2::text IS NULL OR country_code = $2)
+   AND {OFFERED_SQL}
  ORDER BY title, source_id
  LIMIT $3
-"""
+"""  # noqa: S608 — constant fragment
 TOUR_SQL = """
 SELECT source_id, title, country_code, duration_days, served_state, reason
   FROM crm.aa_catalog_tour WHERE source_system = 'cis' AND source_id = $1
@@ -185,9 +195,13 @@ async def fail(pool: asyncpg.Pool, error_class: str) -> int:
     return int(await pool.fetchval(FAIL_SQL, error_class[:60]) or 0)
 
 
-async def search(ctx: TenantContext, q: str | None, country: str | None, limit: int) -> list[dict[str, Any]]:
+async def search(
+    ctx: TenantContext, q: str | None, country: str | None, limit: int, offer: Assortment = OPEN
+) -> list[dict[str, Any]]:
+    """Served AA tours by title (or exact key) and country, only those the agency's AA assortment ``offer`` offers
+    (AA-1189 D2): the one catalogue search of the CRM (``GET /crm/v1/aa/catalog``, the campaign tour picker)."""
     like = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") if q else None
-    rows = await ctx.conn.fetch(SEARCH_SQL, like, country, limit, q)
+    rows = await ctx.conn.fetch(SEARCH_SQL, like, country, limit, q, *offer.sql_params())
     return [dict(r) for r in rows]
 
 
