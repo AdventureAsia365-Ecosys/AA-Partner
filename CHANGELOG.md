@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.16.0](https://github.com/AdventureAsia365-Ecosys/AA-Partner/compare/v0.15.0...v0.16.0) (2026-11-30)
+
+
+### Features
+
+* AA prices for your agency in the Content studio ([#418](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/418)) ([af2f652](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/af2f652ca476697bba28943c0533009189f3ffc2))
+* crm-091 records when an agency's live CRM plan ended (tenant_entitlement.crm_lapsed_at) ([#421](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/421)) ([569276e](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/569276ea5dc9f55296701ecf2827c01168b46a30))
+* the CRM catalogue search keeps only the tours in the agency's AA assortment ([#424](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/424)) ([f24c0ce](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/f24c0ce0d0240b87a7039b2972a97bec2b4a1a93))
+* the CRM closes 403 crm_not_entitled once an agency's CRM plan ended past its grace period ([#422](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/422)) ([a63591c](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/a63591c334902b6f68254fe6b7bd069ef09824e4))
+
+
+### Bug Fixes
+
+* the AA prices table keeps the tour column readable at desktop width ([#420](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/420)) ([80bc386](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/80bc38656714a5a039a22b3a161b21915f10a17d))
+* the plan-ended page reaches the offboarding and calendar disconnect, one job_skipped row a day ([#423](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/423)) ([b6f7ccd](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/b6f7ccda4f35eea3ae797d2c5d3240825965d5b4))
+
 ## [0.15.0](https://github.com/AdventureAsia365-Ecosys/AA-Partner/compare/v0.14.0...v0.15.0) (2026-11-29)
 
 
