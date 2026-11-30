@@ -9,7 +9,7 @@
 
 import {
   LayoutDashboard, BookOpen, Store, Sparkles, Share2, FileText, Eye, CreditCard,
-  Activity, Settings, Plug, Users, Quote, LayoutGrid,
+  Activity, Settings, Plug, Users, Quote, LayoutGrid, Tag,
 } from "lucide-react";
 import type { StudioKey } from "./studio.messages";
 
@@ -20,6 +20,8 @@ export const ROUTES = {
   myTours: "/portal/tours/mine",
   // AA-671 — the Marketplace's "In my catalog" view (was the Tour overview page at /portal/tours/marketplace).
   myCatalog: "/portal/tours?view=mine",
+  // AA-1189 D1 — the agency's own AA prices (owner, editor), read only (lib/studio/aaPrices.ts STUDIO_AA_PRICES_PATH).
+  aaPrices: "/portal/aa-prices",
   brand: "/portal/brand",
   // AA-814 — the agency's own sourced facts (prices, seasons, terms) the writer may cite.
   facts: "/portal/facts",
@@ -69,6 +71,8 @@ export const NAV_GROUPS: NavGroup[] = [
     // with price and status (the "Tour overview" page until AA-671). My Tours stays the work page.
     { href: ROUTES.tours, label: "navMarketplace", icon: <Store size={16} />, keywords: "browse tours pool rewrite published search catalog overview portfolio price", count: "pool" },
     { href: ROUTES.myTours, label: "navMyTours", icon: <BookOpen size={16} />, keywords: "catalog versions rewritten export", count: "catalog" },
+    // AA-1189 D1 — the agency's own AA prices per tour, season and group size (the studio owner and editors).
+    { href: ROUTES.aaPrices, label: "navAaPrices", icon: <Tag size={16} />, keywords: "aa prices tariff wholesale net rates agency price csv print" },
   ] },
   { id: "Brand", label: "groupBrand", items: [
     { href: ROUTES.brand, label: "navBrand", icon: <Sparkles size={16} />, keywords: "brand voice tone cta rules" },

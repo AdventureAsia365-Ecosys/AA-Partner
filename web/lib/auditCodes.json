@@ -740,6 +740,7 @@
     "stage3_locked",
     "start_date_changed",
     "stopped_by_member",
+    "studio_view",
     "supplier_failure",
     "supplier_list",
     "supplier_manifest",

@@ -489,6 +489,10 @@ export const SERVER_ONLY_ROUTES: readonly BffRoute[] = [
   // Content studio membership with CIS, never crm.member.
   { method: "GET", pattern: /^studio\/trip-planner(\/leads)?$/, tenant: true, card: "AA-1139" },
   { method: "POST", pattern: /^studio\/trip-planner\/webhook-key$/, tenant: true, card: "AA-1139" },
+  // AA-1189 D1: the agency's own AA prices for the Content studio (any agency AA activated for B2B, with or without the
+  // CRM), asked by the studio's route handler (app/api/studio/aa-prices) with the studio's tenant; the API checks the
+  // person's Content studio membership with CIS (owner, editor), never crm.member, and audits each read.
+  { method: "GET", pattern: /^studio\/aa-prices$/, tenant: true, card: "AA-1189" },
   // AA-1011 part 3: my own Google / Microsoft 365 calendar (one-way push of departures and tasks): the connections, the
   // OAuth start / completion (same callback as the mailbox, the state says which), the disconnect. Asked by the studio's
   // route handler (app/api/studio/calendar) with the studio's tenant: a studio session picks no CRM agency, so these

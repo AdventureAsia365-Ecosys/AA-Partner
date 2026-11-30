@@ -24,6 +24,7 @@ export const STUDIO_MESSAGES = defineMessages(
     // nav entries
     navDashboard: "Dashboard",
     navMarketplace: "Marketplace",
+    navAaPrices: "AA prices",
     navMyTours: "My Tours",
     navBrand: "Brand Identity",
     navFacts: "Facts",
@@ -134,6 +135,7 @@ export const STUDIO_MESSAGES = defineMessages(
 
     navDashboard: "Tổng quan",
     navMarketplace: "Kho tour",
+    navAaPrices: "Giá AA",
     navMyTours: "Tour của tôi",
     navBrand: "Nhận diện thương hiệu",
     navFacts: "Dữ kiện",

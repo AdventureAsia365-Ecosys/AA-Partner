@@ -688,6 +688,7 @@ export const auditLogEn = {
   "log.obj.tripplanner_appearance": "Trip planner look and language",
   "log.obj.tripplanner_webhook_key": "Trip planner webhook signing key",
   "why.saved": "saved",
+  "why.studio_view": "from the Content studio",
   "why.rotated": "new key created",
   "why.cis_lead_channel_invalid": "unknown lead channel",
   "why.cis_lead_email_invalid": "e-mail address not valid",

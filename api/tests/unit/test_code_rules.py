@@ -73,6 +73,8 @@ DB_MODULES = frozenset(
         # AA-968 (crm-073): the campaign unsubscribe link's context (the token picks the agency; app.tenancy's own pool
         # gate, status read and audit writer)
         "app/campaigns/link_tx.py",
+        # AA-1189 D1: a Content studio member's audit context (tenancy's status read and audit writer, no CRM member)
+        "app/cis/studio_audit.py",
     }
 )
 # The only modules that may open the platform context provisioning_tx() (no membership check): agency creation and the
@@ -195,6 +197,8 @@ MEMBERSHIP_FEED_MODULES = frozenset({"app/cis/membership_feed.py"})
 ENTITLEMENT_FEED_MODULES = frozenset({"app/cis/entitlement_feed.py"})
 # AA-979 P2b: Content studio invitations (crm-020 platform table): the platform / job context and the token context.
 STUDIO_MODULES = frozenset({"app/members/studio.py"})
+# AA-1189 D1: the audit context of a Content studio member's read (the studio's AA prices page).
+STUDIO_MEMBER_MODULES = frozenset({"app/routers/studio_aa_prices.py"})
 # S263 (AA-939 follow-up): the partner-account clean-up in one agency (any agency the registry holds, trashed ones too).
 ACCOUNT_CLEANUP_MODULES = frozenset({"app/members/accounts.py"})
 # AA-971 (CRM-13b): AA staff in one agency. The session rows (staff_tx: start / end / look up one's own session) and
@@ -263,6 +267,7 @@ CONTEXT_FACTORIES = frozenset(
         "client_link_tx",
         "membership_feed_tx",
         "entitlement_feed_tx",
+        "studio_member_tx",
         "ingest_tx",
         "calendar_feed_tx",
         "campaign_unsubscribe_tx",
@@ -514,6 +519,11 @@ def test_the_feed_state_is_reached_only_by_the_feed() -> None:
 def test_studio_contexts_are_used_only_by_the_studio_module() -> None:
     assert _users_of("studio_platform_tx", STUDIO_MODULES) == []
     assert _users_of("studio_invitation_tx", STUDIO_MODULES) == []
+
+
+def test_studio_member_tx_is_used_only_by_the_studio_aa_prices_router() -> None:
+    """AA-1189 D1: a context without a CRM member (the studio membership is CIS's answer) writes the agency's audit."""
+    assert _users_of("studio_member_tx", STUDIO_MEMBER_MODULES) == []
 
 
 def test_partner_account_tx_is_used_only_by_the_account_cleanup() -> None:

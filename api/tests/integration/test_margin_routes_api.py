@@ -149,6 +149,10 @@ UPSTREAM_RELAY = {
     "/crm/v1/trip-planner/leads": "TripPlanner module: planner leads with delivery status, no CRM money",
     "/crm/v1/studio/trip-planner": "studio TripPlanner module: CIS site settings + TripPlanner usage, no CRM money",
     "/crm/v1/studio/trip-planner/leads": "studio TripPlanner module: planner leads, no CRM money",
+    # AA-1189 D1: authorized by the CIS studio membership (tenant.membership.v1), then the Booking tariff contract; no
+    # CRM money table behind it. Its margin rule (only the five agency price keys pass, any other margin key is still
+    # stripped) is covered by tests/unit/test_aa1189_studio_aa_prices.py.
+    "/crm/v1/studio/aa-prices": "studio AA prices: CIS studio membership + Booking tariff, no CRM money table",
 }
 
 

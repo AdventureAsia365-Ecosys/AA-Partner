@@ -674,6 +674,7 @@ export const auditLogVi: Record<keyof typeof auditLogEn, string> = {
   "log.obj.tripplanner_appearance": "giao diện và ngôn ngữ của Trip planner",
   "log.obj.tripplanner_webhook_key": "khóa ký webhook của Trip planner",
   "why.saved": "đã lưu",
+  "why.studio_view": "từ Content studio",
   "why.rotated": "đã tạo khóa mới",
   "why.cis_lead_channel_invalid": "kênh nhận khách không hợp lệ",
   "why.cis_lead_email_invalid": "địa chỉ e-mail không hợp lệ",

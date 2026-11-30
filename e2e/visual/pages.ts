@@ -97,6 +97,7 @@ export const PAGES: VisualPage[] = [
   studio("portal-dashboard", "/portal/dashboard"),
   studio("portal-tours", "/portal/tours"),
   studio("portal-tours-mine", "/portal/tours/mine"),
+  studio("portal-aa-prices", "/portal/aa-prices"), // AA-1189 D1 (agency AA prices, Content plan)
   studio("portal-content", "/portal/content"),
   studio("portal-content-publish", "/portal/content/publish"),
   studio("portal-create-article", "/portal/create/article"),
