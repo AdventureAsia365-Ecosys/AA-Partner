@@ -37,6 +37,7 @@ export const CALENDAR_SYNC_MESSAGES = defineMessages(
     err_oauth_state_invalid: "This sign-in link is not valid any more. Start the connection again.",
     err_calendar_disconnect_pending: "The last disconnect is still being finished. Try again in a minute.",
     err_denied: "You did not allow access, so nothing was connected.",
+    err_crm_not_entitled: "The agency's CRM plan has ended, so no calendar can be connected. You can still disconnect one.",
     err_generic: "Something went wrong. Try again.",
   },
   {
@@ -73,6 +74,7 @@ export const CALENDAR_SYNC_MESSAGES = defineMessages(
     err_oauth_state_invalid: "Liên kết đăng nhập này không còn hợp lệ. Hãy bắt đầu kết nối lại.",
     err_calendar_disconnect_pending: "Lần ngắt kết nối trước vẫn đang hoàn tất. Hãy thử lại sau một phút.",
     err_denied: "Bạn đã không cho phép truy cập nên chưa có gì được kết nối.",
+    err_crm_not_entitled: "Gói CRM của đại lý đã kết thúc nên không kết nối thêm lịch được. Bạn vẫn ngắt kết nối được.",
     err_generic: "Đã có lỗi. Hãy thử lại.",
   },
 );

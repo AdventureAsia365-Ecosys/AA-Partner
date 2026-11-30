@@ -308,7 +308,14 @@ async def get_offboarding(request: Request, caller: CallerDep, tenant_id: Tenant
         if ctx.member_role != "owner":
             ctx.audit("view", "denied", "erasure_request", reason="owner_only")
             raise Forbidden("owner_only", "only the agency owner sees the offboarding")
-        return {"offboarding": await offboarding.latest(ctx)}
+        # S299 (AA-1189 D6 follow-up): the "plan ended" page shows the offboarding without GET /lifecycle (not open
+        # after the CRM plan ended), so this answer carries the three values the panel words its steps with.
+        return {
+            "offboarding": await offboarding.latest(ctx),
+            "backup_purge_days": BACKUP_PURGE_DAYS,
+            "offboarding_cool_off_hours": int(getattr(request.app.state.settings, "offboarding_cool_off_hours", 0)),
+            "deletion_dry_run": _dry_run(request),
+        }
 
 
 @router.post("/lifecycle/offboarding", status_code=201)

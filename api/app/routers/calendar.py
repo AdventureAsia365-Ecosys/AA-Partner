@@ -118,7 +118,9 @@ async def get_connections(request: Request, caller: CallerDep, tenant_id: Tenant
     pool = await request_pool(request)
     keys = require_keys(request.app.state.keys)
     clients = _clients(request)
-    async with tenant_tx(pool, caller, tenant_id, action=Action.CALENDAR_FEED_MANAGE) as ctx:
+    # AA-1189 D6 (S299 follow-up): open after the CRM plan ended, read only, so the member can pick a calendar to
+    # disconnect (the exit path below) on the "plan ended" page and on the Content studio's Calendar card.
+    async with tenant_tx(pool, caller, tenant_id, action=Action.CALENDAR_FEED_MANAGE, lapsed_ok=True) as ctx:
         return await connections.view(ctx, Vault(keys, ctx), clients)
 
 

@@ -283,6 +283,28 @@ def test_the_guard_catches_a_computed_or_misplaced_lapsed_ok(tmp_path: Path, mon
     ]
 
 
+def test_the_guard_catches_a_route_that_passes_lapsed_ok_on_only_one_of_its_tenant_tx(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "app").mkdir()
+    (tmp_path / "app" / "half.py").write_text(
+        "@router.post('/half/{x}')\n"
+        "async def half(pool, c, t):\n"
+        "    async with tenant_tx(pool, c, t, lapsed_ok=True):\n        pass\n"
+        "    async with tenant_tx(pool, c, t):\n        pass\n"
+        "@router.get('/whole')\n"
+        "async def whole(pool, c, t):\n"
+        "    async with tenant_tx(pool, c, t, lapsed_ok=True):\n        pass\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(__import__(__name__, fromlist=["APP"]), "APP", tmp_path / "app")
+    monkeypatch.setattr(__import__(__name__, fromlist=["API"]), "API", tmp_path)
+    every, some, problems = _lapsed_ok_scan()
+    assert problems == []  # both lapsed_ok=True sit in a route's tenant_tx(): legal, but the route is half open
+    assert ("POST", "/half/{x}") in some and ("POST", "/half/{x}") not in every
+    assert every == {("GET", "/whole")} and some - every == {("POST", "/half/{x}")}
+
+
 def test_the_check_never_calls_cis() -> None:
     tree = ast.parse((API / "app" / "plan_lapse.py").read_text(encoding="utf-8"))
     imported = {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)} | {
@@ -366,6 +388,22 @@ async def test_guard_job_audits_and_raises_only_past_grace(days: float | None, b
     assert (event.action, event.outcome, event.object_kind, event.object_id, event.reason) == (
         "job_skipped", "denied", "plan", "crm_workflow_run", "crm_not_entitled"
     )  # fmt: skip
+
+
+@pytest.mark.asyncio
+async def test_guard_job_audits_once_per_agency_kind_and_utc_day() -> None:
+    ctx = _system(10)
+    skipped_today = {"crm_workflow_tick"}  # a job_skipped row of this kind already written today
+    ctx.conn.on("AND action = 'job_skipped'", lambda kind: kind in skipped_today)
+    for kind in ("crm_workflow_tick", "crm_workflow_tick", "crm_task_digest"):
+        with pytest.raises(plan_lapse.PlanEnded):  # the job is refused every time, recorded or not
+            await plan_lapse.guard_job(ctx, kind)
+    assert [e.object_id for e in ctx.audit_events] == ["crm_task_digest"]
+    flat = " ".join(plan_lapse.SKIPPED_TODAY_SQL.split())
+    assert "object_kind = 'plan' AND object_id = $1" in flat  # audit_event_object_idx (tenant_id by RLS)
+    assert "at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'" in flat
+    checked = ctx.conn.sql("AND action = 'job_skipped'")
+    assert checked == [("crm_workflow_tick",), ("crm_workflow_tick",), ("crm_task_digest",)]
 
 
 @pytest.mark.asyncio

@@ -3,9 +3,11 @@ for a grace period, then the agency API refuses it (403 ``crm_not_entitled``).
 
 Where the end comes from: ``crm_entitlement_pull`` (:mod:`app.cis.entitlement_feed`) projects the agency's CIS crm
 subscription into ``crm.tenant_entitlement``: plan core / pro while it is live (trialing, active, past_due), else free,
-and since crm-091 ``crm_lapsed_at`` = the moment the projection first wrote free (cleared when the plan is live again).
-An agency never projected (``projected_at`` NULL, the adoption guard: the L1 console's agencies) has no lapse, as
-:func:`app.entitlements.crm_entitled` already says.
+and since crm-091 ``crm_lapsed_at`` = the moment the projection saw a projected live plan become free (kept while the
+plan stays free; cleared, by the projection and by the crm-091 trigger, when the plan is live again). An agency that
+never had a projected live plan never lapses: one never projected (``projected_at`` NULL, the adoption guard: the L1
+console's agencies), one seeded without a CIS crm subscription, a row created free on its first projection. There was
+no backfill.
 
 The request path never calls CIS: :func:`read` is one read of the agency's own projection on the request's connection
 (RLS: the context's agency). So when CIS cannot be reached the last projection stands (the pattern of the CIS part of
@@ -16,17 +18,18 @@ States (:class:`Lapse`): ``grace`` while ``now < crm_lapsed_at + crm.plan.lapse_
 before; ``/crm/v1/me`` carries ``plan_lapse`` so the web shows a banner), ``ended`` after it. ``tenant_tx()`` refuses an
 ``ended`` agency on every route except the few that pass ``lapsed_ok=True`` (:data:`EXEMPT_ROUTES`, kept equal to the
 code by ``tests/unit/test_aa1189_plan_lapse.py``): the session bootstrap, the agency's data export and data-request
-log, leaving AA Partner, asking Adventure Asia for the CRM again, a client's erasure and disconnecting a member's
-calendar. Staff, ops, public and webhook routes never open ``tenant_tx()``; the Content studio's own routes do not
-either, but its Calendar card relays to the CRM's calendar routes, so past the grace period it shows "not available"
-(its disconnect stays open). The pilot agency never lapses.
+log, leaving AA Partner, asking Adventure Asia for the CRM again, a client's erasure, and listing and disconnecting a
+member's own calendars. Staff, ops, public and webhook routes never open ``tenant_tx()``; the Content studio's own
+routes do not either, but its Calendar card relays to the CRM's calendar routes: past the grace period it still lists
+the member's calendars and disconnects them, and a new connection is refused. The pilot agency never lapses.
 
 Jobs and feeds (:func:`guard_job`, :func:`blocked`): the tenant-scoped jobs that act outward or spend money skip an
-agency past its grace period (a ``denied`` audit event, no retry): workflow tick and run, campaign tick, task digest,
-calendar push (a disconnect still removes the token), mail ingest (the forwarded copy is dropped; the agency's own
-mailbox keeps the original) and history import (the import fails ``crm_not_entitled``), Trip planner price publish
-(the agency's prices are hidden, as for a locked agency). The ICS calendar feed answers 404 ``feed_not_found``. Other
-jobs (Booking sync, intake processing, retention, exports, offboarding) keep running.
+agency past its grace period (a ``denied`` audit event at most once per agency, job kind and UTC day; no retry):
+workflow tick and run, campaign tick, task digest, calendar push (a disconnect still removes the token), mail ingest
+(the forwarded copy is dropped; the agency's own mailbox keeps the original) and history import (the import fails
+``crm_not_entitled``), Trip planner price publish (the agency's prices are hidden, as for a locked agency). The ICS
+calendar feed answers 404 ``feed_not_found``. Other jobs (Booking sync, intake processing, retention, exports,
+offboarding) keep running.
 
 Both values are admin-editable settings (crm-092), for every agency or for one: ``crm.plan.lapse_grace_days`` (int days,
 default 7) and ``crm.plan.renew_message`` ({en, vi}).
@@ -65,7 +68,9 @@ SELECT e.crm_lapsed_at, now() AS db_now
 #   /lifecycle/offboarding*  leaving AA Partner (export, then erase): the exit path stays open;
 #   GET /add-ons, POST /add-on-requests   the owner asks Adventure Asia for the CRM again (the renewal request);
 #   POST /travelers/{id}/erasure   a client's right to erasure (CLIENT_DELETE still decides who may);
-#   POST /calendar/connections/{id}/disconnect   the exit path of a third-party OAuth link (revoke the token).
+#   POST /calendar/connections/{id}/disconnect   the exit path of a third-party OAuth link (revoke the token);
+#   GET  /calendar/connections   the member's own connections (read only), so the "plan ended" page can offer that
+#                                disconnect (S299 follow-up).
 EXEMPT_ROUTES: frozenset[tuple[str, str]] = frozenset(
     {
         ("GET", "/me"),
@@ -88,6 +93,7 @@ EXEMPT_ROUTES: frozenset[tuple[str, str]] = frozenset(
         ("POST", "/add-on-requests"),
         ("POST", "/travelers/{traveler_id}/erasure"),
         ("POST", "/calendar/connections/{connection_id}/disconnect"),
+        ("GET", "/calendar/connections"),
     }
 )
 
@@ -172,13 +178,27 @@ class PlanEnded(Forbidden):
         super().__init__(CRM_NOT_ENTITLED, "this agency's CRM plan has ended")
 
 
+# A ``job_skipped`` row of this job kind already written today (UTC, the database clock) for the context's agency
+# (RLS). Served by audit_event_object_idx (tenant_id, object_kind, object_id); the bound on ``at`` prunes partitions.
+SKIPPED_TODAY_SQL = """
+SELECT EXISTS (
+  SELECT 1 FROM crm.audit_event
+   WHERE object_kind = 'plan' AND object_id = $1 AND action = 'job_skipped' AND outcome = 'denied'
+     AND at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
+)
+"""
+
+
 async def guard_job(ctx: Any, kind: str) -> None:
     """The one check of the tenant-scoped jobs that act outward or spend money (workflow tick and run, campaign tick,
     task digest, calendar push, mail ingest and history import, Trip planner price publish): past the grace period
-    the job writes a ``denied`` audit event (``job_skipped``, object the job kind, reason ``crm_not_entitled``) and
-    raises :class:`PlanEnded` inside its context (the context commits the denial). Call it inside the job's context."""
+    the job raises :class:`PlanEnded` inside its context. It writes a ``denied`` audit event (``job_skipped``, object
+    the job kind, reason ``crm_not_entitled``; the context commits it) at most once per agency, job kind and UTC day:
+    the hourly ticks and the per-connection calendar sweep would otherwise write one row per run (S299 re-review).
+    Call it inside the job's context."""
     lapse = await read(ctx.conn, ctx.tenant_id)
     if lapse is None or not lapse.ended:
         return
-    ctx.audit("job_skipped", "denied", "plan", kind, reason="crm_not_entitled")
+    if not await ctx.conn.fetchval(SKIPPED_TODAY_SQL, kind):
+        ctx.audit("job_skipped", "denied", "plan", kind, reason="crm_not_entitled")
     raise PlanEnded()

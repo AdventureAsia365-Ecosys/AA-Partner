@@ -76,6 +76,11 @@ export function connectionOf(view: CalendarConnectionsView | null, provider: Cal
   return view?.connections.find((c) => c.provider === provider) ?? null;
 }
 
+/** The CRM API path of a disconnect (the "plan ended" page sends it through the BFF: a BFF_ROUTES line of lib/bff.ts). */
+export function disconnectPath(c: Pick<CalendarConnection, "calendar_connection_id">): string {
+  return `calendar/connections/${c.calendar_connection_id}/disconnect`;
+}
+
 /** Error codes the card words itself; anything else gets the generic line. */
 export const KNOWN_ERRORS = [
   "mail_oauth_not_configured",
@@ -83,6 +88,9 @@ export const KNOWN_ERRORS = [
   "oauth_state_invalid",
   "calendar_disconnect_pending",
   "denied",
+  // AA-1189 D6: the agency's CRM plan ended past its grace period: no new connection (the list and the disconnect
+  // stay open).
+  "crm_not_entitled",
 ] as const;
 export type KnownError = (typeof KNOWN_ERRORS)[number] | "generic";
 

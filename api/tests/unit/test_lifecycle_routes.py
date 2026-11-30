@@ -96,9 +96,11 @@ def test_every_route_reaches_its_helper(owner: Any, monkeypatch: pytest.MonkeyPa
         == 422
     )
     assert client.post(f"/crm/v1/travelers/{ID}/unarchive", headers=headers).status_code == 200
-    assert client.get("/crm/v1/lifecycle/offboarding", headers=headers).json() == {
-        "offboarding": {"status": "requested"}
-    }
+    got = client.get("/crm/v1/lifecycle/offboarding", headers=headers).json()
+    # S299: the offboarding answer also carries what the "plan ended" page's panel words its steps with.
+    assert got["offboarding"] == {"status": "requested"}
+    assert {"backup_purge_days", "offboarding_cool_off_hours", "deletion_dry_run"} <= set(got)
+    assert isinstance(got["backup_purge_days"], int) and isinstance(got["deletion_dry_run"], bool)
     assert (
         client.post("/crm/v1/lifecycle/offboarding", json={"export_waived": True}, headers=headers).status_code == 201
     )
