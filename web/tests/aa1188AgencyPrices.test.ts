@@ -135,7 +135,8 @@ describe("AA prices page", () => {
   it("shows twin share, single, child and infant columns, On request for a group band and the coverage line", async () => {
     const html = await page();
     const body = text(html);
-    for (const header of ["Per person, twin share", "Single supplement", "Child", "Infant", "Suggested retail (RRP) per person"]) {
+    // S299: the table's headers are short (the full wording is in the notes and the CSV).
+    for (const header of ["Per person", "Single supp.", "Child", "Infant", "RRP per person"]) {
       expect(body).toContain(header);
     }
     expect(body).toContain("388.00 USD");
