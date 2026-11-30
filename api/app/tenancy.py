@@ -8,7 +8,7 @@ One transaction on one pooled connection:
 3. the membership check: an ``active``, not trashed ``crm.member`` row for the caller's token identity
    ``(iss, sub)`` — never an e-mail lookup (ADR 0006b decision 5). None -> 403 ``not_a_member``;
 4. ``SET LOCAL`` ``app.member_role`` (owner / agent / assistant, read by the margin RLS of later cards) and
-   ``app.actor`` (``member:<id>``, the ``created_by`` default);
+   ``app.actor`` (``member:<id>``, the ``created_by`` default); AA-1189 D6: then the CRM plan lapse (app.plan_lapse);
 5. optionally ``SET LOCAL ROLE`` to one of the four NOLOGIN readers (``crm_app`` is NOINHERIT and reaches them only
    this way, Infra rl-004). The name comes from :data:`READER_ROLES`, never from input.
 
@@ -99,7 +99,7 @@ from dataclasses import dataclass, field
 
 import asyncpg
 
-from app import tenant_gate, tenant_status
+from app import plan_lapse, tenant_gate, tenant_status
 from app.audit import INSERT_SQL, AuditEvent, current_request_id
 from app.auth import e2e_staff
 from app.auth.route_guard import Caller
@@ -407,6 +407,7 @@ async def tenant_tx(
     reader_role: str | None = None,
     action: Action | None = None,
     long: bool = False,
+    lapsed_ok: bool = False,
 ) -> AsyncIterator[TenantContext]:
     if not isinstance(tenant_id, uuid.UUID):
         raise TypeError("tenant_id must be a UUID")
@@ -420,8 +421,7 @@ async def tenant_tx(
     async with gate.slot(caller.iss, caller.sub, tenant_id, long=long), _acquire(pool) as conn, conn.transaction():
         await conn.execute("SELECT set_config('app.tenant_id', $1, true)", str(tenant_id))
         status = await conn.fetchval(TENANT_SQL, tenant_id)
-        if status is None:
-            # Unknown, trashed or another agency's id: the same answer, so ids cannot be probed.
+        if status is None:  # unknown, trashed or another agency's id: the same answer, so ids cannot be probed
             raise Forbidden("not_a_member")
         if status != "active":
             raise Forbidden("tenant_locked")
@@ -434,15 +434,15 @@ async def tenant_tx(
         gate.mark_member(caller.iss, caller.sub, tenant_id)
         await conn.execute("SELECT set_config('app.member_role', $1, true)", role)
         await conn.execute("SELECT set_config('app.actor', $1, true)", f"member:{member['member_id']}")
-        if reader_role is not None:
-            # A role name cannot be a bind parameter; READER_ROLES is a fixed allow-list checked above.
+        lapse = await plan_lapse.read(conn, tenant_id)  # AA-1189 D6: as crm_app, before a reader role
+        if reader_role is not None:  # a role name cannot be a bind parameter; READER_ROLES is a fixed allow-list
             await conn.execute(f"SET LOCAL ROLE {reader_role}")
         ctx = TenantContext(
             conn=conn, tenant_id=tenant_id, member_id=member["member_id"], member_role=role, reader_role=reader_role
         )
-        # AA-939: the role the response serializer filters for (app.margin), in this request's context.
-        current_member_role.set(role)
+        current_member_role.set(role)  # AA-939: the role the response serializer filters for (app.margin)
         try:
+            plan_lapse.refuse_if_ended(ctx, lapse, action, lapsed_ok)  # AA-1189 D6: 403 crm_not_entitled, on record
             if action is not None and not may(role, action):
                 # The permission matrix (app.permissions): refused before any work, the denial is on record.
                 ctx.audit(action.value, "denied", "permission", reason="role_forbidden")
@@ -1275,8 +1275,8 @@ async def calendar_feed_tx(
     live ``crm.calendar_feed`` row through the SELECT-only policy ``calendar_feed_token_lookup`` before any agency is
     known; then ``app.tenant_id`` = its agency (which must be active), the feed's member must still be active, and
     ``app.actor`` = ``calendar_feed:<id>`` (audit kind ``user``; the crm-027 guard lets this actor touch only the
-    feed's fetch counters). Unknown, revoked, expired or trashed token, an inactive member or a locked agency: 404
-    ``feed_not_found`` (the same answer, so tokens cannot be probed). Only ``app/calendar/public.py`` may open it."""
+    feed's fetch counters). Unknown, revoked, expired or trashed token, an inactive member, a locked or lapsed agency:
+    404 ``feed_not_found`` (one answer, so tokens cannot be probed). Only ``app/calendar/public.py`` may open it."""
     if not isinstance(token_hash_hex, str) or len(token_hash_hex) != 64:
         raise NotFound("feed_not_found")
     pending: Exception | None = None
@@ -1288,8 +1288,8 @@ async def calendar_feed_tx(
             raise NotFound("feed_not_found")
         tenant_id = row["tenant_id"]
         await conn.execute("SELECT set_config('app.tenant_id', $1, true)", str(tenant_id))
-        if await conn.fetchval(TENANT_SQL, tenant_id) != "active":
-            raise NotFound("feed_not_found")
+        if await conn.fetchval(TENANT_SQL, tenant_id) != "active" or await plan_lapse.blocked(conn, tenant_id):
+            raise NotFound("feed_not_found")  # AA-1189 D6: also an agency whose CRM plan ended past its grace
         live = await conn.fetchrow(CALENDAR_FEED_MEMBER_SQL, row["calendar_feed_id"])
         if live is None:
             raise NotFound("feed_not_found")

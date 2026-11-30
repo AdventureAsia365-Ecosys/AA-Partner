@@ -152,5 +152,6 @@ async def post_connection_disconnect(
 ) -> dict[str, Any]:
     pool = await request_pool(request)
     keys = require_keys(request.app.state.keys)
-    async with tenant_tx(pool, caller, tenant_id, action=Action.CALENDAR_FEED_MANAGE) as ctx:
+    # AA-1189 D6: open after the CRM plan ended (the exit path: revoke a third-party OAuth link).
+    async with tenant_tx(pool, caller, tenant_id, action=Action.CALENDAR_FEED_MANAGE, lapsed_ok=True) as ctx:
         return await connections.disconnect(ctx, Vault(keys, ctx), connection_id)

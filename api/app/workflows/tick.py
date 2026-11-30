@@ -49,6 +49,7 @@ from zoneinfo import ZoneInfo
 
 import asyncpg
 
+from app import plan_lapse
 from app.audit_export import registry
 from app.errors import Forbidden, NotFound, ServiceError
 from app.jobs import queue
@@ -341,6 +342,7 @@ def build_handler(keys: KeyProvider | None, now: Callable[[], datetime] = lambda
         for agency in await registry.agencies(pool):
             try:
                 async with system_tx(pool, agency.tenant_id, actor=ACTOR) as ctx:
+                    await plan_lapse.guard_job(ctx, WORKFLOW_TICK)  # AA-1189 D6: skipped like a locked agency
                     counts = await run_agency(ctx, Vault(keys, ctx), moment)
             except (Forbidden, NotFound):
                 skipped += 1

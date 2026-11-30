@@ -111,6 +111,7 @@ REQUIRED_SCHEMA_VERSIONS: tuple[str, ...] = (
     "crm-082",  # AA-1111: the admin MFA setting (contract, shipped with its reader)
     "crm-083",  # AA-1147: agency services follow the trip (supplier optional, due_at, bundled, line links; contract)
     "crm-089",  # AA-1011: crm.calendar_connection + the calendar credential providers (contract, MIG-4)
+    "crm-091",  # AA-1189 D6: crm.tenant_entitlement.crm_lapsed_at, read by tenant_tx() (contract, MIG-4)
 )
 REQUIRED_SCHEMA_VERSION = max(REQUIRED_SCHEMA_VERSIONS)
 

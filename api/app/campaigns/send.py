@@ -49,7 +49,7 @@ from typing import Any
 
 import asyncpg
 
-from app import entitlements
+from app import entitlements, plan_lapse
 from app.audit_export import registry
 from app.campaigns import audience, model
 from app.dispatch import queue as dispatch
@@ -334,6 +334,7 @@ def build_handler(keys: KeyProvider | None, links: audience.Links) -> Any:
         for agency in await registry.agencies(pool):
             try:
                 async with system_tx(pool, agency.tenant_id, actor=ACTOR) as ctx:
+                    await plan_lapse.guard_job(ctx, CAMPAIGN_TICK)  # AA-1189 D6: no send past the grace period
                     counts = await run_agency(ctx, Vault(keys, ctx), links)
             except (Forbidden, NotFound):
                 skipped += 1

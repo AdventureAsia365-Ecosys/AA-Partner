@@ -41,6 +41,7 @@ from typing import Any
 
 import asyncpg
 
+from app import plan_lapse
 from app.audit_export import registry
 from app.booking import addons as booking_addons
 from app.booking import contract
@@ -145,6 +146,7 @@ async def publish_agency(
     Booking / TripPlanner errors (a Booking refusal other than unknown_partner / forbidden included)."""
     hidden = set() if hidden is None else hidden
     async with system_tx(pool, tenant_id, actor=ACTOR) as ctx:
+        await plan_lapse.guard_job(ctx, TP_PRICE_PUBLISH)  # AA-1189 D6: Forbidden -> the agency's prices are hidden
         routed, settings, markups = await _agency_inputs(ctx)
     currency = settings.base_currency
     if not routed:

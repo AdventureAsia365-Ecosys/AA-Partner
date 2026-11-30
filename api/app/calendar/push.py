@@ -42,6 +42,7 @@ from typing import Any
 
 import asyncpg
 
+from app import plan_lapse
 from app import platform_settings as ps
 from app.audit_export import registry
 from app.calendar import events as calendar_events
@@ -195,6 +196,7 @@ async def _load(
         remove = row["status"] != "active" or not row["member_active"]
         if remove:
             return _Loaded(row, secret, True, [], None, None)
+        await plan_lapse.guard_job(ctx, CALENDAR_PUSH)  # AA-1189 D6: a removal still runs, a push does not
         desired, since, until = await desired_events(ctx, row, Limits.read(), now, runtime.web_origin)
         return _Loaded(row, secret, False, desired, since, until)
 

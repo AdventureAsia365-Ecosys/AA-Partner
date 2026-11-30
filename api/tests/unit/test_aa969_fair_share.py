@@ -386,7 +386,7 @@ def test_gate_arguments_are_checked() -> None:
 
 def _conn() -> ScriptedConn:
     conn = ScriptedConn()
-    conn.on("FROM crm.tenant", "active")
+    conn.on("FROM crm.tenant WHERE", "active")
     conn.on("FROM crm.member", {"member_id": MEMBER, "role": "agent"})
     return conn
 

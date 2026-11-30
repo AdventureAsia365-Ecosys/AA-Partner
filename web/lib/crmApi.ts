@@ -8,6 +8,7 @@ import { BFF_ROUTES, matchBff, SERVER_ONLY_ROUTES, upstreamHeaders, type Method 
 import type { WebConfig } from "./config";
 import type { DateLocale } from "./dates";
 import type { Role } from "./nav";
+import type { PlanLapse } from "./planLapse";
 import type { Session } from "./session";
 
 const API_TIMEOUT_MS = 10_000;
@@ -38,6 +39,8 @@ export interface Me {
   permissions?: { aa_tariff_view?: boolean };
   /** AA-970 (R42): the agency is on preview (crm.release.preview); absent on an older API = not on preview. */
   preview?: boolean;
+  /** AA-1189 D6: the agency's CRM plan ended (grace / ended, lib/planLapse.ts); null or absent while the plan is live. */
+  plan_lapse?: PlanLapse | null;
 }
 
 export async function crmCall<T>(

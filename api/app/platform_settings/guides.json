@@ -1024,6 +1024,38 @@
     "when": "Để nguyên trừ khi sự cố của nhà cung cấp làm sót sự kiện sau khi ngắt kết nối.",
     "example": "Với mặc định 3 lần thử, ngắt kết nối giữa lúc nhà cung cấp gặp sự cố ngắn vẫn gỡ được sự kiện ở lần thử sau."
    }
+  },
+  "crm.plan.lapse_grace_days": {
+   "en": {
+    "what": "How many days an agency keeps the whole CRM after its CRM plan ended (the CIS crm subscription is no longer trialing, active or past due). During these days every CRM page shows a banner with the end date and the renewal message. After them the CRM closes: the agency sees a \"Your CRM plan has ended\" page and can only export its data, keep its data-request log, erase a client, disconnect a calendar, leave AA Partner or ask Adventure Asia for the CRM again; its scheduled sends and syncs stop. The pilot agency and an agency that never had a live CRM plan never lose the CRM.",
+    "raise": "More days give an agency more time to renew without losing its daily work; it keeps using a CRM it no longer pays for.",
+    "lower": "Fewer days close the CRM sooner after the plan ends; 0 closes it as soon as the CRM sees the end. The agency's data is never deleted by this setting.",
+    "when": "Set the platform value to the grace the partner terms promise. Give one agency more days while a renewal is being agreed, then remove its value.",
+    "example": "With the default of 7 days, a plan that ended on 1 December keeps the CRM open until 8 December."
+   },
+   "vi": {
+    "what": "Số ngày một đại lý còn dùng toàn bộ CRM sau khi gói CRM kết thúc (gói crm trong CIS không còn ở trạng thái dùng thử, đang hoạt động hay quá hạn thanh toán). Trong những ngày này mọi trang CRM hiện một banner có ngày kết thúc và câu hướng dẫn gia hạn. Hết số ngày, CRM đóng: đại lý thấy trang \"Gói CRM đã kết thúc\" và chỉ còn xuất dữ liệu, giữ sổ yêu cầu dữ liệu, xoá dữ liệu một khách, ngắt kết nối lịch, rời AA Partner hoặc xin Adventure Asia mở lại CRM; các lượt gửi và đồng bộ tự động cũng dừng. Đại lý pilot và đại lý chưa từng có gói CRM đang hoạt động không bao giờ bị đóng CRM.",
+    "raise": "Nhiều ngày hơn cho đại lý thêm thời gian gia hạn mà không gián đoạn công việc; đại lý vẫn dùng CRM khi không còn trả phí.",
+    "lower": "Ít ngày hơn thì CRM đóng sớm hơn sau khi gói kết thúc; 0 là đóng ngay khi CRM thấy gói kết thúc. Setting này không bao giờ xoá dữ liệu của đại lý.",
+    "when": "Đặt giá trị chung bằng thời gian ân hạn mà điều khoản đối tác hứa. Cho một đại lý thêm ngày khi đang thoả thuận gia hạn, rồi bỏ giá trị riêng đó.",
+    "example": "Với mặc định 7 ngày, gói kết thúc ngày 1/12 thì CRM còn mở tới ngày 8/12."
+   }
+  },
+  "crm.plan.renew_message": {
+   "en": {
+    "what": "The sentence telling an agency how to renew the CRM, one text per language (en, vi). It shows on the banner while the grace days run and on the \"Your CRM plan has ended\" page after them.",
+    "raise": "Not a number: a longer text can name a contact person or an address, but agencies read short sentences.",
+    "lower": "Not a number: a shorter text is easier to read, but must still say whom to contact.",
+    "when": "Change it when the renewal contact changes, or give one agency its own wording (for example its account manager's name).",
+    "example": "The default English text is \"Contact Adventure Asia to renew the CRM. The agency owner can ask for it and export the agency's data from this page.\""
+   },
+   "vi": {
+    "what": "Câu hướng dẫn đại lý cách gia hạn CRM, mỗi ngôn ngữ một câu (en, vi). Câu hiện trên banner trong những ngày ân hạn và trên trang \"Gói CRM đã kết thúc\" sau đó.",
+    "raise": "Không phải con số: câu dài hơn có thể nêu tên người liên hệ hoặc địa chỉ, nhưng đại lý đọc câu ngắn tốt hơn.",
+    "lower": "Không phải con số: câu ngắn dễ đọc hơn, nhưng vẫn phải nói rõ liên hệ ai.",
+    "when": "Đổi khi người liên hệ gia hạn thay đổi, hoặc cho một đại lý câu riêng (ví dụ tên người phụ trách tài khoản).",
+    "example": "Câu tiếng Anh mặc định là \"Contact Adventure Asia to renew the CRM. The agency owner can ask for it and export the agency's data from this page.\""
+   }
   }
  }
 }
