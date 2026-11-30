@@ -15,7 +15,10 @@ unreadable row = AI on), so the agency app shows one banner instead of a failure
 (``aa_tariff_view``: the AA prices page); the API still refuses on its own. AA-970 (R42): ``preview`` is the
 agency's own value of the settings key ``crm.release.preview`` (crm-072, off by default; an AA administrator switches
 one agency on at Platform > Settings): the web shows its preview features and the preview entries of What's new only
-when it is true. It never gates privacy or price logic (``api/scripts/preview_flag_lint.py``).
+when it is true. It never gates privacy or price logic (``api/scripts/preview_flag_lint.py``). AA-1189 D6: ``/me``
+stays open when the agency's CRM plan ended past its grace period (``lapsed_ok``, :mod:`app.plan_lapse`) and answers
+``plan_lapse`` (``state`` grace / ended, the end and grace dates, the renewal message ``{en, vi}``; None while the
+plan is live), so the web shows the grace banner or the "plan ended" page instead of broken screens.
 Margin-bearing fields arrive with later cards behind the per-role serializer allow-list (design v3 §4.6).
 
 ``GET /crm/v1/memberships`` is the one route without ``X-AA-Tenant-Id``: it lists the agencies the caller belongs to
@@ -29,14 +32,14 @@ from typing import Annotated, Any
 
 from fastapi import Depends, Header, HTTPException, Request
 
-from app import entitlements
+from app import entitlements, plan_lapse
 from app import platform_settings as ps
 from app.auth.identity_config import AGENCY
 from app.auth.route_guard import Caller, class_router, current_caller
 from app.db import request_pool
 from app.llm import app_profile
 from app.permissions import Action, may
-from app.tenancy import caller_memberships, tenant_tx
+from app.tenancy import TenantContext, caller_memberships, tenant_tx
 
 router = class_router(AGENCY, tags=["agency"])
 
@@ -60,7 +63,7 @@ async def me(
 ) -> dict[str, Any]:
     """Who the caller is in this agency: the membership ``tenant_tx()`` found (ids and role, no personal data)."""
     pool = await request_pool(request)
-    async with tenant_tx(pool, caller, tenant_id, action=Action.SESSION_VIEW) as ctx:
+    async with tenant_tx(pool, caller, tenant_id, action=Action.SESSION_VIEW, lapsed_ok=True) as ctx:
         label = await ctx.conn.fetchrow(TENANT_LABEL_SQL, ctx.tenant_id)
         return {
             "tenant_id": str(ctx.tenant_id),
@@ -74,7 +77,15 @@ async def me(
             "permissions": {"aa_tariff_view": may(ctx.member_role, Action.AA_TARIFF_VIEW)},
             # AA-970: the agency is on preview (its own crm.release.preview value; a failed read = the platform value).
             "preview": bool(await ps.tenant_get(ctx.conn, ps.RELEASE_PREVIEW, ctx.tenant_id)),
+            # AA-1189 D6: the CRM plan ended (grace: a banner; ended: the "plan ended" page), None while it is live.
+            "plan_lapse": await _plan_lapse(ctx),
         }
+
+
+async def _plan_lapse(ctx: TenantContext) -> dict[str, Any] | None:
+    """AA-1189 D6: ``plan_lapse`` of ``/me`` (the same read as ``tenant_tx()``'s check, :mod:`app.plan_lapse`)."""
+    lapse = await plan_lapse.read(ctx.conn, ctx.tenant_id)
+    return None if lapse is None else lapse.payload()
 
 
 @router.get("/memberships")

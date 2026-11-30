@@ -349,6 +349,7 @@ async def test_publish_one_agency(monkeypatch: pytest.MonkeyPatch) -> None:
 
     class Ctx:
         conn = ScriptedConn()
+        tenant_id = TENANT  # AA-1189 D6: the job's plan lapse check reads the agency's projection
 
     from contextlib import asynccontextmanager
 
@@ -420,6 +421,7 @@ def _publish_fakes(monkeypatch: pytest.MonkeyPatch, *, routed: bool) -> None:
 
     class Ctx:
         conn = ScriptedConn()
+        tenant_id = TENANT  # AA-1189 D6: the job's plan lapse check reads the agency's projection
 
     @asynccontextmanager
     async def tx(*_: Any, **__: Any) -> Any:

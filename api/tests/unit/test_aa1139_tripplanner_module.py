@@ -319,7 +319,7 @@ async def test_a_planner_401_drops_the_token_and_no_config_is_unavailable() -> N
 
 def _conn(role: str = "owner") -> ScriptedConn:
     conn = ScriptedConn()
-    conn.on("FROM crm.tenant", "active")
+    conn.on("FROM crm.tenant WHERE", "active")
     conn.on("FROM crm.member", {"member_id": MEMBER, "role": role})
     return conn
 

@@ -5,7 +5,8 @@
 // when the request cannot be served: no configuration -> /signed-out, no valid access token -> /auth/refresh, no agency picked or no longer a
 // member -> the chooser (a locked agency -> the chooser with "This agency is locked by AA", AA-941). An unreachable API is returned as `apiDown` so the layout can show an error state; so is an
 // API that still answers 401 right after a refresh (`reason: "refused"`, one-shot marker in lib/hosts.ts), which
-// would otherwise loop page -> /auth/refresh -> page.
+// would otherwise loop page -> /auth/refresh -> page. AA-1189 D6: an agency whose CRM plan ended past its grace period
+// -> /plan-ended (lib/planLapse.ts).
 
 import { redirect } from "next/navigation";
 import { cache } from "react";
@@ -14,6 +15,7 @@ import type { DateLocale } from "./dates";
 import { hasRefreshMarker, withRefreshMarker } from "./hosts";
 import type { Lang } from "./i18n";
 import { isRole, type Role } from "./nav";
+import { PLAN_ENDED_PATH, planEnded } from "./planLapse";
 import { serverContext } from "./serverContext";
 import { accessValid } from "./session";
 import type { WebConfig } from "./config";
@@ -30,6 +32,13 @@ export type CrmContext =
       memberships: Membership[];
       path: string;
     };
+
+/** Where a /me answer sends the page instead: the chooser for an unknown role; AA-1189 D6: the "plan ended" page once
+ *  the CRM plan ended past its grace period. null = serve the page. */
+export function elsewhere(me: Me, back: string): string | null {
+  if (!isRole(me.member_role)) return `/select-agency?next=${back}&manual=1`;
+  return planEnded(me) ? PLAN_ENDED_PATH : null;
+}
 
 export const crmContext = cache(async (): Promise<CrmContext> => {
   const base = await serverContext();
@@ -49,7 +58,8 @@ export const crmContext = cache(async (): Promise<CrmContext> => {
     if (me.status === 403 || me.status === 409 || me.status === 400) redirect(`/select-agency?next=${back}&manual=1`);
     return { apiDown: true, reason: "down", cfg, lang: base.lang, locale: base.locale };
   }
-  if (!isRole(me.data.member_role)) redirect(`/select-agency?next=${back}&manual=1`);
+  const away = elsewhere(me.data, back);
+  if (away) redirect(away);
   const memberships = await fetchMemberships(cfg, session);
   return {
     apiDown: false,

@@ -37,6 +37,7 @@ from typing import Any
 
 import asyncpg
 
+from app import plan_lapse
 from app.documents.store import DocumentStore
 from app.errors import Invalid, NotFound
 from app.jobs import queue as jobs
@@ -219,12 +220,9 @@ def build_handler(
         if store is None or keys is None:
             raise RuntimeError("mail import not configured")  # retried
         key = object_key(tenant_id, import_id)
-        async with system_tx(pool, tenant_id, actor=ACTOR) as ctx:
-            row = await ctx.conn.fetchrow(ROW_SQL, import_id)
-            if row is None or row["status"] not in ("queued", "running"):
-                return {"mail_import_id": str(import_id), "status": "skipped"}
-            await ctx.conn.execute(RUNNING_SQL, import_id)
-            source_kind = row["source_kind"]
+        source_kind = await _start(pool, store, key, tenant_id, import_id)
+        if isinstance(source_kind, dict):  # nothing to do, or the agency's CRM plan ended (AA-1189 D6)
+            return source_kind
         try:
             data = await store.get(key)
             start = batch * SLICE
@@ -258,6 +256,26 @@ def build_handler(
         return {"mail_import_id": str(import_id), "status": "done", **_counts(counts)}
 
     return history_import
+
+
+async def _start(
+    pool: asyncpg.Pool, store: IngestStore, key: str, tenant_id: uuid.UUID, import_id: uuid.UUID
+) -> str | dict[str, Any]:
+    """Mark a queued or running import running and return its source kind, or the job's result when there is nothing
+    to do (``skipped``) or the agency's CRM plan ended past its grace period (AA-1189 D6: the import fails
+    ``crm_not_entitled``, its object is deleted, no retry)."""
+    try:
+        async with system_tx(pool, tenant_id, actor=ACTOR) as ctx:
+            await plan_lapse.guard_job(ctx, MAIL_IMPORT)
+            row = await ctx.conn.fetchrow(ROW_SQL, import_id)
+            if row is None or row["status"] not in ("queued", "running"):
+                return {"mail_import_id": str(import_id), "status": "skipped"}
+            await ctx.conn.execute(RUNNING_SQL, import_id)
+            return str(row["source_kind"])
+    except plan_lapse.PlanEnded:
+        await _finish(pool, tenant_id, import_id, "failed", plan_lapse.CRM_NOT_ENTITLED)
+        await store.delete(key)
+        return {"mail_import_id": str(import_id), "status": "failed", "reason_code": plan_lapse.CRM_NOT_ENTITLED}
 
 
 def _counts(counts: dict[str, int]) -> dict[str, int]:

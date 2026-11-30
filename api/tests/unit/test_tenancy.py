@@ -23,7 +23,7 @@ CALLER = Caller("agency", "partner", "partner-web", PARTNER_ISSUER, SUB, ())
 
 def _conn(status: str | None = "active", member: dict | None = None) -> ScriptedConn:
     conn = ScriptedConn()
-    conn.on("FROM crm.tenant", status)
+    conn.on("FROM crm.tenant WHERE", status)
     conn.on("FROM crm.member", member if member is not None else {"member_id": MEMBER, "role": "agent"})
     return conn
 
@@ -35,7 +35,7 @@ async def test_sets_the_tenant_first_then_checks_membership_then_role_and_actor(
         assert (ctx.tenant_id, ctx.member_id, ctx.member_role) == (TENANT, MEMBER, "agent")
     sqls = [flat for flat, _ in conn.calls]
     assert sqls[0].startswith("SELECT set_config('app.tenant_id', $1, true)")
-    assert "FROM crm.tenant" in sqls[1] and "FROM crm.member" in sqls[2]
+    assert "FROM crm.tenant WHERE" in sqls[1] and "FROM crm.member" in sqls[2]
     assert conn.calls[0][1] == (str(TENANT),)
     assert conn.sql("FROM crm.member")[0] == (TENANT, PARTNER_ISSUER, SUB)
     assert conn.sql("'app.member_role'") == [("agent",)]
@@ -54,7 +54,7 @@ async def test_unknown_or_locked_agency_is_refused(status: str | None, detail: s
 
 @pytest.mark.asyncio
 async def test_no_membership_is_refused_before_any_role_is_set() -> None:
-    conn = ScriptedConn().on("FROM crm.tenant", "active")
+    conn = ScriptedConn().on("FROM crm.tenant WHERE", "active")
     with pytest.raises(Forbidden, match="not_a_member"):
         async with tenant_tx(conn, CALLER, TENANT):
             pass
@@ -100,7 +100,7 @@ def test_me_route_goes_through_tenant_tx(entitled: bool) -> None:
     conn = _conn(member={"member_id": MEMBER, "role": "owner"})
     conn.on("SELECT display_name, default_locale", {"display_name": "Lữ hành Sen Vàng", "default_locale": "vi-VN"})
     # AA-1036: the app switcher's answer, read from the CIS projection (app.entitlements.crm_entitled).
-    conn.on("FROM crm.tenant_entitlement", entitled)
+    conn.on("SELECT NOT (projected_at IS NOT NULL", entitled)
     app = create_app(settings, FakeDatabase(conn, settings), pools.verifier(settings))
     headers = {"Authorization": f"Bearer {pools.partner_web()}"}
     with TestClient(app) as c:
@@ -118,6 +118,7 @@ def test_me_route_goes_through_tenant_tx(entitled: bool) -> None:
         "ai_paused": False,  # no crm.llm_app_profile row: AI on
         "permissions": {"aa_tariff_view": True},  # AA-1030: the owner sees the AA prices page
         "preview": False,  # AA-970: no agency value of crm.release.preview, the compiled default (off)
+        "plan_lapse": None,  # AA-1189 D6: no lapse row, the plan is live
     }
     assert conn.sql("projected_at IS NOT NULL AND plan = 'free'") == [()]
 
@@ -129,7 +130,7 @@ def test_me_says_when_aa_paused_ai_for_the_whole_crm(enabled: bool) -> None:
     settings = pools.settings()
     conn = _conn(member={"member_id": MEMBER, "role": "owner"})
     conn.on("SELECT display_name, default_locale", {"display_name": "Lữ hành Sen Vàng", "default_locale": "vi-VN"})
-    conn.on("FROM crm.tenant_entitlement", True)
+    conn.on("SELECT NOT (projected_at IS NOT NULL", True)
     conn.on(
         "FROM crm.llm_app_profile WHERE app = 'crm'",
         {"ai_enabled": enabled, "bulk_paused": False, "default_daily_budget_usd": None,
@@ -152,7 +153,7 @@ def test_me_says_which_roles_see_the_aa_tariff(role: str, tariff: bool) -> None:
     settings = pools.settings()
     conn = _conn(member={"member_id": MEMBER, "role": role})
     conn.on("SELECT display_name, default_locale", {"display_name": "Invented Lotus Travel", "default_locale": "en-AU"})
-    conn.on("FROM crm.tenant_entitlement", True)
+    conn.on("SELECT NOT (projected_at IS NOT NULL", True)
     app = create_app(settings, FakeDatabase(conn, settings), pools.verifier(settings))
     headers = {"Authorization": f"Bearer {pools.partner_web()}", "X-AA-Tenant-Id": str(TENANT)}
     with TestClient(app) as c:
@@ -163,7 +164,7 @@ def test_me_says_which_roles_see_the_aa_tariff(role: str, tariff: bool) -> None:
 def test_me_for_a_non_member_is_403() -> None:
     pools = LocalPools()
     settings = pools.settings()
-    conn = ScriptedConn().on("FROM crm.tenant", "active")
+    conn = ScriptedConn().on("FROM crm.tenant WHERE", "active")
     app = create_app(settings, FakeDatabase(conn, settings), pools.verifier(settings))
     with TestClient(app) as c:
         r = c.get(
@@ -374,7 +375,7 @@ def test_me_says_whether_the_agency_is_on_preview(stored: str | None, preview: b
     settings = pools.settings()
     conn = _conn(member={"member_id": MEMBER, "role": "agent"})
     conn.on("SELECT display_name, default_locale", {"display_name": "Invented Lotus Travel", "default_locale": "en-AU"})
-    conn.on("FROM crm.tenant_entitlement", True)
+    conn.on("SELECT NOT (projected_at IS NOT NULL", True)
     rows = [] if stored is None else [{"key": ps.RELEASE_PREVIEW, "value_text": stored, "version": 2}]
     conn.on("FROM crm.setting_value v", rows)
     app = create_app(settings, FakeDatabase(conn, settings), pools.verifier(settings))

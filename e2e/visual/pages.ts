@@ -58,6 +58,7 @@ export const PAGES: VisualPage[] = [
   crm("bookings", "/bookings"),
   crm("aa-tariff", "/aa-tariff"),
   crm("aa-bookings", "/aa-bookings"), // AA-1068: Bookings with AA (reads AA live; the copy when AA is down)
+  crm("plan-ended", "/plan-ended"), // AA-1189 D6: the "CRM plan ended" card (a live plan: "the CRM is open again")
   crm("payments", "/payments"),
   crm("commissions", "/commissions"),
   crm("partners", "/partners"), // AA-1071

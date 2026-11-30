@@ -139,6 +139,10 @@ CALENDAR_PUSH_WINDOW_DAYS = "crm.calendar_push.window_days"
 CALENDAR_PUSH_PAST_DAYS = "crm.calendar_push.past_days"
 CALENDAR_PUSH_BATCH_SIZE = "crm.calendar_push.batch_size"
 CALENDAR_PUSH_MAX_ATTEMPTS = "crm.calendar_push.max_attempts"
+# AA-1189 D6 (crm-092): the days an agency keeps the CRM after its CRM plan ended, and the renewal message the grace
+# banner and the "plan ended" page show; read by app/plan_lapse.py.
+PLAN_LAPSE_GRACE_DAYS = "crm.plan.lapse_grace_days"
+PLAN_RENEW_MESSAGE = "crm.plan.renew_message"
 
 # The platform ranges of the agency-owner settings: (new-agency default, lowest an owner may pick, highest). The
 # registry service refuses a change that would break min <= default <= max (422 range_inconsistent);

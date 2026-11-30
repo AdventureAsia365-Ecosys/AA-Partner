@@ -882,7 +882,7 @@ async def test_ses_mailer_sends_as_the_aa_sender_through_the_configuration_set()
 # ── tenancy: the matrix in tenant_tx, invitation_tx ──────────────────────────────────────────────
 def _member_conn(role: str) -> ScriptedConn:
     conn = ScriptedConn()
-    conn.on("FROM crm.tenant", "active")
+    conn.on("FROM crm.tenant WHERE", "active")
     conn.on("FROM crm.member", {"member_id": MEMBER, "role": role})
     return conn
 
@@ -920,7 +920,7 @@ async def test_invitation_tx_finds_the_row_by_hash_then_sets_the_agency() -> Non
             "expired": False,
         },
     )
-    conn.on("FROM crm.tenant", "active")
+    conn.on("FROM crm.tenant WHERE", "active")
     async with invitation_tx(conn, digest) as (ctx, invitation):  # type: ignore[arg-type]
         assert invitation.invitation_id == INV and ctx.actor == f"invitation:{INV}"
         ctx.audit("invitation_claim", "allowed", "member_invitation", str(INV))
@@ -937,7 +937,7 @@ async def test_invitation_tx_finds_the_row_by_hash_then_sets_the_agency() -> Non
     locked = (
         ScriptedConn()
         .on("FROM crm.member_invitation", {"invitation_id": INV, "tenant_id": TENANT})
-        .on("FROM crm.tenant", "locked")
+        .on("FROM crm.tenant WHERE", "locked")
     )
     with pytest.raises(NotFound):
         async with invitation_tx(locked, digest):  # type: ignore[arg-type]
@@ -959,7 +959,7 @@ async def test_invitation_tx_locks_the_row_once_the_agency_is_set() -> None:
         "email_enc": b"x",
         "expired": False,
     }
-    conn = ScriptedConn().on("FROM crm.member_invitation", row).on("FROM crm.tenant", "active")
+    conn = ScriptedConn().on("FROM crm.member_invitation", row).on("FROM crm.tenant WHERE", "active")
     async with invitation_tx(conn, digest):  # type: ignore[arg-type]
         pass
     flat = [sql for sql, _ in conn.calls]
@@ -967,7 +967,7 @@ async def test_invitation_tx_locks_the_row_once_the_agency_is_set() -> None:
     agency = next(i for i, sql in enumerate(flat) if "'app.tenant_id'" in sql)
     assert agency < lock and conn.calls[lock][1] == (INV,)
     # The row is gone (revoked and trashed meanwhile, or another agency): 404 like an unknown token.
-    gone = ScriptedConn().on("FOR UPDATE", None).on("token_hash = decode", row).on("FROM crm.tenant", "active")
+    gone = ScriptedConn().on("FOR UPDATE", None).on("token_hash = decode", row).on("FROM crm.tenant WHERE", "active")
     with pytest.raises(NotFound):
         async with invitation_tx(gone, digest):  # type: ignore[arg-type]
             pass
@@ -975,7 +975,7 @@ async def test_invitation_tx_locks_the_row_once_the_agency_is_set() -> None:
 
 @pytest.mark.asyncio
 async def test_system_and_platform_contexts_take_their_own_actors_only() -> None:
-    conn = ScriptedConn().on("FROM crm.tenant", "active")
+    conn = ScriptedConn().on("FROM crm.tenant WHERE", "active")
     with pytest.raises(ValueError, match="system actor"):
         async with tenancy.system_tx(conn, TENANT, actor="platform:staff"):  # type: ignore[arg-type]
             pass
@@ -997,12 +997,12 @@ async def test_platform_tx_takes_the_statuses_the_call_may_meet() -> None:
     """AA-941: default active only; a missing agency is 404 tenant_not_found, a refused status 409."""
     for status, cls, code in ((None, NotFound, "tenant_not_found"), ("locked", Conflict, "tenant_locked"),
                               ("offboarding", Conflict, "tenant_status")):  # fmt: skip
-        conn = ScriptedConn().on("FROM crm.tenant", status)
+        conn = ScriptedConn().on("FROM crm.tenant WHERE", status)
         with raises(cls, code):
             async with tenancy.platform_tx(conn, TENANT, actor="platform:staff"):  # type: ignore[arg-type]
                 pass
         assert not conn.sql("'app.actor'")
-    conn = ScriptedConn().on("FROM crm.tenant", "offboarded")
+    conn = ScriptedConn().on("FROM crm.tenant WHERE", "offboarded")
     async with tenancy.platform_tx(conn, TENANT, actor="platform:s", statuses=tenancy.TENANT_STATUSES) as ctx:  # type: ignore[arg-type]
         assert ctx.status == "offboarded"
     for bad in (frozenset(), frozenset({"trashed"})):
@@ -1011,7 +1011,7 @@ async def test_platform_tx_takes_the_statuses_the_call_may_meet() -> None:
                 pass
     # A job's context keeps its 403 answers.
     with raises(Forbidden, "tenant_locked"):
-        async with tenancy.system_tx(ScriptedConn().on("FROM crm.tenant", "locked"), TENANT, actor="job:x"):  # type: ignore[arg-type]
+        async with tenancy.system_tx(ScriptedConn().on("FROM crm.tenant WHERE", "locked"), TENANT, actor="job:x"):  # type: ignore[arg-type]
             pass
     with raises(Forbidden, "not_a_member"):
         async with tenancy.system_tx(ScriptedConn(), TENANT, actor="job:x"):  # type: ignore[arg-type]
@@ -1064,7 +1064,7 @@ async def test_invitation_tx_commits_denials_and_reraises() -> None:
             "expired": False,
         },
     )
-    conn.on("FROM crm.tenant", "active")
+    conn.on("FROM crm.tenant WHERE", "active")
     with pytest.raises(Forbidden):
         async with invitation_tx(conn, digest) as (ctx, _):  # type: ignore[arg-type]
             ctx.audit("invitation_accept", "denied", "member_invitation", str(INV))

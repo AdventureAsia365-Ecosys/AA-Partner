@@ -101,5 +101,5 @@ async def export_audit_events(
 @router.post("/audit/sign-in")
 async def record_sign_in(request: Request, caller: CallerDep, tenant_id: TenantDep) -> dict[str, Any]:
     pool = await request_pool(request)
-    async with tenant_tx(pool, caller, tenant_id, action=Action.SESSION_VIEW) as ctx:
+    async with tenant_tx(pool, caller, tenant_id, action=Action.SESSION_VIEW, lapsed_ok=True) as ctx:
         return audit_log.record_sign_in(ctx)

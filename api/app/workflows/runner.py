@@ -13,7 +13,9 @@ from typing import Any
 
 import asyncpg
 
+from app import plan_lapse
 from app.errors import Forbidden, NotFound
+from app.jobs.kinds import WORKFLOW_RUN
 from app.jobs.queue import Job
 from app.jobs.worker import Handler, PermanentError
 from app.tenancy import system_tx
@@ -36,6 +38,7 @@ def build_handler(keys: KeyProvider | None) -> Handler:
             raise RuntimeError("key provider not configured")  # retried; the health check reports it
         try:
             async with system_tx(pool, tenant_id, actor=engine.ACTOR) as ctx:
+                await plan_lapse.guard_job(ctx, WORKFLOW_RUN)  # AA-1189 D6: past the grace period nothing runs
                 return await engine.advance(ctx, Vault(keys, ctx), run_id)
         except DecryptionDenied as exc:
             raise PermanentError(type(exc).__name__) from None

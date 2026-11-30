@@ -16,7 +16,9 @@ from typing import Any
 
 import asyncpg
 
+from app import plan_lapse
 from app.errors import Forbidden, NotFound
+from app.jobs.kinds import TASK_DIGEST
 from app.jobs.queue import Job
 from app.jobs.worker import Handler, PermanentError
 from app.members.mail import task_digest_message
@@ -59,6 +61,7 @@ def build_handler(mail_runtime: Any) -> Handler:
             return {"sent_count": 0, "reason_code": "mail_not_configured"}
         try:
             async with system_tx(pool, tenant_id, actor=ACTOR) as ctx:
+                await plan_lapse.guard_job(ctx, TASK_DIGEST)  # AA-1189 D6: no digest past the grace period
                 if not await ctx.conn.fetchval(ENABLED_SQL):
                     return {"sent_count": 0, "reason_code": "digest_off"}
                 tz = await wf_facts.timezone(ctx)

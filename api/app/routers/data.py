@@ -75,7 +75,7 @@ class CloseIn(_Body):
 @router.get("/data/exports")
 async def get_exports(request: Request, caller: CallerDep, tenant_id: TenantDep) -> dict[str, Any]:
     pool = await request_pool(request)
-    async with tenant_tx(pool, caller, tenant_id, action=Action.DATA_SETTINGS) as ctx:
+    async with tenant_tx(pool, caller, tenant_id, action=Action.DATA_SETTINGS, lapsed_ok=True) as ctx:
         return await exports.list_exports(ctx)
 
 
@@ -83,7 +83,7 @@ async def get_exports(request: Request, caller: CallerDep, tenant_id: TenantDep)
 async def post_export(request: Request, caller: CallerDep, tenant_id: TenantDep, body: ExportIn) -> dict[str, Any]:
     pool = await request_pool(request)
     action = Action.AGENCY_EXPORT if body.scope == "tenant" else Action.CLIENT_EXPORT
-    async with tenant_tx(pool, caller, tenant_id, action=action) as ctx:
+    async with tenant_tx(pool, caller, tenant_id, action=action, lapsed_ok=True) as ctx:
         return await exports.request(ctx, body.scope, body.traveler_id, data_request_id=body.data_request_id)
 
 
@@ -92,7 +92,7 @@ async def post_export_link(
     request: Request, caller: CallerDep, tenant_id: TenantDep, export_id: uuid.UUID
 ) -> dict[str, Any]:
     pool = await request_pool(request)
-    async with tenant_tx(pool, caller, tenant_id, action=Action.AGENCY_EXPORT) as ctx:
+    async with tenant_tx(pool, caller, tenant_id, action=Action.AGENCY_EXPORT, lapsed_ok=True) as ctx:
         return await exports.create_link(ctx, export_id, request.app.state.documents)
 
 
@@ -106,7 +106,7 @@ async def get_export_download(
 ) -> Response:
     pool = await request_pool(request)
     keys = require_keys(request.app.state.keys)
-    async with tenant_tx(pool, caller, tenant_id, action=Action.AGENCY_EXPORT) as ctx:
+    async with tenant_tx(pool, caller, tenant_id, action=Action.AGENCY_EXPORT, lapsed_ok=True) as ctx:
         content, name, digest = await exports.download(
             ctx, Vault(keys, ctx), request.app.state.documents, export_id, token
         )
@@ -124,14 +124,14 @@ async def get_export_download(
 @router.get("/data/requests")
 async def get_requests(request: Request, caller: CallerDep, tenant_id: TenantDep) -> dict[str, Any]:
     pool = await request_pool(request)
-    async with tenant_tx(pool, caller, tenant_id, action=Action.DATA_SETTINGS) as ctx:
+    async with tenant_tx(pool, caller, tenant_id, action=Action.DATA_SETTINGS, lapsed_ok=True) as ctx:
         return await requests.list_requests(ctx)
 
 
 @router.post("/data/requests", status_code=201)
 async def post_request(request: Request, caller: CallerDep, tenant_id: TenantDep, body: RequestIn) -> dict[str, Any]:
     pool = await request_pool(request)
-    async with tenant_tx(pool, caller, tenant_id, action=Action.DATA_SETTINGS) as ctx:
+    async with tenant_tx(pool, caller, tenant_id, action=Action.DATA_SETTINGS, lapsed_ok=True) as ctx:
         return await requests.create(
             ctx,
             kind=body.kind,
@@ -147,7 +147,7 @@ async def post_request_extend(
     request: Request, caller: CallerDep, tenant_id: TenantDep, data_request_id: uuid.UUID, body: ExtendIn
 ) -> dict[str, Any]:
     pool = await request_pool(request)
-    async with tenant_tx(pool, caller, tenant_id, action=Action.DATA_SETTINGS) as ctx:
+    async with tenant_tx(pool, caller, tenant_id, action=Action.DATA_SETTINGS, lapsed_ok=True) as ctx:
         return await requests.extend(ctx, data_request_id, body.due_on)
 
 
@@ -156,5 +156,5 @@ async def post_request_close(
     request: Request, caller: CallerDep, tenant_id: TenantDep, data_request_id: uuid.UUID, body: CloseIn
 ) -> dict[str, Any]:
     pool = await request_pool(request)
-    async with tenant_tx(pool, caller, tenant_id, action=Action.DATA_SETTINGS) as ctx:
+    async with tenant_tx(pool, caller, tenant_id, action=Action.DATA_SETTINGS, lapsed_ok=True) as ctx:
         return await requests.close(ctx, data_request_id, body.status, body.outcome)

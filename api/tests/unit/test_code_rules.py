@@ -75,6 +75,8 @@ DB_MODULES = frozenset(
         "app/campaigns/link_tx.py",
         # AA-1189 D1: a Content studio member's audit context (tenancy's status read and audit writer, no CRM member)
         "app/cis/studio_audit.py",
+        # AA-1189 D6: the agency's CRM plan lapse, read by tenant_tx() on its own connection (the agency's context)
+        "app/plan_lapse.py",
     }
 )
 # The only modules that may open the platform context provisioning_tx() (no membership check): agency creation and the

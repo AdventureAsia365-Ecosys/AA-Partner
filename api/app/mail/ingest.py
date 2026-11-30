@@ -47,6 +47,7 @@ from typing import Any
 
 import asyncpg
 
+from app import plan_lapse
 from app.documents.service import CONTENT_TYPES, MAX_BYTES, object_key, sniff
 from app.documents.store import DocumentStore
 from app.errors import NotFound
@@ -351,8 +352,7 @@ async def _one(
         await _drop(store, key, "spam_or_virus", counts)
         return True
     try:
-        async with ingest_tx(pool, mail.local_part) as (ctx, address):
-            outcome = await ingest_one(ctx, Vault(keys, ctx), documents, address, mail)
+        outcome = await _ingest(pool, keys, documents, mail)
     except NotFound as exc:
         if exc.code != "address_not_found":
             return await _failed(store, item, now, "store", exc.code, counts)
@@ -363,6 +363,19 @@ async def _one(
     await store.delete(key)
     counts[outcome] += 1
     return True
+
+
+async def _ingest(pool: asyncpg.Pool, keys: KeyProvider, documents: DocumentStore | None, mail: Any) -> str:
+    """One parsed mail into its agency (the outcome). AA-1189 D6: an agency whose CRM plan ended past its grace period
+    gets nothing: ``dropped`` (card R, like an unknown address; the agency's own mailbox keeps the original)."""
+    try:
+        async with ingest_tx(pool, mail.local_part) as (ctx, address):
+            await plan_lapse.guard_job(ctx, MAIL_INGEST)
+            return await ingest_one(ctx, Vault(keys, ctx), documents, address, mail)
+    except plan_lapse.PlanEnded:
+        DROPPED.add()
+        log.info("mail_ingest_dropped reason=crm_not_entitled")
+        return "dropped"
 
 
 async def _failed(

@@ -288,7 +288,8 @@ async def post_erasure(
     pool = await request_pool(request)
     keys = require_keys(request.app.state.keys)
     store = request.app.state.documents
-    async with tenant_tx(pool, caller, tenant_id, action=Action.CLIENT_DELETE) as ctx:
+    # AA-1189 D6: open after the CRM plan ended (a client's right to erasure; CLIENT_DELETE still decides who).
+    async with tenant_tx(pool, caller, tenant_id, action=Action.CLIENT_DELETE, lapsed_ok=True) as ctx:
         return await subject.erase_client(
             ctx,
             Vault(keys, ctx),
@@ -303,7 +304,7 @@ async def post_erasure(
 @router.get("/lifecycle/offboarding")
 async def get_offboarding(request: Request, caller: CallerDep, tenant_id: TenantDep) -> dict[str, Any]:
     pool = await request_pool(request)
-    async with tenant_tx(pool, caller, tenant_id, action=Action.AGENCY_EXPORT) as ctx:
+    async with tenant_tx(pool, caller, tenant_id, action=Action.AGENCY_EXPORT, lapsed_ok=True) as ctx:
         if ctx.member_role != "owner":
             ctx.audit("view", "denied", "erasure_request", reason="owner_only")
             raise Forbidden("owner_only", "only the agency owner sees the offboarding")
@@ -313,7 +314,7 @@ async def get_offboarding(request: Request, caller: CallerDep, tenant_id: Tenant
 @router.post("/lifecycle/offboarding", status_code=201)
 async def post_offboarding(request: Request, caller: CallerDep, tenant_id: TenantDep, body: OffboardingIn) -> dict:
     pool = await request_pool(request)
-    async with tenant_tx(pool, caller, tenant_id, action=Action.AGENCY_EXPORT) as ctx:
+    async with tenant_tx(pool, caller, tenant_id, action=Action.AGENCY_EXPORT, lapsed_ok=True) as ctx:
         return await offboarding.request(ctx, export_waived=body.export_waived)
 
 
@@ -322,7 +323,7 @@ async def post_offboarding_cancel(
     request: Request, caller: CallerDep, tenant_id: TenantDep, request_id: uuid.UUID
 ) -> dict[str, Any]:
     pool = await request_pool(request)
-    async with tenant_tx(pool, caller, tenant_id, action=Action.AGENCY_EXPORT) as ctx:
+    async with tenant_tx(pool, caller, tenant_id, action=Action.AGENCY_EXPORT, lapsed_ok=True) as ctx:
         return await offboarding.cancel(ctx, request_id, request.app.state.documents)
 
 
@@ -332,7 +333,7 @@ async def get_offboarding_export(
 ) -> Response:
     pool = await request_pool(request)
     keys = require_keys(request.app.state.keys)
-    async with tenant_tx(pool, caller, tenant_id, action=Action.AGENCY_EXPORT) as ctx:
+    async with tenant_tx(pool, caller, tenant_id, action=Action.AGENCY_EXPORT, lapsed_ok=True) as ctx:
         content = await offboarding.download(ctx, Vault(keys, ctx), request.app.state.documents, request_id)
     return Response(
         content=content,
@@ -350,7 +351,7 @@ async def post_offboarding_erase(
 ) -> dict[str, Any]:
     pool = await request_pool(request)
     require_keys(request.app.state.keys)  # the erase ends with the crypto-shred: no provider, no start
-    async with tenant_tx(pool, caller, tenant_id, action=Action.AGENCY_EXPORT) as ctx:
+    async with tenant_tx(pool, caller, tenant_id, action=Action.AGENCY_EXPORT, lapsed_ok=True) as ctx:
         return await offboarding.confirm_erase(
             ctx,
             request_id,
@@ -366,5 +367,5 @@ async def post_offboarding_accept(
 ) -> dict[str, Any]:
     """AA-941: the owner confirms an agency export or deletion request AA raised (decline = ``/cancel``)."""
     pool = await request_pool(request)
-    async with tenant_tx(pool, caller, tenant_id, action=Action.AGENCY_EXPORT) as ctx:
+    async with tenant_tx(pool, caller, tenant_id, action=Action.AGENCY_EXPORT, lapsed_ok=True) as ctx:
         return await offboarding.accept(ctx, request_id, export_waived=body.export_waived)

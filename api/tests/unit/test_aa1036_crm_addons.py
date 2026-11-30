@@ -256,7 +256,7 @@ async def test_too_many_requests_carries_cis_retry_after() -> None:
 
 def _conn(role: str = "owner") -> ScriptedConn:
     conn = ScriptedConn()
-    conn.on("FROM crm.tenant", "active")
+    conn.on("FROM crm.tenant WHERE", "active")
     conn.on("FROM crm.member", {"member_id": MEMBER, "role": role})
     return conn
 

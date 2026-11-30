@@ -9,6 +9,7 @@
 // owner (S269: a CRM-only owner has no studio; lib/addOns.ts).
 // AA-963 (CRM-32): the global search config (GET search/config: off by default per agency, the kinds the member may
 // see); Content pieces join the search only when CIS lists this agency among the person's studios ("yes").
+// AA-1189 D6: the amber "CRM plan ended" banner while the grace days run (/me plan_lapse, lib/planLapse.ts).
 // AA-1129 (P3): every CRM page sits inside the kit I18nProvider (the studio's fixed-language provider, StudioLang), so
 // kit core text (DataTable "Columns", "1-4 of 4", "10 / page", Field hints) follows the person's language like the
 // CRM's own dictionary does. Before, kit core fell back to English on every CRM page in VI.
@@ -29,6 +30,7 @@ import { CrmShell } from "@/app/_kit/local/CrmShell";
 import { StudioLang as AppLang } from "@/app/_kit/local/studio/StudioLang";
 import { plannerHref } from "@/lib/apps";
 import { AiPausedBanner } from "@/components/ai/AiPausedBanner";
+import { PlanGraceBanner } from "@/components/plan/PlanGraceBanner";
 import { shellSearch } from "@/lib/searchServer";
 
 export const dynamic = "force-dynamic";
@@ -88,6 +90,7 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
         {recovery && <RecoveryBanner recovery={recovery} lang={ctx.lang} locale={ctx.locale} />}
         {down.length > 0 && <MailboxBanner lang={ctx.lang} />}
         {ctx.me.ai_paused === true && <AiPausedBanner lang={ctx.lang} />}
+        <PlanGraceBanner me={ctx.me} lang={ctx.lang} locale={ctx.locale} role={ctx.role} />
         {children}
       </CrmShell>
     </AppLang>

@@ -46,6 +46,9 @@ The projection (:func:`projection`, one :func:`app.tenancy.entitlement_feed_tx` 
   new one (audit ``ai_budget_follows_plan``); a budget the owner chose otherwise stays (the new ceiling still caps it);
 - ``tp_crm_leads`` (crm-047, AA-1038): both ``tp.hosted`` and ``crm.core`` are entitled, the two keys CIS 390 resolves
   a TripPlanner tenant's ``lead_channel`` crm from; ``crm_tp_lead_pull`` calls TripPlanner only for these agencies;
+- ``crm_lapsed_at`` (crm-091, AA-1189 D6): stamped only when a projected live plan (core / pro) becomes ``free`` (kept
+  while the plan stays free, cleared when it is live again); an agency that never had a projected live plan never
+  lapses. After the grace period ``tenant_tx()`` refuses the CRM (:mod:`app.plan_lapse`);
 - ``projected_at`` = now; an unchanged projection writes nothing;
 - adoption guard: an agency never projected before (``projected_at`` NULL: what the L1 console wrote) whose CIS account
   has no ``crm`` subscription in any status keeps its plan, seats and features (outcome ``awaiting_cis``, logged): CIS
@@ -125,16 +128,24 @@ AI_BUDGET_CEILING = Decimal("10000")  # technical-constant: the crm-076 column C
 HELD = frozenset({"active", "locked"})
 
 ENTITLEMENT_SQL = (
-    "SELECT plan, member_limit, allowed_features, projected_at, tp_crm_leads, ai_budget_usd FROM crm.tenant_entitlement"
-    " WHERE deleted_at IS NULL"
+    "SELECT plan, member_limit, allowed_features, projected_at, tp_crm_leads, ai_budget_usd, crm_lapsed_at"
+    " FROM crm.tenant_entitlement WHERE deleted_at IS NULL"
 )
+# AA-1189 D6 (crm-091): crm_lapsed_at is stamped only when a projected live plan (core / pro, projected_at set) becomes
+# free, kept while the plan stays free, NULL otherwise (a new row, a row that was never live; the crm-091 trigger
+# clears it on any plan but free). The old row's values in DO UPDATE are the table's (crm.tenant_entitlement.*).
 UPSERT_SQL = """
 INSERT INTO crm.tenant_entitlement (plan, member_limit, allowed_features, projected_at, tp_crm_leads, ai_budget_usd)
 VALUES ($1, $2, $3::text[], now(), $4, $5)
 ON CONFLICT (tenant_id) DO UPDATE
    SET plan = EXCLUDED.plan, member_limit = EXCLUDED.member_limit, allowed_features = EXCLUDED.allowed_features,
        projected_at = EXCLUDED.projected_at, tp_crm_leads = EXCLUDED.tp_crm_leads,
-       ai_budget_usd = EXCLUDED.ai_budget_usd
+       ai_budget_usd = EXCLUDED.ai_budget_usd,
+       crm_lapsed_at = CASE
+           WHEN EXCLUDED.plan <> 'free' THEN NULL
+           WHEN crm.tenant_entitlement.crm_lapsed_at IS NOT NULL THEN crm.tenant_entitlement.crm_lapsed_at
+           WHEN crm.tenant_entitlement.plan <> 'free' AND crm.tenant_entitlement.projected_at IS NOT NULL THEN now()
+       END
 """
 # AA-1126 L3: the owner's budget follows the plan while it still equals the previous plan budget (or the default).
 FOLLOW_PLAN_SQL = (
@@ -146,6 +157,15 @@ SET_PILOT_SQL = "UPDATE crm.tenant SET is_pilot = $2 WHERE tenant_id = $1"
 SET_REAL_SQL = "UPDATE crm.tenant SET is_synthetic = false WHERE tenant_id = $1 AND is_synthetic"
 SET_LOCK_SQL = "UPDATE crm.tenant SET status = 'locked', lock_source = 'cis_tenant' WHERE tenant_id = $1"
 UNLOCK_SQL = "UPDATE crm.tenant SET status = 'active' WHERE tenant_id = $1"
+
+
+FIELDS = ("plan", "member_limit", "allowed_features", "tp_crm_leads", "ai_budget_usd")
+
+
+def _projected_fields(row: Any, plan: str) -> tuple[str, ...]:
+    """The audited fields of a projection; ``crm_lapsed_at`` too when a projected live plan becomes free (AA-1189)."""
+    ended = row is not None and row.get("projected_at") is not None and row.get("plan") != "free" and plan == "free"
+    return (*FIELDS, "crm_lapsed_at") if ended else FIELDS
 
 
 class AccountError(ValueError):
@@ -367,7 +387,7 @@ async def _apply_in(ctx: SystemContext, wanted: Projection, counts: RunCounts) -
         )
         ctx.audit(
             "entitlements_projected", "allowed", "tenant_entitlement", str(ctx.tenant_id),
-            fields=("plan", "member_limit", "allowed_features", "tp_crm_leads", "ai_budget_usd"), reason="cis_account",
+            fields=_projected_fields(row, wanted.plan), reason="cis_account",
         )  # fmt: skip
         await _follow_plan_budget(ctx, row, wanted.ai_budget_usd)
     tenant = await ctx.conn.fetchrow(TENANT_LOCK_SQL, ctx.tenant_id)

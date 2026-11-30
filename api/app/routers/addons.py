@@ -89,7 +89,7 @@ def _refused(exc: cis_addons.AddOnsRefused) -> ServiceError:
 @router.get("/add-ons")
 async def get_add_ons(request: Request, caller: CallerDep, tenant_id: TenantDep) -> JSONResponse:
     pool = await request_pool(request)
-    async with tenant_tx(pool, caller, tenant_id, action=Action.PLAN_VIEW):
+    async with tenant_tx(pool, caller, tenant_id, action=Action.PLAN_VIEW, lapsed_ok=True):
         pass  # the membership and the role; nothing is read here
     try:
         body = await cis_addons.list_add_ons(_cis(request), tenant_id)
@@ -105,7 +105,7 @@ async def post_add_on_request(
     request: Request, caller: CallerDep, tenant_id: TenantDep, body: AddOnRequestIn
 ) -> JSONResponse:
     pool = await request_pool(request)
-    async with tenant_tx(pool, caller, tenant_id, action=Action.ADDON_REQUEST) as ctx:
+    async with tenant_tx(pool, caller, tenant_id, action=Action.ADDON_REQUEST, lapsed_ok=True) as ctx:
         member_id = ctx.member_id
     refused: cis_addons.AddOnsRefused | None = None
     try:
@@ -114,7 +114,7 @@ async def post_add_on_request(
         refused = exc
     except cis_addons.AddOnsUnavailable as exc:
         raise _unavailable(exc, tenant_id) from None
-    async with tenant_tx(pool, caller, tenant_id, action=Action.ADDON_REQUEST) as ctx:
+    async with tenant_tx(pool, caller, tenant_id, action=Action.ADDON_REQUEST, lapsed_ok=True) as ctx:
         if refused is not None:
             ctx.audit(Action.ADDON_REQUEST.value, "denied", "addon_request", reason=f"cis_{refused.reason}"[:64])
             raise _refused(refused)
