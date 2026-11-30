@@ -3749,15 +3749,20 @@ entitlements). `crm_entitlement_pull` (`app/cis/entitlement_feed.py`) makes `crm
   `denied` audit event, before the permission matrix) except the routes that pass `tenant_tx(..., lapsed_ok=True)`,
   listed in `app.plan_lapse.EXEMPT_ROUTES` (an AST test over `app/` keeps the two equal and refuses a computed value
   or a `lapsed_ok=True` outside a route): `GET /me`, `POST /audit/sign-in`, `/data/*` (exports, data-request log),
-  `/lifecycle/offboarding*`, `POST /travelers/{id}/erasure`, `POST /calendar/connections/{id}/disconnect`,
-  `GET /add-ons`, `POST /add-on-requests` (the owner's renewal request). The web sends every CRM page to `/plan-ended`
-  (renewal message; owner: add-ons and data export). Jobs: `plan_lapse.guard_job` (audit `job_skipped`, reason
-  `crm_not_entitled`, then a `Forbidden` the handlers already skip with no retry) stops the workflow tick and run, the
+  `/lifecycle/offboarding*`, `POST /travelers/{id}/erasure`, `GET /calendar/connections` and
+  `POST /calendar/connections/{id}/disconnect` (the member's own calendars), `GET /add-ons`, `POST /add-on-requests`
+  (the owner's renewal request). The web sends every CRM page to `/plan-ended` (renewal message; owner: add-ons, data
+  export and leaving AA Partner, the same offboarding panel as Settings > Data and privacy; every member: their own
+  calendar disconnect; a test checks each call of the page against `EXEMPT_ROUTES`). Jobs: `plan_lapse.guard_job`
+  (audit `job_skipped`, reason `crm_not_entitled`, normally one row per agency, job kind and UTC day (best effort:
+  concurrent jobs may each write one); then a `Forbidden`
+  the handlers already skip with no retry) stops the workflow tick and run, the
   campaign tick, the task digest, the calendar push (a disconnect still removes the token), mail ingest (the forwarded
   copy is dropped `crm_not_entitled`; the agency's mailbox keeps the original), mail history import (fails
   `crm_not_entitled`) and the Trip planner price publish (prices hidden, as for a locked agency); the ICS feed answers
   404 `feed_not_found`. Not affected: staff / ops / support contexts, public client pages, intake forms, webhooks, the
-  Content studio's own routes (its Calendar card relays to the CRM: "not available", disconnect open), Booking sync,
+  Content studio's own routes (its Calendar card relays to the CRM: the list and the disconnect stay open, a new
+  connection says the plan ended), Booking sync,
   intake processing, retention, exports, offboarding.
 - Adoption guard: an agency never projected before (`projected_at` NULL, what the L1 console wrote) whose CIS account
   has no crm subscription in any status keeps its plan, seats and features (`awaiting_cis`, logged; CIS 355 created no

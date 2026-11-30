@@ -84,6 +84,7 @@ describe("calendar card helpers", () => {
     expect(connectionOf(null, "google")).toBeNull();
     expect(errorKey("mail_oauth_not_configured")).toBe("mail_oauth_not_configured");
     expect(errorKey("calendar_disconnect_pending")).toBe("calendar_disconnect_pending");
+    expect(errorKey("crm_not_entitled")).toBe("crm_not_entitled"); // AA-1189 D6: the plan ended
     expect(errorKey("something_else")).toBe("generic");
     expect(errorKey(null)).toBe("generic");
   });
@@ -92,13 +93,16 @@ describe("calendar card helpers", () => {
 describe("BFF lines", () => {
   // S294: server-only (the studio's route handler app/api/studio/calendar asks them with the studio's tenant); through
   // the browser /bff a studio session got 409 no_agency_selected on page load.
-  it("allows exactly the calendar connection calls, server side only", () => {
+  // AA-1189 D6 (S299): the disconnect alone is also a browser line, for the "plan ended" page of a CRM session.
+  it("allows exactly the calendar connection calls, server side only but the disconnect", () => {
     expect(matchBff("GET", "calendar/connections", SERVER_ONLY_ROUTES)?.card).toBe("AA-1011");
     expect(matchBff("POST", "calendar/connections/oauth/start", SERVER_ONLY_ROUTES)?.tenant).toBe(true);
     expect(matchBff("POST", "calendar/connections/oauth/complete", SERVER_ONLY_ROUTES)?.card).toBe("AA-1011");
-    expect(matchBff("POST", `calendar/connections/${UUID}/disconnect`, SERVER_ONLY_ROUTES)?.card).toBe("AA-1011");
+    expect(matchBff("POST", `calendar/connections/${UUID}/disconnect`, SERVER_ONLY_ROUTES)).toBeNull();
+    expect(matchBff("POST", `calendar/connections/${UUID}/disconnect`)?.card).toBe("AA-1189");
     expect(matchBff("GET", "calendar/connections")).toBeNull();
-    expect(matchBff("POST", `calendar/connections/${UUID}/disconnect`)).toBeNull();
+    expect(matchBff("POST", "calendar/connections/oauth/start")).toBeNull();
+    expect(matchBff("POST", "calendar/connections/not-a-uuid/disconnect")).toBeNull();
     expect(matchBff("DELETE", "calendar/connections", SERVER_ONLY_ROUTES)).toBeNull();
     expect(matchBff("GET", "calendar/connections/oauth/start", SERVER_ONLY_ROUTES)).toBeNull();
     expect(matchBff("POST", "calendar/connections/not-a-uuid/disconnect", SERVER_ONLY_ROUTES)).toBeNull();

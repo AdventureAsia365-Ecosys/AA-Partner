@@ -4,18 +4,25 @@
 // shell (whose sidebar would only lead back here), on the kit's centred card like the agency chooser:
 //   - the date the CRM closed and the renewal message (setting crm.plan.renew_message, in the person's language);
 //   - the owner: the add-ons with the CRM's request button (GET /add-ons, POST /add-on-requests: the renewal request
-//     goes to Adventure Asia through CIS) and the data export and data-request log (/data/*), the same views as
-//     Settings > Add-ons and Settings > Data and privacy; another role is told to ask the owner;
+//     goes to Adventure Asia through CIS), the data export and data-request log (/data/*) and leaving AA Partner
+//     (/lifecycle/offboarding*, the OffboardingPanel of Settings > Data and privacy: export, then erase); another
+//     role is told to ask the owner;
+//   - every member: their own calendar connections with Disconnect (GET /calendar/connections, POST
+//     /calendar/connections/{id}/disconnect), shown only when they have one (S299 follow-up);
 //   - Open Content studio (when CIS lists the agency among the person's studios), Switch agency (more than one active
 //     agency), Sign out.
-// When the plan is live again (or never ended) the card says the CRM is open and links back to it.
+// Every call is a route app.plan_lapse.EXEMPT_ROUTES leaves open (tests/planLapse.test.ts reads both). When the plan is
+// live (it never ended, or it was renewed: /me cannot tell them apart) the card says the CRM is open and links to it.
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Button, ErrorState, K } from "@/app/_kit";
 import { CenteredCard } from "@/components/CenteredCard";
 import { AddOnsView } from "@/components/settings/AddOnsView";
 import { DataPortabilityView } from "@/components/settings/DataPortabilityView";
+import { type OffboardingAnswer, OffboardingPanel } from "@/components/settings/OffboardingPanel";
+import { PlanEndedCalendar } from "@/components/plan/PlanEndedCalendar";
 import { type AddOnList, loadErrorKey } from "@/lib/addOns";
+import type { CalendarConnectionsView } from "@/lib/calendarSync";
 import type { WebConfig } from "@/lib/config";
 import { type ApiResult, crmCall, fetchMe, fetchMemberships } from "@/lib/crmApi";
 import { type DateLocale, formatDate } from "@/lib/dates";
@@ -43,12 +50,25 @@ function refusedTarget(status: number, detail: string): string | null {
 
 const ok = <T,>(r: ApiResult<T> | null): T | null => (r && r.ok ? r.data : null);
 
-/** The owner's part: ask Adventure Asia for the CRM again, and take the agency's data out. */
-async function OwnerPart({ cfg, session, lang, locale }: { cfg: WebConfig; session: Session; lang: Lang; locale: DateLocale }) {
-  const [addOns, exportsView, requestsView] = await Promise.all([
+/** The owner's part: ask Adventure Asia for the CRM again, take the agency's data out, or leave AA Partner. */
+async function OwnerPart({
+  cfg,
+  session,
+  tenantId,
+  lang,
+  locale,
+}: {
+  cfg: WebConfig;
+  session: Session;
+  tenantId: string;
+  lang: Lang;
+  locale: DateLocale;
+}) {
+  const [addOns, exportsView, requestsView, leaving] = await Promise.all([
     crmCall<AddOnList>(cfg, session, "GET", "add-ons"),
     crmCall<ExportsView>(cfg, session, "GET", "data/exports"),
     crmCall<RequestsView>(cfg, session, "GET", "data/requests"),
+    crmCall<OffboardingAnswer>(cfg, session, "GET", "lifecycle/offboarding"),
   ]);
   return (
     <>
@@ -60,6 +80,40 @@ async function OwnerPart({ cfg, session, lang, locale }: { cfg: WebConfig; sessi
       )}
       <h2 style={heading}>{t(lang, "plan.ended.data")}</h2>
       <DataPortabilityView exportsView={ok(exportsView)} requestsView={ok(requestsView)} lang={lang} locale={locale} />
+      <LeavingPart leaving={leaving} tenantId={tenantId} lang={lang} locale={locale} />
+    </>
+  );
+}
+
+/** Leaving AA Partner (the offboarding panel of Settings > Data and privacy), with the dry-run notice when deletions
+ *  only count (Terraform floor or the admin switch, as on that page). */
+function LeavingPart({
+  leaving,
+  tenantId,
+  lang,
+  locale,
+}: {
+  leaving: ApiResult<OffboardingAnswer>;
+  tenantId: string;
+  lang: Lang;
+  locale: DateLocale;
+}) {
+  if (!leaving.ok) return <ErrorState message={t(lang, "data.error")} />;
+  return (
+    <>
+      {leaving.data.deletion_dry_run && (
+        <p data-testid="data-dry-run" style={{ margin: 0, fontSize: 13, color: K.amber }}>
+          {t(lang, "data.dryRun")}
+        </p>
+      )}
+      <OffboardingPanel
+        offboarding={leaving.data.offboarding ?? null}
+        backupPurgeDays={leaving.data.backup_purge_days ?? 0}
+        coolOffHours={leaving.data.offboarding_cool_off_hours ?? 0}
+        tenantId={tenantId}
+        lang={lang}
+        locale={locale}
+      />
     </>
   );
 }
@@ -105,7 +159,13 @@ function EndedNotice({ lapse, agency, lang, locale }: { lapse: PlanLapse; agency
   );
 }
 
-function CrmOpenAgain({ lang }: { lang: Lang }) {
+/** Every member: their own calendar connections (none: nothing shown; a refusal: nothing shown, the rest still works). */
+async function CalendarPart({ cfg, session, lang }: { cfg: WebConfig; session: Session; lang: Lang }) {
+  const view = await crmCall<CalendarConnectionsView>(cfg, session, "GET", "calendar/connections");
+  return <PlanEndedCalendar connections={view.ok ? view.data.connections : []} lang={lang} />;
+}
+
+function CrmOpen({ lang }: { lang: Lang }) {
   return (
     <CenteredCard testId="crm-plan-ended">
       <p data-testid="plan-ended-active" style={{ margin: 0, fontSize: 14, color: K.ink }}>
@@ -135,17 +195,18 @@ export default async function PlanEndedPage() {
     );
   }
   const lapse = planLapseOf(me.data);
-  if (lapse?.state !== "ended") return <CrmOpenAgain lang={lang} />;
+  if (lapse?.state !== "ended") return <CrmOpen lang={lang} />;
   return (
     <CenteredCard testId="crm-plan-ended" wide>
       <EndedNotice lapse={lapse} agency={me.data.display_name ?? me.data.tenant_id} lang={lang} locale={locale} />
       {me.data.member_role === "owner" ? (
-        <OwnerPart cfg={cfg} session={session} lang={lang} locale={locale} />
+        <OwnerPart cfg={cfg} session={session} tenantId={me.data.tenant_id} lang={lang} locale={locale} />
       ) : (
         <p data-testid="plan-ended-owner-only" style={{ margin: 0, fontSize: 13, color: K.muted }}>
           {t(lang, "plan.ended.ownerOnly")}
         </p>
       )}
+      <CalendarPart cfg={cfg} session={session} lang={lang} />
       <Links cfg={cfg} session={session} lang={lang} />
     </CenteredCard>
   );

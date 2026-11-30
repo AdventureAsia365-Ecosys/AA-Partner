@@ -2,10 +2,14 @@
 // AA-1189 D6 — the agency's CRM plan ended. The API answers it on GET /crm/v1/me as `plan_lapse` (app/plan_lapse.py):
 //   grace  the plan ended but the grace days (setting crm.plan.lapse_grace_days) still run: every CRM page shows the
 //          amber banner (components/plan/PlanGraceBanner.tsx) with the end of the grace period and the renewal message;
-//   ended  the grace period is over: every CRM agency route answers 403 crm_not_entitled except the session bootstrap,
-//          the data export and data-request log, leaving AA Partner and the add-on request. lib/crmContext.ts sends
+//   ended  the grace period is over: every CRM agency route answers 403 crm_not_entitled except the ones in
+//          app.plan_lapse.EXEMPT_ROUTES: the session bootstrap (GET /me) and the sign-in record, the data export and
+//          data-request log (/data/*), leaving AA Partner (/lifecycle/offboarding*), the add-ons and the add-on request,
+//          a client's erasure (POST /travelers/{id}/erasure), and the member's own calendar connections with their
+//          disconnect (GET /calendar/connections, POST /calendar/connections/{id}/disconnect). lib/crmContext.ts sends
 //          every CRM page to PLAN_ENDED_PATH, which shows "Your CRM plan has ended", the renewal message (setting
-//          crm.plan.renew_message, one text per language) and, for the owner, the renewal request and the data export.
+//          crm.plan.renew_message, one text per language), for the owner the renewal request, the data export and
+//          leaving AA Partner, and for every member their calendar disconnect.
 // A route answering 403 crm_not_entitled mid-session (the grace ended while the page was open) is the same state.
 // Pure helpers here (tests/planLapse.test.ts).
 import type { Lang } from "./i18n";
