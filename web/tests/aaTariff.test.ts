@@ -21,6 +21,7 @@ import {
   tariffCurrency,
   tariffErrorKey,
   tariffFilename,
+  tariffOptionalColumns,
   tariffPath,
   TARIFF_CURRENCIES,
   TARIFF_CURRENCIES_PATH,
@@ -31,7 +32,7 @@ import type { AaTerms } from "@/lib/aaTerms";
 import { passedRetryAfter, retryAfterSeconds } from "@/lib/retryAfter";
 import { MESSAGES } from "@/lib/i18n";
 import { refreshCookie, sessionCookie } from "@/lib/session";
-import { LONG_TITLE, tariffView } from "./aaTariffFixture";
+import { LONG_TITLE, tariffItem, tariffView } from "./aaTariffFixture";
 import { ENV, fakeAccessToken, testConfig } from "./helpers";
 
 type Role = "owner" | "agent" | "assistant";
@@ -74,7 +75,7 @@ vi.mock("@/lib/crmApi", () => ({
 const { default: AaTariffPage } = await import("@/app/(crm)/aa-tariff/page");
 const { default: SettingsPage } = await import("@/app/(crm)/settings/page");
 const { BuilderAaDrawer } = await import("@/components/proposals/BuilderAaDrawer");
-const { TARIFF_TABLE_MIN_WIDTH, downloadErrorText } = await import("@/components/aaTariff/AaTariffView");
+const { TARIFF_TABLE_MIN_WIDTH, TOUR_COLUMN_MIN_WIDTH, downloadErrorText } = await import("@/components/aaTariff/AaTariffView");
 
 async function page(currency?: string): Promise<string> {
   return renderToString(await AaTariffPage({ searchParams: Promise.resolve(currency ? { currency } : {}) }));
@@ -141,6 +142,21 @@ describe("helpers", () => {
   });
 });
 
+describe("the optional price columns (S299)", () => {
+  const usd = (amount: string) => ({ amount, currency: "USD" });
+  it("lists a column only when a row has a value, a zero price counting as a value", () => {
+    expect(tariffOptionalColumns([])).toEqual([]);
+    expect(tariffOptionalColumns([tariffItem({ agency_discount_pct: "0" })])).toEqual([]);
+    expect(tariffOptionalColumns([tariffItem()])).toEqual(["discount"]);
+    expect(
+      tariffOptionalColumns([
+        tariffItem({ agency_discount_pct: "0", b2b_infant_price: usd("0.00") }),
+        tariffItem({ agency_discount_pct: "0", b2b_single_supplement_per_person: usd("95.00"), b2b_child_price_per_person: null }),
+      ]),
+    ).toEqual(["single", "infant"]);
+  });
+});
+
 describe("the AA prices page (layout fixture)", () => {
   it("shows every row with its price, band, discount and RRP, the indicative note and the toolbar", async () => {
     const html = await page("EUR");
@@ -171,11 +187,37 @@ describe("the AA prices page (layout fixture)", () => {
     const html = await page();
     expect(html).toContain("grid-template-columns:minmax(0, 1fr)");
     expect(html).toContain(LONG_TITLE);
-    expect(html).toContain("overflow-wrap:anywhere");
+    // S299 live check: the tour column keeps its width and wraps by word (it was ~40 px, one letter per line).
+    expect(html).toContain(`min-width:${TOUR_COLUMN_MIN_WIDTH}px;overflow-wrap:break-word`);
+    expect(html).not.toMatch(/data-testid="tariff-row"[^>]*overflow-wrap:anywhere/);
     // A narrow desktop scrolls the table inside its own frame (data-kit-scroll), never the page.
     expect(html).toContain(`min-width:${TARIFF_TABLE_MIN_WIDTH}px`);
     expect(html).toMatch(/data-kit-scroll=""[^>]*overflow:auto/);
     expect(html).not.toMatch(/aria-label="[^"]*(Next|next) page/); // paginate={false}: Print prints every row
+  });
+
+  it("keeps the headers short, the season under the dates and amounts on one line (S299, 1440 px)", async () => {
+    const html = await page();
+    for (const label of ["Per person", "RRP per person", "Dates"]) expect(html).toContain(`>${label}<`);
+    expect(html).not.toContain(">Single supp.<"); // the fixture has no single supplement: the column is left out
+    expect(html).not.toContain("Suggested retail (RRP) per person</span></th>");
+    expect(html).not.toMatch(/<th[^>]*>(<[^>]+>)*Season</);
+    expect(html).toMatch(/data-testid="tariff-price" style="white-space:nowrap"/);
+  });
+
+  it("leaves out a price column no row fills, and keeps a zero price", async () => {
+    state.answer = { ok: true, status: 200, data: tariffView() };
+    for (const item of state.answer.data.items) {
+      item.b2b_single_supplement_per_person = { amount: "95.00", currency: "USD" };
+      item.b2b_child_price_per_person = null;
+      item.b2b_infant_price = { amount: "0.00", currency: "USD" };
+      item.agency_discount_pct = "0";
+    }
+    const html = await page();
+    expect(html).not.toContain('data-testid="tariff-child"');
+    expect(html).toContain('data-testid="tariff-infant"'); // an infant who travels free is a price
+    expect(html).not.toContain(">Discount<");
+    expect(html).toContain('data-testid="tariff-single"');
   });
 
   it("prices VND without decimals and says when the list is cut short", async () => {

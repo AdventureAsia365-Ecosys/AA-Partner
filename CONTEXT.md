@@ -888,7 +888,8 @@ studio rules. Deploy Web Dev verifies the studio paths and runs the studio smoke
 - **AA prices for your agency** (AA-1189 D1, S295 pricing audit decision D1; `docs/implementation-notes/AA-1189-D1.md`):
   a read-only page in the Content studio, **Tours › AA prices** (`web/app/(studio)/portal/aa-prices`,
   `lib/studio/aaPrices.ts`), for every agency AA has activated for B2B, with or without the CRM add-on: the agency's
-  own AA price per tour, season and group size (the CRM page's table, `AaTariffTable`, without its own search box),
+  own AA price per tour, season and group size (the CRM page's table, `AaTariffTable`, without its own search box;
+  S299: tour column at least 200 px, season under the dates, short headers, empty price columns left out),
   USD only, a search box and a country filter, **Export CSV** of exactly the rows shown (built in the browser) and
   **Print** (the `data-print` rules of `app/globals.css` plus the studio bars in `studio.css`). The studio's route
   handler `web/app/api/studio/aa-prices` (GET only) checks the studio role first (owner, editor; a viewer gets

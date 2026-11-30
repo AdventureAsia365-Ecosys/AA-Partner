@@ -18,6 +18,7 @@ import {
   paxBand,
   seasonText,
   tariffFilename,
+  tariffOptionalColumns,
   tariffPath,
   type TariffItem,
 } from "@/lib/aaTariff";
@@ -26,11 +27,14 @@ import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, plural, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { formatAmount } from "@/lib/proposals";
 
-/** The eleven columns' width: on a desktop narrower than this the table scrolls inside its own frame (never the page);
+/** The columns' width: on a desktop narrower than this the table scrolls inside its own frame (never the page);
  * below 768 px the kit shows a card per row. */
 export const TARIFF_TABLE_MIN_WIDTH = 980;
+/** S299: the tour column never narrows below this (titles wrap by word, never letter by letter). */
+export const TOUR_COLUMN_MIN_WIDTH = 200;
 
-const small: React.CSSProperties = { display: "block", fontSize: 12, color: K.muted, overflowWrap: "anywhere" };
+const small: React.CSSProperties = { display: "block", fontSize: 12, color: K.muted, overflowWrap: "break-word" };
+const nowrap: React.CSSProperties = { whiteSpace: "nowrap" };
 
 /** The download's error text: a busy agency read (429 aa_tariff_busy) with the BFF's Retry-After seconds when given. */
 export function downloadErrorText(lang: Lang, detail: string, retryAfter?: number): string {
@@ -84,7 +88,11 @@ export function AaTariffToolbar({ currency, currencies, lang }: { currency: stri
 }
 
 /** AA-1189 D1: the Content studio's page filters the rows itself (its CSV is the rows it shows), so it turns the
- *  table's own search box off (`searchable={false}`) and names its own table id. */
+ *  table's own search box off (`searchable={false}`) and names its own table id.
+ *  S299 (live check at 1440 px: the tour titles wrapped letter by letter in a ~40 px column and the table scrolled):
+ *  the tour column keeps TOUR_COLUMN_MIN_WIDTH and wraps by word, the season sits under the dates (one column fewer),
+ *  amounts never break, the headers are short (the full wording stays in the notes and the CSV), and a price column
+ *  no row fills (no single supplement, child or infant price, no discount) is left out (`tariffOptionalColumns`). */
 export function AaTariffTable({
   items,
   lang,
@@ -101,6 +109,10 @@ export function AaTariffTable({
   const tr = (key: string) => t(lang, key as MessageKey);
   const money = (m: { amount: string; currency: string } | null | undefined) => (m ? formatAmount(m.amount, m.currency, locale) : "—");
   const amountOf = (m: { amount: string } | null | undefined) => Number(m?.amount ?? 0);
+  const amountCell = (testId: string, m: { amount: string; currency: string } | null | undefined) => (
+    <span data-testid={testId} style={nowrap}>{money(m)}</span>
+  );
+  const optional = new Set(tariffOptionalColumns(items));
   const columns: ColumnDef<TariffItem, unknown>[] = [
     {
       id: "tour",
@@ -108,7 +120,7 @@ export function AaTariffTable({
       // Title then country: what the search box matches and the order of a sort by tour.
       accessorFn: (i) => [i.title ?? i.source_id, i.country].filter(Boolean).join(" "),
       cell: ({ row }) => (
-        <span data-testid="tariff-row" style={{ display: "block", minWidth: 0, overflowWrap: "anywhere" }}>
+        <span data-testid="tariff-row" style={{ display: "block", minWidth: TOUR_COLUMN_MIN_WIDTH, overflowWrap: "break-word" }}>
           <strong>{row.original.title ?? row.original.source_id}</strong>
           {(row.original.country || row.original.duration_days) && (
             <span style={small}>
@@ -121,20 +133,20 @@ export function AaTariffTable({
       ),
     },
     {
-      id: "season",
-      header: tr("tariff.col.season"),
-      accessorFn: (i) => seasonText(i.season, lang),
-      cell: ({ row }) => seasonText(row.original.season, lang),
-    },
-    {
       id: "dates",
-      header: tr("tariff.col.dates"),
-      accessorFn: (i) => i.valid_from,
+      header: tr("tariff.th.dates"),
+      // The start date first (a sort by dates), then the season words (what the search box matches).
+      accessorFn: (i) => `${i.valid_from} ${i.season ? seasonText(i.season, lang) : ""}`.trim(),
       cell: ({ row }) => (
         <span style={{ display: "block" }}>
-          <span style={{ whiteSpace: "nowrap" }}>
+          <span style={nowrap}>
             {fmt(tr("tariff.dates"), { from: formatDate(row.original.valid_from, locale), to: formatDate(row.original.valid_to, locale) })}
           </span>
+          {row.original.season && (
+            <span style={small} data-testid="tariff-season">
+              {seasonText(row.original.season, lang)}
+            </span>
+          )}
           {row.original.departure_adjusted && (
             <span style={small} data-testid="tariff-departure-adjusted">
               {tr("tariff.departureAdjusted")}
@@ -143,61 +155,76 @@ export function AaTariffTable({
         </span>
       ),
     },
-    { id: "pax", header: tr("tariff.col.pax"), accessorFn: (i) => i.pax_min, cell: ({ row }) => paxBand(row.original, lang) },
+    {
+      id: "pax",
+      header: tr("tariff.col.pax"),
+      accessorFn: (i) => i.pax_min,
+      cell: ({ row }) => <span style={nowrap}>{paxBand(row.original, lang)}</span>,
+    },
     {
       id: "perPerson",
-      header: tr("tariff.col.perPersonTwin"),
+      header: tr("tariff.th.perPerson"),
       meta: { align: "right" },
       accessorFn: (i) => amountOf(i.b2b_price_per_person),
       // D5: a band AA quotes on request shows "On request"; the computed amount stays visible as a guide.
       cell: ({ row }) =>
         isOnRequest(row.original) ? (
           <span style={{ display: "inline-flex", flexDirection: "column", alignItems: "flex-end", gap: 2 }}>
-            <span data-testid="tariff-on-request">
+            <span data-testid="tariff-on-request" style={nowrap}>
               <Badge tone="warning">{tr("tariff.onRequest")}</Badge>
             </span>
             {row.original.b2b_price_per_person && (
-              <span style={small}>{fmt(tr("tariff.guide"), { amount: money(row.original.b2b_price_per_person) })}</span>
+              <span style={{ ...small, whiteSpace: "nowrap" }}>
+                {fmt(tr("tariff.guide"), { amount: money(row.original.b2b_price_per_person) })}
+              </span>
             )}
           </span>
         ) : (
-          <strong data-testid="tariff-price">{money(row.original.b2b_price_per_person)}</strong>
+          <strong data-testid="tariff-price" style={nowrap}>{money(row.original.b2b_price_per_person)}</strong>
         ),
     },
-    {
-      id: "single",
-      header: tr("tariff.col.single"),
-      meta: { align: "right" },
-      accessorFn: (i) => amountOf(i.b2b_single_supplement_per_person),
-      cell: ({ row }) => <span data-testid="tariff-single">{money(row.original.b2b_single_supplement_per_person)}</span>,
-    },
-    {
-      id: "child",
-      header: tr("tariff.col.child"),
-      meta: { align: "right" },
-      accessorFn: (i) => amountOf(i.b2b_child_price_per_person),
-      cell: ({ row }) => <span data-testid="tariff-child">{money(row.original.b2b_child_price_per_person)}</span>,
-    },
-    {
-      id: "infant",
-      header: tr("tariff.col.infant"),
-      meta: { align: "right" },
-      accessorFn: (i) => amountOf(i.b2b_infant_price),
-      cell: ({ row }) => <span data-testid="tariff-infant">{money(row.original.b2b_infant_price)}</span>,
-    },
-    {
-      id: "discount",
-      header: tr("tariff.col.discount"),
-      meta: { align: "right" },
-      accessorFn: (i) => Number(i.agency_discount_pct),
-      cell: ({ row }) => discountText(row.original.agency_discount_pct),
-    },
+    ...(optional.has("single")
+      ? [{
+          id: "single",
+          header: tr("tariff.th.single"),
+          meta: { align: "right" },
+          accessorFn: (i: TariffItem) => amountOf(i.b2b_single_supplement_per_person),
+          cell: ({ row }: { row: { original: TariffItem } }) => amountCell("tariff-single", row.original.b2b_single_supplement_per_person),
+        } as ColumnDef<TariffItem, unknown>]
+      : []),
+    ...(optional.has("child")
+      ? [{
+          id: "child",
+          header: tr("tariff.col.child"),
+          meta: { align: "right" },
+          accessorFn: (i: TariffItem) => amountOf(i.b2b_child_price_per_person),
+          cell: ({ row }: { row: { original: TariffItem } }) => amountCell("tariff-child", row.original.b2b_child_price_per_person),
+        } as ColumnDef<TariffItem, unknown>]
+      : []),
+    ...(optional.has("infant")
+      ? [{
+          id: "infant",
+          header: tr("tariff.col.infant"),
+          meta: { align: "right" },
+          accessorFn: (i: TariffItem) => amountOf(i.b2b_infant_price),
+          cell: ({ row }: { row: { original: TariffItem } }) => amountCell("tariff-infant", row.original.b2b_infant_price),
+        } as ColumnDef<TariffItem, unknown>]
+      : []),
+    ...(optional.has("discount")
+      ? [{
+          id: "discount",
+          header: tr("tariff.th.discount"),
+          meta: { align: "right" },
+          accessorFn: (i: TariffItem) => Number(i.agency_discount_pct),
+          cell: ({ row }: { row: { original: TariffItem } }) => <span style={nowrap}>{discountText(row.original.agency_discount_pct)}</span>,
+        } as ColumnDef<TariffItem, unknown>]
+      : []),
     {
       id: "rrp",
-      header: tr("tariff.col.rrp"),
+      header: tr("tariff.th.rrp"),
       meta: { align: "right" },
       enableSorting: false,
-      cell: ({ row }) => money(row.original.rrp_per_person),
+      cell: ({ row }) => amountCell("tariff-rrp", row.original.rrp_per_person),
     },
   ];
   return (

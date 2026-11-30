@@ -92,4 +92,8 @@ a { color: inherit; }
   [data-print="sheet"] * { overflow: visible !important; max-height: none !important; }
   [data-print="sheet"] div:has(> input) { display: none !important; }
   [data-print="sheet"] tr { break-inside: avoid; }
+  /* S299 live check: the table's own controls (Columns, the scroll hint) are not printed, and the table fits the
+     page width instead of keeping its screen minimum (the tour column keeps its own minimum). */
+  [data-print="sheet"] button, [data-print="sheet"] [data-testid="kit-datatable-scroll-hint"] { display: none !important; }
+  [data-print="sheet"] table { min-width: 0 !important; }
 }

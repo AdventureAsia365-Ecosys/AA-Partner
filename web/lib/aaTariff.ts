@@ -184,3 +184,19 @@ export function tariffErrorKey(
   }
   return "tariff.err.generic";
 }
+
+/** S299 (live check at 1440 px): the optional price columns of the table, left out when no row has a value for them,
+ * so the columns that carry a price keep their room. The twin-share price, the dates, the group size and the RRP are
+ * always shown. */
+export type OptionalTariffColumn = "single" | "child" | "infant" | "discount";
+
+export function tariffOptionalColumns(items: readonly TariffItem[]): OptionalTariffColumn[] {
+  // A price of 0 is a price (an infant who travels free); only a missing one leaves the column out.
+  const present = (m: TariffMoney | null | undefined) => !!m;
+  const out: OptionalTariffColumn[] = [];
+  if (items.some((i) => present(i.b2b_single_supplement_per_person))) out.push("single");
+  if (items.some((i) => present(i.b2b_child_price_per_person))) out.push("child");
+  if (items.some((i) => present(i.b2b_infant_price))) out.push("infant");
+  if (items.some((i) => discountText(i.agency_discount_pct) !== "—")) out.push("discount");
+  return out;
+}
