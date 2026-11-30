@@ -27,10 +27,10 @@ Who (checked server side, in this order, before Booking hears of it):
 
 Audit. Every allowed read and every viewer refusal is one ``aa_tariff_view`` event (object ``aa_tariff``, the currency
 as its id, reason ``studio_view`` / ``role_forbidden``, actor ``studio-member:<CIS membership id>``, never an amount)
-written in ``crm.audit_event`` through :func:`app.tenancy.studio_member_tx` when the CRM holds an agency with that id
-(it shows in that agency's Access log). A Content-only agency has no CRM agency, and ``crm.audit_event`` references
-one, so its view is on record in the API log line ``crm_studio_aa_prices_view`` (ids and codes only), like the studio
-Trip planner key rotation (AA-1139). The line is written in both cases (``audited=crm|log``).
+written in ``crm.audit_event`` through :func:`app.cis.studio_audit.studio_member_tx` when the CRM holds an agency with
+that id (it shows in that agency's Access log). A Content-only agency has no CRM agency, and ``crm.audit_event``
+references one, so its view is on record in the API log line ``crm_studio_aa_prices_view`` (ids and codes only),
+like the studio Trip planner key rotation (AA-1139). The line is written in both cases (``audited=crm|log``).
 
 Prices. Read through the same bounded :class:`app.booking.tariff.TariffReader` as the CRM page (one read per agency in
 flight, two per process, 429 ``aa_tariff_busy``; a finished answer kept 60 s), so the studio and the CRM of one agency
@@ -54,12 +54,12 @@ from app.auth.route_guard import Caller, class_router, current_caller
 from app.booking import tariff as aa_tariff
 from app.catalog import currencies
 from app.cis import studio_member
+from app.cis.studio_audit import studio_member_tx
 from app.db import request_pool
 from app.errors import UnavailableRetry
 from app.permissions import Action
 from app.routers.aa import _tariff_reader
 from app.routers.agency import tenant_header
-from app.tenancy import studio_member_tx
 
 log = logging.getLogger(__name__)
 

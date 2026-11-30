@@ -22,9 +22,10 @@ from app.booking import tariff as aa_tariff
 from app.booking.client import BookingRefusal, BookingUnavailable
 from app.catalog import currencies
 from app.cis.http import HttpError, HttpResponse
+from app.cis.studio_audit import STUDIO_MEMBER_ACTOR_PREFIX, StudioMemberContext
 from app.main import create_app
 from app.margin import MARGIN_KEY
-from app.tenancy import STUDIO_MEMBER_ACTOR_PREFIX, TENANT_SQL, _system_actor_kind
+from app.tenancy import TENANT_SQL
 from tests.aa_fakes import tariff_body
 from tests.tokens import PARTNER_ISSUER, SUB, LocalPools
 from tests.unit.fakes import ScriptedConn
@@ -85,10 +86,12 @@ def _cis(tenant: uuid.UUID = AGENCY_A, role: str = "owner", status: str = "activ
 
 
 class FakeReader:
-    """The TariffReader's ``get``: the CRM's tariff view bytes for any agency, or a Booking failure."""
+    """The TariffReader's ``get``: the CRM's tariff view bytes for any agency (``extra``: keys added to each row), or a
+    Booking failure."""
 
-    def __init__(self, failure: Exception | None = None) -> None:
+    def __init__(self, failure: Exception | None = None, extra: dict[str, Any] | None = None) -> None:
         self.failure = failure
+        self.extra = extra or {}
         self.calls: list[tuple[uuid.UUID, str, str]] = []
 
     async def get(
@@ -98,6 +101,7 @@ class FakeReader:
         if self.failure is not None:
             raise aa_tariff.booking_error(self.failure)
         view = aa_tariff.view(contract.tariff(tariff_body(currency), currency))
+        view["items"] = [{**item, **self.extra} for item in view["items"]]
         return aa_tariff.TariffFile(aa_tariff.encode(view), aa_tariff.JSON_MEDIA)
 
 
@@ -142,8 +146,38 @@ def test_the_studio_view_renames_only_the_b2b_price_keys() -> None:
         aa_tariff.studio_view(b'{"items": "all"}')
 
 
+def test_the_allow_list_is_exactly_the_price_keys_of_the_crm_view() -> None:
+    crm = aa_tariff.view(contract.tariff(tariff_body(), "USD"))
+    assert {k for k in crm["items"][0] if k.startswith("b2b_")} == aa_tariff.STUDIO_PRICE_KEYS
+
+
+def test_an_unknown_b2b_key_is_not_renamed() -> None:
+    """A later ``b2b_*`` field (a markup, a net) keeps its name, so the margin serializer still strips it."""
+    crm = aa_tariff.view(contract.tariff(tariff_body(), "USD"))
+    crm["items"][0]["b2b_markup"] = {"amount": "40.00", "currency": "USD"}
+    studio = aa_tariff.studio_view(aa_tariff.encode(crm))
+    assert studio["items"][0]["b2b_markup"] == {"amount": "40.00", "currency": "USD"}
+    assert "agency_markup" not in studio["items"][0]
+
+
+def test_an_injected_b2b_markup_never_reaches_the_studio(caplog: pytest.LogCaptureFixture) -> None:
+    reader = FakeReader(extra={"b2b_markup": {"amount": "40.00", "currency": "USD"}, "net_cost": "1.00"})
+    client, headers, _ = _client(_cis(role="owner"), reader)
+    with client:
+        r = client.get("/crm/v1/studio/aa-prices", headers=headers)
+    assert r.status_code == 200
+    first = r.json()["items"][0]
+    assert "b2b_markup" not in first and "agency_markup" not in first and "net_cost" not in first
+    assert "40.00" not in r.text
+    assert first["agency_price_per_person"]["amount"] == "388.00"  # the allow-listed prices still reach it
+    assert any("crm_margin_key_stripped" in rec.getMessage() for rec in caplog.records)
+
+
 def test_a_studio_member_audits_as_a_user() -> None:
-    assert _system_actor_kind(f"{STUDIO_MEMBER_ACTOR_PREFIX}{MEMBERSHIP}") == "user"
+    ctx = StudioMemberContext(conn=None, tenant_id=AGENCY_A, actor=f"{STUDIO_MEMBER_ACTOR_PREFIX}{MEMBERSHIP}")  # type: ignore[arg-type]
+    event = ctx.audit("aa_tariff_view", "allowed", "aa_tariff", "USD", reason="studio_view")
+    assert (event.actor_kind, event.actor_ref) == ("user", f"studio-member:{MEMBERSHIP}")
+    assert ctx.audit_events == [event]
 
 
 # ── who reads ──────────────────────────────────────────────────────────────────────────────────────────────────────

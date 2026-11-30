@@ -152,24 +152,36 @@ async def read(
         raise booking_error(exc) from None
 
 
+# AA-1189 D1: the price keys of :func:`view` the studio answers under ``agency_*`` names; exactly these, nothing else.
+STUDIO_PRICE_KEYS = frozenset(
+    {
+        "b2b_price",
+        "b2b_price_per_person",
+        "b2b_child_price_per_person",
+        "b2b_infant_price",
+        "b2b_single_supplement_per_person",
+    }
+)
 B2B_PREFIX = "b2b_"
 STUDIO_PREFIX = "agency_"
 
 
 def studio_view(body: bytes) -> dict[str, Any]:
     """AA-1189 D1: the Content studio's JSON of a read tariff (the :func:`view` bytes the reader keeps): each row's
-    ``b2b_*`` price keys renamed ``agency_*`` (``agency_price_per_person``, ...), nothing else changed.
+    price keys in :data:`STUDIO_PRICE_KEYS` renamed ``agency_*`` (``agency_price_per_person``, ...), nothing else
+    changed.
 
     Why. Every ``/crm/v1`` answer passes the margin serializer, which strips ``b2b_*`` for a request without a CRM
     role (:mod:`app.margin`: a studio member has none), so the studio page would get no price. The studio route checks
-    its own gate first (an active Content studio owner or editor, from CIS) and the price is the agency's own, so it
-    is answered under names that say so; any other margin-bearing key is still stripped by the serializer."""
+    its own gate first (an active Content studio owner or editor, from CIS) and these prices are the agency's own, so
+    they are answered under names that say so. Only the listed keys: any other ``b2b_*`` key (a later field such as a
+    markup) keeps its name, so the serializer still strips it, as it strips every other margin-bearing key."""
     data = json.loads(body)
     items = data.get("items") if isinstance(data, dict) else None
-    if not isinstance(items, list):
+    if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
         raise ValueError("not a tariff view")
     data["items"] = [
-        {(STUDIO_PREFIX + k.removeprefix(B2B_PREFIX) if k.startswith(B2B_PREFIX) else k): v for k, v in item.items()}
+        {(STUDIO_PREFIX + k.removeprefix(B2B_PREFIX) if k in STUDIO_PRICE_KEYS else k): v for k, v in item.items()}
         for item in items
     ]
     return data

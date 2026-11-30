@@ -33,8 +33,15 @@ export function studioSeesPrices(role: string | null | undefined): boolean {
   return role === "owner" || role === "editor";
 }
 
-const STUDIO_PREFIX = "agency_";
-const CRM_PREFIX = "b2b_";
+/** The price keys the API answers as `agency_*` (api/app/booking/tariff.py STUDIO_PRICE_KEYS), mapped back to the
+ *  CRM table's names. Exactly these: any other key passes unchanged. */
+export const STUDIO_PRICE_KEYS: Readonly<Record<string, keyof TariffItem>> = {
+  agency_price: "b2b_price",
+  agency_price_per_person: "b2b_price_per_person",
+  agency_child_price_per_person: "b2b_child_price_per_person",
+  agency_infant_price: "b2b_infant_price",
+  agency_single_supplement_per_person: "b2b_single_supplement_per_person",
+};
 
 /** The API's studio view (prices as `agency_*`) as the CRM's TariffView (`b2b_*`); null for a body of another shape. */
 export function toTariffView(body: unknown): TariffView | null {
@@ -44,7 +51,7 @@ export function toTariffView(body: unknown): TariffView | null {
   const items = raw.items.map((item) => {
     const row: Record<string, unknown> = {};
     for (const [k, v] of Object.entries((item ?? {}) as Record<string, unknown>)) {
-      row[k.startsWith(STUDIO_PREFIX) && k !== "agency_discount_pct" ? CRM_PREFIX + k.slice(STUDIO_PREFIX.length) : k] = v;
+      row[Object.hasOwn(STUDIO_PRICE_KEYS, k) ? STUDIO_PRICE_KEYS[k] : k] = v;
     }
     return row as unknown as TariffItem;
   });
@@ -64,6 +71,21 @@ export function studioPricesAnswer(
     return { status: 200, body: { kind: "no_access" } };
   }
   return { status: result.status === 0 ? 503 : result.status, body: { detail: result.detail } };
+}
+
+/** What the page shows: the studio role first (null = still loading it), then the read. */
+export type StudioPricesState = "loading" | "no_access" | "error" | "not_linked" | "ok";
+
+export function studioPricesState(
+  role: string | null,
+  read: { isLoading: boolean; error: unknown; data: StudioPricesAnswer | undefined },
+): StudioPricesState {
+  const kind = read.data?.kind;
+  if (role === null) return "loading";
+  if (!studioSeesPrices(role) || kind === "no_access") return "no_access";
+  if (read.isLoading) return "loading";
+  if (read.error || kind === undefined) return "error";
+  return kind;
 }
 
 /** The countries of the rows, sorted, for the filter (rows without a country are left out of the list). */

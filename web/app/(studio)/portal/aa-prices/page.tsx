@@ -22,9 +22,11 @@ import {
   pricesCsv,
   pricesFilename,
   STUDIO_AA_PRICES_API,
+  studioPricesState,
   studioSeesPrices,
   visiblePrices,
   type StudioPricesAnswer,
+  type StudioPricesState,
 } from "@/lib/studio/aaPrices";
 
 const KEY = ["studio-aa-prices"] as const;
@@ -82,36 +84,43 @@ function Prices({ view, lang }: { view: TariffView; lang: Lang }) {
   );
 }
 
-function Body({ role, lang }: { role: string | null; lang: Lang }) {
+function Notice({ state, lang, detail, onRetry }: {
+  state: Exclude<StudioPricesState, "ok" | "loading">;
+  lang: Lang;
+  detail: string;
+  onRetry: () => void;
+}) {
   const tr = (key: string) => t(lang, key as MessageKey);
-  const canSee = studioSeesPrices(role);
-  const answer = useQuery({
-    queryKey: KEY,
-    queryFn: () => apiGet<StudioPricesAnswer>(STUDIO_AA_PRICES_API),
-    enabled: canSee,
-    retry: false,
-    staleTime: 60_000,
-  });
-  if (role === null || (canSee && answer.isLoading)) return <SkeletonBar h={240} r={12} />;
-  if (!canSee || answer.data?.kind === "no_access") {
+  if (state === "no_access") {
     return <p data-testid="studio-prices-no-access" style={{ margin: 0, fontSize: 13 }}>{tr("studioPrices.noAccess")}</p>;
   }
-  if (answer.error) {
-    return (
-      <div data-testid="studio-prices-error" data-detail={errorDetail(answer.error)}>
-        <ErrorState message={tr(tariffErrorKey(errorDetail(answer.error)))} onRetry={() => void answer.refetch()} />
-      </div>
-    );
-  }
-  if (answer.data?.kind === "not_linked") {
+  if (state === "not_linked") {
     return (
       <div data-testid="studio-prices-not-linked">
         <EmptyState title={tr("studioPrices.notLinked.title")} description={tr("studioPrices.notLinked.body")} />
       </div>
     );
   }
-  if (answer.data?.kind !== "ok") return null;
-  return <Prices view={answer.data.view} lang={lang} />;
+  return (
+    <div data-testid="studio-prices-error" data-detail={detail}>
+      <ErrorState message={tr(tariffErrorKey(detail))} onRetry={onRetry} />
+    </div>
+  );
+}
+
+function Body({ role, lang }: { role: string | null; lang: Lang }) {
+  const answer = useQuery({
+    queryKey: KEY,
+    queryFn: () => apiGet<StudioPricesAnswer>(STUDIO_AA_PRICES_API),
+    enabled: studioSeesPrices(role),
+    retry: false,
+    staleTime: 60_000,
+  });
+  const state = studioPricesState(role, answer);
+  if (state === "loading") return <SkeletonBar h={240} r={12} />;
+  if (state === "ok" && answer.data?.kind === "ok") return <Prices view={answer.data.view} lang={lang} />;
+  const notice = state === "ok" ? "error" : state;
+  return <Notice state={notice} lang={lang} detail={errorDetail(answer.error)} onRetry={() => void answer.refetch()} />;
 }
 
 export default function StudioAaPricesPage() {

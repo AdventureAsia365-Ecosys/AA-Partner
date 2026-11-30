@@ -73,6 +73,8 @@ DB_MODULES = frozenset(
         # AA-968 (crm-073): the campaign unsubscribe link's context (the token picks the agency; app.tenancy's own pool
         # gate, status read and audit writer)
         "app/campaigns/link_tx.py",
+        # AA-1189 D1: a Content studio member's audit context (tenancy's status read and audit writer, no CRM member)
+        "app/cis/studio_audit.py",
     }
 )
 # The only modules that may open the platform context provisioning_tx() (no membership check): agency creation and the

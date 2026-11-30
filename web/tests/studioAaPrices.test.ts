@@ -11,7 +11,9 @@ import {
   pricesCsv,
   pricesFilename,
   STUDIO_AA_PRICES_UPSTREAM,
+  STUDIO_PRICE_KEYS,
   studioPricesAnswer,
+  studioPricesState,
   studioSeesPrices,
   toTariffView,
   visiblePrices,
@@ -79,6 +81,21 @@ describe("who sees the studio's AA prices", () => {
   });
 });
 
+describe("what the page shows", () => {
+  const read = (over: Partial<{ isLoading: boolean; error: unknown; data: unknown }> = {}) =>
+    ({ isLoading: false, error: null, data: undefined, ...over }) as Parameters<typeof studioPricesState>[1];
+  it("follows the role, then the read", () => {
+    expect(studioPricesState(null, read())).toBe("loading");
+    expect(studioPricesState("viewer", read())).toBe("no_access");
+    expect(studioPricesState("owner", read({ isLoading: true }))).toBe("loading");
+    expect(studioPricesState("owner", read({ error: new Error("x") }))).toBe("error");
+    expect(studioPricesState("editor", read({ data: { kind: "no_access" } }))).toBe("no_access");
+    expect(studioPricesState("editor", read({ data: { kind: "not_linked" } }))).toBe("not_linked");
+    expect(studioPricesState("owner", read({ data: { kind: "ok", view: {} } }))).toBe("ok");
+    expect(studioPricesState("owner", read())).toBe("error");
+  });
+});
+
 describe("the API's studio view", () => {
   it("turns agency_* prices back into the CRM table's b2b_* keys, the discount kept", () => {
     const view = toTariffView(STUDIO_BODY);
@@ -89,7 +106,14 @@ describe("the API's studio view", () => {
     expect(first.b2b_child_price_per_person).toEqual(usd("290.00"));
     expect(first.b2b_infant_price).toBeNull();
     expect(first.agency_discount_pct).toBe("0.0300");
-    expect(Object.keys(first).filter((k) => k.startsWith("agency_") && k !== "agency_discount_pct")).toEqual([]);
+    expect(Object.keys(first).filter((k) => k in STUDIO_PRICE_KEYS)).toEqual([]);
+    // Only the listed price keys are mapped: an unknown agency_* key keeps its name.
+    expect(toTariffView({ ...STUDIO_BODY, items: [studioItem({ agency_markup: usd("40.00") })] })!.items[0]).toMatchObject({
+      agency_markup: usd("40.00"),
+    });
+    expect(Object.values(STUDIO_PRICE_KEYS).sort()).toEqual(
+      ["b2b_child_price_per_person", "b2b_infant_price", "b2b_price", "b2b_price_per_person", "b2b_single_supplement_per_person"],
+    );
     expect(toTariffView({ items: "all" })).toBeNull();
     expect(toTariffView(null)).toBeNull();
   });

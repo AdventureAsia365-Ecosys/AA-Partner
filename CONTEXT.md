@@ -903,8 +903,8 @@ studio rules. Deploy Web Dev verifies the studio paths and runs the studio smoke
   strips `b2b_*` for a caller without a CRM role, and the route checks its own gate; the route handler maps them back.
   **Audit**: `aa_tariff_view` (object `aa_tariff`, the currency as id, reason `studio_view`, or `denied`
   `role_forbidden` for a viewer; actor `studio-member:<CIS membership id>`, kind `user`) through
-  `app.tenancy.studio_member_tx` into `crm.audit_event` when the CRM holds an agency with that id (its Access log
-  shows it); a Content-only agency has no CRM agency (the table references one), so its view is on record in the API
+  `app.cis.studio_audit.studio_member_tx` into `crm.audit_event` when the CRM holds an agency with that id (its Access
+  log shows it); a Content-only agency has no CRM agency (the table references one), so its view is on record in the API
   log line `crm_studio_aa_prices_view` (ids and codes, `audited=log`), like the studio Trip planner key rotation. No
   CRM table is read and no CRM feature is opened.
 - **AI paused banner** (AA-1036 R3): `GET /crm/v1/me` answers `ai_paused` (true while `crm.llm_app_profile.ai_enabled`
