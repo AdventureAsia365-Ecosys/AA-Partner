@@ -35,6 +35,7 @@ from app.auth.ci import GithubDeployVerifier
 from app.auth.identity_verifier import MultiIssuerVerifier
 from app.auth.pilot_fence import PilotFence
 from app.bodylimit import BodyLimitMiddleware
+from app.booking.assortment import AssortmentCache
 from app.booking.checker import BookingChecker
 from app.booking.client import BookingClient, BookingConfig
 from app.booking.products import ProductCache
@@ -298,6 +299,8 @@ def create_app(
     app.state.booking_client = booking_client  # AA-947 (CRM-19): booking.b2b.v1, None without BOOKING_API_URL
     app.state.booking_checker = BookingChecker(booking_client) if isinstance(booking_client, BookingClient) else None
     app.state.aa_products = ProductCache(booking_client) if isinstance(booking_client, BookingClient) else None
+    # AA-1189 D2: the agency's AA assortment (contract 1.13), filters the platform catalogue search
+    app.state.aa_assortment = AssortmentCache(booking_client) if isinstance(booking_client, BookingClient) else None
     # AA-1030: the agency's AA tariff, bounded bulk reads with a short cache (app.booking.tariff.TariffReader).
     app.state.aa_tariff = TariffReader(booking_client) if isinstance(booking_client, BookingClient) else None
     # S270: the currencies the AA prices page offers (USD + those with an approved FX rate in Booking, 10 min cache).

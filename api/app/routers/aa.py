@@ -54,6 +54,7 @@ from app.auth.identity_config import AGENCY
 from app.auth.route_guard import Caller, class_router, current_caller
 from app.booking import aa_lines, aa_terms, products
 from app.booking import tariff as aa_tariff
+from app.booking.assortment import member_offer
 from app.catalog import currencies
 from app.catalog import store as catalog
 from app.db import request_pool
@@ -121,8 +122,11 @@ async def get_catalog(
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> dict[str, Any]:
     pool = await request_pool(request)
+    # AA-1189 D2: the cache is the same for every agency; the search keeps only the tours this agency's AA assortment
+    # offers (Booking's rules, read after the membership check and outside the transaction).
+    offer = await member_offer(request, pool, caller, tenant_id, Action.TRIP_VIEW, tx=tenant_tx)
     async with tenant_tx(pool, caller, tenant_id, action=Action.TRIP_VIEW) as ctx:
-        return {"tours": await catalog.search(ctx, (q or "").strip() or None, country, limit)}
+        return {"tours": await catalog.search(ctx, (q or "").strip() or None, country, limit, offer)}
 
 
 @router.get("/aa/products/{source_id}")

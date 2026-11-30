@@ -2539,7 +2539,16 @@ hold / feed only, "from"-price warning, AA-aware Lost reasons, outage queue); mi
   the sync drops them (`trip_closed`, Booking not called). AA
   bookings are left to the cancellation card (CRM-27, Booking's fee) and listed in the cancel dry run.
 - **Catalog cache**: `crm.aa_catalog_tour` (platform, no tenant), refreshed hourly; `GET /crm/v1/aa/catalog?q=`
-  searches served tours; a retired tour's lines read "no longer offered".
+  searches served tours; a retired tour's lines read "no longer offered". **Agency assortment (AA-1189 D2, booking.b2b.v1
+  1.13)**: AA-Booking owns which AA tours an agency sees and sells and already filters `/products` (so the add form's
+  product look-up), the tariff, quotes and holds (409 `not_offered` → `aa_tour_not_offered`, a line's sub-status
+  `not_served`). The platform cache is the one read Booking cannot filter: `app.catalog.store.search`, the one
+  catalogue search (`GET /crm/v1/aa/catalog` and the campaign editor's AA tour picker), applies the agency's rules in
+  SQL before the LIMIT (`OFFERED_SQL`; a tour without a known country is left out while a country is denied). The
+  rules come from `GET /assortment` through `app.booking.assortment` (`member_offer`: the membership check first,
+  then Booking outside the transaction; `AssortmentCache`: one minute per agency, stale-if-error on any failure or
+  refusal, 503 `booking_unavailable` with no answer ever; only `unknown_partner` and an environment without Booking mean
+  every tour).
 - **Web**: the Bookings tab (`components/ledger/LinesPanel.tsx`: AA status, retry note, warning, the listed asks) and
   "Add AA item" (`components/ledger/AaItemForm.tsx`), helpers `lib/aa.ts`, BFF lines card AA-947 in `lib/bff.ts`, EN
   default with VI strings; the trip page passes `lost_reason_hint` to the Lost picker. Dev E2E:

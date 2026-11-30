@@ -67,6 +67,8 @@ def _refusal(exc: BookingRefusal) -> Exception:
         return Conflict("aa_sold_out", "AA has no space for this item on that date")
     if exc.code == "tour_not_served":
         return Conflict("aa_tour_not_served", "AA no longer offers this tour")
+    if exc.code == "not_offered":  # AA-1189 D2 (contract 1.13): outside the agency's AA assortment
+        return Conflict("aa_tour_not_offered", "This tour is not in your agency's AA assortment")
     return Invalid("aa_quote_refused", f"AA refused the quote ({exc.code})", aa_code=exc.code)
 
 

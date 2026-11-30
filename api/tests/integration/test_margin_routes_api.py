@@ -280,6 +280,9 @@ async def test_card_r_the_assistant_never_receives_margin_on_any_route_with_real
     )
     # AA-1036: /crm/v1/add-ons relays to CIS tenant.addons.v1; a fake CIS answers it (no money behind add-ons).
     app.state.studio_activation = FakeCis().config(_Tokens())
+    # AA-1189 D2: the AA catalogue routes ask Booking for the agency's assortment; the fake Booking has no
+    # /assortment, so this sweep reads every tour (the assortment rule has its own tests in test_aa1189_assortment).
+    app.state.aa_assortment = None
     async with tenant_tx(app_pool, s["who"]["agent"], s["tenant"]) as ctx:
         lead = str(await ctx.conn.fetchval("SELECT traveler_id FROM crm.trip_traveler WHERE trip_id = $1", s["trip"]))
     params = _params(s, lead)

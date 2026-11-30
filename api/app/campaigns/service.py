@@ -28,7 +28,9 @@ import uuid
 from typing import Any
 
 from app import entitlements
+from app.booking.assortment import OPEN, Assortment
 from app.campaigns import audience, model, send
+from app.catalog import store as catalog_store
 from app.errors import Conflict, Invalid, NotFound
 from app.permissions import Action, require
 from app.tenancy import TenantContext
@@ -112,12 +114,7 @@ BLOCK_SQL = """
 SELECT content_id, locale, title, body_markdown FROM crm.aa_content
  WHERE content_id = $1 AND kind = 'campaign_block' AND listed
 """
-TOURS_SEARCH_SQL = """
-SELECT source_id, title, country_code, duration_days FROM crm.aa_catalog_tour
- WHERE source_system = 'cis' AND served_state = 'served' AND ($1::text = '' OR title ILIKE '%' || $1 || '%')
- ORDER BY title, source_id
- LIMIT 20
-"""
+TOURS_LIMIT = 20  # technical-constant: one picker page
 TOUR_TITLES_SQL = """
 SELECT source_id, title, served_state FROM crm.aa_catalog_tour WHERE source_system = 'cis' AND source_id = ANY($1)
 """
@@ -500,10 +497,9 @@ async def block(ctx: TenantContext, content_id: uuid.UUID) -> dict[str, Any]:
     return {"content_id": str(content_id), "locale": row["locale"], "title": row["title"], "body": row["body_markdown"]}
 
 
-async def tours(ctx: TenantContext, q: str) -> dict[str, Any]:
-    """Served AA tours by title (the editor's picker; the CRM's own catalogue cache, no CIS call)."""
+async def tours(ctx: TenantContext, q: str, offer: Assortment = OPEN) -> dict[str, Any]:
+    """Served AA tours by title (the editor's picker; the CRM's own catalogue cache, no CIS call), only those the
+    agency's AA assortment ``offer`` offers (AA-1189 D2: the one catalogue search, :func:`app.catalog.store.search`)."""
     require(ctx, Action.MARKETING_VIEW, object_kind="aa_tour")
     text = " ".join((q or "").split())[:80]
-    pattern = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-    rows = await ctx.conn.fetch(TOURS_SEARCH_SQL, pattern)
-    return {"items": [dict(r) for r in rows]}
+    return {"items": await catalog_store.search(ctx, text or None, None, TOURS_LIMIT, offer)}

@@ -323,7 +323,7 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, Any]]:
         out.append((action, body))
         return {"ok": action}
 
-    async def search(ctx: Any, q: Any, country: Any, limit: int) -> list[dict[str, Any]]:
+    async def search(ctx: Any, q: Any, country: Any, limit: int, *_offer: Any) -> list[dict[str, Any]]:
         out.append(("search", (q, country, limit)))
         return [{"source_id": "T-1"}]
 
