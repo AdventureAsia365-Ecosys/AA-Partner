@@ -14,6 +14,8 @@ import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang } from "@/lib/i18n";
 import { aaRequestKey, confirmsErase, deletionReport, offboardingStep, totalCount, type Offboarding } from "@/lib/lifecycle";
 
+type Step = ReturnType<typeof offboardingStep>;
+
 const field: React.CSSProperties = {
   font: "inherit",
   fontSize: 13,
@@ -31,6 +33,204 @@ export interface OffboardingAnswer {
   backup_purge_days?: number;
   offboarding_cool_off_hours?: number;
   deletion_dry_run?: boolean;
+}
+
+const row: React.CSSProperties = { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" };
+const small: React.CSSProperties = { fontSize: 13 };
+
+/** What every step gets: the request, the person's language, and the two actions (a write, the export download). */
+interface StepProps {
+  off: Offboarding;
+  lang: Lang;
+  locale: DateLocale;
+  busy: boolean;
+  send: (path: string, body?: unknown) => void;
+  download: (requestId: string) => void;
+  tenantId: string;
+  coolOffHours: number;
+}
+
+function CancelButton({ off, lang, busy, send, label = "data.off.cancel" }: StepProps & { label?: "data.off.cancel" | "data.aa.close" | "data.aa.decline" }) {
+  return (
+    <Button size="sm" variant="ghost" disabled={busy} onClick={() => send(`lifecycle/offboarding/${off.request_id}/cancel`)}>
+      {t(lang, label)}
+    </Button>
+  );
+}
+
+function ExportDownload(p: StepProps) {
+  const { off, lang, locale, download } = p;
+  return (
+    <div style={row}>
+      {off.export_ready && <Button onClick={() => download(off.request_id)}>{t(lang, "data.off.download")}</Button>}
+      {off.export_expires_at && (
+        <span style={{ fontSize: 13, color: K.muted }}>
+          {fmt(t(lang, "data.off.expires"), { date: formatDate(off.export_expires_at, locale, { year: true }) })}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** The dry run's counts of an agency deletion still on its way (not for an export only). */
+function DryRunReport({ off, lang }: { off: Offboarding; lang: Lang }) {
+  const report = deletionReport(off.dry_run_counts);
+  return (
+    <div style={{ margin: "0 0 10px", display: "grid", gap: 4 }}>
+      <p style={{ margin: 0, fontSize: 13 }}>{fmt(t(lang, "data.off.counts"), { n: totalCount(off.dry_run_counts) })}</p>
+      {report.length > 0 && (
+        <details data-testid="data-offboarding-report" style={{ fontSize: 13 }}>
+          <summary style={{ cursor: "pointer", color: K.muted }}>{t(lang, "data.off.report")}</summary>
+          <ul style={{ margin: "6px 0 0", paddingLeft: 18, color: K.muted }}>
+            {report.map((r) => (
+              <li key={r.table}>
+                <code style={{ fontSize: 12 }}>{r.table}</code> · {r.n}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
+
+const QUIET_STEPS: readonly Step[] = ["request", "done", "aa_request", "export_ready"];
+
+function showsReport(off: Offboarding | null, step: Step): off is Offboarding {
+  return !!off && !QUIET_STEPS.includes(step) && off.purpose !== "export_only";
+}
+
+function AaRequestStep(p: StepProps) {
+  const { off, lang, busy, send } = p;
+  return (
+    <div data-testid="data-aa-request" style={{ display: "grid", gap: 8 }}>
+      <strong style={{ fontSize: 14, color: K.ink }}>{t(lang, aaRequestKey(off))}</strong>
+      <span style={{ fontSize: 13, color: K.muted }}>{t(lang, "data.aa.help")}</span>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <Button
+          variant={off.purpose === "export_only" ? "primary" : "danger"}
+          disabled={busy}
+          onClick={() => send(`lifecycle/offboarding/${off.request_id}/accept`, { export_waived: false })}
+        >
+          {t(lang, "data.aa.confirm")}
+        </Button>
+        <Button variant="ghost" disabled={busy} onClick={() => send(`lifecycle/offboarding/${off.request_id}/cancel`)}>
+          {t(lang, "data.aa.decline")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function ExportReadyStep(p: StepProps) {
+  return (
+    <div style={{ display: "grid", gap: 8 }}>
+      <span style={small}>{t(p.lang, "data.aa.exportReady")}</span>
+      <div style={row}>
+        <ExportDownload {...p} />
+        <CancelButton {...p} label="data.aa.close" />
+      </div>
+    </div>
+  );
+}
+
+function WaitExportStep(p: StepProps) {
+  return (
+    <div style={row}>
+      <span style={small}>{t(p.lang, "data.off.waiting")}</span>
+      <CancelButton {...p} />
+    </div>
+  );
+}
+
+function ConfirmStep(p: StepProps) {
+  const { off, lang, busy, send, tenantId, coolOffHours } = p;
+  const [typed, setTyped] = useState("");
+  return (
+    <div style={{ display: "grid", gap: 10 }}>
+      {off.export_ready && <ExportDownload {...p} />}
+      {coolOffHours > 0 && <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{fmt(t(lang, "data.off.coolOff"), { n: coolOffHours })}</p>}
+      <label style={{ display: "grid", gap: 4, fontSize: 13, maxWidth: 520 }}>
+        {fmt(t(lang, "data.off.confirmLabel"), { id: tenantId })}
+        <input value={typed} onChange={(e) => setTyped(e.target.value)} style={field} data-testid="data-erase-confirm" autoComplete="off" />
+      </label>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <Button
+          variant="danger"
+          disabled={busy || !confirmsErase(typed, tenantId)}
+          onClick={() => send(`lifecycle/offboarding/${off.request_id}/erase`, { confirm_tenant_id: tenantId })}
+        >
+          {t(lang, "data.off.erase")}
+        </Button>
+        <Button variant="ghost" disabled={busy} onClick={() => send(`lifecycle/offboarding/${off.request_id}/cancel`)}>
+          {t(lang, "data.off.cancel")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function ScheduledStep(p: StepProps) {
+  return (
+    <div data-testid="data-offboarding-scheduled" style={row}>
+      <span style={{ fontSize: 13, color: K.amber }}>
+        {fmt(t(p.lang, "data.off.scheduled"), { date: formatDate(p.off.erase_not_before ?? null, p.locale, { year: true }) })}
+      </span>
+      <CancelButton {...p} />
+    </div>
+  );
+}
+
+function RunningStep({ lang }: StepProps) {
+  return <p style={{ margin: 0, fontSize: 13 }}>{t(lang, "data.off.running")}</p>;
+}
+
+function FailedStep(p: StepProps) {
+  return (
+    <div style={row}>
+      <span style={{ fontSize: 13, color: K.danger }} data-testid="data-offboarding-failed">
+        {fmt(t(p.lang, "data.off.failed"), { code: p.off.failure_class ?? "error" })}
+      </span>
+      <CancelButton {...p} />
+    </div>
+  );
+}
+
+function DoneStep({ off, lang, locale }: StepProps) {
+  return (
+    <p style={{ margin: 0, fontSize: 13 }}>
+      {fmt(t(lang, "data.off.done"), {
+        date: formatDate(off.executed_at, locale, { year: true }),
+        purge: formatDate(off.backup_purge_by, locale, { year: true }),
+      })}
+      {off.verified_at && ` ${t(lang, "data.off.verified")}`}
+    </p>
+  );
+}
+
+/** The step a request is at ("request": no open request, shown by the panel itself). */
+const STEPS: Record<Exclude<Step, "request">, (p: StepProps) => React.ReactNode> = {
+  aa_request: AaRequestStep,
+  export_ready: ExportReadyStep,
+  wait_export: WaitExportStep,
+  confirm: ConfirmStep,
+  scheduled: ScheduledStep,
+  running: RunningStep,
+  failed: FailedStep,
+  done: DoneStep,
+};
+
+function RequestStep({ lang, busy, send }: { lang: Lang; busy: boolean; send: StepProps["send"] }) {
+  return (
+    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+      <Button disabled={busy} onClick={() => send("lifecycle/offboarding", { export_waived: false })}>
+        {t(lang, "data.off.request")}
+      </Button>
+      <Button variant="ghost" disabled={busy} onClick={() => send("lifecycle/offboarding", { export_waived: true })}>
+        {t(lang, "data.off.requestWaive")}
+      </Button>
+    </div>
+  );
 }
 
 export function OffboardingPanel({
@@ -51,17 +251,15 @@ export function OffboardingPanel({
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [typed, setTyped] = useState("");
   const step = offboardingStep(off);
 
-  async function send(method: "POST", path: string, body?: unknown) {
+  async function send(path: string, body?: unknown) {
     setError(null);
     setBusy(true);
-    const res = await bffSend(method, path, body);
+    const res = await bffSend("POST", path, body);
     setBusy(false);
     if (!res.ok) setError(res.detail === "deletion_dry_run" ? t(lang, "data.dryRun") : t(lang, "data.error"));
     else router.refresh();
-    return res.ok;
   }
 
   async function download(requestId: string) {
@@ -71,6 +269,9 @@ export function OffboardingPanel({
     else if (!res.redirecting) setError(t(lang, "data.error"));
   }
 
+  const act = (path: string, body?: unknown) => void send(path, body);
+  const fetchExport = (requestId: string) => void download(requestId);
+  const Current = off && step !== "request" ? STEPS[step] : null;
   return (
     <Panel title={t(lang, "data.off")} testId="data-offboarding">
       <p style={{ margin: "0 0 10px", fontSize: 13, color: K.muted }}>{fmt(t(lang, "data.off.help"), { n: backupPurgeDays })}</p>
@@ -79,137 +280,11 @@ export function OffboardingPanel({
           {error}
         </p>
       )}
-      {off && !["request", "done", "aa_request", "export_ready"].includes(step) && off.purpose !== "export_only" && (
-        <div style={{ margin: "0 0 10px", display: "grid", gap: 4 }}>
-          <p style={{ margin: 0, fontSize: 13 }}>{fmt(t(lang, "data.off.counts"), { n: totalCount(off.dry_run_counts) })}</p>
-          {deletionReport(off.dry_run_counts).length > 0 && (
-            <details data-testid="data-offboarding-report" style={{ fontSize: 13 }}>
-              <summary style={{ cursor: "pointer", color: K.muted }}>{t(lang, "data.off.report")}</summary>
-              <ul style={{ margin: "6px 0 0", paddingLeft: 18, color: K.muted }}>
-                {deletionReport(off.dry_run_counts).map((r) => (
-                  <li key={r.table}>
-                    <code style={{ fontSize: 12 }}>{r.table}</code> · {r.n}
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
-        </div>
-      )}
-      {step === "aa_request" && off && (
-        <div data-testid="data-aa-request" style={{ display: "grid", gap: 8 }}>
-          <strong style={{ fontSize: 14, color: K.ink }}>{t(lang, aaRequestKey(off))}</strong>
-          <span style={{ fontSize: 13, color: K.muted }}>{t(lang, "data.aa.help")}</span>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <Button
-              variant={off.purpose === "export_only" ? "primary" : "danger"}
-              disabled={busy}
-              onClick={() => send("POST", `lifecycle/offboarding/${off.request_id}/accept`, { export_waived: false })}
-            >
-              {t(lang, "data.aa.confirm")}
-            </Button>
-            <Button variant="ghost" disabled={busy} onClick={() => send("POST", `lifecycle/offboarding/${off.request_id}/cancel`)}>
-              {t(lang, "data.aa.decline")}
-            </Button>
-          </div>
-        </div>
-      )}
-      {step === "export_ready" && off && (
-        <div style={{ display: "grid", gap: 8 }}>
-          <span style={{ fontSize: 13 }}>{t(lang, "data.aa.exportReady")}</span>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-            {off.export_ready && <Button onClick={() => download(off.request_id)}>{t(lang, "data.off.download")}</Button>}
-            {off.export_expires_at && (
-              <span style={{ fontSize: 13, color: K.muted }}>
-                {fmt(t(lang, "data.off.expires"), { date: formatDate(off.export_expires_at, locale, { year: true }) })}
-              </span>
-            )}
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => send("POST", `lifecycle/offboarding/${off.request_id}/cancel`)}>
-              {t(lang, "data.aa.close")}
-            </Button>
-          </div>
-        </div>
-      )}
-      {step === "request" && (
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <Button disabled={busy} onClick={() => send("POST", "lifecycle/offboarding", { export_waived: false })}>
-            {t(lang, "data.off.request")}
-          </Button>
-          <Button variant="ghost" disabled={busy} onClick={() => send("POST", "lifecycle/offboarding", { export_waived: true })}>
-            {t(lang, "data.off.requestWaive")}
-          </Button>
-        </div>
-      )}
-      {step === "wait_export" && off && (
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <span style={{ fontSize: 13 }}>{t(lang, "data.off.waiting")}</span>
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => send("POST", `lifecycle/offboarding/${off.request_id}/cancel`)}>
-            {t(lang, "data.off.cancel")}
-          </Button>
-        </div>
-      )}
-      {step === "confirm" && off && (
-        <div style={{ display: "grid", gap: 10 }}>
-          {off.export_ready && (
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-              <Button onClick={() => download(off.request_id)}>{t(lang, "data.off.download")}</Button>
-              {off.export_expires_at && (
-                <span style={{ fontSize: 13, color: K.muted }}>
-                  {fmt(t(lang, "data.off.expires"), { date: formatDate(off.export_expires_at, locale, { year: true }) })}
-                </span>
-              )}
-            </div>
-          )}
-          {coolOffHours > 0 && (
-            <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{fmt(t(lang, "data.off.coolOff"), { n: coolOffHours })}</p>
-          )}
-          <label style={{ display: "grid", gap: 4, fontSize: 13, maxWidth: 520 }}>
-            {fmt(t(lang, "data.off.confirmLabel"), { id: tenantId })}
-            <input value={typed} onChange={(e) => setTyped(e.target.value)} style={field} data-testid="data-erase-confirm" autoComplete="off" />
-          </label>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <Button
-              variant="danger"
-              disabled={busy || !confirmsErase(typed, tenantId)}
-              onClick={() => send("POST", `lifecycle/offboarding/${off.request_id}/erase`, { confirm_tenant_id: tenantId })}
-            >
-              {t(lang, "data.off.erase")}
-            </Button>
-            <Button variant="ghost" disabled={busy} onClick={() => send("POST", `lifecycle/offboarding/${off.request_id}/cancel`)}>
-              {t(lang, "data.off.cancel")}
-            </Button>
-          </div>
-        </div>
-      )}
-      {step === "scheduled" && off && (
-        <div data-testid="data-offboarding-scheduled" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <span style={{ fontSize: 13, color: K.amber }}>
-            {fmt(t(lang, "data.off.scheduled"), { date: formatDate(off.erase_not_before ?? null, locale, { year: true }) })}
-          </span>
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => send("POST", `lifecycle/offboarding/${off.request_id}/cancel`)}>
-            {t(lang, "data.off.cancel")}
-          </Button>
-        </div>
-      )}
-      {step === "running" && off && <p style={{ margin: 0, fontSize: 13 }}>{t(lang, "data.off.running")}</p>}
-      {step === "failed" && off && (
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <span style={{ fontSize: 13, color: K.danger }} data-testid="data-offboarding-failed">
-            {fmt(t(lang, "data.off.failed"), { code: off.failure_class ?? "error" })}
-          </span>
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => send("POST", `lifecycle/offboarding/${off.request_id}/cancel`)}>
-            {t(lang, "data.off.cancel")}
-          </Button>
-        </div>
-      )}
-      {step === "done" && off && (
-        <p style={{ margin: 0, fontSize: 13 }}>
-          {fmt(t(lang, "data.off.done"), {
-            date: formatDate(off.executed_at, locale, { year: true }),
-            purge: formatDate(off.backup_purge_by, locale, { year: true }),
-          })}
-          {off.verified_at && ` ${t(lang, "data.off.verified")}`}
-        </p>
+      {showsReport(off, step) && <DryRunReport off={off} lang={lang} />}
+      {Current && off ? (
+        <Current off={off} lang={lang} locale={locale} busy={busy} send={act} download={fetchExport} tenantId={tenantId} coolOffHours={coolOffHours} />
+      ) : (
+        <RequestStep lang={lang} busy={busy} send={act} />
       )}
     </Panel>
   );
