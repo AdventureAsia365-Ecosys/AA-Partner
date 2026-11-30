@@ -24,7 +24,7 @@ routes do not either, but its Calendar card relays to the CRM's calendar routes:
 the member's calendars and disconnects them, and a new connection is refused. The pilot agency never lapses.
 
 Jobs and feeds (:func:`guard_job`, :func:`blocked`): the tenant-scoped jobs that act outward or spend money skip an
-agency past its grace period (a ``denied`` audit event at most once per agency, job kind and UTC day; no retry):
+agency past its grace period (a ``denied`` audit event, normally once per agency, job kind and UTC day; no retry):
 workflow tick and run, campaign tick, task digest, calendar push (a disconnect still removes the token), mail ingest
 (the forwarded copy is dropped; the agency's own mailbox keeps the original) and history import (the import fails
 ``crm_not_entitled``), Trip planner price publish (the agency's prices are hidden, as for a locked agency). The ICS
@@ -193,8 +193,10 @@ async def guard_job(ctx: Any, kind: str) -> None:
     """The one check of the tenant-scoped jobs that act outward or spend money (workflow tick and run, campaign tick,
     task digest, calendar push, mail ingest and history import, Trip planner price publish): past the grace period
     the job raises :class:`PlanEnded` inside its context. It writes a ``denied`` audit event (``job_skipped``, object
-    the job kind, reason ``crm_not_entitled``; the context commits it) at most once per agency, job kind and UTC day:
-    the hourly ticks and the per-connection calendar sweep would otherwise write one row per run (S299 re-review).
+    the job kind, reason ``crm_not_entitled``; the context commits it) normally once per agency, job kind and UTC
+    day: the hourly ticks and the per-connection calendar sweep would otherwise write one row per run (S299
+    re-review). Best effort: concurrent jobs of one agency and kind may each write one (an advisory lock would not
+    close it: the job's work runs in a savepoint, and its rollback releases the lock before the denial commits).
     Call it inside the job's context."""
     lapse = await read(ctx.conn, ctx.tenant_id)
     if lapse is None or not lapse.ended:

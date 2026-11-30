@@ -3754,7 +3754,8 @@ entitlements). `crm_entitlement_pull` (`app/cis/entitlement_feed.py`) makes `crm
   (the owner's renewal request). The web sends every CRM page to `/plan-ended` (renewal message; owner: add-ons, data
   export and leaving AA Partner, the same offboarding panel as Settings > Data and privacy; every member: their own
   calendar disconnect; a test checks each call of the page against `EXEMPT_ROUTES`). Jobs: `plan_lapse.guard_job`
-  (audit `job_skipped`, reason `crm_not_entitled`, at most one row per agency, job kind and UTC day; then a `Forbidden`
+  (audit `job_skipped`, reason `crm_not_entitled`, normally one row per agency, job kind and UTC day (best effort:
+  concurrent jobs may each write one); then a `Forbidden`
   the handlers already skip with no retry) stops the workflow tick and run, the
   campaign tick, the task digest, the calendar push (a disconnect still removes the token), mail ingest (the forwarded
   copy is dropped `crm_not_entitled`; the agency's mailbox keeps the original), mail history import (fails

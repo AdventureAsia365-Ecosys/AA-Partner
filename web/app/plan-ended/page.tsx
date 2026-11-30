@@ -80,18 +80,40 @@ async function OwnerPart({
       )}
       <h2 style={heading}>{t(lang, "plan.ended.data")}</h2>
       <DataPortabilityView exportsView={ok(exportsView)} requestsView={ok(requestsView)} lang={lang} locale={locale} />
-      {leaving.ok ? (
-        <OffboardingPanel
-          offboarding={leaving.data.offboarding ?? null}
-          backupPurgeDays={leaving.data.backup_purge_days ?? 0}
-          coolOffHours={leaving.data.offboarding_cool_off_hours ?? 0}
-          tenantId={tenantId}
-          lang={lang}
-          locale={locale}
-        />
-      ) : (
-        <ErrorState message={t(lang, "data.error")} />
+      <LeavingPart leaving={leaving} tenantId={tenantId} lang={lang} locale={locale} />
+    </>
+  );
+}
+
+/** Leaving AA Partner (the offboarding panel of Settings > Data and privacy), with the dry-run notice when deletions
+ *  only count (Terraform floor or the admin switch, as on that page). */
+function LeavingPart({
+  leaving,
+  tenantId,
+  lang,
+  locale,
+}: {
+  leaving: ApiResult<OffboardingAnswer>;
+  tenantId: string;
+  lang: Lang;
+  locale: DateLocale;
+}) {
+  if (!leaving.ok) return <ErrorState message={t(lang, "data.error")} />;
+  return (
+    <>
+      {leaving.data.deletion_dry_run && (
+        <p data-testid="data-dry-run" style={{ margin: 0, fontSize: 13, color: K.amber }}>
+          {t(lang, "data.dryRun")}
+        </p>
       )}
+      <OffboardingPanel
+        offboarding={leaving.data.offboarding ?? null}
+        backupPurgeDays={leaving.data.backup_purge_days ?? 0}
+        coolOffHours={leaving.data.offboarding_cool_off_hours ?? 0}
+        tenantId={tenantId}
+        lang={lang}
+        locale={locale}
+      />
     </>
   );
 }

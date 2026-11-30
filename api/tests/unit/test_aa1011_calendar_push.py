@@ -340,9 +340,13 @@ ROW = {"calendar_connection_id": CONN, "member_id": MEMBER, "provider": "google"
 
 
 @pytest.mark.asyncio
-async def test_view_never_returns_a_token() -> None:
+@pytest.mark.parametrize("role", ["owner", "agent"])
+async def test_view_never_returns_a_token(role: str) -> None:
     conn = ScriptedConn().on("WHERE c.member_id = $1", [ROW])
-    out = await connections.view(tenant_ctx(conn), MailVault(), {"google": FakeCalendar()})
+    ctx = tenant_ctx(conn, role=role, member=OTHER_MEMBER)
+    out = await connections.view(ctx, MailVault(), {"google": FakeCalendar()})
+    # Only the caller's own connections, the owner included (the read stays open after the CRM plan ended, AA-1189 D6).
+    assert conn.sql("WHERE c.member_id = $1") == [(OTHER_MEMBER,)]
     assert out["providers"] == {"google": True, "microsoft": False} and out["kinds"] == ["departure", "task"]
     (item,) = out["connections"]
     assert item["address"] == "lan@example.test" and item["event_count"] == 4

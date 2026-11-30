@@ -105,6 +105,8 @@ describe("the web", () => {
     expect(disconnectPath({ calendar_connection_id: ID })).toBe(`calendar/connections/${ID}/disconnect`);
     const page = read("app/plan-ended/page.tsx");
     expect(page).toContain("<OffboardingPanel");
+    // the dry-run notice of Settings > Data and privacy shows above the panel when deletions only count
+    expect(page).toMatch(/leaving\.data\.deletion_dry_run && \(\s*<p data-testid="data-dry-run"/);
     expect(page).toContain("<CalendarPart");
     expect(read("components/settings/DataLifecycleView.tsx")).toContain("<OffboardingPanel");
   });
