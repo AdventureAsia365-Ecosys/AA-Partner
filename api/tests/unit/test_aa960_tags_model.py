@@ -65,6 +65,8 @@ def test_trip_system_tags_come_from_live_aa_tour_facets() -> None:
     assert got["sys_aa_easy"] == [{"code": "aa_tour", "tour": "T-200"}]
     assert not any("kite" in code for code in got)  # an activity outside the vocabulary adds no tag
     assert model.trip_system_tags([]) == {}
+    titled = model.trip_system_tags([{"source_id": "T-500", "title": " Lakes loop ", "duration_days": 2}])
+    assert titled["sys_aa_multi_day"] == [{"code": "aa_tour", "tour": "T-500", "title": "Lakes loop"}]  # AA-1200
     many = [{"source_id": f"T-{n}", "duration_days": 3} for n in range(9)]
     assert len(model.trip_system_tags(many)["sys_aa_multi_day"]) == 5  # at most 5 reasons
 

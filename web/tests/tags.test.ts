@@ -97,6 +97,11 @@ describe("tag helpers", () => {
     expect(reasonText("en", { code: "returned_months_ago", months: 14 })).toBe("Came home 14 months ago");
     expect(reasonText("vi", { code: "new_aa_tours", count: 3, country: "QX" })).toBe("3 tour AA ở QX khách chưa đi");
     expect(reasonText("en", { code: "something_new" })).toBe("something_new");
+    // AA-1200: an AA tour reason names the tour, never its id
+    expect(reasonText("en", { code: "aa_tour", tour: "cbfc127e-28bb-413a-9eca-1e39015aa275", title: "Lakes loop" }))
+      .toBe("From the AA tour Lakes loop");
+    expect(reasonText("en", { code: "aa_tour", tour: "cbfc127e-28bb-413a-9eca-1e39015aa275" })).toBe("From an AA tour");
+    expect(reasonText("vi", { code: "aa_tour", tour: "T-1", title: " " })).toBe("Từ một tour AA");
     for (const code of ["sys_aa_day_tour", "sys_aa_multi_day", "sys_aa_easy", "sys_aa_challenging", "sys_ready_to_travel"]) {
       expect(MESSAGES.en[`tag.sys.${code}` as keyof typeof MESSAGES.en]).toBeTruthy();
       expect(MESSAGES.vi[`tag.sys.${code}` as keyof typeof MESSAGES.vi]).toBeTruthy();

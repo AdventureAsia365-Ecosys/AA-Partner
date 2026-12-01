@@ -24,8 +24,25 @@ const COUNTRY_NAMES: Record<string, string> = {
   AE: "UAE", SA: "Saudi Arabia", SG: "Singapore", HK: "Hong Kong", CA: "Canada", NZ: "New Zealand",
 };
 
+/** A market code as a country name: the form's own names first, else the runtime's region name (AA-1200, S300 Q10:
+ *  no bare ISO codes in agency copy), else the code as typed. */
 export function countryName(code: string): string {
-  return COUNTRY_NAMES[code] ?? code;
+  if (COUNTRY_NAMES[code]) return COUNTRY_NAMES[code];
+  // Private-use codes (AA, QM-QZ, XA-XZ, ZZ) have no country: Intl would say "Unknown Region".
+  if (/^[A-Z]{2}$/.test(code) && !/^(?:AA|Q[M-Z]|X[A-Z]|ZZ)$/.test(code)) {
+    try {
+      const name = new Intl.DisplayNames(["en"], { type: "region" }).of(code);
+      if (name && name !== code) return name;
+    } catch {
+      // an unknown region: the code as typed
+    }
+  }
+  return code;
+}
+
+/** A comma-separated list of market codes as country names. */
+export function countryNames(codes: readonly string[]): string {
+  return codes.map(countryName).join(", ");
 }
 
 export interface MarketNoteLines {

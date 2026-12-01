@@ -123,16 +123,38 @@ def is_code(value: Any) -> bool:
 # ── R29: trip system tags from the AA catalogue ──────────────────────────────────────────────────────────────────
 
 
+def _tour_titles(tours: list[Mapping[str, Any]]) -> dict[str, str]:
+    """source id -> tour title (trimmed, at most 200 characters) for the tours that have one (AA-1200)."""
+    out: dict[str, str] = {}
+    for t in tours:
+        tour = str(t.get("source_id") or "")[:128]
+        title = str(t.get("title") or "").strip()[:200]
+        if tour and title:
+            out[tour] = title
+    return out
+
+
+def _aa_tour_reason(tour: str, titles: Mapping[str, str]) -> dict[str, Any]:
+    """One ``aa_tour`` reason; ``title`` only when the catalogue row has one, so the web never shows the id."""
+    reason: dict[str, Any] = {"code": "aa_tour", "tour": tour}
+    if titles.get(tour):
+        reason["title"] = titles[tour]
+    return reason
+
+
 def trip_system_tags(tours: Iterable[Mapping[str, Any]]) -> dict[str, list[dict[str, Any]]]:
     """The system tags of one trip from the live AA tours it holds (``source_id``, ``duration_days`` and ``facets``
     (or the whole ``body``) of ``crm.aa_catalog_tour``): code -> reasons (``{"code": "aa_tour", "tour": <source
-    id>}`` per tour that gives it, at most 5). A trip without a live AA tour has none."""
+    id>, "title": <tour title>}`` per tour that gives it, at most 5; ``title`` only when the catalogue row has one, so
+    the web never shows the id: AA-1200). A trip without a live AA tour has none."""
     out: dict[str, list[dict[str, Any]]] = {}
+    tours = list(tours)
+    titles = _tour_titles(tours)
 
     def add(code: str, tour: str) -> None:
         reasons = out.setdefault(code, [])
         if len(reasons) < 5 and all(r["tour"] != tour for r in reasons):
-            reasons.append({"code": "aa_tour", "tour": tour})
+            reasons.append(_aa_tour_reason(tour, titles))
 
     for t in tours:
         tour = str(t.get("source_id") or "")[:128]

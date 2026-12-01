@@ -120,6 +120,11 @@ export function tagLabel(lang: Lang, tag: { code: string; name: string; kind: st
 
 /** One reason of a system tag in words ("Came home 14 months ago", "AA tour T-100"). */
 export function reasonText(lang: Lang, reason: Reason): string {
+  // AA-1200 (S300 Q10): an AA tour reason names the tour by its title, never by its id; a reason stored before the
+  // API sent titles (or a tour without one) reads "From an AA tour".
+  if (reason.code === "aa_tour" && !(typeof reason.title === "string" && reason.title.trim())) {
+    return t(lang, "tag.reason.aa_tour_untitled" as MessageKey);
+  }
   const text: string | undefined = t(lang, `tag.reason.${reason.code}` as MessageKey);
   if (typeof text !== "string") return reason.code;
   const vars: Record<string, string | number> = {};

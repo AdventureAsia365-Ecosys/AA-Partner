@@ -16,7 +16,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Check, Mail, ExternalLink, LogOut, AlertTriangle, FileText } from "lucide-react";
 import {
   Button, EmptyState as KitEmptyState, Modal, PageHeader, SkeletonBar, SkeletonStyle, SITE_URL, SUPPORT_EMAIL, alpha, apiGet, K, sans,
-  useLang, useT, type UiLang,
+  useLang, useT, type Translator, type UiLang,
 } from "@/app/_kit";
 import { Card, ProgressBar } from "@/app/_kit/local/studio/StudioCard";
 import { SectionSkeleton } from "./SectionSkeleton";
@@ -90,6 +90,33 @@ function fmtQuota(n: number | null | undefined, lang: UiLang, unlimited: string)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the plan fields are read loosely (number | string | null)
 type BillingRecord = Record<string, any>;
 
+type BillingT = Translator<typeof BILLING_MESSAGES.en>;
+
+/** AA-1200 (S300 Q10): API calls and the rate limit only when this month has metered API calls (tenant API keys are
+ *  gone, AA-1036 R3); for an agency without them they are developer terms. */
+function billingApiView(o: {
+  apiUsed: number; apiTotal: number | null; rpm: number | null | undefined; t: BillingT;
+  num: (n: number) => string; q: (n: number | null | undefined) => string;
+}) {
+  const { t } = o;
+  const show = o.apiUsed > 0;
+  const planStats: string[][] = show
+    ? [[t("apiCallsMonth"), o.q(o.apiTotal)], [t("rateLimit"), o.rpm ? t("rpm", o.num(o.rpm)) : "—"]] : [];
+  const periodStats = (usedPct: number) => show
+    ? [{ l: t("apiCalls"), v: `${o.num(o.apiUsed)} / ${o.q(o.apiTotal)}`, sub: t("pctUsed", usedPct.toFixed(0)) }] : [];
+  return { show, planStats, periodStats };
+}
+
+/** AA-760: what "API calls" counts (api/middleware/rate_limit.py): a portal session is not metered. */
+function ApiCallsNote({ show, text }: { show: boolean; text: string }) {
+  if (!show) return null;
+  return (
+    <p data-testid="billing-api-calls-note" style={{ fontSize: 11.5, color: K.muted, lineHeight: 1.5, margin: "14px 0 0" }}>
+      {text}
+    </p>
+  );
+}
+
 export function BillingTab({ billing }: { billing: ShellBilling | null }) {
   const t = useT(BILLING_MESSAGES);
   const lang = useLang();
@@ -131,6 +158,7 @@ export function BillingTab({ billing }: { billing: ShellBilling | null }) {
   const apiTotal   = b?.api_calls_quota_monthly == null ? null : Number(b.api_calls_quota_monthly);
   const overage    = Number(b?.overage_usd ?? 0);
   const rpm        = b?.rate_limit_rpm as number | null | undefined;
+  const api        = billingApiView({ apiUsed, apiTotal, rpm, t, num, q });
   const month      = fmtBillingMonth(b?.billing_month, lang);
   const plans: Plan[] = b?.plans ?? [];
   // AA-1129 (S283 rows 18, 24): the monthly bill line by line; null for an older CIS without quote lines.
@@ -165,7 +193,7 @@ export function BillingTab({ billing }: { billing: ShellBilling | null }) {
           </Button>
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: 16, marginTop: 20, paddingTop: 16, borderTop: `1px solid ${alpha(K.sideTitle, 8)}` }}>
-          {[[t("rewritesMonth"), q(toursTotal)], [t("apiCallsMonth"), q(apiTotal)], [t("rateLimit"), rpm ? t("rpm", num(rpm)) : "—"]].map(([l, v]) => (
+          {[[t("rewritesMonth"), q(toursTotal)], ...api.planStats].map(([l, v]) => (
             <div key={l}>
               <div style={{ fontSize: 10.5, textTransform: "uppercase", letterSpacing: "0.1em", color: alpha(K.sideTitle, 45), marginBottom: 4 }}>{l}</div>
               <div style={{ fontSize: 14, fontWeight: 600, color: K.onSolid, fontVariantNumeric: "tabular-nums" }}>{v}</div>
@@ -185,7 +213,7 @@ export function BillingTab({ billing }: { billing: ShellBilling | null }) {
         <div style={{ fontSize: 11, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.14em", color: K.muted, marginBottom: 16 }}>{t("thisPeriod", month)}</div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 16 }}>
           {[
-            { l: t("apiCalls"), v: `${num(apiUsed)} / ${q(apiTotal)}`, sub: t("pctUsed", pct(apiUsed, apiTotal).toFixed(0)) },
+            ...api.periodStats(pct(apiUsed, apiTotal)),
             { l: t("dueSoFar"), v: noPlan ? "—" : fmtMoney(due.amount, due.currency), sub: noPlan ? t("noPlan") : overage > 0 ? t(due.overageApart ? "plusOverage" : "includesOverage", fmtMoney(overage, "USD")) : t(noOverageKey(bill)) },
           ].map(({ l, v, sub }) => (
             <div key={l} style={{ padding: "14px 16px", background: K.bg, borderRadius: 8, border: `1px solid ${K.line}` }}>
@@ -196,9 +224,7 @@ export function BillingTab({ billing }: { billing: ShellBilling | null }) {
           ))}
         </div>
         {/* AA-760 — what "API calls" counts (api/middleware/rate_limit.py): a portal session is not metered. */}
-        <p data-testid="billing-api-calls-note" style={{ fontSize: 11.5, color: K.muted, lineHeight: 1.5, margin: "14px 0 0" }}>
-          {t("apiNote")}
-        </p>
+        <ApiCallsNote show={api.show} text={t("apiNote")} />
       </Card>
 
       {/* AA-761 — AA-issued invoices. CIS stores none yet (the billing provider is still open): the empty state. */}

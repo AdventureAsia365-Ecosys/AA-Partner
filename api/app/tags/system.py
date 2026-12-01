@@ -43,7 +43,7 @@ ON CONFLICT (tenant_id, applies_to, code) DO NOTHING
 ENSURE_SETTINGS_SQL = "INSERT INTO crm.tenant_settings DEFAULT VALUES ON CONFLICT (tenant_id) DO NOTHING"
 SYSTEM_IDS_SQL = "SELECT tag_id, applies_to, code FROM crm.tag WHERE kind = 'system'"
 TRIP_TOURS_SQL = """
-SELECT x.trip_id, c.source_id, c.duration_days, c.body -> 'facets' AS facets
+SELECT x.trip_id, c.source_id, c.title, c.duration_days, c.body -> 'facets' AS facets
   FROM (SELECT l.trip_id, l.aa_tour_source_id AS tour
           FROM crm.booking_line l JOIN crm.trip t ON t.trip_id = l.trip_id AND t.deleted_at IS NULL
          WHERE l.supplier_kind = 'aa' AND l.status <> 'cancelled' AND l.deleted_at IS NULL
@@ -185,7 +185,12 @@ async def refresh_trips(ctx: AnyContext, tag_ids: dict[tuple[str, str], uuid.UUI
     tours: dict[uuid.UUID, list[dict[str, Any]]] = {}
     for r in await ctx.conn.fetch(TRIP_TOURS_SQL, MAX_TRIPS * 4):
         tours.setdefault(r["trip_id"], []).append(
-            {"source_id": r["source_id"], "duration_days": r["duration_days"], "facets": _json(r["facets"])}
+            {
+                "source_id": r["source_id"],
+                "title": r.get("title"),
+                "duration_days": r["duration_days"],
+                "facets": _json(r["facets"]),
+            }
         )
     wanted: dict[tuple[uuid.UUID, str], list[dict[str, Any]]] = {}
     for trip_id, items in list(tours.items())[:MAX_TRIPS]:
