@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
-import { countryName, draftedFields, marketNoteLines, wordList } from "@/lib/studio/brandMarkets";
+import { countryName, countryNames, draftedFields, marketNoteLines, wordList } from "@/lib/studio/brandMarkets";
 
 test("a partly unsupported agency gets one line per unsupported market with the market used instead", () => {
   const lines = marketNoteLines({
@@ -39,4 +39,11 @@ test("drafted fields come back in form order and unknown names are ignored", () 
 test("word lists drop blanks and case-insensitive duplicates", () => {
   assert.deepEqual(wordList(" slow road, , Slow Road, maker visit "), ["slow road", "maker visit"]);
   assert.equal(countryName("ZZ"), "ZZ");
+});
+
+test("AA-1200: market codes read as country names, the form's names first", () => {
+  assert.equal(countryName("JP"), "Japan");
+  assert.equal(countryName("AE"), "UAE");
+  assert.equal(countryName("QX"), "QX");
+  assert.equal(countryNames(["AE", "SA", "SG", "HK"]), "UAE, Saudi Arabia, Singapore, Hong Kong");
 });

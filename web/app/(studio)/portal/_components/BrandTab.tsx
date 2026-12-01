@@ -36,7 +36,7 @@ import {
 import { BRAND_MESSAGES } from "./brand.messages";
 import { fmtDate } from "@/lib/studio/format";
 import { CtaReviewNotice, ctaWarningFrom, useCtaReviewCheck, type CtaWarning } from "./CtaReviewNotice";
-import { draftedFields, marketNoteLines, wordList, type MarketSummary } from "@/lib/studio/brandMarkets";
+import { countryNames, draftedFields, marketNoteLines, wordList, type MarketSummary } from "@/lib/studio/brandMarkets";
 
 interface BrandData {
   configured: boolean; system_prompt: string; style_guide: string;
@@ -486,8 +486,8 @@ function BrandForm({ data, result, clearResult, onSaved, onReset }: {
           {saveError && <span role="alert" style={{ fontSize: 13, color: K.danger }}>{saveError}</span>}
           {saved && marketNote && (
             <span style={{ fontSize: 12.5, color: K.muted, width: "100%" }}>
-              {t("marketsInUse", marketNote.countries.filter(c => !marketNote.unsupported.includes(c)).join(", ") || t("usDefault"))}
-              {marketNote.unsupported.length > 0 && t("researchNotYet", marketNote.unsupported.join(", "))}
+              {t("marketsInUse", countryNames(marketNote.countries.filter(c => !marketNote.unsupported.includes(c))) || t("usDefault"))}
+              {marketNote.unsupported.length > 0 && t("researchNotYet", countryNames(marketNote.unsupported))}
             </span>
           )}
         </div>

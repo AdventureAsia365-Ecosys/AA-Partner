@@ -233,7 +233,9 @@ async def test_system_tags_and_ready_to_travel(app_pool: asyncpg.Pool) -> None:
     async with tenant_tx(app_pool, agent, t) as ctx:
         trip_tags = {x["code"]: x for x in (await service.of_subject(ctx, trip_id=s["trip"]))["tags"]}
         assert {"sys_aa_trekking", "sys_aa_culinary", "sys_aa_challenging", "sys_aa_multi_day"} <= set(trip_tags)
-        assert trip_tags["sys_aa_trekking"]["reasons"] == [{"code": "aa_tour", "tour": trek}]
+        assert trip_tags["sys_aa_trekking"]["reasons"] == [
+            {"code": "aa_tour", "tour": trek, "title": f"Invented tour {trek}"}
+        ]  # fmt: skip
         client_tags = (await service.of_subject(ctx, traveler_id=back))["tags"]
         assert [x["code"] for x in client_tags] == [model.READY_TAG]
         reasons = client_tags[0]["reasons"]

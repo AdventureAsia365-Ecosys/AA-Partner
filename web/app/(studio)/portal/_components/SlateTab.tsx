@@ -76,6 +76,7 @@ import { WriterPanel, useWriteWatcher, watchPiece, type WriterTarget } from "./W
 import { plainError } from "./studioError";
 import { BlogTopicsNote } from "./BlogTopicsNote";
 import type { BlogTopics } from "@/lib/studio/blogTopics";
+import { countryNames } from "@/lib/studio/brandMarkets";
 
 interface ClearedBarReason {
   channel: string;
@@ -292,7 +293,7 @@ function SlateTabInner({ channels, title, intro }: { channels?: readonly string[
           }}>
             <span style={{ fontSize: 14, flexShrink: 0 }}>⚠</span>
             <span>
-              {t("marketsNotSupported", data.unmatched_markets.join(", "), data.unmatched_markets.length > 1)}
+              {t("marketsNotSupported", countryNames(data.unmatched_markets), data.unmatched_markets.length > 1)}
             </span>
           </div>
         )}

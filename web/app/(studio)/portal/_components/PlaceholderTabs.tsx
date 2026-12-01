@@ -131,6 +131,8 @@ export function BillingTab({ billing }: { billing: ShellBilling | null }) {
   const apiTotal   = b?.api_calls_quota_monthly == null ? null : Number(b.api_calls_quota_monthly);
   const overage    = Number(b?.overage_usd ?? 0);
   const rpm        = b?.rate_limit_rpm as number | null | undefined;
+  // AA-1200 (S300 Q10): API calls / rate limit only when this month has metered API calls (tenant API keys are gone).
+  const showApi    = apiUsed > 0;
   const month      = fmtBillingMonth(b?.billing_month, lang);
   const plans: Plan[] = b?.plans ?? [];
   // AA-1129 (S283 rows 18, 24): the monthly bill line by line; null for an older CIS without quote lines.
@@ -165,7 +167,7 @@ export function BillingTab({ billing }: { billing: ShellBilling | null }) {
           </Button>
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: 16, marginTop: 20, paddingTop: 16, borderTop: `1px solid ${alpha(K.sideTitle, 8)}` }}>
-          {[[t("rewritesMonth"), q(toursTotal)], [t("apiCallsMonth"), q(apiTotal)], [t("rateLimit"), rpm ? t("rpm", num(rpm)) : "—"]].map(([l, v]) => (
+          {[[t("rewritesMonth"), q(toursTotal)], ...(showApi ? [[t("apiCallsMonth"), q(apiTotal)], [t("rateLimit"), rpm ? t("rpm", num(rpm)) : "—"]] : [])].map(([l, v]) => (
             <div key={l}>
               <div style={{ fontSize: 10.5, textTransform: "uppercase", letterSpacing: "0.1em", color: alpha(K.sideTitle, 45), marginBottom: 4 }}>{l}</div>
               <div style={{ fontSize: 14, fontWeight: 600, color: K.onSolid, fontVariantNumeric: "tabular-nums" }}>{v}</div>
@@ -185,7 +187,7 @@ export function BillingTab({ billing }: { billing: ShellBilling | null }) {
         <div style={{ fontSize: 11, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.14em", color: K.muted, marginBottom: 16 }}>{t("thisPeriod", month)}</div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 16 }}>
           {[
-            { l: t("apiCalls"), v: `${num(apiUsed)} / ${q(apiTotal)}`, sub: t("pctUsed", pct(apiUsed, apiTotal).toFixed(0)) },
+            ...(showApi ? [{ l: t("apiCalls"), v: `${num(apiUsed)} / ${q(apiTotal)}`, sub: t("pctUsed", pct(apiUsed, apiTotal).toFixed(0)) }] : []),
             { l: t("dueSoFar"), v: noPlan ? "—" : fmtMoney(due.amount, due.currency), sub: noPlan ? t("noPlan") : overage > 0 ? t(due.overageApart ? "plusOverage" : "includesOverage", fmtMoney(overage, "USD")) : t(noOverageKey(bill)) },
           ].map(({ l, v, sub }) => (
             <div key={l} style={{ padding: "14px 16px", background: K.bg, borderRadius: 8, border: `1px solid ${K.line}` }}>
@@ -196,9 +198,11 @@ export function BillingTab({ billing }: { billing: ShellBilling | null }) {
           ))}
         </div>
         {/* AA-760 — what "API calls" counts (api/middleware/rate_limit.py): a portal session is not metered. */}
-        <p data-testid="billing-api-calls-note" style={{ fontSize: 11.5, color: K.muted, lineHeight: 1.5, margin: "14px 0 0" }}>
-          {t("apiNote")}
-        </p>
+        {showApi && (
+          <p data-testid="billing-api-calls-note" style={{ fontSize: 11.5, color: K.muted, lineHeight: 1.5, margin: "14px 0 0" }}>
+            {t("apiNote")}
+          </p>
+        )}
       </Card>
 
       {/* AA-761 — AA-issued invoices. CIS stores none yet (the billing provider is still open): the empty state. */}
