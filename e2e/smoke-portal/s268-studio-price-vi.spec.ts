@@ -131,7 +131,7 @@ async function checkCardAndDrawer(page: Page, row: PoolRow, vp: typeof DESKTOP |
 const VI_PAGES = [
   { slug: 'dashboard', path: '/portal/dashboard', level: 1, vi: /^(Chào mừng trở lại, .+|Tổng quan)$/ },
   { slug: 'tours', path: '/portal/tours', level: 1, vi: /^Kho tour$/ },
-  { slug: 'brand', path: '/portal/brand', level: 2, vi: /^Nhận diện thương hiệu$/ },
+  { slug: 'brand', path: '/portal/brand', level: 1, vi: /^Nhận diện thương hiệu$/ },
 ] as const;
 
 /** Opens the account menu and picks a locale in "Language and dates"; waits for the reload in that language. */
@@ -218,7 +218,7 @@ test.describe('UI smoke — studio from price and Vietnamese (S268)', () => {
 
       // Back to English, checked on the page we are on (Brand Identity, brand.messages.ts BRAND_MESSAGES title).
       await chooseLocale(page, english);
-      await expect(page.locator('main').getByRole('heading', { level: 2, name: 'Brand Identity', exact: true }),
+      await expect(page.locator('main').getByRole('heading', { level: 1, name: 'Brand Identity', exact: true }),
         'the studio did not come back in English').toBeVisible({ timeout: 15000 });
       expect(await currentLocale(page)).toBe(english);
       await assertClean(watcher);
