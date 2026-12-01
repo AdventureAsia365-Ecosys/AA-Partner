@@ -341,7 +341,8 @@ function BrandForm({ data, result, clearResult, onSaved, onReset }: {
         {/* Header — AA-760: wraps on a phone (the History button squeezed the subtitle to ~235 px). */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap", marginBottom: 22 }}>
           <div style={{ flex: "1 1 280px", minWidth: 0 }}>
-            <h2 style={{ fontFamily: serif, fontSize: 22, fontWeight: 500, color: K.ink, margin: "0 0 6px", letterSpacing: "-0.01em" }}>{t("title")}</h2>
+            {/* AA-1199 (Dev axe page-has-heading-one): the page's one h1 (the Brand page has no other heading above it). */}
+            <h1 style={{ fontFamily: serif, fontSize: 22, fontWeight: 500, color: K.ink, margin: "0 0 6px", letterSpacing: "-0.01em" }}>{t("title")}</h1>
             <p style={{ fontSize: 13, color: K.muted, lineHeight: 1.6, margin: 0 }}>
               {t("sub")}
             </p>

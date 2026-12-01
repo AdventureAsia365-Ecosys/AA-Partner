@@ -53,7 +53,7 @@ export function BellMenu({ dict }: { dict: Record<MessageKey, string> }) {
         {unseen > 0 && (
           <span
             aria-hidden
-            style={{ position: "absolute", top: -4, right: -4, minWidth: 16, height: 16, borderRadius: 8, padding: "0 4px", background: K.danger, color: K.onSolid, fontSize: 10, lineHeight: "16px", textAlign: "center" }}
+            style={{ position: "absolute", top: -4, right: -4, minWidth: 16, height: 16, borderRadius: 8, padding: "0 4px", background: K.danger, color: K.onDanger, fontSize: 10, lineHeight: "16px", textAlign: "center" }}
           >
             {unseen > 99 ? "99+" : unseen}
           </span>
