@@ -488,7 +488,8 @@ kit_check() {
     fail_setup "$id" "ci.yml / $job" "node is not installed" "install Node 22 (CI: setup-node 22)"
     return
   fi
-  local cmds=("node app/_kit/core/check-kit-copy.mjs" "node app/_kit/core/check-kit-copy.mjs --css .")
+  local cmds=("node app/_kit/core/check-kit-copy.mjs" "node app/_kit/core/check-kit-copy.mjs --css ."
+              "node app/_kit/core/check-kit-copy.mjs --copy-text .")
   # AA-948: the shared map engine copy (integrity + import guard), Web Build "Map engine copy". Provenance: CI only.
   if [[ -f "$REPO_ROOT/$app/lib/map-engine/check-map-engine.mjs" ]]; then
     cmds+=("node lib/map-engine/check-map-engine.mjs" "node lib/map-engine/check-map-engine.mjs --imports . --engine lib/map-engine")

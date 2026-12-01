@@ -688,6 +688,7 @@ jobs:
         run: |
           node app/_kit/core/check-kit-copy.mjs
           node app/_kit/core/check-kit-copy.mjs --css .
+          node app/_kit/core/check-kit-copy.mjs --copy-text .
 
       - name: Kit core provenance (kit.lock.json ref on AA-CIS-App main)
         env:
