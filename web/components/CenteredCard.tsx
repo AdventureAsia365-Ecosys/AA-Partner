@@ -2,7 +2,7 @@
 // AA-935 — the frame of the pages outside the shell (sign-out, agency chooser, health, client host): brand mark, one
 // card centred on the cream ground. Server component; the frame is the kit PageFrame (the page's one <main>, marked for
 // the visual job), restyled as a centred column (AA-1008 S6f).
-import { K, PageFrame, alpha } from "@/app/_kit";
+import { K, serif, PageFrame, alpha } from "@/app/_kit";
 
 /** The Cognito sign-in route (app/auth/sign-in/route.ts): a route handler that redirects to the hosted sign-in, so
  *  links to it stay plain <a> (a full page load, never a client-side navigation). */
@@ -31,7 +31,7 @@ export function CenteredCard({
           <div
             data-testid="centered-card-brand"
             style={{
-              fontFamily: "'Fahkwang', 'Poppins', Georgia, serif",
+              fontFamily: serif,
               fontSize: 20,
               color: K.accent,
               textAlign: "center",

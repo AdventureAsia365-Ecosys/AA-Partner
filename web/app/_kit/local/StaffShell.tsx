@@ -8,7 +8,7 @@
 import { LogOut, Moon, Sun, SunMoon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Badge, IconButton, K, PageFrame, ToastProvider, useThemeChoice, type ThemeChoice } from "@/app/_kit";
+import { Badge, IconButton, K, serif, PageFrame, ToastProvider, useThemeChoice, type ThemeChoice } from "@/app/_kit";
 import { LocaleSwitch } from "@/components/LocaleSwitch";
 import type { Environment } from "@/lib/config";
 import type { DateLocale } from "@/lib/dates";
@@ -70,7 +70,7 @@ export function StaffShell({
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-            <span style={{ fontFamily: "'Fahkwang', 'Poppins', Georgia, serif", fontSize: 17, color: K.accent }}>
+            <span style={{ fontFamily: serif, fontSize: 17, color: K.accent }}>
               {dict["staff.title"]}
             </span>
             {envKey && (

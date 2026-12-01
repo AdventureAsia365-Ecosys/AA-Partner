@@ -7,7 +7,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, K } from "@/app/_kit";
+import { Badge, Button, K, serif } from "@/app/_kit";
 import { DocumentsPanel } from "@/components/clients/DocumentsPanel";
 import { RevealField } from "@/components/clients/RevealField";
 import { Panel } from "@/components/PageTitle";
@@ -107,7 +107,7 @@ export function ClientProfileView({ view, members, role, lang, locale }: { view:
         ← {t(lang, "clients.back")}
       </Link>
       <header style={{ display: "grid", gap: 6 }}>
-        <h1 data-testid="client-name" style={{ margin: 0, fontFamily: "'Fahkwang', 'Poppins', Georgia, serif", fontSize: 24, fontWeight: 500, color: K.ink, overflowWrap: "anywhere" }}>
+        <h1 data-testid="client-name" style={{ margin: 0, fontFamily: serif, fontSize: 24, fontWeight: 500, color: K.ink, overflowWrap: "anywhere" }}>
           {traveler.display_name}
         </h1>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", fontSize: 13, color: K.muted }}>

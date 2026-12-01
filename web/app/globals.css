@@ -9,7 +9,7 @@ html, body { margin: 0; padding: 0; }
 body {
   background: var(--aa-bg);
   color: var(--aa-body);
-  font-family: 'Poppins', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-family: var(--aa-font-sans);
   -webkit-font-smoothing: antialiased;
 }
 [data-theme="light"] { color-scheme: light; }
@@ -22,7 +22,8 @@ body {
   border-color: var(--aa-line);
 }
 a { color: inherit; }
-:focus-visible { outline: 2px solid var(--aa-accent); outline-offset: 2px; }
+/* AA-1199 (S300 audit Q5): keyboard focus is the kit's two-tone ring (core/tokens.css); the gold-only ring here was
+   about 2.3:1 on a card. */
 .sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
   clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
