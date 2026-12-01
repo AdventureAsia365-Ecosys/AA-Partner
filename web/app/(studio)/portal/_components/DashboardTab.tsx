@@ -97,7 +97,7 @@ export default function DashboardTab({ onNavigate }: { onNavigate: (href: string
   const rpm        = b?.rate_limit_rpm ?? null;
   // AA-1200 (S300 Q10): tenant API keys are gone (AA-1036 R3), so API calls / rate limit are developer terms for an
   // agency; they show only when this month has metered API calls.
-  const showApi    = apiUsed > 0;
+  const usage      = usageView({ apiUsed, apiPct, toursPct, apiTotal, toursTotal, rpm, t, n, fmtTotal });
   // AA-636: was the literal "22 days". Quota resets on the 1st of next month (UTC) — the same
   // rule the backend enforces (v1_tours._current_year_month_and_reset); /v1/quota serves the date.
   const resetDays  = daysUntil(resetsAt ?? firstOfNextMonthUTC());
@@ -110,11 +110,11 @@ export default function DashboardTab({ onNavigate }: { onNavigate: (href: string
       />
 
       {/* Usage alert — AA-636: was "> 30%" with a hardcoded "Growth plan = 300 RPM" for every plan */}
-      {!dismissAlert && ((showApi && apiPct >= 80) || toursPct >= 80) && (
+      {!dismissAlert && usage.alert && (
         <div role="status" style={{ background: K.amberSoft, border: `1px solid ${K.accentSoft}`, borderLeft: `4px solid ${K.amber}`, borderRadius: "0 8px 8px 0", padding: "11px 16px", marginBottom: 20, display: "flex", alignItems: "center", gap: 12 }}>
           <AlertTriangle size={16} color={K.amber} style={{ flexShrink: 0 }} />
           <div style={{ flex: 1, fontSize: 13, color: K.amberDeep, lineHeight: 1.5 }}>
-            <strong>{showApi && apiPct >= toursPct ? t("usedApi", Math.max(apiPct, toursPct).toFixed(0)) : t("usedRewrites", Math.max(apiPct, toursPct).toFixed(0))}</strong>{" "}
+            <strong>{usage.alertText}</strong>{" "}
             {t("resetsIn", resetDays)} <TextLink href="/portal/account/billing">{t("comparePlans")}</TextLink>
           </div>
           <IconButton variant="plain" size="sm" label={t("dismiss")} title="" onClick={() => setDismissAlert(true)} style={{ color: K.amber }}><X size={16} /></IconButton>
@@ -147,7 +147,7 @@ export default function DashboardTab({ onNavigate }: { onNavigate: (href: string
             </div>
           </div>
           <div style={{ display: "flex", gap: 22, marginTop: 22, paddingTop: 18, borderTop: `1px solid ${alpha(K.sideTitle, 8)}` }}>
-            {[[t("rewritesMo"), fmtTotal(toursTotal)], ...(showApi ? [[t("apiCalls"), fmtTotal(apiTotal)], [t("rateLimit"), rpm ? t("rpm", n(rpm)) : "—"]] : [])].map(([l, v]) => (
+            {usage.stats.map(([l, v]) => (
               <div key={l}>
                 <div style={{ fontSize: 10.5, textTransform: "uppercase", letterSpacing: "0.12em", color: alpha(K.sideTitle, 45), marginBottom: 4 }}>{l}</div>
                 <div style={{ fontSize: 12.5, fontWeight: 600, color: K.onSolid, fontVariantNumeric: "tabular-nums" }}>{v}</div>
@@ -164,11 +164,11 @@ export default function DashboardTab({ onNavigate }: { onNavigate: (href: string
                 "My Tours 3" read as two answers to one question. */}
             <QuotaRow icon={<FileText size={13} color={K.accent} />} label={t("rewritesUsed")} used={toursUsed} total={toursTotal} pct={toursPct} warn={toursPct >= 80}
               note={catTotal > 0 ? t("toursInMyTours", n(catTotal), catTotal === 1) : undefined} t={t} n={n} />
-            {showApi && <QuotaRow icon={<Code2 size={13} color={K.accent} />} label={t("apiCallsRow")} used={apiUsed} total={apiTotal} pct={apiPct} warn={apiPct >= 80} t={t} n={n} />}
+            {usage.showApi && <QuotaRow icon={<Code2 size={13} color={K.accent} />} label={t("apiCallsRow")} used={apiUsed} total={apiTotal} pct={apiPct} warn={apiPct >= 80} t={t} n={n} />}
           </div>
           {(b?.daily?.length ?? 0) >= 2 && (
             <div style={{ marginTop: 18 }}>
-              <UsageSparkline data={b!.daily!} metric={showApi ? "api_calls" : "rewrites"} label={showApi ? t("apiCallsRow") : t("rewritesUsed")} />
+              <UsageSparkline data={b!.daily!} metric={usage.sparkMetric} label={usage.sparkLabel} />
             </div>
           )}
           <div style={{ marginTop: 18, paddingTop: 14, borderTop: `1px dashed ${K.line}`, display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: K.muted }}>
@@ -307,6 +307,29 @@ function daysUntil(isoDate: string): number {
 }
 
 // ── Sub-components ─────────────────────────────────────────────────────────────
+
+/** AA-1200 (S300 Q10): what the usage card shows. Tenant API keys are gone (AA-1036 R3), so API calls and the rate
+ *  limit are developer terms for an agency: they show only when this month has metered API calls. */
+function usageView(o: {
+  apiUsed: number; apiPct: number; toursPct: number; apiTotal: number | null; toursTotal: number | null;
+  rpm: number | null; t: DashT; n: (v: number) => string; fmtTotal: (v: number | null) => string;
+}) {
+  const { t } = o;
+  const showApi = o.apiUsed > 0;
+  const top = Math.max(o.apiPct, o.toursPct).toFixed(0);
+  const stats: [string, string][] = [[t("rewritesMo"), o.fmtTotal(o.toursTotal)]];
+  if (showApi) {
+    stats.push([t("apiCalls"), o.fmtTotal(o.apiTotal)], [t("rateLimit"), o.rpm ? t("rpm", o.n(o.rpm)) : "—"]);
+  }
+  return {
+    showApi,
+    stats,
+    alert: (showApi && o.apiPct >= 80) || o.toursPct >= 80,
+    alertText: showApi && o.apiPct >= o.toursPct ? t("usedApi", top) : t("usedRewrites", top),
+    sparkMetric: (showApi ? "api_calls" : "rewrites") as "api_calls" | "rewrites",
+    sparkLabel: showApi ? t("apiCallsRow") : t("rewritesUsed"),
+  };
+}
 
 function QuotaRow({ icon, label, used, total, pct, warn = false, note, t, n }: {
   icon: React.ReactNode; label: string; used: number; total: number | null; pct: number; warn?: boolean;
