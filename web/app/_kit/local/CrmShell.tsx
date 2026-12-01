@@ -50,7 +50,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { IconButton, K, ListButton, NavGroup, ShellFrame, ToastProvider, useNavGroups, useThemeChoice, type ThemeChoice } from "@/app/_kit";
+import { IconButton, K, serif, ListButton, NavGroup, ShellFrame, ToastProvider, useNavGroups, useThemeChoice, type ThemeChoice } from "@/app/_kit";
 import type { DateLocale } from "@/lib/dates";
 import { CRM_TERMS_PATH } from "@/lib/legal";
 import type { MessageKey } from "@/lib/i18n";
@@ -130,7 +130,8 @@ function NavLink({ section, dict, pathname, onNavigate }: { section: Section; di
 }
 
 // The kit NavGroupHeader look, aligned with the CRM nav items (20 px inset, 14 px above the title).
-const groupHeaderStyle: React.CSSProperties = { padding: "14px 20px 4px", fontSize: 10, letterSpacing: "0.12em" };
+// AA-1199 (S300 audit Q4): the kit's 12 px group title (side-text2), only the CRM's padding here.
+const groupHeaderStyle: React.CSSProperties = { padding: "14px 20px 4px" };
 
 const THEME_NEXT: Record<ThemeChoice, ThemeChoice> = { system: "light", light: "dark", dark: "system" };
 
@@ -161,7 +162,7 @@ function CrmSidebar({
   return (
     <nav data-crm="sidebar" aria-label={dict["app.name"]}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "16px 18px 6px" }}>
-        <span style={{ fontFamily: "var(--font-display, 'Fahkwang', serif)", fontSize: 18, color: K.accent }}>
+        <span style={{ fontFamily: serif, fontSize: 18, color: K.accent }}>
           {dict["app.short"]}
         </span>
         <span data-crm="menu-button">
@@ -295,6 +296,7 @@ export function CrmShell({ children, locale, search, ...props }: ShellProps) {
       <ShellFrame
         drawerBelow={900}
         scroll="document"
+        appName="Adventure Asia Partner"
         sidebarId="crm-sidebar"
         mainId="main"
         frameProps={{ "data-crm": "frame" }}

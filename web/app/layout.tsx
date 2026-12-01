@@ -9,8 +9,13 @@ import type { Metadata, Viewport } from "next";
 // AA-994 S2a: the `--aa-*` palette is the vendored kit core's tokens.css (no PostCSS in this app, so it is imported
 // here, before globals.css, rather than by a CSS @import).
 import "./_kit/core/tokens.css";
+// AA-1199 (S300 audit Q5): the kit's two-tone keyboard focus (zero specificity; unlayered, as every rule of this app).
+import "./_kit/core/focus.css";
 import "./globals.css";
 import { headers } from "next/headers";
+// AA-1199 (S300 audit Q15): the brand fonts are self-hosted by next/font through the kit core (no Google Fonts request
+// at run time; the hosts left the CSP in lib/securityHeaders.ts).
+import { KIT_FONT_CLASS } from "./_kit/core/fonts";
 import { serverContext } from "@/lib/serverContext";
 import { t } from "@/lib/i18n";
 import { NONCE_HEADER } from "@/lib/securityHeaders";
@@ -40,18 +45,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const { lang } = await serverContext();
   const nonce = (await headers()).get(NONCE_HEADER) ?? undefined;
   return (
-    <html lang={lang} suppressHydrationWarning>
+    <html lang={lang} className={KIT_FONT_CLASS} suppressHydrationWarning>
       <head>
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: themeStore.restoreScript }} />
         {/* AA-1036: the Content studio's sidebar rail (`cis_sidebar`, core/sidebarStore.ts) before paint, as in the
             studio app's root layout; only the studio's CSS reads data-sidebar. */}
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: SIDEBAR_RESTORE }} />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Fahkwang:wght@500;600;700&family=Poppins:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
-          rel="stylesheet"
-        />
       </head>
       <body>
         <ThemeKeeper />

@@ -6,7 +6,7 @@
 // Stage 2 auto-send on Inquiry -> Qualifying, and the weekly call windows the inquiry form offers (R15).
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, EmptyState, ErrorState, K } from "@/app/_kit";
+import { Badge, Button, EmptyState, ErrorState, K, mono } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import { bffSend } from "@/lib/bffClient";
 import { fmt, type Lang, type MessageKey, t } from "@/lib/i18n";
@@ -215,7 +215,7 @@ function FormLinks({ url, label, lang }: { url: string; label: string; lang: Lan
       <label style={{ display: "grid", gap: 4, fontSize: 12.5, color: K.muted }}>
         {t(lang, "forms.embed")}
         <span style={{ display: "flex", gap: 6, alignItems: "flex-start" }}>
-          <textarea readOnly rows={3} value={snippet} style={{ ...field, fontFamily: "'JetBrains Mono', monospace", fontSize: 12 }} />
+          <textarea readOnly rows={3} value={snippet} style={{ ...field, fontFamily: mono, fontSize: 12 }} />
           <Button size="sm" variant="secondary" onClick={() => void copy("embed", snippet)}>
             {t(lang, copied === "embed" ? "forms.copied" : "forms.copy")}
           </Button>

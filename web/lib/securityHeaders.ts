@@ -30,8 +30,7 @@ export const STATIC_SECURITY_HEADERS: { key: string; value: string }[] = [
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
 ];
 
-const GOOGLE_FONTS_CSS = "https://fonts.googleapis.com";
-const GOOGLE_FONTS_FILES = "https://fonts.gstatic.com";
+// AA-1199 (S300 audit Q15): the brand fonts are self-hosted by next/font (kit core fonts.ts); no Google Fonts host.
 /** AA-948: the hosts Mapbox GL talks to (style and tiles, the tile CDN, telemetry). */
 export const MAPBOX_HOSTS = ["https://api.mapbox.com", "https://*.tiles.mapbox.com", "https://events.mapbox.com"];
 
@@ -79,8 +78,8 @@ export function contentSecurityPolicy(opts: CspOptions = {}): string {
     ["frame-ancestors", [opts.frameAncestors || "'none'"]],
     ["default-src", ["'self'"]],
     ["script-src", script],
-    ["style-src", ["'self'", "'unsafe-inline'", GOOGLE_FONTS_CSS]],
-    ["font-src", ["'self'", "data:", GOOGLE_FONTS_FILES]],
+    ["style-src", ["'self'", "'unsafe-inline'"]],
+    ["font-src", ["'self'", "data:"]],
     ["img-src", ["'self'", "data:", "blob:", "https:"]],
     ["media-src", ["'self'", "blob:", "https:"]],
     ["connect-src", ["'self'", ...MAPBOX_HOSTS, ...present(opts.connectSrc)]],

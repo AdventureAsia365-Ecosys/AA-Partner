@@ -18,7 +18,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { Badge, Button, K, useHydrated } from "@/app/_kit";
+import { Badge, Button, K, serif, useHydrated } from "@/app/_kit";
 import { DocumentsPanel } from "@/components/clients/DocumentsPanel";
 import { AaCancelCard } from "@/components/pipeline/AaCancelCard";
 import { TourRetiredCard } from "@/components/pipeline/TourRetiredCard";
@@ -191,7 +191,7 @@ export function TripPanel({
         ← {t(lang, "trip.back")}
       </Link>
       <header style={{ display: "grid", gap: 8 }}>
-        <h1 style={{ margin: 0, fontFamily: "'Fahkwang', 'Poppins', Georgia, serif", fontSize: 24, fontWeight: 500, color: K.ink, overflowWrap: "anywhere" }} data-testid="trip-title">
+        <h1 style={{ margin: 0, fontFamily: serif, fontSize: 24, fontWeight: 500, color: K.ink, overflowWrap: "anywhere" }} data-testid="trip-title">
           {trip.title}
         </h1>
         <TripSourceLine source={view.aa_source} lang={lang} locale={locale} />

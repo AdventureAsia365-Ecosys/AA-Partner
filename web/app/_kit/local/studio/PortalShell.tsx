@@ -66,6 +66,7 @@ function StudioShell({ children }: { children: React.ReactNode }) {
     <PortalShellContext.Provider value={value}>
       <ShellFrame
         drawerBelow={900}
+        appName="Content studio · Adventure Asia Partner"
         sidebarId="portal-sidebar"
         mainId="main"
         frameProps={{ "data-pshell": "frame" }}

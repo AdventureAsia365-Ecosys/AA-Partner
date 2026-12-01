@@ -8,7 +8,7 @@
 import { GraduationCap, LogOut, Moon, Sun, SunMoon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Badge, IconButton, K, PageFrame, ToastProvider, useThemeChoice, type ThemeChoice } from "@/app/_kit";
+import { Badge, IconButton, K, serif, PageFrame, ToastProvider, useThemeChoice, type ThemeChoice } from "@/app/_kit";
 import { LocaleSwitch } from "@/components/LocaleSwitch";
 import type { Environment } from "@/lib/config";
 import type { DateLocale } from "@/lib/dates";
@@ -80,7 +80,7 @@ export function AcademyShell({
         >
           <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
             <GraduationCap size={18} color={K.accent} aria-hidden />
-            <span style={{ fontFamily: "'Fahkwang', 'Poppins', Georgia, serif", fontSize: 17, color: K.accent }}>{dict["academy.title"]}</span>
+            <span style={{ fontFamily: serif, fontSize: 17, color: K.accent }}>{dict["academy.title"]}</span>
             {envKey && (
               <span data-testid="academy-env-badge">
                 <Badge tone="info">{dict[envKey]}</Badge>

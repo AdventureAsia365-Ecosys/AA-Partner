@@ -6,7 +6,7 @@ import { cookies } from "next/headers";
 import { CenteredCard, linkButton } from "@/components/CenteredCard";
 import { LocaleSwitch } from "@/components/LocaleSwitch";
 import { SubmitOnceForm } from "@/components/SubmitOnceForm";
-import { K } from "@/app/_kit";
+import { K, mono } from "@/app/_kit";
 import { t, type MessageKey } from "@/lib/i18n";
 import { inviteCookieNames, joinError, openInvite, shownAnswer } from "@/lib/invite";
 import { serverContext } from "@/lib/serverContext";
@@ -14,7 +14,7 @@ import { serverContext } from "@/lib/serverContext";
 export const dynamic = "force-dynamic";
 
 const code: React.CSSProperties = {
-  fontFamily: "'JetBrains Mono', monospace",
+  fontFamily: mono,
   fontSize: 15,
   padding: "8px 10px",
   borderRadius: 8,

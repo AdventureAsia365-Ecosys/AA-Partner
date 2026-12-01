@@ -1,6 +1,6 @@
 // web/components/PageTitle.tsx
 // AA-935 — the page heading of every agency page (display font, muted subtitle), server component.
-import { K } from "@/app/_kit";
+import { K, serif } from "@/app/_kit";
 
 export function PageTitle({ title, subtitle }: { title: string; subtitle?: string }) {
   return (
@@ -8,7 +8,7 @@ export function PageTitle({ title, subtitle }: { title: string; subtitle?: strin
       <h1
         style={{
           margin: 0,
-          fontFamily: "'Fahkwang', 'Poppins', Georgia, serif",
+          fontFamily: serif,
           fontSize: 24,
           fontWeight: 500,
           color: K.ink,
