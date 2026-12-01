@@ -3,6 +3,7 @@
 // the AI ceiling worded as AA's (not a plan's), form refusals with their reason next to the form, the per-form privacy
 // link, owner and hourly quota, a failed read shown as an error, the refund approval limit and its amount.
 import { createElement } from "react";
+import { ToastProvider } from "@/app/_kit";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { AiSettings } from "@/lib/ai";
@@ -135,14 +136,18 @@ describe("Settings > Forms", () => {
 
   it("shows each form's privacy link, its default owner (active members) and the hourly quota", () => {
     const html = renderToString(
-      createElement(FormsAdmin, {
-        forms: [FORM],
-        clientHosts: ["clients.agency.example"],
-        isOwner: true,
-        lang: "en",
-        quota: { submissions_per_hour: 200, submissions_per_hour_own: true },
-        team: TEAM,
-      }),
+      createElement(
+        ToastProvider,
+        null,
+        createElement(FormsAdmin, {
+          forms: [FORM],
+          clientHosts: ["clients.agency.example"],
+          isOwner: true,
+          lang: "en",
+          quota: { submissions_per_hour: 200, submissions_per_hour_own: true },
+          team: TEAM,
+        }),
+      ),
     );
     expect(html).toContain('value="https://www.agency.example/privacy"');
     // AA-1129 (S285 live check): the member rule ("anna · Agent"), never the full address.
@@ -151,7 +156,7 @@ describe("Settings > Forms", () => {
     expect(html).not.toContain("gone");
     expect(html).toContain("Each form takes up to 200 submissions an hour");
     expect(html).toContain("Adventure Asia set this limit for your agency.");
-    const off = renderToString(createElement(FormsAdmin, { forms: [FORM], clientHosts: [], isOwner: false, lang: "en", quota: { submissions_per_hour: 0 } }));
+    const off = renderToString(createElement(ToastProvider, null, createElement(FormsAdmin, { forms: [FORM], clientHosts: [], isOwner: false, lang: "en", quota: { submissions_per_hour: 0 } })));
     expect(off).toContain("Your forms have no hourly limit");
     expect(off).not.toContain('data-testid="forms-owner"');
   });

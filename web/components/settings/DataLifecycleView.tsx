@@ -6,9 +6,10 @@
 // through the BFF allow-list (lib/bff.ts), which refuses cross-site writes first.
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, DataTable, K } from "@/app/_kit";
+import { Badge, Button, DataTable, K, useToast } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import { OffboardingPanel } from "@/components/settings/OffboardingPanel";
+import { useConfirm } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -64,6 +65,30 @@ export function DataLifecycleView({
   const [holdSubject, setHoldSubject] = useState("");
   const [holdReason, setHoldReason] = useState(view.hold_reasons[0] ?? "other");
   const tr = (key: string) => t(lang, key as MessageKey);
+  const toast = useToast();
+  const { confirm, dialog } = useConfirm();
+
+  // AA-1218: releasing a legal hold lets the deletion rules run again on what it held; it waits for a confirm.
+  async function releaseHold(h: Hold) {
+    const ok = await confirm({
+      title: fmt(t(lang, "data.confirm.releaseTitle"), { scope: tr(`data.hold.scope.${h.scope}`) }),
+      body: t(lang, "data.confirm.releaseBody"),
+      confirmLabel: t(lang, "data.hold.release"),
+      destructive: true,
+      testId: "data-hold-release-confirm",
+    });
+    if (ok !== null) await send("POST", `lifecycle/holds/${h.hold_id}/release`);
+  }
+
+  // AA-1218: deleting an archived client moves it to the trash (restorable for the trash window), so it goes at once
+  // and the toast offers Undo (restore from the trash).
+  async function deleteArchived(c: { traveler_id: string; display_name: string }) {
+    if (!(await send("DELETE", `travelers/${c.traveler_id}`))) return;
+    toast.success(fmt(t(lang, "data.archived.deleted"), { name: c.display_name, days: String(view.settings.trash_days) }), {
+      duration: 10000,
+      action: { label: t(lang, "confirm.undo"), onClick: () => void send("POST", `trash/traveler/${c.traveler_id}/restore`) },
+    });
+  }
 
   async function send(method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown) {
     setError(null);
@@ -152,7 +177,7 @@ export function DataLifecycleView({
                   <span style={{ color: K.muted }}>{formatDate(h.created_at, locale, { year: true })}</span>
                   {h.placed_by_aa && <Badge tone="info">{t(lang, "data.hold.byAa")}</Badge>}
                   {h.status === "active" && !h.placed_by_aa && (
-                    <Button size="sm" variant="ghost" disabled={busy} onClick={() => send("POST", `lifecycle/holds/${h.hold_id}/release`)}>
+                    <Button size="sm" variant="ghost" disabled={busy} onClick={() => void releaseHold(h)}>
                       {t(lang, "data.hold.release")}
                     </Button>
                   )}
@@ -219,7 +244,7 @@ export function DataLifecycleView({
                 <li key={c.traveler_id} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, flexWrap: "wrap" }}>
                   <a href={`/clients/${c.traveler_id}`}>{c.display_name}</a>
                   <span style={{ color: K.muted }}>{formatDate(c.archived_at, locale, { year: true })}</span>
-                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => send("DELETE", `travelers/${c.traveler_id}`)}>
+                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => void deleteArchived(c)}>
                     {t(lang, "data.archived.delete")}
                   </Button>
                 </li>
@@ -256,6 +281,7 @@ export function DataLifecycleView({
           locale={locale}
         />
       )}
+      {dialog}
     </div>
   );
 }

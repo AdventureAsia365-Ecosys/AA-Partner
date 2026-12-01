@@ -9,9 +9,10 @@ import { useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Badge, Button, DataTable, EmptyState, K, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
+import { useConfirm } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
-import { type Lang, type MessageKey, t } from "@/lib/i18n";
+import { fmt, type Lang, type MessageKey, t } from "@/lib/i18n";
 import type { Role } from "@/lib/nav";
 import { memberLabel, reassignTargets, roleSeq, seatsLeft, teamError, type ReassignQueue, type TeamInvitation, type TeamMember, type TeamPage } from "@/lib/team";
 
@@ -36,6 +37,7 @@ export function TeamAdmin({ page, queue, lang, locale }: { page: TeamPage; queue
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [targets, setTargets] = useState<Record<string, string>>({});
+  const [roleReset, setRoleReset] = useState(0);
 
   async function send(method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown, done?: MessageKey) {
     setBusy(true);
@@ -61,6 +63,46 @@ export function TeamAdmin({ page, queue, lang, locale }: { page: TeamPage; queue
   const byId = new Map(page.members.map((m) => [m.member_id, m]));
   const seq = roleSeq(page.members); // AA-1129: "Agent 2" for a member with no invitation address, never an id
   const label = (m: TeamMember) => memberLabel(m, lang, seq.get(m.member_id));
+  const { confirm, dialog } = useConfirm();
+
+  // AA-1218: a role change, a removal and a revoked invitation name the person and wait for a confirm. A role change
+  // is not an Undo toast: an owner who demotes themself could not undo it.
+  async function changeRole(m: TeamMember, next: Role) {
+    if (next === m.role) return;
+    const vars = { name: label(m), from: t(lang, `role.${m.role}` as MessageKey), to: t(lang, `role.${next}` as MessageKey) };
+    const ok = await confirm({
+      title: fmt(t(lang, "team.confirm.roleTitle"), vars),
+      body: t(lang, m.is_me ? "team.confirm.roleSelfBody" : "team.confirm.roleBody"),
+      confirmLabel: t(lang, "team.confirm.roleAction"),
+      destructive: m.is_me || m.role === "owner",
+      testId: "team-role-confirm",
+    });
+    // The select is controlled by the saved role, which did not change: on a cancel (or a refusal) a fresh select shows
+    // the saved role again, so the page never shows a role the person does not have and the same choice can be made again.
+    if (ok === null || !(await send("PATCH", `team/members/${m.member_id}`, { role: next }, "team.roleChanged"))) setRoleReset((n) => n + 1);
+  }
+
+  async function removeMember(m: TeamMember) {
+    const ok = await confirm({
+      title: fmt(t(lang, "team.confirm.removeTitle"), { name: label(m) }),
+      body: t(lang, "team.removeConfirm"),
+      confirmLabel: t(lang, "team.remove"),
+      destructive: true,
+      testId: "team-remove-confirm",
+    });
+    if (ok !== null) await send("POST", `team/members/${m.member_id}/remove`, undefined, "team.removed");
+  }
+
+  async function revokeInvitation(i: TeamInvitation) {
+    const ok = await confirm({
+      title: fmt(t(lang, "team.confirm.revokeTitle"), { email: i.email_masked }),
+      body: t(lang, "team.confirm.revokeBody"),
+      confirmLabel: t(lang, "team.revoke"),
+      destructive: true,
+      testId: "team-revoke-confirm",
+    });
+    if (ok !== null) await send("DELETE", `team/invitations/${i.invitation_id}`, undefined, "team.revoked");
+  }
 
   const memberColumns: ColumnDef<TeamMember, unknown>[] = [
     {
@@ -84,10 +126,11 @@ export function TeamAdmin({ page, queue, lang, locale }: { page: TeamPage; queue
           t(lang, `role.${m.role}` as MessageKey)
         ) : (
           <select
+            key={roleReset}
             aria-label={t(lang, "team.role")}
             value={m.role}
             disabled={busy || !hydrated}
-            onChange={(e) => void send("PATCH", `team/members/${m.member_id}`, { role: e.target.value }, "team.roleChanged")}
+            onChange={(e) => void changeRole(m, e.target.value as Role)}
             style={field}
           >
             {ROLES.map((r) => (
@@ -121,9 +164,7 @@ export function TeamAdmin({ page, queue, lang, locale }: { page: TeamPage; queue
             size="sm"
             variant="danger"
             disabled={busy || !hydrated}
-            onClick={() => {
-              if (window.confirm(t(lang, "team.removeConfirm"))) void send("POST", `team/members/${row.original.member_id}/remove`, undefined, "team.removed");
-            }}
+            onClick={() => void removeMember(row.original)}
           >
             {t(lang, "team.remove")}
           </Button>
@@ -213,7 +254,7 @@ export function TeamAdmin({ page, queue, lang, locale }: { page: TeamPage; queue
                 enableSorting: false,
                 meta: { align: "right", hideLabelOnCard: true },
                 cell: ({ row }) => (
-                  <Button size="sm" variant="ghost" disabled={busy || !hydrated} onClick={() => void send("DELETE", `team/invitations/${row.original.invitation_id}`, undefined, "team.revoked")}>
+                  <Button size="sm" variant="ghost" disabled={busy || !hydrated} onClick={() => void revokeInvitation(row.original)}>
                     {t(lang, "team.revoke")}
                   </Button>
                 ),
@@ -298,6 +339,7 @@ export function TeamAdmin({ page, queue, lang, locale }: { page: TeamPage; queue
           </div>
         )}
       </Panel>
+      {dialog}
     </div>
   );
 }

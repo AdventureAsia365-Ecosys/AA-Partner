@@ -17,6 +17,8 @@ import { MasterNewerNotice } from "./MasterNewerNotice";
 import { SeeOriginalToggle } from "./SeeOriginalToggle";
 import { fetchVersionDetail, type Version } from "./catalogApi";
 import { editedFields, hasEdits } from "@/lib/studio/versionEdit";
+import type { QuotaNote } from "@/lib/studio/tours";
+import { QuotaLine } from "./marketplace/TourDrawer";
 
 function TripFact({ label, value }: { label: string; value: string }) {
   return (
@@ -143,6 +145,8 @@ export type CatalogDrawerBody = {
   dirty: boolean;
   exporting: boolean;
   rewriting: boolean;
+  /** AA-1218: what a rewrite means for the plan (the Billing meter), shown beside "Request Rewrite". */
+  quota?: QuotaNote | null;
   onSave: (edited: Record<string, unknown>) => void;
   onRequestRewrite: () => void;
   onExportDocx: (versionId: string) => void;
@@ -154,6 +158,12 @@ export type CatalogDrawerBody = {
  * The drawer body. Keyed by group.id in the parent so switching tours / picking up a new version
  * remounts it with a fresh editor (no reset-in-effect; React Compiler rule, AGENTS.md).
  */
+/** AA-1218: the plan's rewrite line under "Request Rewrite" (the Marketplace's QuotaLine), on its own row. */
+function RewriteQuota({ note }: { note?: QuotaNote | null }) {
+  if (!note) return null;
+  return <div style={{ flex: "1 0 100%", display: "flex", justifyContent: "flex-end" }}><QuotaLine note={note} /></div>;
+}
+
 export function CatalogDrawer(props: CatalogDrawerBody) {
   const { group, saving, saveOk, dirty, exporting, rewriting } = props;
   const t = useT(DRAWER_MESSAGES);
@@ -283,6 +293,7 @@ export function CatalogDrawer(props: CatalogDrawerBody) {
           <Button variant="secondary" disabled={rewriting} onClick={props.onRequestRewrite}>
             {rewriting ? t("starting") : t("requestRewrite")}
           </Button>
+          <RewriteQuota note={props.quota} />
         </div>
       </div>
     </>

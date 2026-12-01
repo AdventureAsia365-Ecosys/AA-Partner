@@ -1,0 +1,50 @@
+// AA-1218 — the confirm step of the Content studio's paid, public and one-way actions (rewrite, bulk rewrite,
+// publish, put back online, move to draft, skip topic, start over, close with unsaved edits) in English and Vietnamese.
+import { defineMessages } from "@/app/_kit";
+
+export const STUDIO_CONFIRM_MESSAGES = defineMessages(
+  {
+    rewriteTitle: (title: string) => `Rewrite "${title}"?`,
+    rewriteBody: "A new version of this tour is written in your brand voice. Your current version stays until you save the new one.",
+    rewriteBulkTitle: (n: number) => `Rewrite ${n} tours?`,
+    rewriteBulkBody: "A new version of each tour is written in your brand voice. Each tour uses one rewrite from your plan.",
+    rewriteLosesEdits: "Your unsaved edits in this tour are lost.",
+    rewriteAction: "Rewrite",
+    publishTitle: (title: string, channel: string) => `Publish "${title}" to ${channel}?`,
+    publishBody: (channel: string) =>
+      `It goes live on your ${channel} at once. Readers can see and share it before an unpublish takes it down.`,
+    publishAnywayBody: "The final read flagged this post. Publishing anyway puts it live as it is.",
+    publishAction: "Publish now",
+    putBackTitle: (title: string) => `Put "${title}" back online?`,
+    putBackBody: "The page is published again on your WordPress site and visitors can open it.",
+    moveTitle: (title: string) => `Move "${title}" to draft?`,
+    moveBody: "The page leaves your WordPress site: visitors and search engines no longer find it until it is published again.",
+    skipTitle: (title: string) => `Skip "${title}"?`,
+    startOverTitle: "Start over?",
+    startOverAction: "Start over",
+    unsavedTitle: "Close without saving?",
+    unsavedAction: "Close and discard",
+  },
+  {
+    rewriteTitle: (title: string) => `Viết lại "${title}"?`,
+    rewriteBody: "Một phiên bản mới của tour được viết theo giọng thương hiệu của bạn. Phiên bản hiện tại giữ nguyên cho tới khi bạn lưu bản mới.",
+    rewriteBulkTitle: (n: number) => `Viết lại ${n} tour?`,
+    rewriteBulkBody: "Mỗi tour được viết một phiên bản mới theo giọng thương hiệu của bạn. Mỗi tour dùng một lượt viết lại trong gói.",
+    rewriteLosesEdits: "Các chỉnh sửa chưa lưu của tour này sẽ mất.",
+    rewriteAction: "Viết lại",
+    publishTitle: (title: string, channel: string) => `Đăng "${title}" lên ${channel}?`,
+    publishBody: (channel: string) =>
+      `Bài lên ${channel} của bạn ngay. Người đọc có thể xem và chia sẻ trước khi bạn gỡ bài.`,
+    publishAnywayBody: "Lượt đọc cuối đã gắn cờ bài này. Vẫn đăng nghĩa là bài lên đúng như hiện tại.",
+    publishAction: "Đăng ngay",
+    putBackTitle: (title: string) => `Đưa "${title}" trở lại trực tuyến?`,
+    putBackBody: "Trang được đăng lại trên WordPress của bạn và khách truy cập mở được.",
+    moveTitle: (title: string) => `Chuyển "${title}" về bản nháp?`,
+    moveBody: "Trang rời khỏi WordPress của bạn: khách và công cụ tìm kiếm không thấy nữa cho tới khi đăng lại.",
+    skipTitle: (title: string) => `Bỏ qua "${title}"?`,
+    startOverTitle: "Bắt đầu lại?",
+    startOverAction: "Bắt đầu lại",
+    unsavedTitle: "Đóng mà không lưu?",
+    unsavedAction: "Đóng và bỏ thay đổi",
+  },
+);

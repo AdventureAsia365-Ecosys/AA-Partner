@@ -7,9 +7,10 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Badge, Button, K, useHydrated } from "@/app/_kit";
+import { useConfirm } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
-import { MESSAGES, t, type Lang, type MessageKey } from "@/lib/i18n";
+import { fmt, MESSAGES, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { AGREEMENT_KINDS, proposalErrorKey, splitVersions, type Agreement, type MergeField } from "@/lib/proposals";
 
 const field: React.CSSProperties = {
@@ -42,6 +43,26 @@ export function AgreementsView({
   const tr = (key: string) => t(lang, key as MessageKey);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { confirm, dialog } = useConfirm();
+
+  // AA-1218: publishing legal text travellers accept is final (a published text never changes) and retires the
+  // published version of the same kind, so it names both and waits for a confirm.
+  async function publish(d: Agreement) {
+    const live = docs.find((o) => o.kind === d.kind && o.status === "published");
+    const vars = { kind: tr(`agreements.kind.${d.kind}`), version: d.version_label, current: live?.version_label ?? "" };
+    const ok = await confirm({
+      title: fmt(tr("agreements.confirm.publishTitle"), vars),
+      body: (
+        <>
+          <span style={{ display: "block" }}>{tr("agreements.confirm.publishBody")}</span>
+          {live && <span style={{ display: "block", marginTop: 6 }}>{fmt(tr("agreements.confirm.publishRetires"), vars)}</span>}
+        </>
+      ),
+      confirmLabel: tr("agreements.publish"),
+      testId: "agreement-publish-confirm",
+    });
+    if (ok !== null) await run("POST", `agreements/${d.doc_id}/publish`);
+  }
 
   async function run(method: "POST" | "PATCH", path: string, body?: unknown): Promise<boolean> {
     setBusy(true);
@@ -80,7 +101,7 @@ export function AgreementsView({
       <p style={{ margin: 0, fontSize: 13, color: K.body, whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 160, overflowY: "auto" }}>{d.body_text}</p>
       {d.status === "draft" && (
         <div>
-          <Button size="sm" disabled={!hydrated || busy} onClick={() => run("POST", `agreements/${d.doc_id}/publish`)}>
+          <Button size="sm" disabled={!hydrated || busy} onClick={() => void publish(d)}>
             {tr("agreements.publish")}
           </Button>
         </div>
@@ -147,6 +168,7 @@ export function AgreementsView({
           <div style={{ display: "grid", gap: 10, marginTop: 10 }}>{older.map(row)}</div>
         </details>
       )}
+      {dialog}
     </div>
   );
 }

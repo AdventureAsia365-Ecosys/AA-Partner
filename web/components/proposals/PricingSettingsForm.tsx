@@ -8,9 +8,10 @@ import { useState } from "react";
 import { Badge, Button, Field, Input, K, Select, useHydrated } from "@/app/_kit";
 import { DateInput } from "@/components/DateInput";
 import { Panel } from "@/components/PageTitle";
+import { useConfirm } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
-import { t, type Lang, type MessageKey } from "@/lib/i18n";
+import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import {
   EMPTY_RULE,
   RULE_KINDS,
@@ -36,6 +37,19 @@ export function PricingSettingsForm({ view, lang, locale }: { view: PricingSetti
   const [rule, setRule] = useState<RuleForm>(EMPTY_RULE);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: "danger" | "success"; text: string } | null>(null);
+  const { confirm, dialog } = useConfirm();
+
+  // AA-1218: a price rule changes what clients are charged; deleting one names it and waits for a confirm.
+  async function deleteRule(r: PriceRule) {
+    const ok = await confirm({
+      title: fmt(tr("confirm.deleteNamed"), { name: r.name }),
+      body: tr("pricingSettings.confirm.deleteBody"),
+      confirmLabel: tr("pricingSettings.deleteRule"),
+      destructive: true,
+      testId: "pricing-rule-delete-confirm",
+    });
+    if (ok !== null) await call("DELETE", `settings/price-rules/${r.retail_price_rule_id}`);
+  }
 
   async function call(method: "PUT" | "POST" | "PATCH" | "DELETE", path: string, body?: unknown, failKey = "pricingSettings.error") {
     setBusy(true);
@@ -129,7 +143,7 @@ export function PricingSettingsForm({ view, lang, locale }: { view: PricingSetti
               <Button size="sm" variant="ghost" disabled={!hydrated || busy} onClick={() => void call("PATCH", `settings/price-rules/${r.retail_price_rule_id}`, { active: !r.active })}>
                 {tr(r.active ? "pricingSettings.pause" : "pricingSettings.resume")}
               </Button>
-              <Button size="sm" variant="ghost" disabled={!hydrated || busy} onClick={() => void call("DELETE", `settings/price-rules/${r.retail_price_rule_id}`)}>
+              <Button size="sm" variant="ghost" disabled={!hydrated || busy} onClick={() => void deleteRule(r)}>
                 {tr("pricingSettings.deleteRule")}
               </Button>
             </li>
@@ -194,6 +208,7 @@ export function PricingSettingsForm({ view, lang, locale }: { view: PricingSetti
           </div>
         </form>
       </Panel>
+      {dialog}
     </div>
   );
 }

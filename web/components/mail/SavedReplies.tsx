@@ -6,8 +6,9 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button, K, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
+import { useConfirm } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
-import { t, type Lang, type MessageKey } from "@/lib/i18n";
+import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { mailErrorKey, type SavedReply } from "@/lib/mail";
 import type { Role } from "@/lib/nav";
 
@@ -27,6 +28,19 @@ export function SavedReplies({ replies, role, lang }: { replies: SavedReply[]; r
   const hydrated = useHydrated();
   const tr = (key: string) => t(lang, key as MessageKey);
   const [notice, setNotice] = useState<string | null>(null);
+  const { confirm, dialog } = useConfirm();
+
+  // AA-1218: a delete names the saved reply and waits for a confirm (an agency reply is gone for every member).
+  async function remove(r: SavedReply) {
+    const ok = await confirm({
+      title: fmt(tr("confirm.deleteNamed"), { name: r.title }),
+      body: tr(r.scope === "agency" ? "replies.confirm.deleteAgencyBody" : "replies.confirm.deleteOwnBody"),
+      confirmLabel: tr("replies.delete"),
+      destructive: true,
+      testId: "saved-reply-delete-confirm",
+    });
+    if (ok !== null) await run("DELETE", `saved-replies/${r.saved_reply_id}`);
+  }
 
   async function run(method: "POST" | "DELETE", path: string, body?: unknown) {
     const res = await bffSend(method, path, body);
@@ -54,7 +68,7 @@ export function SavedReplies({ replies, role, lang }: { replies: SavedReply[]; r
                     {tr(`replies.scope.${r.scope}`)} · {r.locale.toUpperCase()}
                   </span>
                   {(r.scope === "own" || role === "owner") && (
-                    <Button size="sm" variant="ghost" disabled={!hydrated} onClick={() => run("DELETE", `saved-replies/${r.saved_reply_id}`)}>
+                    <Button size="sm" variant="ghost" disabled={!hydrated} onClick={() => void remove(r)}>
                       {tr("replies.delete")}
                     </Button>
                   )}
@@ -110,6 +124,7 @@ export function SavedReplies({ replies, role, lang }: { replies: SavedReply[]; r
           </div>
         </form>
       </Panel>
+      {dialog}
     </div>
   );
 }

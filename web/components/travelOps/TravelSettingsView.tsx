@@ -6,6 +6,7 @@
 import { useState } from "react";
 import { Badge, Button, Field, Input, K, Select, Textarea, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
+import { useConfirm } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { VISA_TYPES, travelErrorKey, type VisaTemplate, type VisaType } from "@/lib/travelOps";
@@ -30,6 +31,20 @@ export function TravelSettingsView({
   const [form, setForm] = useState(EMPTY);
   const [notice, setNotice] = useState<{ tone: "danger" | "success"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const { confirm, dialog } = useConfirm();
+
+  // AA-1218: a delete names the guidance and waits for a confirm (Deactivate is the reversible way to hide it).
+  async function removeTemplate(x: VisaTemplate) {
+    const ok = await confirm({
+      title: fmt(tr("confirm.deleteNamed"), { name: `${x.country} · ${tr(`travel.visaType.${x.visa_type}`)}` }),
+      body: tr("travel.settings.confirm.deleteBody"),
+      confirmLabel: tr("travel.settings.delete"),
+      destructive: true,
+      testId: "visa-template-delete-confirm",
+    });
+    if (ok === null) return;
+    if (await send("DELETE", `visa-templates/${x.visa_template_id}`)) setTemplates((now) => now.filter((y) => y.visa_template_id !== x.visa_template_id));
+  }
 
   async function send<T>(method: "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T | null> {
     setBusy(true);
@@ -122,9 +137,7 @@ export function TravelSettingsView({
                       size="sm"
                       variant="ghost"
                       disabled={disabled}
-                      onClick={async () => {
-                        if (await send("DELETE", `visa-templates/${x.visa_template_id}`)) setTemplates(templates.filter((y) => y.visa_template_id !== x.visa_template_id));
-                      }}
+                      onClick={() => void removeTemplate(x)}
                     >
                       {tr("travel.settings.delete")}
                     </Button>
@@ -171,6 +184,7 @@ export function TravelSettingsView({
           </div>
         )}
       </Panel>
+      {dialog}
     </div>
   );
 }

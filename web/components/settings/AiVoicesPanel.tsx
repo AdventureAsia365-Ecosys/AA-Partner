@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Badge, Button, Field, Input, K, Select, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
+import { useConfirm } from "@/components/useConfirm";
 import { aiExtraErrorKey, canAddVoice, type Descriptors, type Voice, type VoicesView } from "@/lib/aiExtras";
 import { bffSend } from "@/lib/bffClient";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -33,6 +34,7 @@ export function AiVoicesPanel({ view, lang }: { view: VoicesView; lang: Lang }) 
   const [form, setForm] = useState<Form>(() => blank(view));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { confirm, dialog } = useConfirm();
 
   function start(voice: Voice | null) {
     setError(null);
@@ -67,6 +69,15 @@ export function AiVoicesPanel({ view, lang }: { view: VoicesView; lang: Lang }) 
   }
 
   async function remove(voice: Voice) {
+    // AA-1218: a voice is deleted for good (no trash); name it and wait for a confirm.
+    const ok = await confirm({
+      title: fmt(tr("confirm.deleteNamed"), { name: voice.name }),
+      body: tr("aiX.voices.confirm.deleteBody"),
+      confirmLabel: tr("aiX.voices.delete"),
+      destructive: true,
+      testId: "ai-voice-delete-confirm",
+    });
+    if (ok === null) return;
     setBusy(true);
     setError(null);
     const res = await bffSend("DELETE", `ai/voices/${voice.voice_profile_id}`, undefined, { renew: true });
@@ -111,7 +122,7 @@ export function AiVoicesPanel({ view, lang }: { view: VoicesView; lang: Lang }) 
                 <Button size="sm" variant="ghost" disabled={busy} onClick={() => start(voice)}>
                   {tr("aiX.voices.edit")}
                 </Button>
-                <Button size="sm" variant="ghost" disabled={busy} onClick={() => remove(voice)}>
+                <Button size="sm" variant="ghost" disabled={busy} onClick={() => void remove(voice)}>
                   {tr("aiX.voices.delete")}
                 </Button>
               </div>
@@ -174,6 +185,7 @@ export function AiVoicesPanel({ view, lang }: { view: VoicesView; lang: Lang }) 
           </p>
         )}
       </div>
+      {dialog}
     </Panel>
   );
 }

@@ -61,6 +61,15 @@ const PENDING = {
 };
 const EN = ERROR_MESSAGES.en;
 
+/** AA-1218: Publish waits for the kit confirm; press its action button (the last one of the dialog). */
+async function confirmPublish(el: HTMLElement) {
+  const dialog = el.querySelector('[data-testid="publish-confirm"]');
+  expect(dialog).not.toBeNull();
+  const buttons = [...dialog!.querySelectorAll("button")];
+  await act(async () => { buttons[buttons.length - 1].click(); });
+  await flush();
+}
+
 describe("publishCheck helpers", () => {
   it("reads the final-check refusal from the body, and nothing else", () => {
     expect(finalCheckRefusal(409, REFUSAL(true))).toEqual({ canPublishAnyway: true });
@@ -109,6 +118,7 @@ describe("Publish page: a piece that needs a final read", () => {
     const publish = [...el.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Publish")!;
     await act(async () => { publish.click(); });
     await flush();
+    await confirmPublish(el);
     expect(el.textContent).toContain(String(EN.needsFinalCheckOwner));
     expect(el.textContent).not.toMatch(/Publish failed|\(409\)/);
     expect(posts[0]).toEqual({ method: "POST" });
@@ -116,6 +126,7 @@ describe("Publish page: a piece that needs a final read", () => {
     expect(anyway.textContent).toBe("Publish anyway");
     await act(async () => { anyway.click(); });
     await flush();
+    await confirmPublish(el);
     expect(JSON.parse(String(posts[1]?.body))).toEqual({ publish_anyway: true });
     expect(el.textContent).toContain("Published.");
   });
@@ -127,6 +138,7 @@ describe("Publish page: a piece that needs a final read", () => {
     const publish = [...el.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Publish")!;
     await act(async () => { publish.click(); });
     await flush();
+    await confirmPublish(el);
     expect(el.textContent).toContain(String(EN.needsFinalCheckEditor));
     expect(el.querySelector('[data-testid="publish-anyway"]')).toBeNull();
   });
