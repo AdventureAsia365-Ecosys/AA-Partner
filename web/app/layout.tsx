@@ -9,6 +9,8 @@ import type { Metadata, Viewport } from "next";
 // AA-994 S2a: the `--aa-*` palette is the vendored kit core's tokens.css (no PostCSS in this app, so it is imported
 // here, before globals.css, rather than by a CSS @import).
 import "./_kit/core/tokens.css";
+// AA-1199 (S300 audit Q5): the kit's two-tone keyboard focus (zero specificity; unlayered, as every rule of this app).
+import "./_kit/core/focus.css";
 import "./globals.css";
 import { headers } from "next/headers";
 // AA-1199 (S300 audit Q15): the brand fonts are self-hosted by next/font through the kit core (no Google Fonts request

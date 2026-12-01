@@ -22,8 +22,8 @@ body {
   border-color: var(--aa-line);
 }
 a { color: inherit; }
-/* AA-1199 (S300 audit Q5): keyboard focus is the kit's two-tone ring (core/tokens.css); the gold-only ring here was
-   about 2.3:1 on a card. */
+/* AA-1199 (S300 audit Q5): keyboard focus is the kit's two-tone ring (core/focus.css, imported by app/layout.tsx);
+   the gold-only ring here was about 2.3:1 on a card. */
 .sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
   clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
