@@ -65,6 +65,11 @@ async function publish(page: Page, kind: "booking_terms" | "waiver" | "insurance
   const row = page.locator(`[data-testid="agreement-row"][data-kind="${kind}"]`).filter({ hasText: label });
   await expect(row).toHaveAttribute("data-status", "draft", { timeout: 15_000 });
   await row.getByRole("button", { name: /publish/i }).click();
+  // Publishing legal text is final, so it waits for the kit confirm dialog (it names the version and the one it retires).
+  const confirm = page.getByTestId("agreement-publish-confirm");
+  await expect(confirm).toBeVisible({ timeout: 15_000 });
+  await confirm.getByRole("button", { name: /^publish$/i }).click();
+  await expect(confirm).toHaveCount(0, { timeout: 15_000 });
   await expect(row).toHaveAttribute("data-status", "published", { timeout: 15_000 });
 }
 

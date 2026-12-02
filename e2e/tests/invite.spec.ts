@@ -129,9 +129,12 @@ test.describe("CRM-11 invite -> active on Dev", () => {
 
     // Clean-up: the owner removes the member again (the account stays; invitee-reset deletes it before a rerun).
     await owner.goto(`${PARTNER}/settings/team`);
-    owner.once("dialog", (d) => void d.accept());
     const row = owner.getByTestId("team-member-row").filter({ hasText: INVITEE });
     await row.getByRole("button", { name: /remove|xoá khỏi nhóm/i }).click();
+    // Removing a member waits for the kit confirm dialog (no window.confirm any more).
+    const removeConfirm = owner.getByTestId("team-remove-confirm");
+    await expect(removeConfirm).toBeVisible({ timeout: 15_000 });
+    await removeConfirm.getByRole("button", { name: /^(remove|xoá khỏi nhóm)$/i }).click();
     await expect(owner.getByTestId("team-message")).toContainText(/removed|đã xoá/i);
   });
 });
