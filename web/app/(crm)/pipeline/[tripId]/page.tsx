@@ -97,6 +97,7 @@ export default async function TripPage({ params }: { params: Promise<{ tripId: s
         crmCall<{ bills: SupplierBill[] }>(ctx.cfg, session, "GET", "supplier-bills", { query: tripQuery }),
       ])
     : null;
+  const [pnl, bills] = money ?? [null, null];
   const clientHost = ctx.cfg.clientHosts[0];
   // The agency's zone for times on the page (S262 AA-957: a time printed in the server's zone on the server and the
   // browser's in the browser failed hydration, and React's client re-render dropped the dark theme).
@@ -133,9 +134,10 @@ export default async function TripPage({ params }: { params: Promise<{ tripId: s
     <AiDraftPanel tripId={tripId} settings={ai.ok ? ai.data : null} isOwner={ctx.role === "owner"} lang={ctx.lang} />
     <TagBar subject="trip" id={tripId} lang={ctx.lang} />
     <TripWorkflows tripId={tripId} role={ctx.role} lang={ctx.lang} locale={ctx.locale} timeZone={agencyZone} />
-    {lifecycle.ok && (
+    <ReadSection result={lifecycle} what={t(ctx.lang, "loadError.proposal")} testId="trip-proposal-error">
+      {(d) => (
       <ProposalPanel
-        view={lifecycle.data}
+        view={d}
         terms={agreements.ok ? agreements.data.agreements.filter((d) => d.kind === "booking_terms") : []}
         party={trip.data.party}
         role={ctx.role}
@@ -146,30 +148,36 @@ export default async function TripPage({ params }: { params: Promise<{ tripId: s
         closed={closed}
         currencies={enabledFrom(currencies)}
       />
-    )}
-    {invoices.ok && (
+      )}
+    </ReadSection>
+    <ReadSection result={invoices} what={t(ctx.lang, "loadError.invoices")} testId="trip-invoices-error">
+      {(d) => (
       <InvoicesPanel
         tripId={tripId}
-        invoices={invoices.data.invoices}
+        invoices={d.invoices}
         schedule={lifecycle.ok ? lifecycle.data.schedule : []}
         role={ctx.role}
         lang={ctx.lang}
         locale={ctx.locale}
-        timeZone={invoices.data.timezone ?? "UTC"}
+        timeZone={d.timezone ?? "UTC"}
         closed={closed}
       />
-    )}
-    {money && money[0].ok && (
+      )}
+    </ReadSection>
+    {/* The Money card's read is made only for a role that sees money (null: nothing, as before). */}
+    <ReadSection result={pnl} what={t(ctx.lang, "loadError.money")} testId="trip-money-error">
+      {(d) => (
       <TripMoneyCard
         tripId={tripId}
-        pnl={money[0].data}
-        bills={money[1].ok ? money[1].data.bills : []}
+        pnl={d}
+        bills={bills?.ok ? bills.data.bills : []}
         lines={lines.ok ? lines.data.lines : []}
         lang={ctx.lang}
         locale={ctx.locale}
         closed={closed}
       />
-    )}
+      )}
+    </ReadSection>
     <ReadSection result={ops} what={t(ctx.lang, "loadError.opsRelease")} testId="trip-ops-error">
       {(d) => <OpsReleasePanel tripId={tripId} view={d} lang={ctx.lang} locale={ctx.locale} canOpenAccessLog={ctx.role === "owner"} />}
     </ReadSection>
@@ -177,38 +185,43 @@ export default async function TripPage({ params }: { params: Promise<{ tripId: s
     <ReadSection result={signed} what={t(ctx.lang, "loadError.signed")} testId="trip-signed-error">
       {(d) => <TripAgreementsPanel view={d} party={trip.data.party} lang={ctx.lang} locale={ctx.locale} closed={closed} />}
     </ReadSection>
-    {lines.ok && (
+    <ReadSection result={lines} what={t(ctx.lang, "loadError.lines")} testId="trip-lines-error">
+      {(d) => (
       <LinesPanel
         tripId={tripId}
-        view={lines.data}
+        view={d}
         suppliers={suppliers.ok ? suppliers.data.suppliers : []}
         role={ctx.role}
         lang={ctx.lang}
         locale={ctx.locale}
         closed={closed}
       />
-    )}
+      )}
+    </ReadSection>
     {/* AA-965 R10: AI reads a flight / insurance / visa / transfer / fee supplier's confirmation (never an AA line). */}
     <TripAiSupplierCard tripId={tripId} ai={ai} lines={lines} suppliers={suppliers} lang={ctx.lang} closed={closed} />
-    {convs.ok && (
+    {/* One read feeds both message panels: one error for both when it fails. */}
+    <ReadSection result={convs} what={t(ctx.lang, "loadError.messages")} testId="trip-messages-error">
+      {(d) => (
+      <>
       <MessagesPanel
         tripId={tripId}
-        conversations={convs.data.conversations.filter((c) => !isTextChannel(c.channel))}
+        conversations={d.conversations.filter((c) => !isTextChannel(c.channel))}
         savedReplies={replies.ok ? replies.data.saved_replies : []}
         lang={ctx.lang}
         locale={ctx.locale}
         closed={closed}
       />
-    )}
-    {convs.ok && (
       <TextMessagesPanel
         tripId={tripId}
-        conversations={convs.data.conversations.filter((c) => isTextChannel(c.channel))}
+        conversations={d.conversations.filter((c) => isTextChannel(c.channel))}
         lang={ctx.lang}
         locale={ctx.locale}
         closed={closed}
       />
-    )}
+      </>
+      )}
+    </ReadSection>
     </div>
     </TripClosedProvider>
   );

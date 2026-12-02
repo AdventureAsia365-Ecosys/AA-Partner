@@ -24,6 +24,12 @@ export const loadErrorEn = {
   "loadError.incidents": "the incidents of this trip",
   "loadError.opsRelease": "the release to ground operations",
   "loadError.signed": "the signed documents",
+  "loadError.proposal": "the proposal and its payment schedule",
+  "loadError.invoices": "the invoices of this trip",
+  "loadError.money": "the money of this trip",
+  "loadError.lines": "the booking lines",
+  "loadError.messages": "the messages of this trip",
+  "loadError.teamFeeds": "the team's calendar links",
   "mail.senders.other": "Other notice",
 };
 
@@ -48,5 +54,11 @@ export const loadErrorVi: Record<keyof typeof loadErrorEn, string> = {
   "loadError.incidents": "các sự cố của chuyến này",
   "loadError.opsRelease": "phần chuyển cho điều hành mặt đất",
   "loadError.signed": "các tài liệu đã ký",
+  "loadError.proposal": "báo giá và lịch thanh toán",
+  "loadError.invoices": "các hoá đơn của chuyến này",
+  "loadError.money": "số liệu tiền của chuyến này",
+  "loadError.lines": "các dòng đặt dịch vụ",
+  "loadError.messages": "các tin nhắn của chuyến này",
+  "loadError.teamFeeds": "các liên kết lịch của nhóm",
   "mail.senders.other": "Thông báo khác",
 };

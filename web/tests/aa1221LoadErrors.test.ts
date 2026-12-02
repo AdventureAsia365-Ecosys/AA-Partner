@@ -71,12 +71,18 @@ async function mount(element: ReturnType<typeof createElement>): Promise<HTMLEle
 }
 
 function fetchDown(): { calls: string[] } {
+  return fetchAnswers(() => ({ status: 503, body: { detail: "down" } }));
+}
+
+/** Every browser read answers what `answer` returns for its URL and call number (the calls are recorded). */
+function fetchAnswers(answer: (url: string, n: number) => { status: number; body: unknown }): { calls: string[] } {
   const calls: string[] = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
       calls.push(String(url));
-      return new Response(JSON.stringify({ detail: "down" }), { status: 503, headers: { "Content-Type": "application/json" } });
+      const { status, body } = answer(String(url), calls.length);
+      return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
     }),
   );
   return { calls };
@@ -151,6 +157,22 @@ describe("Settings", () => {
     expect(markup).not.toContain(EN["onb.imp.none"]);
   });
 
+  it("Import: Retry reads the history again and shows it once the API answers", async () => {
+    const { calls } = fetchAnswers((url) =>
+      url.endsWith("/bff/client-imports") ? { status: 200, body: { imports: [] } } : { status: 503, body: { detail: "down" } },
+    );
+    const { ImportWizard } = await import("@/components/onboarding/ImportWizard");
+    const c = await mount(createElement(ImportWizard, { recent: null, lang: "en", locale: "en-AU" }));
+    expect(c.querySelector("[data-testid=onb-import-recent-error]")).toBeTruthy();
+    await act(async () => {
+      c.querySelector<HTMLButtonElement>("[data-testid=onb-import-recent-error] button")!.click();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(calls).toContain("/bff/client-imports");
+    expect(c.querySelector("[data-testid=onb-import-recent-error]")).toBeNull();
+    expect(c.textContent).toContain(EN["onb.imp.none"]);
+  });
+
   it("Mailbox: a failed sender table or forward-in read is an error, not an empty list or 'not configured'", async () => {
     state.answers.mailbox = ok({ mailboxes: [], providers: { google: true, microsoft: true, smtp: true }, billing_note: "" });
     const { default: Page } = await import("@/app/(crm)/settings/mailbox/page");
@@ -175,6 +197,27 @@ describe("Money, inbox and the trip workspace", () => {
     state.answers.invoices = ok({ invoices: [], timezone: "UTC" });
     const { default: Page } = await import("@/app/(crm)/payments/page");
     expect(errors(html(await Page({ searchParams: Promise.resolve({}) } as never)))).toContain("refunds-error");
+  });
+
+  it("Calendar: a failed read of the team's links says so; a refusal keeps the panel out", async () => {
+    state.answers.calendar = ok({ events: [], timezone: "UTC", truncated: false });
+    state.answers["calendar/feed"] = ok({ feed: null });
+    state.answers.members = ok({ members: [] });
+    const { default: Page } = await import("@/app/(crm)/calendar/page");
+    const page = async () => html(await Page({ searchParams: Promise.resolve({}) } as never));
+    expect(errors(await page())).toContain("calendar-team-error");
+    state.answers["calendar/feeds"] = { ok: false, status: 403, detail: "forbidden" };
+    expect(errors(await page())).not.toContain("calendar-team-error");
+  });
+
+  it("Trip workspace: every card fed by its own read is a ReadSection (an outage says so per card)", () => {
+    const src = readFileSync(path.resolve(__dirname, "..", "app/(crm)/pipeline/[tripId]/page.tsx"), "utf8");
+    for (const id of [
+      "trip-incidents-error", "trip-proposal-error", "trip-invoices-error", "trip-money-error", "trip-ops-error",
+      "trip-signed-error", "trip-lines-error", "trip-messages-error",
+    ]) {
+      expect(src).toContain(`testId="${id}"`);
+    }
   });
 
   it("Inbox: a failed read of the messages with no trip says so", async () => {
@@ -205,12 +248,35 @@ describe("client sections (browser reads)", () => {
     const c = await mount(createElement(DepartureRoster, { departureRef: "GRP-OAK-01", lang: "en", locale: "en-AU" }));
     expect(c.querySelector("[data-testid=departure-roster-error]")?.getAttribute("role")).toBe("alert");
   });
+
+  it("Travelling: the agency's own group code (404, no AA departure) shows nothing, not an error or a skeleton", async () => {
+    fetchAnswers(() => ({ status: 404, body: { detail: "departure_not_found" } }));
+    const { DepartureRoster } = await import("@/components/travelOps/DepartureRoster");
+    const c = await mount(createElement(DepartureRoster, { departureRef: "GRP-OWN-07", lang: "en", locale: "en-AU" }));
+    expect(c.querySelector("[data-testid=departure-roster-error]")).toBeNull();
+    expect(c.querySelector("[data-testid=departure-roster-loading]")).toBeNull();
+    expect(c.textContent).toBe("");
+  });
+
+  it("Grow: a refused coverage read (403) shows neither the error, a skeleton nor 'every trip has its automations'", async () => {
+    fetchAnswers(() => ({ status: 403, body: { detail: "forbidden" } }));
+    const { CoveragePanel } = await import("@/components/tags/CoveragePanel");
+    const c = await mount(createElement(CoveragePanel, { role: "assistant", lang: "en" }));
+    expect(c.querySelector("[data-testid=workflow-coverage-error]")).toBeNull();
+    expect(c.querySelector("[data-testid=workflow-coverage-loading]")).toBeNull();
+    expect(c.textContent).not.toContain(EN["tag.coverage.none"]);
+  });
 });
 
 describe("guard: a section never renders only on a successful read", () => {
   const ROOT = path.resolve(__dirname, "..");
   const DIRS = ["app/(crm)", "app/(studio)", "components"];
-  const SWALLOW = /\b[A-Za-z_][\w]*\??\.ok && </;
+  // `x.ok && <Section`, `x.ok && (` at the end of the line (the multi-line form), `x[0].ok && (`, `x && x.ok && (`,
+  // and `x?.ok && x.data.n > 0 && <Section` (a condition between the read and the section).
+  const SWALLOW = [
+    /\b[A-Za-z_]\w*(\[\d+\])?\??\.ok && (\(\s*)?(<|$)/,
+    /\??\.ok && [^;{}]*&& \(?\s*(<|$)/,
+  ];
 
   function files(dir: string): string[] {
     const out: string[] = [];
@@ -222,12 +288,27 @@ describe("guard: a section never renders only on a successful read", () => {
     return out;
   }
 
-  it("has no `x.ok && <Section/>` in the CRM, the studio or the components (use readFailed + LoadError)", () => {
+  it("catches the single-line, multi-line and conditional forms", () => {
+    for (const line of [
+      "    {lines.ok && <LinesPanel view={lines.data} />}",
+      "    {lifecycle.ok && (",
+      "    {money && money[0].ok && (",
+      "      {team && team.ok && (",
+      "          {coverage?.ok && coverage.data.rules.length > 0 && <CoveragePanel />}",
+    ]) {
+      expect(SWALLOW.some((re) => re.test(line)), line).toBe(true);
+    }
+    for (const line of ["      if (testRes.ok && testBody.success) {", "  return ships.ok && ships.data.some((m) => m.ok);"]) {
+      expect(SWALLOW.some((re) => re.test(line)), line).toBe(false);
+    }
+  });
+
+  it("has no `x.ok && <Section/>` in the CRM, the studio or the components (use ReadSection / readFailed + LoadError)", () => {
     const hits: string[] = [];
     for (const d of DIRS) {
       for (const f of files(path.join(ROOT, d))) {
         readFileSync(f, "utf8").split("\n").forEach((line, i) => {
-          if (SWALLOW.test(line)) hits.push(`${path.relative(ROOT, f)}:${i + 1}`);
+          if (SWALLOW.some((re) => re.test(line))) hits.push(`${path.relative(ROOT, f)}:${i + 1}`);
         });
       }
     }

@@ -9,6 +9,7 @@ import { Button, K, LoadError, SkeletonBar, SkeletonStyle, useHydrated } from "@
 import { Panel } from "@/components/PageTitle";
 import { bffSend } from "@/lib/bffClient";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
+import { readFailed } from "@/lib/loadState";
 import type { Role } from "@/lib/nav";
 import { canApply, workflowErrorKey } from "@/lib/workflows";
 import type { Coverage, CoverageRule } from "@/lib/tags";
@@ -73,8 +74,10 @@ export function CoveragePanel({ role, lang, stage, initial }: { role: Role; lang
   const [view, setView] = useState<Coverage | null>(initial ?? null);
   const [tick, setTick] = useState(0);
   // AA-1221 (S300 audit batch 5 X-1): a failed read shows the kit LoadError, a read in flight a skeleton; neither
-  // looks like "every trip has its automations" any more.
+  // looks like "every trip has its automations" any more. A refused read (403 / 404, lib/loadState.ts) is an answer:
+  // no skeleton, no sentence.
   const [failed, setFailed] = useState(false);
+  const [answered, setAnswered] = useState(false);
 
   useEffect(() => {
     if (initial && tick === 0) return;
@@ -83,7 +86,8 @@ export function CoveragePanel({ role, lang, stage, initial }: { role: Role; lang
       const res = await bffSend<Coverage>("GET", "workflows/coverage");
       if (stopped) return;
       if (res.ok) setView(res.data);
-      setFailed(!res.ok && !res.redirecting);
+      setFailed(!res.ok && !res.redirecting && readFailed(res));
+      if (res.ok || !res.redirecting) setAnswered(true);
     })();
     return () => {
       stopped = true;
@@ -94,8 +98,8 @@ export function CoveragePanel({ role, lang, stage, initial }: { role: Role; lang
   return (
     <Panel title={tr("tag.coverage.title")} testId="workflow-coverage">
       <p style={{ margin: "0 0 8px", fontSize: 12.5, color: K.muted }}>{tr("tag.coverage.help")}</p>
-      <CoverageState failed={failed} loaded={view !== null} empty={rules.length === 0} lang={lang}
-        onRetry={() => { setFailed(false); setTick((n) => n + 1); }} />
+      <CoverageState failed={failed} loaded={view !== null} pending={view === null && !answered} empty={rules.length === 0} lang={lang}
+        onRetry={() => { setFailed(false); setAnswered(false); setTick((n) => n + 1); }} />
       {rules.length > 0 && (
         <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 10 }}>
           {rules.map((r) => (
@@ -108,12 +112,12 @@ export function CoveragePanel({ role, lang, stage, initial }: { role: Role; lang
 }
 
 /** AA-1221: what the panel says besides its rows: the read failed (kit LoadError with Retry), is still running (a
- * skeleton), or succeeded with nothing to do ("every trip has its automations"). */
-function CoverageState({ failed, loaded, empty, lang, onRetry }: {
-  failed: boolean; loaded: boolean; empty: boolean; lang: Lang; onRetry: () => void;
+ * skeleton), succeeded with nothing to do ("every trip has its automations"), or was refused (nothing). */
+function CoverageState({ failed, loaded, pending, empty, lang, onRetry }: {
+  failed: boolean; loaded: boolean; pending: boolean; empty: boolean; lang: Lang; onRetry: () => void;
 }) {
   if (failed) return <LoadError bare what={t(lang, "loadError.coverage")} onRetry={onRetry} testId="workflow-coverage-error" />;
-  if (!loaded) {
+  if (pending) {
     return (
       <div role="status" aria-busy="true" aria-label={t(lang, "tag.coverage.title")} data-testid="workflow-coverage-loading">
         <SkeletonStyle />
@@ -121,5 +125,5 @@ function CoverageState({ failed, loaded, empty, lang, onRetry }: {
       </div>
     );
   }
-  return empty ? <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{t(lang, "tag.coverage.none")}</p> : null;
+  return loaded && empty ? <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{t(lang, "tag.coverage.none")}</p> : null;
 }

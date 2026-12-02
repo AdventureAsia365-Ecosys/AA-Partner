@@ -11,6 +11,7 @@ import { Panel } from "@/components/PageTitle";
 import { RuleEditor } from "@/components/workflows/RuleEditor";
 import { bffSend } from "@/lib/bffClient";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
+import { readFailed } from "@/lib/loadState";
 import type { ChannelTemplate } from "@/lib/messaging";
 import type { Member } from "@/lib/pipeline";
 import type { MessageTemplate } from "@/lib/textProposal";
@@ -59,7 +60,7 @@ export function AutomationsBoard({
   async function preview(rule: Rule) {
     const res = await bffSend<{ subject: string; count: number | null }>("GET", `workflows/${rule.workflow_rule_id}/preview`);
     if (!res.ok) {
-      if (!res.redirecting) setPreviewFailed((f) => ({ ...f, [rule.workflow_rule_id]: true }));
+      if (!res.redirecting && readFailed(res)) setPreviewFailed((f) => ({ ...f, [rule.workflow_rule_id]: true }));
       return;
     }
     setPreviewFailed((f) => ({ ...f, [rule.workflow_rule_id]: false }));
