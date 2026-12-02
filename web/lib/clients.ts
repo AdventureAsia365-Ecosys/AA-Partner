@@ -206,6 +206,44 @@ export function searchKind(q: string): "none" | "email" | "phone" | "name" {
   return "name";
 }
 
+/** A client the relation picker of A-07 offers. */
+export type RelationCandidate = { traveler_id: string; display_name: string };
+
+/** What the relation search of A-07 shows: nothing yet, a picker, "No client matches" or an inline error. */
+export type RelationSearch =
+  | { state: "idle" }
+  | { state: "found"; items: RelationCandidate[] }
+  | { state: "none" }
+  | { state: "error"; message: MessageKey };
+
+type SearchSend = (
+  method: "POST",
+  path: "travelers/search",
+  body: { q: string },
+) => Promise<{ ok: true; data: { items: RelationCandidate[] } } | { ok: false; status: number; detail: string; redirecting?: true }>;
+
+/**
+ * AA-1222 — the relation search of A-07. The term (a name, e-mail or phone) goes in the body of
+ * POST /crm/v1/travelers/search, never in a URL: the API refuses `GET /travelers?q=` with 422 `search_by_post`, which
+ * left the picker empty and "Add" out of reach. The client itself is dropped from the matches.
+ */
+export async function searchRelationCandidates(send: SearchSend, q: string, selfId: string): Promise<RelationSearch> {
+  const term = q.trim().slice(0, SEARCH_MAX);
+  if (!term) return { state: "idle" };
+  const res = await send("POST", "travelers/search", { q: term });
+  if (!res.ok) {
+    if (res.redirecting) return { state: "idle" };
+    return { state: "error", message: res.status === 429 ? "clients.relationSearchBusy" : "clients.relationSearchError" };
+  }
+  const items = res.data.items.filter((i) => i.traveler_id !== selfId);
+  return items.length ? { state: "found", items } : { state: "none" };
+}
+
+/** The inline message when adding a relation fails: 409 is an existing link (or a second referrer), else "could not save". */
+export function relationAddError(status: number): MessageKey {
+  return status === 409 ? "clients.relationExists" : status === 429 ? "clients.relationSearchBusy" : "clients.error.save";
+}
+
 /** "Lily is Anna's child": the relation sentence of a row of A-07 (the row reads "<other> is <me>'s <kind>"). */
 export function relationLabel(lang: Lang, kind: RelationKind): string {
   return t(lang, `relation.${kind}` as MessageKey);
