@@ -71,7 +71,7 @@ export const NAV_GROUPS: NavGroup[] = [
     // with price and status (the "Tour overview" page until AA-671). My Tours stays the work page.
     { href: ROUTES.tours, label: "navMarketplace", icon: <Store size={16} />, keywords: "browse tours pool rewrite published search catalog overview portfolio price", count: "pool" },
     { href: ROUTES.myTours, label: "navMyTours", icon: <BookOpen size={16} />, keywords: "catalog versions rewritten export", count: "catalog" },
-    // AA-1189 D1 — the agency's own AA prices per tour, season and group size (the studio owner and editors).
+    // AA-1189 D1 — the agency's own AA prices per tour, season and number of travellers (the studio owner and editors).
     { href: ROUTES.aaPrices, label: "navAaPrices", icon: <Tag size={16} />, keywords: "aa prices tariff wholesale net rates agency price csv print" },
   ] },
   { id: "Brand", label: "groupBrand", items: [

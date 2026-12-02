@@ -542,8 +542,8 @@ class Tariff:
     rate_date: dt.date
     truncated: bool
     items: tuple[TariffItem, ...]
-    # 1.12 (AA-1188): AA's group size quoted on request, its early-booking days, the tours with a priced row and the
-    # tours AA serves (None when the answer has no such field: a 1.11 Booking, or a one-tour read for catalog_tours).
+    # 1.12 (AA-1188): the group size quoted on request (None from 1.14, AA-1356), early-booking days, the tours with a
+    # priced row and the tours AA serves (None when absent: a 1.11 Booking, or a one-tour read for catalog_tours).
     group_on_request_min_pax: int | None = None
     early_booking_days: int | None = None
     tours_priced: int | None = None
@@ -758,7 +758,9 @@ def _clause(value: Any) -> dict[str, Any]:
 
 
 def _quote_rules(value: Any) -> dict[str, Any] | None:
-    """1.12: None when absent (a 1.11 Booking) or null (a policy value without an approved version)."""
+    """1.12: None when absent (a 1.11 Booking) or null (a policy value without an approved version). 1.14 (AA-1356,
+    PR-33 R1: AA tours are private, FIT): ``group_on_request_min_pax`` is null (no party size is quoted on request);
+    a 1.12 / 1.13 Booking may still send a number, read the same way."""
     if value is None:
         return None
     rules = _obj(value, "quote_rules")
@@ -768,7 +770,7 @@ def _quote_rules(value: Any) -> dict[str, Any] | None:
         raise ContractError("quote_rules.age_bands: infant_age_max is not below child_age_max")
     return {
         "quote_validity_days": _int_in(rules, "quote_validity_days", 1, 365),
-        "group_on_request_min_pax": _int_in(rules, "group_on_request_min_pax", 1, 500),
+        "group_on_request_min_pax": _count_or_none(rules, "group_on_request_min_pax"),
         "age_bands": {"child_age_max": child, "infant_age_max": infant},
     }
 
