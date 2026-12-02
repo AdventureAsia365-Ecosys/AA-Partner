@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Badge, Button, K, serif } from "@/app/_kit";
 import { DocumentsPanel } from "@/components/clients/DocumentsPanel";
+import { RelationsPanel } from "@/components/clients/RelationsPanel";
 import { RevealField } from "@/components/clients/RevealField";
 import { Panel } from "@/components/PageTitle";
 import { bffSend } from "@/lib/bffClient";
@@ -17,24 +18,17 @@ import {
   MEDICAL,
   MOBILITY,
   PROFILE_CHOICES,
-  RELATION_KINDS,
   REVEAL_FIELDS,
-  SEARCH_MAX,
   bandLabel,
   consentLabel,
   label,
   leadSourceLabel,
-  relationLabel,
   roleText,
   type ClientProfile,
   type ProfileChoice,
-  type RelationKind,
-  type RelationSearch,
-  relationAddError,
-  searchRelationCandidates,
 } from "@/lib/clients";
 import type { DateLocale } from "@/lib/dates";
-import { fmt, type Lang, type MessageKey, plural, t } from "@/lib/i18n";
+import { fmt, type Lang, type MessageKey, t } from "@/lib/i18n";
 import type { Role } from "@/lib/nav";
 import { memberLabel, stageLabel, whenLabel, type Member } from "@/lib/pipeline";
 
@@ -80,12 +74,6 @@ export function ClientProfileView({ view, members, role, lang, locale }: { view:
   const [editHealth, setEditHealth] = useState(false);
   const [codes, setCodes] = useState<{ dietary: string[]; mobility: string[]; medical: string[] }>({ dietary: [], mobility: [], medical: [] });
   const [consentNow, setConsentNow] = useState(false);
-  const [relQuery, setRelQuery] = useState("");
-  const [relSearch, setRelSearch] = useState<RelationSearch>({ state: "idle" });
-  const [relBusy, setRelBusy] = useState(false);
-  const [relError, setRelError] = useState<MessageKey | null>(null);
-  const [relPick, setRelPick] = useState("");
-  const [relKind, setRelKind] = useState<RelationKind>("spouse");
 
   async function send(method: "POST" | "PATCH" | "PUT" | "DELETE", path: string, body?: unknown): Promise<boolean> {
     setBusy(true);
@@ -98,33 +86,6 @@ export function ClientProfileView({ view, members, role, lang, locale }: { view:
     }
     router.refresh();
     return true;
-  }
-
-  // AA-1222: the term goes in a POST body (the API refuses GET /travelers?q= with 422), and an empty result or an
-  // error shows next to the box instead of leaving the picker silently empty.
-  async function findRelation() {
-    setRelBusy(true);
-    setRelError(null);
-    const found = await searchRelationCandidates((method, path, body) => bffSend(method, path, body), relQuery, id);
-    setRelBusy(false);
-    setRelSearch(found);
-    setRelPick(found.state === "found" && found.items.length === 1 ? found.items[0].traveler_id : "");
-  }
-  const relFound = relSearch.state === "found" ? relSearch.items : [];
-
-  async function addRelation() {
-    setBusy(true);
-    setRelError(null);
-    const res = await bffSend("POST", `travelers/${id}/relations`, { to_traveler_id: relPick, kind: relKind });
-    setBusy(false);
-    if (!res.ok) {
-      if (!res.redirecting) setRelError(relationAddError(res.status));
-      return;
-    }
-    setRelSearch({ state: "idle" });
-    setRelPick("");
-    setRelQuery("");
-    router.refresh();
   }
 
   const owner = members.find((m) => m.member_id === traveler.owner_member_id);
@@ -371,100 +332,7 @@ export function ClientProfileView({ view, members, role, lang, locale }: { view:
           )}
         </Panel>
 
-        <Panel title={t(lang, "clients.relations")} testId="client-relations">
-          {view.relations.length === 0 ? (
-            <p style={{ margin: "0 0 10px", fontSize: 13, color: K.muted }}>{t(lang, "clients.noRelations")}</p>
-          ) : (
-            <ul style={{ listStyle: "none", margin: "0 0 12px", padding: 0, display: "grid", gap: 8 }}>
-              {view.relations.map((r) => (
-                <li key={r.relation_id} style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", justifyContent: "space-between", fontSize: 13.5 }}>
-                  <span style={{ minWidth: 0 }}>
-                    <a href={`/clients/${r.traveler_id}`} style={{ color: K.ink, overflowWrap: "anywhere" }}>
-                      {r.display_name}
-                    </a>{" "}
-                    <span style={{ color: K.muted }}>
-                      · {relationLabel(lang, r.kind)}
-                      {r.trips_together ? ` · ${plural(lang, "clients.together", r.trips_together)}` : ""}
-                    </span>
-                  </span>
-                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => void send("DELETE", `travelers/${id}/relations/${r.relation_id}`)}>
-                    {t(lang, "clients.remove")}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <form
-            data-testid="client-relation-search"
-            style={{ display: "grid", gap: 6 }}
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (relQuery.trim() && !relBusy) void findRelation();
-            }}
-          >
-            <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-              <input
-                aria-label={t(lang, "clients.relationSearch")}
-                placeholder={t(lang, "clients.relationSearch")}
-                data-testid="client-relation-query"
-                value={relQuery}
-                maxLength={SEARCH_MAX}
-                onChange={(e) => {
-                  setRelQuery(e.target.value);
-                  if (relSearch.state !== "found") setRelSearch({ state: "idle" });
-                }}
-                style={{ ...field, flex: "1 1 200px" }}
-              />
-              <Button size="sm" variant="ghost" type="submit" disabled={!relQuery.trim() || relBusy} testId="client-relation-find">
-                {t(lang, "clients.searchButton")}
-              </Button>
-            </span>
-            {relSearch.state === "none" && (
-              <p role="status" data-testid="client-relation-none" style={{ margin: 0, fontSize: 13, color: K.muted }}>
-                {t(lang, "clients.noResults")}
-              </p>
-            )}
-            {relSearch.state === "error" && (
-              <p role="alert" style={{ margin: 0, fontSize: 13, color: K.danger }}>
-                {t(lang, relSearch.message)}
-              </p>
-            )}
-            {relFound.length > 0 && (
-              <span style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-                <select data-testid="client-relation-pick" aria-label={t(lang, "clients.relationPick")} value={relPick} onChange={(e) => setRelPick(e.target.value)} style={field}>
-                  <option value="">—</option>
-                  {relFound.map((c) => (
-                    <option key={c.traveler_id} value={c.traveler_id}>
-                      {c.display_name}
-                    </option>
-                  ))}
-                </select>
-                <select data-testid="client-relation-kind" aria-label={t(lang, "clients.relationKind")} value={relKind} onChange={(e) => setRelKind(e.target.value as RelationKind)} style={field}>
-                  {RELATION_KINDS.map((k) => (
-                    <option key={k} value={k}>
-                      {relationLabel(lang, k)}
-                    </option>
-                  ))}
-                </select>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  type="button"
-                  testId="client-relation-add"
-                  disabled={!relPick || busy}
-                  onClick={() => void addRelation()}
-                >
-                  {t(lang, "clients.addRelation")}
-                </Button>
-              </span>
-            )}
-            {relError && (
-              <p role="alert" data-testid="client-relation-error" style={{ margin: 0, fontSize: 13, color: K.danger }}>
-                {t(lang, relError)}
-              </p>
-            )}
-          </form>
-        </Panel>
+        <RelationsPanel travelerId={id} relations={view.relations} lang={lang} />
 
         <Panel title={t(lang, "clients.tripsTitle")} testId="client-trips">
           {view.trips.length === 0 ? (
