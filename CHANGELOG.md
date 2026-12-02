@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.17.0](https://github.com/AdventureAsia365-Ecosys/AA-Partner/compare/v0.16.0...v0.17.0) (2026-12-02)
+
+
+### Features
+
+* confirm or undo money, legal, publish and delete actions in the CRM and Content studio ([#439](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/439)) ([8e1839a](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/8e1839acc80deb1ff119c71db324b676f30cb91b))
+* CRM currency pickers on the kit CurrencySelect, no web currency list ([#447](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/447)) ([575a026](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/575a026096f5cd68d4b908e78dd88c591ac3b8a5))
+* self-hosted kit fonts, two-tone focus ring, tab titles and route states in CRM and studio ([#432](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/432)) ([f275c4e](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/f275c4ee5e76fa2bb5936ca2228d967237759598))
+
+
+### Bug Fixes
+
+* add a relationship by searching with POST and show the outcome inline ([#441](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/441)) ([98e4acc](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/98e4acc591d36d92b676ac525fe8540b9b012710))
+* bump cross-spawn for GHSA-ghv9-86vm-4v8m ([#429](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/429)) ([a42e67c](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/a42e67ce06dc15822434e3edf8e65f1c71374335))
+* bump minimatch to clear GHSA-cf2h-pxjq-68xw in the web lockfile ([#440](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/440)) ([15f356e](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/15f356e1dfbe67962c3bed0fbc1df82ff64bd265))
+* confirm put back online and move to draft in the studio notifications bell ([#445](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/445)) ([8ae8dc1](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/8ae8dc1e070a10497a63a240f621f8d4ccf8e139))
+* name staff console trips by tour and date, drop the studio score badge ([#448](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/448)) ([8ad0c09](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/8ad0c09c9fc2c0790178712e789447e1fc6fb3d9))
+* studio Brand page heading and a readable unread badge in the CRM ([#434](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/434)) ([df95053](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/df95053af62aa507f8cbf53ed6fa61f4dfd7ef7d))
+* studio copy - tour titles in tag reasons, API usage only when used, country names ([#428](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/428)) ([55eff7f](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/55eff7f8ad73863b98252959647abef94e55b057))
+* visual run on the agency host keeps under the edge rate limit ([#450](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/450)) ([87425c1](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/87425c1dce1085513d36e6023c091e15252d279a))
+
 ## [0.16.0](https://github.com/AdventureAsia365-Ecosys/AA-Partner/compare/v0.15.0...v0.16.0) (2026-11-30)
 
 
