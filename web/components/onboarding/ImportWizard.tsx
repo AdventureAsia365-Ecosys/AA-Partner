@@ -317,21 +317,7 @@ export function ImportWizard({
       )}
 
       <Panel title={t(lang, "onb.imp.recent")} testId="onb-import-recent">
-        {history === null ? (
-          <LoadError bare what={tr("loadError.imports")} onRetry={() => router.refresh()} testId="onb-import-recent-error" />
-        ) : history.length === 0 ? (
-          <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{t(lang, "onb.imp.none")}</p>
-        ) : (
-          <DataTable<ImportStatus>
-            data={history}
-            columns={historyColumns}
-            tableId="onb-import-recent"
-            getRowId={(h) => h.import_id}
-            searchable={false}
-            paginate={false}
-            compact
-          />
-        )}
+        <RecentImports history={history} columns={historyColumns} lang={lang} onRetry={() => router.refresh()} />
       </Panel>
     </div>
   );
@@ -358,5 +344,29 @@ function Counts({ counts, lang }: { counts: Record<(typeof OUTCOMES)[number], nu
         </div>
       ))}
     </dl>
+  );
+}
+
+/** AA-1221: the recent imports; null = the read failed (the kit LoadError, never "no import yet"). */
+function RecentImports({ history, columns, lang, onRetry }: {
+  history: ImportStatus[] | null;
+  columns: ColumnDef<ImportStatus, unknown>[];
+  lang: Lang;
+  onRetry: () => void;
+}) {
+  if (history === null) {
+    return <LoadError bare what={t(lang, "loadError.imports")} onRetry={onRetry} testId="onb-import-recent-error" />;
+  }
+  if (history.length === 0) return <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{t(lang, "onb.imp.none")}</p>;
+  return (
+    <DataTable<ImportStatus>
+      data={history}
+      columns={columns}
+      tableId="onb-import-recent"
+      getRowId={(h) => h.import_id}
+      searchable={false}
+      paginate={false}
+      compact
+    />
   );
 }

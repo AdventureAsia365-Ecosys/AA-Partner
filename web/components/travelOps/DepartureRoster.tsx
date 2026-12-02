@@ -58,26 +58,7 @@ export function DepartureRoster({ departureRef, lang, locale }: { departureRef: 
     };
   }, [departureRef, tick]);
 
-  if (!view) {
-    if (failed) {
-      return (
-        <LoadError
-          what={tr("loadError.roster")}
-          onRetry={() => { setFailed(false); setTick((n) => n + 1); }}
-          testId="departure-roster-error"
-        />
-      );
-    }
-    return (
-      <div role="status" aria-busy="true" aria-label={tr("loadError.roster")} data-testid="departure-roster-loading"
-        style={{ display: "grid", gap: 10, minHeight: 160 }}>
-        <SkeletonStyle />
-        <SkeletonBar w="40%" h={16} />
-        <SkeletonBar w="100%" h={60} />
-        <SkeletonBar w="70%" h={14} />
-      </div>
-    );
-  }
+  if (!view) return <RosterPending failed={failed} lang={lang} onRetry={() => { setFailed(false); setTick((n) => n + 1); }} />;
 
   async function download() {
     setBusy(true);
@@ -173,6 +154,21 @@ export function DepartureRoster({ departureRef, lang, locale }: { departureRef: 
           {error && <span style={{ fontSize: 12.5, color: K.danger }}>{error}</span>}
         </div>
       </Panel>
+    </div>
+  );
+}
+
+/** AA-1221: the roster before it is shown: a fixed-height skeleton while the read runs (no layout jump), the kit
+ * LoadError with Retry when it failed. */
+function RosterPending({ failed, lang, onRetry }: { failed: boolean; lang: Lang; onRetry: () => void }) {
+  if (failed) return <LoadError what={t(lang, "loadError.roster")} onRetry={onRetry} testId="departure-roster-error" />;
+  return (
+    <div role="status" aria-busy="true" aria-label={t(lang, "loadError.roster")} data-testid="departure-roster-loading"
+      style={{ display: "grid", gap: 10, minHeight: 160 }}>
+      <SkeletonStyle />
+      <SkeletonBar w="40%" h={16} />
+      <SkeletonBar w="100%" h={60} />
+      <SkeletonBar w="70%" h={14} />
     </div>
   );
 }

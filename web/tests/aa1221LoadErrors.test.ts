@@ -94,6 +94,25 @@ describe("readFailed", () => {
   });
 });
 
+describe("ReadSection (server sections: payments refunds, inbox, trip incidents / ops release / signed documents, ...)", () => {
+  it("renders the section on success, the LoadError on an outage, nothing on a refusal or no read", async () => {
+    const { ReadSection } = await import("@/components/ReadSection");
+    const section = (result: Answer | null) =>
+      html(createElement(
+        ReadSection<{ n: number }>,
+        { result: result as never, what: "the invented panel", testId: "panel-error" } as never,
+        ((d: { n: number }) => createElement("p", { "data-testid": "panel" }, String(d.n))) as never,
+      ));
+    expect(section(ok({ n: 7 }))).toContain('data-testid="panel"');
+    expect(errors(section(DOWN))).toEqual(["panel-error"]);
+    expect(section(DOWN)).toContain("Could not load the invented panel.");
+    for (const quiet of [section({ ok: false, status: 403, detail: "forbidden" }), section(null)]) {
+      expect(quiet).not.toContain("data-kit-load-error");
+      expect(quiet).not.toContain('data-testid="panel"');
+    }
+  });
+});
+
 describe("Home", () => {
   it("today's numbers, the 12-month tiles and 'Needs you' each say they could not load, never 'Nothing needs you'", async () => {
     const { AgendaTiles } = await import("@/components/finance/AgendaTiles");

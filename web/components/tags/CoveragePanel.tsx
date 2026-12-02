@@ -94,16 +94,8 @@ export function CoveragePanel({ role, lang, stage, initial }: { role: Role; lang
   return (
     <Panel title={tr("tag.coverage.title")} testId="workflow-coverage">
       <p style={{ margin: "0 0 8px", fontSize: 12.5, color: K.muted }}>{tr("tag.coverage.help")}</p>
-      {failed && (
-        <LoadError bare what={tr("loadError.coverage")} onRetry={() => { setFailed(false); setTick((n) => n + 1); }} testId="workflow-coverage-error" />
-      )}
-      {view === null && !failed && (
-        <div role="status" aria-busy="true" aria-label={tr("tag.coverage.title")} data-testid="workflow-coverage-loading">
-          <SkeletonStyle />
-          <SkeletonBar w="60%" h={14} />
-        </div>
-      )}
-      {!failed && view !== null && rules.length === 0 && <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{tr("tag.coverage.none")}</p>}
+      <CoverageState failed={failed} loaded={view !== null} empty={rules.length === 0} lang={lang}
+        onRetry={() => { setFailed(false); setTick((n) => n + 1); }} />
       {rules.length > 0 && (
         <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 10 }}>
           {rules.map((r) => (
@@ -113,4 +105,21 @@ export function CoveragePanel({ role, lang, stage, initial }: { role: Role; lang
       )}
     </Panel>
   );
+}
+
+/** AA-1221: what the panel says besides its rows: the read failed (kit LoadError with Retry), is still running (a
+ * skeleton), or succeeded with nothing to do ("every trip has its automations"). */
+function CoverageState({ failed, loaded, empty, lang, onRetry }: {
+  failed: boolean; loaded: boolean; empty: boolean; lang: Lang; onRetry: () => void;
+}) {
+  if (failed) return <LoadError bare what={t(lang, "loadError.coverage")} onRetry={onRetry} testId="workflow-coverage-error" />;
+  if (!loaded) {
+    return (
+      <div role="status" aria-busy="true" aria-label={t(lang, "tag.coverage.title")} data-testid="workflow-coverage-loading">
+        <SkeletonStyle />
+        <SkeletonBar w="60%" h={14} />
+      </div>
+    );
+  }
+  return empty ? <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{t(lang, "tag.coverage.none")}</p> : null;
 }

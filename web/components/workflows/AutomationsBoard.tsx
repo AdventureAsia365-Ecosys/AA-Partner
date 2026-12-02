@@ -105,11 +105,9 @@ export function AutomationsBoard({
                 </ol>
                 <span style={{ fontSize: 12, color: K.muted }}>
                   {fmt(tr("wf.runs"), { active: rule.active_runs ?? 0, finished: rule.finished_runs ?? 0 })}
-                  {previews[rule.workflow_rule_id] ? ` · ${previews[rule.workflow_rule_id]}` : ""}
+                  <PreviewText text={previews[rule.workflow_rule_id]} />
                 </span>
-                {previewFailed[rule.workflow_rule_id] && (
-                  <LoadError bare what={tr("loadError.preview")} onRetry={() => void preview(rule)} testId={`wf-preview-error-${rule.workflow_rule_id}`} />
-                )}
+                <PreviewError failed={previewFailed[rule.workflow_rule_id]} id={rule.workflow_rule_id} lang={lang} onRetry={() => void preview(rule)} />
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                   <Button size="sm" variant="ghost" disabled={!hydrated} onClick={() => void preview(rule)}>
                     {tr("wf.preview")}
@@ -208,4 +206,14 @@ export function AutomationsBoard({
       />
     </div>
   );
+}
+
+function PreviewText({ text }: { text: string | undefined }) {
+  return text ? <>{` · ${text}`}</> : null;
+}
+
+/** AA-1221 (S300 audit batch 5 X-1): a failed rule preview says so with Retry (it used to do nothing). */
+function PreviewError({ failed, id, lang, onRetry }: { failed: boolean | undefined; id: string; lang: Lang; onRetry: () => void }) {
+  if (!failed) return null;
+  return <LoadError bare what={t(lang, "loadError.preview")} onRetry={onRetry} testId={`wf-preview-error-${id}`} />;
 }
