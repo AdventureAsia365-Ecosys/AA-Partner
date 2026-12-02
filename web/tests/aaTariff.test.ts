@@ -23,7 +23,6 @@ import {
   tariffFilename,
   tariffOptionalColumns,
   tariffPath,
-  TARIFF_CURRENCIES,
   TARIFF_CURRENCIES_PATH,
   type TariffCurrencies,
   type TariffView,
@@ -103,7 +102,7 @@ describe("helpers", () => {
   it("reads the currency, builds the BFF path and the file name", () => {
     expect(tariffCurrency("eur")).toBe("EUR");
     expect(tariffCurrency(["EUR"])).toBe("USD");
-    expect(tariffCurrency("XYZ")).toBe("USD");
+    expect(tariffCurrency("XY1")).toBe("USD"); // AA-1219: a well-formed code passes; the offered list decides (pickCurrency)
     expect(tariffCurrency(undefined)).toBe("USD");
     expect(tariffPath("EUR")).toBe("aa/tariff?currency=EUR");
     expect(tariffPath("VND", "csv")).toBe("aa/tariff?currency=VND&format=csv");
@@ -328,10 +327,10 @@ describe("CSV download through the BFF", () => {
 });
 
 describe("the currencies AA prices in today (S270)", () => {
-  it("offers USD plus the API's currencies in the select's order, else USD only (AA-1191)", () => {
+  it("offers USD first plus the API's currencies in its order, else USD only (AA-1191, AA-1219 kit rule)", () => {
     const ok = (currencies: string[]) => ({ ok: true as const, data: { currencies, rate_date: "2031-01-05", checked: true } });
-    expect(offeredCurrencies(ok(["VND", "EUR"]))).toEqual(["USD", "EUR", "VND"]);
-    expect(offeredCurrencies(ok(["EUR", "XYZ", "THB"]))).toEqual(["USD", "EUR"]); // unknown codes dropped, USD always
+    expect(offeredCurrencies(ok(["VND", "EUR"]))).toEqual(["USD", "VND", "EUR"]);
+    expect(offeredCurrencies(ok(["eur", "EURO", "", "EUR"]))).toEqual(["USD", "EUR"]); // malformed dropped, USD always
     expect(offeredCurrencies(ok([]))).toEqual(["USD"]);
     expect(offeredCurrencies({ ok: false })).toEqual(["USD"]);
     expect(offeredCurrencies(null)).toEqual(["USD"]);
@@ -370,7 +369,7 @@ describe("the currencies AA prices in today (S270)", () => {
   });
 
   it("says pick another currency when AA refuses the currency (422 aa_tariff_invalid), not AA is down", async () => {
-    state.currencies = { ok: true, status: 200, data: { currencies: [...TARIFF_CURRENCIES], rate_date: null, checked: false } };
+    state.currencies = { ok: true, status: 200, data: { currencies: ["USD", "EUR", "GBP", "AUD", "SGD", "VND"], rate_date: null, checked: false } };
     state.answer = { ok: false, status: 422, detail: "aa_tariff_invalid" };
     const html = await page("AUD");
     expect(html).toContain("AA does not price in this currency today. Pick another currency.");

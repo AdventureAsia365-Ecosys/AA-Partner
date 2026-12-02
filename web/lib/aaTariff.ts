@@ -4,6 +4,7 @@
 // and agent only (the API's aa_tariff_view; /me `permissions` says so, the API refuses the assistant on its own). The
 // prices are indicative: a quote is the binding price. Pure helpers, unit-tested.
 
+import { currencyCode, normaliseCurrencies } from "@/app/_kit/core/currency";
 import type { Me } from "./crmApi";
 import type { Lang, MessageKey } from "./i18n";
 import { fmt, t } from "./i18n";
@@ -12,9 +13,8 @@ export const AA_TARIFF_PATH = "/aa-tariff";
 export const TARIFF_CURRENCIES_PATH = "aa/tariff/currencies";
 /** The whole tariff is one answer: the API waits up to 25 s for AA (api/app/booking/client.py BULK_TIMEOUT_S). */
 export const TARIFF_TIMEOUT_MS = 30_000;
-/** The quote currencies AA prices in (booking.b2b.v1 1.4; api/app/booking/tariff.py CURRENCIES). */
-export const TARIFF_CURRENCIES = ["USD", "EUR", "GBP", "AUD", "SGD", "VND"] as const;
-export type TariffCurrency = (typeof TARIFF_CURRENCIES)[number];
+/** A tariff currency code (AA-1219: no list here; GET /crm/v1/aa/tariff/currencies says which ones are offered). */
+export type TariffCurrency = string;
 
 export interface TariffMoney {
   amount: string;
@@ -107,8 +107,7 @@ export function seesAaTariff(me: Pick<Me, "member_role" | "permissions">): boole
 }
 
 export function tariffCurrency(raw: string | string[] | undefined): TariffCurrency {
-  const v = typeof raw === "string" ? raw.toUpperCase() : "";
-  return (TARIFF_CURRENCIES as readonly string[]).includes(v) ? (v as TariffCurrency) : "USD";
+  return currencyCode(typeof raw === "string" ? raw : "") || "USD";
 }
 
 /** S270: GET /crm/v1/aa/tariff/currencies — USD plus the quote currencies AA has an approved FX rate for today
@@ -119,13 +118,12 @@ export interface TariffCurrencies {
   checked: boolean;
 }
 
-/** The currencies the select offers, in the order of TARIFF_CURRENCIES, USD always first: the API's answer (only the
- * platform's enabled currencies, AA-1191), else (the read failed or answered nothing usable) USD only. A currency the
- * web does not know is dropped. */
+/** The currencies the select offers, USD always first: the API's answer (only the platform's enabled currencies,
+ * AA-1191, with an FX rate today), else (the read failed or answered nothing usable) USD only. AA-1219: the kit rule
+ * (core/currency.ts normaliseCurrencies) instead of a web list; a malformed code is dropped. */
 export function offeredCurrencies(answer: { ok: true; data: TariffCurrencies } | { ok: false } | null): TariffCurrency[] {
-  const listed = answer?.ok && Array.isArray(answer.data?.currencies) ? new Set(answer.data.currencies) : null;
-  if (!listed) return ["USD"];
-  return TARIFF_CURRENCIES.filter((c) => c === "USD" || listed.has(c));
+  const listed = answer?.ok && Array.isArray(answer.data?.currencies) ? answer.data.currencies : null;
+  return normaliseCurrencies(listed);
 }
 
 /** The currency the page shows: the one asked for when it is offered, else USD. `fellBack` names the asked currency

@@ -2,6 +2,8 @@
 // served by GET /crm/v1/currencies and inside Settings > Payments. A picker lists these only and is hidden while USD is
 // the only one; a stored value that is not enabled is kept as it is (never silently relabelled).
 
+import { normaliseCurrencies } from "@/app/_kit/core/currency";
+
 export const CURRENCIES_PATH = "currencies";
 export const BASE_CURRENCY = "USD";
 
@@ -12,12 +14,7 @@ export interface CurrenciesView {
 
 /** USD first, then the other enabled codes, upper-cased, no duplicates; USD only when the API does not say. Pure. */
 export function enabledCurrencies(list?: readonly string[] | null): string[] {
-  const out = [BASE_CURRENCY];
-  for (const c of list ?? []) {
-    const code = typeof c === "string" ? c.trim().toUpperCase() : "";
-    if (code && !out.includes(code)) out.push(code);
-  }
-  return out;
+  return normaliseCurrencies(list); // AA-1219: the kit rule, one for every app
 }
 
 /** A picker is shown only when there is a choice. Pure. */

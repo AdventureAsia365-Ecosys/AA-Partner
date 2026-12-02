@@ -31,6 +31,9 @@ export { KpiTile } from "./core/KpiTile";
 export { Section } from "./core/Section";
 // AA-952: the kit form controls (Field, Input, Select, Textarea, Checkbox, Radio) for new forms (lint no-raw-form-control).
 export * from "./core/FormControls";
+// AA-1219: the enabled currencies (CIS setting, AA-1191): one picker for every currency field, a mark for old values.
+export { CurrencySelect, CurrencyNotEnabled, type CurrencySelectProps } from "./core/CurrencySelect";
+export { EnabledCurrenciesProvider, useEnabledCurrencies } from "./core/useEnabledCurrencies";
 export * from "./core/csv";
 export * from "./core/savedViews";
 export { AiNotice } from "./core/AiNotice";

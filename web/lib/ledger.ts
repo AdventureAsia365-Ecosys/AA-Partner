@@ -4,6 +4,7 @@
 // commission_expected, margin_base); the API's margin serializer removes cost / commission / margin for the assistant,
 // and lines carry no `money` block at all for her, so a missing key always means "not shown", never "zero".
 
+import { minorUnits } from "@/app/_kit/core/format";
 import type { AaBlock } from "@/lib/aa";
 import { canBundle } from "@/lib/agencyItems";
 import type { SupplierThread } from "@/lib/catalogue";
@@ -169,7 +170,8 @@ export function formatMoney(value: string | null | undefined, currency: string, 
   if (value === null || value === undefined || value === "") return "—";
   const n = Number(value);
   if (!Number.isFinite(n)) return `${value} ${currency}`;
-  const digits = ["VND", "JPY", "KRW", "IDR", "LAK", "KHR", "MMK"].includes(currency) ? 0 : 2;
+  // AA-1219: the currency's own minor units from the kit (Intl), not a hand list (VND/JPY/KRW/IDR/LAK/MMK 0, USD 2)
+  const digits = minorUnits((currency || "").toUpperCase());
   return `${n.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits })} ${currency}`;
 }
 

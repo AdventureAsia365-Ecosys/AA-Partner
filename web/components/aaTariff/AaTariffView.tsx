@@ -10,7 +10,7 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, DataTable, K, Select } from "@/app/_kit";
+import { Badge, Button, CurrencySelect, DataTable, K } from "@/app/_kit";
 import {
   AA_TARIFF_PATH,
   discountText,
@@ -64,13 +64,14 @@ export function AaTariffToolbar({ currency, currencies, lang }: { currency: stri
 
   return (
     <div data-testid="tariff-toolbar" data-print="hide" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
-      <Select
+      {/* AA-1219: the kit currency picker; `currencies` is the API's answer (enabled, with an FX rate today) */}
+      <CurrencySelect
         size="sm"
         aria-label={tr("tariff.currency")}
         value={currency}
+        enabled={currencies}
         data-testid="tariff-currency"
         onChange={(e) => router.push(`${AA_TARIFF_PATH}?currency=${encodeURIComponent(e.target.value)}`)}
-        options={currencies.map((c) => ({ value: c, label: c }))}
       />
       <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={download} testId="tariff-download">
         {busy ? tr("tariff.downloading") : tr("tariff.download")}

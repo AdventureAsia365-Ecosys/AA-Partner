@@ -5,7 +5,7 @@
 // starts in USD with a note (lib/currencies.ts proposalFormCurrency).
 
 import type React from "react";
-import { Button, K } from "@/app/_kit";
+import { Button, CurrencySelect, K } from "@/app/_kit";
 import { builderStart, enabledCurrencies } from "@/lib/currencies";
 
 /** The builder's currency for a new working copy: a select when there is a choice, else nothing (USD). */
@@ -18,9 +18,8 @@ export function BuilderCurrencyPicker({ label, value, currencies, onChange, styl
   return (
     <label style={{ display: "grid", gap: 2, fontSize: 12.5 }}>
       {label}
-      <select value={value} onChange={(e) => onChange(e.target.value)} style={{ ...style, width: 90 }} data-testid="builder-currency">
-        {enabled.map((c) => <option key={c} value={c}>{c}</option>)}
-      </select>
+      {/* AA-1219: the kit currency picker */}
+      <CurrencySelect value={value} enabled={enabled} onChange={(e) => onChange(e.target.value)} style={{ ...style, width: 90 }} data-testid="builder-currency" />
     </label>
   );
 }
@@ -38,9 +37,7 @@ export function ProposalCurrencyField({ label, currency, choice, currencies, not
     <>
       <label style={{ display: "grid", gap: 2, fontSize: 12.5 }}>
         {label}
-        <select name="currency" defaultValue={currency} style={{ ...style, width: 90 }}>
-          {enabled.map((c) => <option key={c} value={c}>{c}</option>)}
-        </select>
+        <CurrencySelect name="currency" defaultValue={currency} enabled={enabled} style={{ ...style, width: 90 }} />
       </label>
       {notice}
     </>

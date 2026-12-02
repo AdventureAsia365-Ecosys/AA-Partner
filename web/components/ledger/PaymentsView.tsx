@@ -5,7 +5,7 @@
 // confirmed lines: the stored base amounts stay as frozen.
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Button, K, useHydrated } from "@/app/_kit";
+import { Button, CurrencySelect, K, useHydrated } from "@/app/_kit";
 import { DateInput } from "@/components/DateInput";
 import { Panel } from "@/components/PageTitle";
 import { bffSend } from "@/lib/bffClient";
@@ -90,9 +90,8 @@ export function PaymentsView({
           {hasCurrencyChoice(settings.enabled_currencies) && enabledCurrencies(settings.enabled_currencies).includes(settings.base_currency) ? (
             <label style={{ display: "grid", gap: 2, fontSize: 12.5 }}>
               {tr("payments.baseCurrency")}
-              <select name="base_currency" style={field} defaultValue={settings.base_currency}>
-                {enabledCurrencies(settings.enabled_currencies).map((c) => <option key={c} value={c}>{c}</option>)}
-              </select>
+              {/* AA-1219: the kit currency picker */}
+              <CurrencySelect name="base_currency" style={field} defaultValue={settings.base_currency} enabled={enabledCurrencies(settings.enabled_currencies)} />
               <span style={{ color: K.muted, fontSize: 12 }}>{tr("payments.baseHelp")}</span>
             </label>
           ) : (
