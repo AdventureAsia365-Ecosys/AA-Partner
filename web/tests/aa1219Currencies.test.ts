@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { enabledCurrencies } from "@/lib/currencies";
-import { formatMoney } from "@/lib/ledger";
+import { formatMoney, moneyBody } from "@/lib/ledger";
 
 const WEB = fileURLToPath(new URL("..", import.meta.url));
 
@@ -25,5 +25,14 @@ describe("AA-1219 enabled currencies", () => {
     expect(formatMoney("2540000.00", "VND", "en-AU")).toBe("2,540,000 VND");
     expect(formatMoney("12.5", "USD", "en-AU")).toBe("12.50 USD");
     expect(formatMoney("1000", "JPY", "en-AU")).toBe("1,000 JPY");
+  });
+
+  it("a line's sell price takes its own (enabled) currency; cost and commission keep the supplier currency", () => {
+    expect(moneyBody({ cost: "90", sell: "120" }, "VND", "USD")).toEqual({
+      cost: { amount: "90", currency: "VND" },
+      sell: { amount: "120", currency: "USD" },
+    });
+    expect(moneyBody({ sell: "5" }, "USD")).toEqual({ sell: { amount: "5", currency: "USD" } });
+    expect(moneyBody({ sell: "5" }, "USD", "")).toBeNull();
   });
 });

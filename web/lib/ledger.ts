@@ -209,14 +209,17 @@ export function missingCodes(body: unknown): string[] {
 export function moneyBody(
   values: Partial<Record<MoneyKind, string>>,
   currency: string,
+  sellCurrency: string = currency,
 ): Partial<Record<MoneyKind, { amount: string; currency: string }>> | null {
-  if (!CURRENCY.test(currency)) return null;
+  // AA-1219: the sell price is what the client pays, so in an enabled currency (the form's kit CurrencySelect, the API
+  // re-checks); the cost and the expected commission are supplier-side and keep their own currency.
+  if (!CURRENCY.test(currency) || !CURRENCY.test(sellCurrency)) return null;
   const out: Partial<Record<MoneyKind, { amount: string; currency: string }>> = {};
   for (const kind of MONEY_KINDS) {
     const raw = (values[kind] ?? "").replace(/[\s,]/g, "");
     if (raw === "") continue;
     if (!/^\d+(\.\d{1,2})?$/.test(raw)) return null;
-    out[kind] = { amount: raw, currency };
+    out[kind] = { amount: raw, currency: kind === "sell" ? sellCurrency : currency };
   }
   return Object.keys(out).length ? out : null;
 }

@@ -39,6 +39,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth.identity_config import AGENCY
 from app.auth.route_guard import Caller, class_router, current_caller
+from app.catalog import currencies
 from app.db import request_pool
 from app.partners import service
 from app.permissions import Action
@@ -110,6 +111,8 @@ async def get_partners(request: Request, caller: CallerDep, tenant_id: TenantDep
 
 @router.post("/sales-partners", status_code=201)
 async def post_partner(request: Request, caller: CallerDep, tenant_id: TenantDep, body: PartnerIn) -> dict[str, Any]:
+    # AA-1219: a per-traveller commission amount is in an enabled currency
+    currencies.refuse_unless_enabled(body.currency, await currencies.enabled(request.app.state))
     pool = await request_pool(request)
     keys = require_keys(request.app.state.keys)
     async with tenant_tx(pool, caller, tenant_id, action=Action.SALES_PARTNER_MANAGE) as ctx:
@@ -130,9 +133,14 @@ async def get_partner(
 async def patch_partner(
     request: Request, caller: CallerDep, tenant_id: TenantDep, partner_id: uuid.UUID, body: PartnerChange
 ) -> dict[str, Any]:
+    allowed = await currencies.enabled(request.app.state)
     pool = await request_pool(request)
     keys = require_keys(request.app.state.keys)
     async with tenant_tx(pool, caller, tenant_id, action=Action.SALES_PARTNER_MANAGE) as ctx:
+        if currencies.problem(body.currency, allowed):
+            # AA-1219: a stored per-traveller currency that is no longer enabled is kept; a change into one is 422
+            if body.currency != await service.stored_currency(ctx, partner_id):
+                currencies.refuse_unless_enabled(body.currency, allowed)
         return await service.update_partner(ctx, Vault(keys, ctx), partner_id, body.model_dump(exclude_unset=True))
 
 

@@ -38,6 +38,7 @@ import asyncpg
 
 from app import cancellation, stages
 from app.booking import views as aa_views
+from app.catalog import currencies
 from app.commissions import service as commissions
 from app.errors import Conflict, Forbidden, Invalid, NotFound
 from app.ledger import agency_extras, agency_items, fx, refusal
@@ -679,15 +680,24 @@ async def cancel(ctx: TenantContext, line_id: uuid.UUID) -> dict[str, Any]:
     return await line(ctx, line_id)
 
 
-async def put_money(ctx: TenantContext, line_id: uuid.UUID, body: dict[str, Any]) -> dict[str, Any]:
+async def put_money(
+    ctx: TenantContext, line_id: uuid.UUID, body: dict[str, Any], allowed: tuple[str, ...] | None = None
+) -> dict[str, Any]:
     """Set any of cost / sell / commission_expected ({amount, currency} each). Owner and agent only (the route's
-    ``MONEY_FIELDS_EDIT``; the database re-checks the role)."""
+    ``MONEY_FIELDS_EDIT``; the database re-checks the role). ``allowed`` = the enabled currencies (AA-1219): the sell
+    price (what the client pays) is in one of them, or keeps the line's stored sell currency (422
+    ``currency_not_enabled`` otherwise); the cost and the expected commission are supplier-side, outside the rule."""
     entries = {k: v for k, v in body.items() if k in KINDS and v is not None}
     if not entries:
         raise Invalid("invalid_money", "cost, sell or commission_expected, each {amount, currency}")
     current = await ctx.conn.fetchrow(TRIP_OF_LINE_SQL, line_id)
     if current is None:
         raise NotFound("line_not_found")
+    sell = entries.get("sell")
+    if allowed is not None and isinstance(sell, dict) and currencies.problem(sell.get("currency"), allowed):
+        stored = ((await line(ctx, line_id)).get("money") or {}).get("sell") or {}
+        if (sell.get("currency") or "") != stored.get("currency"):
+            currencies.refuse_unless_enabled(sell.get("currency"), allowed, "sell currency")
     for kind, entry in entries.items():
         if not isinstance(entry, dict):
             raise Invalid(f"invalid_{kind}", "{amount, currency}")

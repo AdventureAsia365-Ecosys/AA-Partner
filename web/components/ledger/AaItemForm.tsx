@@ -6,7 +6,8 @@
 // blocks. POST trips/{id}/aa-lines then creates the line as "AA pending"; Booking's quote fills it in.
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, K, useHydrated } from "@/app/_kit";
+import { Badge, Button, CurrencySelect, K, useEnabledCurrencies, useHydrated } from "@/app/_kit";
+import { defaultCurrency } from "@/app/_kit/core/currency";
 import { AaFromPriceLine } from "@/components/AaFromPriceLine";
 import { DateInput } from "@/components/DateInput";
 import { aaErrorKey, aaLineBody, belowFromPrice, type AaProduct, type CatalogTour } from "@/lib/aa";
@@ -46,13 +47,15 @@ export function AaItemForm({
   const router = useRouter();
   const hydrated = useHydrated();
   const tr = (key: string) => t(lang, key as MessageKey);
+  const enabledList = useEnabledCurrencies();
   const [query, setQuery] = useState("");
   const [tours, setTours] = useState<CatalogTour[] | null>(null);
   const [tour, setTour] = useState<CatalogTour | null>(null);
   const [product, setProduct] = useState<AaProduct | null>(null);
   const [componentId, setComponentId] = useState("");
   const [departureId, setDepartureId] = useState("");
-  const [currency, setCurrency] = useState(baseCurrency);
+  // AA-1219: an enabled currency (the agency's base currency while it is enabled, else USD)
+  const [currency, setCurrency] = useState(() => defaultCurrency(enabledList, { preferred: baseCurrency }) || "USD");
   const [adults, setAdults] = useState("2");
   const [children, setChildren] = useState("0");
   const [infants, setInfants] = useState("0");
@@ -206,13 +209,16 @@ export function AaItemForm({
               </label>
             ))}
             <label style={label}>
-              {tr("ledger.currency")}
-              <input
+              {tr("proposal.currency")}
+              {/* AA-1219: the kit picker, enabled currencies only; a new currency re-reads AA's prices at once */}
+              <CurrencySelect
                 style={field}
-                maxLength={3}
                 value={currency}
-                onChange={(e) => setCurrency(e.target.value.toUpperCase())}
-                onBlur={() => tour && /^[A-Z]{3}$/.test(currency) && product?.from_price?.currency !== currency && load(tour, currency)}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setCurrency(next);
+                  if (tour && product?.from_price?.currency !== next) void load(tour, next);
+                }}
               />
             </label>
           </div>

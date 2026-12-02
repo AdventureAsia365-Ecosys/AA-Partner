@@ -6,7 +6,8 @@
 // the fields wrap at phone width.
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Button, Field, Input, K, Modal, Select, useHydrated, useToast } from "@/app/_kit";
+import { Button, CurrencySelect, Field, Input, K, Modal, Select, useEnabledCurrencies, useHydrated, useToast } from "@/app/_kit";
+import { defaultCurrency } from "@/app/_kit/core/currency";
 import { bffSend } from "@/lib/bffClient";
 import { t, type Lang, type MessageKey } from "@/lib/i18n";
 import { BASES, type CommissionType, KINDS, partnerErrorKey, type PartnerDetail, TYPES } from "@/lib/partners";
@@ -57,7 +58,9 @@ export function PartnerForm({ open, partner, base, lang, onClose }: { open: bool
   const hydrated = useHydrated();
   const toast = useToast();
   const tr = (key: string) => t(lang, key as MessageKey);
-  const [draft, setDraft] = useState<Draft>(() => draftOf(partner, base));
+  // AA-1219: a new per-traveller amount starts in an enabled currency (the base while enabled, else USD)
+  const enabled = useEnabledCurrencies();
+  const [draft, setDraft] = useState<Draft>(() => draftOf(partner, defaultCurrency(enabled, { preferred: base }) || "USD"));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (key: keyof Draft) => (e: { target: { value: string } }) => setDraft({ ...draft, [key]: e.target.value } as Draft);
@@ -116,7 +119,8 @@ export function PartnerForm({ open, partner, base, lang, onClose }: { open: bool
         </Field>
         {perPax ? (
           <Field label={tr("partners.form.currency")}>
-            <Input value={draft.currency} onChange={set("currency")} maxLength={3} />
+            {/* AA-1219: the kit picker, enabled currencies only; a stored other one stays shown, marked */}
+            <CurrencySelect value={draft.currency} onChange={set("currency")} />
           </Field>
         ) : (
           <Field label={tr("partners.form.basis")}>

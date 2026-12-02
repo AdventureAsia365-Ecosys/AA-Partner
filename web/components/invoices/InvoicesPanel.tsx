@@ -13,7 +13,8 @@
 // (no Void, Record payment or refund step on an invoice the run is voiding), with a short note.
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, Checkbox, Field, Input, K, Select, Textarea, useHydrated } from "@/app/_kit";
+import { Badge, Button, Checkbox, CurrencySelect, Field, Input, K, Select, Textarea, useEnabledCurrencies, useHydrated } from "@/app/_kit";
+import { defaultCurrency } from "@/app/_kit/core/currency";
 import { InvoiceMoney } from "@/components/invoices/InvoiceMoney";
 import { useTripClosed, useTripUpdating } from "@/components/pipeline/TripClosed";
 import { Panel } from "@/components/PageTitle";
@@ -79,7 +80,9 @@ export function InvoicesPanel({
   const [reason, setReason] = useState("");
   const [typing, setTyping] = useState(false);
   const [kind, setKind] = useState<"adjustment" | "service_fee">("adjustment");
-  const [currency, setCurrency] = useState(schedule[0]?.currency ?? "USD");
+  // AA-1219: a typed invoice bills the client in an enabled currency (the trip's while enabled, else USD)
+  const enabledList = useEnabledCurrencies();
+  const [currency, setCurrency] = useState(() => defaultCurrency(enabledList, { preferred: schedule[0]?.currency }) || "USD");
   const [rows, setRows] = useState<LineDraft[]>([{ ...EMPTY_LINE }]);
   const [includeTrip, setIncludeTrip] = useState(false);
   const [memo, setMemo] = useState("");
@@ -236,7 +239,7 @@ export function InvoicesPanel({
                 />
               </Field>
               <Field label={tr("proposal.currency")}>
-                <Input size="sm" value={currency} maxLength={3} style={{ width: 80 }} onChange={(e) => setCurrency(e.target.value.toUpperCase())} />
+                <CurrencySelect size="sm" value={currency} style={{ width: 90 }} onChange={(e) => setCurrency(e.target.value)} />
               </Field>
             </div>
             {rows.map((row, i) => (

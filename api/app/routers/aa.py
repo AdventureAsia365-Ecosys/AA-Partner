@@ -150,6 +150,8 @@ async def get_product(
 async def post_aa_line(
     request: Request, caller: CallerDep, tenant_id: TenantDep, trip_id: uuid.UUID, body: AaLineIn
 ) -> dict[str, Any]:
+    # AA-1219: an AA line (AA's quote and the agency's sell price) is in an enabled currency only
+    currencies.refuse_unless_enabled(body.currency, await currencies.enabled(request.app.state))
     pool = await request_pool(request)
     async with tenant_tx(pool, caller, tenant_id, action=Action.TRIP_EDIT) as ctx:
         if body.sell_amount is not None:

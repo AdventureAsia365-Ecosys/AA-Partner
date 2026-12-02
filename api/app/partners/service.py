@@ -295,6 +295,11 @@ async def _partner(ctx: TenantContext, partner_id: uuid.UUID) -> Any:
     return row
 
 
+async def stored_currency(ctx: TenantContext, partner_id: uuid.UUID) -> str | None:
+    """AA-1219: the partner's stored per-traveller currency (no contact read, no log); 404 when it does not exist."""
+    return (await _partner(ctx, partner_id))["currency"]
+
+
 async def get_partner(ctx: TenantContext, vault: Vault, partner_id: uuid.UUID) -> dict[str, Any]:
     """One partner for the owner's edit form: the contact is decrypted (an owner-only route, logged)."""
     row = await _partner(ctx, partner_id)
