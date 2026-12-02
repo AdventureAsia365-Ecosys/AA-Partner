@@ -1,8 +1,11 @@
 // web/components/home/NeedsYou.tsx — AA-1129 (P1, S283 audit row 2): Home's "Needs you" panel, built from the agenda
 // read (GET /reports/agenda `needs_you` + overdue instalments): the caller's overdue tasks, late payments, tasks due
 // today and trips waiting on them, each a link to the page that lists them. Was a fixed empty state. Server component.
+// AA-1221 (S300 audit P0-11): a null agenda is a failed read, shown as the kit LoadError; "Nothing needs you" only after
+// a successful read with nothing in it.
 import Link from "next/link";
 import { Badge, K } from "@/app/_kit";
+import { LoadErrorRefresh } from "@/components/LoadErrorRefresh";
 import { Panel } from "@/components/PageTitle";
 import { needsYou, type AgendaView } from "@/lib/finance";
 import { plural, t, type Lang } from "@/lib/i18n";
@@ -11,7 +14,9 @@ export function NeedsYou({ agenda, lang }: { agenda: AgendaView | null; lang: La
   const items = agenda ? needsYou(agenda) : [];
   return (
     <Panel title={t(lang, "home.needs")} testId="crm-home-needs">
-      {items.length === 0 ? (
+      {agenda === null ? (
+        <LoadErrorRefresh bare what={t(lang, "loadError.needsYou")} testId="crm-home-needs-error" />
+      ) : items.length === 0 ? (
         <p style={{ margin: 0, fontSize: 13, color: K.muted }} data-testid="crm-home-needs-none">
           {t(lang, "home.needs.none")}
         </p>

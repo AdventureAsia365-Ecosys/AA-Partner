@@ -6,7 +6,7 @@
 // view posts them to the API (same-origin BFF write). S252: the mail history import section (MailImport.tsx).
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Button, K, useHydrated } from "@/app/_kit";
+import { Button, K, LoadError, useHydrated } from "@/app/_kit";
 import { MailImport } from "@/components/mail/MailImport";
 import { Panel } from "@/components/PageTitle";
 import { useConfirm } from "@/components/useConfirm";
@@ -15,6 +15,7 @@ import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import {
   mailErrorKey,
+  senderLabel,
   SMTP_PORTS,
   type IngestAddress,
   type Mailbox,
@@ -46,8 +47,10 @@ export function MailboxSettings({
   oauth,
 }: {
   view: MailboxView;
+  /** AA-1221: null when the read failed (a successful read without an address is "not configured"). */
   ingest: IngestAddress | null;
-  senders: SenderRow[];
+  /** AA-1221: null when the read failed (never an empty list). */
+  senders: SenderRow[] | null;
   role: Role;
   lang: Lang;
   locale: DateLocale;
@@ -253,7 +256,9 @@ export function MailboxSettings({
       {card("own", own)}
       {card("agency", agency)}
       <Panel title={tr("mail.forward.title")} testId="mailbox-forward">
-        {ingest?.address ? (
+        {ingest === null ? (
+          <LoadError bare what={tr("loadError.forward")} onRetry={() => router.refresh()} testId="mailbox-forward-error" />
+        ) : ingest.address ? (
           <div style={{ display: "grid", gap: 8, fontSize: 13 }}>
             <p style={{ margin: 0, color: K.muted }}>{tr("mail.forward.help")}</p>
             <code style={{ fontSize: 13.5, overflowWrap: "anywhere" }} data-testid="mailbox-forward-address">
@@ -273,6 +278,9 @@ export function MailboxSettings({
       <Panel title={tr("mail.senders.title")} testId="mailbox-senders">
         <p style={{ margin: "0 0 8px", fontSize: 12.5, color: K.muted }}>{tr("mail.senders.help")}</p>
         {/* AA-1008 (S6f): one line a sending path (what, to whom, through which mailbox): a list, not a table. */}
+        {senders === null ? (
+          <LoadError bare what={tr("loadError.senders")} onRetry={() => router.refresh()} testId="mailbox-senders-error" />
+        ) : (
         <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 2, fontSize: 13 }}>
           {senders.map((s) => (
             <li
@@ -280,12 +288,13 @@ export function MailboxSettings({
               data-testid={`sender-${s.path}`}
               style={{ display: "flex", flexWrap: "wrap", gap: "0 12px", padding: "4px 0", minWidth: 0 }}
             >
-              <span>{tr(`mail.senders.path.${s.path}`)}</span>
-              <span style={{ color: K.muted }}>{tr(`mail.senders.to.${s.recipient}`)}</span>
-              <span>{tr(`mail.senders.via.${s.via}`)}</span>
+              <span>{senderLabel(lang, "path", s.path)}</span>
+              <span style={{ color: K.muted }}>{senderLabel(lang, "to", s.recipient)}</span>
+              <span>{senderLabel(lang, "via", s.via)}</span>
             </li>
           ))}
         </ul>
+        )}
       </Panel>
       {dialog}
     </div>

@@ -5,6 +5,7 @@
 import { Badge, EmptyState, ErrorState, K } from "@/app/_kit";
 import { FeedCard, TeamFeeds } from "@/components/calendar/FeedCard";
 import { Panel, PageTitle } from "@/components/PageTitle";
+import { ReadSection } from "@/components/ReadSection";
 import {
   KINDS,
   KIND_TONE,
@@ -169,11 +170,14 @@ export default async function CalendarPage({
       <Panel title={tr("calendar.feed.title")} testId="calendar-feed-panel">
         <FeedCard initial={feed.ok ? feed.data.feed : null} lang={ctx.lang} locale={ctx.locale} />
       </Panel>
-      {team && team.ok && (
-        <Panel title={tr("calendar.feed.team")} testId="calendar-team-panel">
-          <TeamFeeds initial={team.data.feeds} memberNames={names} lang={ctx.lang} locale={ctx.locale} />
-        </Panel>
-      )}
+      {/* AA-1221: the team's links (owner only: no read otherwise); a failed read says so instead of hiding them. */}
+      <ReadSection result={team} what={tr("loadError.teamFeeds")} testId="calendar-team-error">
+        {(d) => (
+          <Panel title={tr("calendar.feed.team")} testId="calendar-team-panel">
+            <TeamFeeds initial={d.feeds} memberNames={names} lang={ctx.lang} locale={ctx.locale} />
+          </Panel>
+        )}
+      </ReadSection>
     </div>
   );
 }

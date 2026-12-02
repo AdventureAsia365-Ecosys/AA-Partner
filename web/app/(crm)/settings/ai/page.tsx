@@ -6,6 +6,7 @@ import Link from "next/link";
 import { ErrorState } from "@/app/_kit";
 import { PageTitle } from "@/components/PageTitle";
 import { AiSettingsView } from "@/components/settings/AiSettingsView";
+import { ReadSection } from "@/components/ReadSection";
 import { AiVoicesPanel } from "@/components/settings/AiVoicesPanel";
 import type { AiSettings } from "@/lib/ai";
 import type { VoicesView } from "@/lib/aiExtras";
@@ -36,7 +37,10 @@ export default async function AiSettingsPage() {
       ) : (
         <AiSettingsView settings={settings.data} lang={ctx.lang} locale={ctx.locale} />
       )}
-      {voices.ok && <AiVoicesPanel view={voices.data} lang={ctx.lang} />}
+      {/* AA-1221: a failed voices read says so (it used to remove the panel). */}
+      <ReadSection result={voices} what={t(ctx.lang, "loadError.voices")} testId="ai-voices-error">
+        {(d) => <AiVoicesPanel view={d} lang={ctx.lang} />}
+      </ReadSection>
     </div>
   );
 }

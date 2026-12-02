@@ -78,14 +78,19 @@ describe("P1: Needs you", () => {
     expect(needsYou({ ...AGENDA, needs_you: undefined }).map((i) => i.key)).toEqual(["home.needs.latePayments"]);
   });
 
-  it("renders singular and plural lines, and a plain line when nothing needs the person", () => {
+  it("renders singular and plural lines, a plain line when nothing needs the person, an error when the read failed", () => {
     const html = renderToStaticMarkup(createElement(NeedsYou, { agenda: AGENDA, lang: "en" }));
     expect(html).toContain("1 overdue task<");
     expect(html).toContain("29 late payments");
     expect(html).toContain("41 trips waiting on you");
-    const empty = renderToStaticMarkup(createElement(NeedsYou, { agenda: null, lang: "vi" }));
+    // AA-1221: "nothing needs you" only after a successful read with nothing in it; a failed read (null) says so.
+    const clear = { ...AGENDA, overdue_instalments: 0, needs_you: { tasks_overdue: 0, tasks_today: 0, waiting_on_you: 0 } };
+    const empty = renderToStaticMarkup(createElement(NeedsYou, { agenda: clear, lang: "vi" }));
     expect(empty).toContain("crm-home-needs-none");
     expect(empty).toContain(MESSAGES.vi["home.needs.none"]);
+    const failed = renderToStaticMarkup(createElement(NeedsYou, { agenda: null, lang: "vi" }));
+    expect(failed).toContain("crm-home-needs-error");
+    expect(failed).not.toContain(MESSAGES.vi["home.needs.none"]);
   });
 
   it("Home reads the agenda once and no longer shows a fixed empty state", () => {

@@ -6,6 +6,7 @@ import { EmptyState, ErrorState } from "@/app/_kit";
 import { BoardView } from "@/components/pipeline/BoardView";
 import { CoveragePanel } from "@/components/tags/CoveragePanel";
 import { PageTitle } from "@/components/PageTitle";
+import { ReadSection } from "@/components/ReadSection";
 import { crmCall } from "@/lib/crmApi";
 import { crmContext } from "@/lib/crmContext";
 import { dictionary, t } from "@/lib/i18n";
@@ -47,7 +48,10 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
         <>
           <BoardView board={res.data} lang={lang} locale={ctx.locale} dict={dictionary(lang)}
             coverage={coverage?.ok ? coverage.data : null} canTag={canBulkTag(ctx.role)} />
-          {coverage?.ok && coverage.data.rules.length > 0 && <CoveragePanel role={ctx.role} lang={lang} initial={coverage.data} />}
+          {/* AA-1221: the panel only when a rule misses trips; a failed coverage read says so instead of hiding it. */}
+          <ReadSection result={coverage} what={t(lang, "loadError.coverage")} testId="pipeline-coverage-error">
+            {(d) => d.rules.length > 0 && <CoveragePanel role={ctx.role} lang={lang} initial={d} />}
+          </ReadSection>
         </>
       )}
     </div>

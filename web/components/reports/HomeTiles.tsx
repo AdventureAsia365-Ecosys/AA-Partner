@@ -1,9 +1,10 @@
 // web/components/reports/HomeTiles.tsx — the A-01 Home KPI tiles (AA-966, design v3 "Home shows the same 4 tiles"):
 // inquiries, win rate, sold and margin (owner / agent; the API leaves the money tiles out for the assistant) and the
-// Adventure Asia share, over the last 12 months, each opening its work list. A failed read shows nothing: Home stays
-// usable when the reports API is slow or down.
+// Adventure Asia share, over the last 12 months, each opening its work list. AA-1221 (S300 audit P0-11): a failed read
+// shows the kit LoadError with Retry in the panel (it used to show nothing); no tiles for the role still shows nothing.
 import Link from "next/link";
 import { K } from "@/app/_kit";
+import { LoadErrorRefresh } from "@/components/LoadErrorRefresh";
 import { Panel } from "@/components/PageTitle";
 import { TileRow } from "@/components/reports/ReportParts";
 import { crmCall } from "@/lib/crmApi";
@@ -25,7 +26,14 @@ export async function HomeTiles({
   locale: DateLocale;
 }) {
   const view = await crmCall<TilesView>(cfg, session, "GET", "reports/tiles");
-  if (!view.ok || !view.data.tiles.length) return null;
+  if (!view.ok) {
+    return (
+      <Panel title={t(lang, "home.tiles")} testId="crm-home-tiles">
+        <LoadErrorRefresh bare what={t(lang, "loadError.homeTiles")} testId="crm-home-tiles-error" />
+      </Panel>
+    );
+  }
+  if (!view.data.tiles.length) return null;
   return (
     <Panel title={t(lang, "home.tiles")} testId="crm-home-tiles">
       <TileRow

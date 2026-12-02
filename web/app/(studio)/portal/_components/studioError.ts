@@ -74,6 +74,9 @@ export function detailOf(body: unknown): string {
  *   - any other Error / string → its text (the component already wrote it in `lang`), else `fallback`.
  * Drops the machine code the 409s of AA-986 start with ("tour_discontinued: …", "tour_paused: …").
  */
+/** One lower-case word or snake_case code with no space: an API code, never text for the tenant. */
+const MACHINE_CODE = /^[a-z][a-z0-9]*(_[a-z0-9]+)*$/;
+
 export function plainError(e: unknown, fallback: string, lang: UiLang): string {
   let msg: string;
   if (e instanceof StudioError) {
@@ -85,5 +88,7 @@ export function plainError(e: unknown, fallback: string, lang: UiLang): string {
   } else {
     msg = e instanceof Error ? e.message : typeof e === "string" ? e : "";
   }
+  // AA-1221 (S300 audit B3-4): a bare machine code ("internal", "studio_role_forbidden") is not a sentence: fallback.
+  if (MACHINE_CODE.test(msg.trim())) msg = "";
   return (msg || fallback).replace(/^(tour_discontinued|tour_paused):\s*/, "");
 }

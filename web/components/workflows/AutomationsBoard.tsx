@@ -6,11 +6,12 @@
 // message template is picked), builds, edits, switches on / pauses and archives; every other role reads.
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, ConfirmModal, EmptyState, K, useHydrated } from "@/app/_kit";
+import { Badge, Button, ConfirmModal, EmptyState, K, LoadError, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import { RuleEditor } from "@/components/workflows/RuleEditor";
 import { bffSend } from "@/lib/bffClient";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
+import { readFailed } from "@/lib/loadState";
 import type { ChannelTemplate } from "@/lib/messaging";
 import type { Member } from "@/lib/pipeline";
 import type { MessageTemplate } from "@/lib/textProposal";
@@ -39,6 +40,8 @@ export function AutomationsBoard({
   const [editing, setEditing] = useState<Rule | "new" | null>(null);
   const [archiving, setArchiving] = useState<Rule | null>(null);
   const [previews, setPreviews] = useState<Record<string, string>>({});
+  // AA-1221 (S300 audit batch 5 X-1): the rules whose preview read failed (it used to do nothing at all).
+  const [previewFailed, setPreviewFailed] = useState<Record<string, boolean>>({});
   const owner = view.can_edit;
 
   async function run(method: "POST" | "PATCH", path: string, body?: unknown, ok?: string): Promise<boolean> {
@@ -56,7 +59,11 @@ export function AutomationsBoard({
 
   async function preview(rule: Rule) {
     const res = await bffSend<{ subject: string; count: number | null }>("GET", `workflows/${rule.workflow_rule_id}/preview`);
-    if (!res.ok) return;
+    if (!res.ok) {
+      if (!res.redirecting && readFailed(res)) setPreviewFailed((f) => ({ ...f, [rule.workflow_rule_id]: true }));
+      return;
+    }
+    setPreviewFailed((f) => ({ ...f, [rule.workflow_rule_id]: false }));
     const text = res.data.subject === "client" ? tr("wf.previewClient") : fmt(tr("wf.previewCount"), { n: res.data.count ?? 0 });
     setPreviews({ ...previews, [rule.workflow_rule_id]: text });
   }
@@ -99,8 +106,9 @@ export function AutomationsBoard({
                 </ol>
                 <span style={{ fontSize: 12, color: K.muted }}>
                   {fmt(tr("wf.runs"), { active: rule.active_runs ?? 0, finished: rule.finished_runs ?? 0 })}
-                  {previews[rule.workflow_rule_id] ? ` · ${previews[rule.workflow_rule_id]}` : ""}
+                  <PreviewText text={previews[rule.workflow_rule_id]} />
                 </span>
+                <PreviewError failed={previewFailed[rule.workflow_rule_id]} id={rule.workflow_rule_id} lang={lang} onRetry={() => void preview(rule)} />
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                   <Button size="sm" variant="ghost" disabled={!hydrated} onClick={() => void preview(rule)}>
                     {tr("wf.preview")}
@@ -199,4 +207,14 @@ export function AutomationsBoard({
       />
     </div>
   );
+}
+
+function PreviewText({ text }: { text: string | undefined }) {
+  return text ? <>{` · ${text}`}</> : null;
+}
+
+/** AA-1221 (S300 audit batch 5 X-1): a failed rule preview says so with Retry (it used to do nothing). */
+function PreviewError({ failed, id, lang, onRetry }: { failed: boolean | undefined; id: string; lang: Lang; onRetry: () => void }) {
+  if (!failed) return null;
+  return <LoadError bare what={t(lang, "loadError.preview")} onRetry={onRetry} testId={`wf-preview-error-${id}`} />;
 }

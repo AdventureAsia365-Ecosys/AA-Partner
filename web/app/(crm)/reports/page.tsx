@@ -6,6 +6,8 @@
 // comes from the API, computed from the agency's own rows only (RLS); the assistant never receives money.
 // AA-1068 (crm-31): the profit cube (components/finance/ProfitSection.tsx, ?dimension=) for owner / agent.
 import { Badge, EmptyState, ErrorState, K } from "@/app/_kit";
+import { LoadErrorRefresh } from "@/components/LoadErrorRefresh";
+import { ReadSection } from "@/components/ReadSection";
 import { Panel, PageTitle } from "@/components/PageTitle";
 import { ProfitSection } from "@/components/finance/ProfitSection";
 import { ExportMenu } from "@/components/reports/ExportMenu";
@@ -16,7 +18,7 @@ import { crmCall } from "@/lib/crmApi";
 import { crmContext } from "@/lib/crmContext";
 import { formatDate } from "@/lib/dates";
 import { canSeeMoney, isDimension, type ProfitView } from "@/lib/finance";
-import { fmt, plural, t, type MessageKey } from "@/lib/i18n";
+import { fmt, plural, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { formatMoney } from "@/lib/ledger";
 import { memberLabel, type Member } from "@/lib/pipeline";
 import {
@@ -63,10 +65,7 @@ export default async function ReportsPage({
   if (!view.ok) return <ErrorState message={tr("error.api")} />;
   const r = view.data;
   const members = people.ok ? people.data.members.filter((m) => m.status === "active") : [];
-  const label = (id: string | null) => {
-    const m = members.find((x) => x.member_id === id);
-    return m ? memberLabel(lang, m) : tr("reports.formerMember");
-  };
+  const label = memberLabeler(people.ok, members, lang);
   const currency = r.period.base_currency;
   const money = (v: string | null | undefined, cur: string = currency) => formatMoney(v, cur, locale);
   const n = (v: number | null | undefined) => countText(v, locale);
@@ -345,6 +344,7 @@ export default async function ReportsPage({
           </Panel>
 
           <Panel title={tr("reports.team")} testId="reports-team">
+            <MembersReadError people={people} lang={lang} />
             <ReportTable
               tableId="team"
               head={[
@@ -379,18 +379,21 @@ export default async function ReportsPage({
         </>
       )}
 
-      {r.money_visible && profit?.ok && Array.isArray(profit.data.rows) && (
-        <ProfitSection
-          view={profit.data}
-          period={filters.period}
-          owner={filters.owner}
-          dimension={dimension}
-          members={members}
-          lang={lang}
-          locale={locale}
-          exportAllowed={!exportLocked(r)}
-        />
-      )}
+      {/* AA-1221: a failed profit read says so (the section used to disappear). */}
+      <ReadSection result={r.money_visible ? profit : null} what={tr("loadError.profit")} testId="reports-profit-error">
+        {(p) => Array.isArray(p.rows) && (
+          <ProfitSection
+            view={p}
+            period={filters.period}
+            owner={filters.owner}
+            dimension={dimension}
+            members={members}
+            lang={lang}
+            locale={locale}
+            exportAllowed={!exportLocked(r)}
+          />
+        )}
+      </ReadSection>
 
       <Panel title={tr("reports.success")} testId="reports-success">
         <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 8 }}>
@@ -414,6 +417,25 @@ export default async function ReportsPage({
       <p data-testid="reports-insights" style={{ margin: 0, fontSize: 12.5, color: K.muted }}>
         {tr(r.insights_included ? "reports.insights.included" : "reports.insights.optedOut")}
       </p>
+    </div>
+  );
+}
+
+/** AA-1221: the Team table's name of a member. A failed members read never reads as staff turnover ("Former
+ * member"): every name is "—" and the Team panel says the read failed (MembersReadError). */
+function memberLabeler(read: boolean, members: Member[], lang: Lang): (id: string | null) => string {
+  return (id) => {
+    if (!read) return "—";
+    const m = members.find((x) => x.member_id === id);
+    return m ? memberLabel(lang, m) : t(lang, "reports.formerMember");
+  };
+}
+
+function MembersReadError({ people, lang }: { people: { ok: boolean }; lang: Lang }) {
+  if (people.ok) return null;
+  return (
+    <div style={{ marginBottom: 10 }}>
+      <LoadErrorRefresh bare what={t(lang, "loadError.members")} testId="reports-members-error" />
     </div>
   );
 }

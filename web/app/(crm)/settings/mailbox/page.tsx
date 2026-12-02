@@ -46,8 +46,8 @@ export default async function MailboxPage({
       ) : (
         <MailboxSettings
           view={view.data}
-          ingest={ingest.ok ? ingest.data : null}
-          senders={senders.ok ? senders.data.senders : []}
+          ingest={ingest.ok ? ingest.data : null /* AA-1221: null = the read failed, the panel says so */}
+          senders={senders.ok ? senders.data.senders : null}
           role={ctx.role}
           lang={ctx.lang}
           locale={ctx.locale}

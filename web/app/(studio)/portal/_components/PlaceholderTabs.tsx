@@ -13,9 +13,9 @@ import Link from "next/link";
 import { useState } from "react";
 import { signOutEverywhere } from "@/lib/studio/signOut";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Mail, ExternalLink, LogOut, AlertTriangle, FileText } from "lucide-react";
+import { Check, Mail, ExternalLink, LogOut, FileText } from "lucide-react";
 import {
-  Button, EmptyState as KitEmptyState, Modal, PageHeader, SkeletonBar, SkeletonStyle, SITE_URL, SUPPORT_EMAIL, alpha, apiGet, K, sans,
+  Button, EmptyState as KitEmptyState, LoadError, Modal, PageHeader, SkeletonBar, SkeletonStyle, SITE_URL, SUPPORT_EMAIL, alpha, apiGet, K, sans,
   useLang, useT, type Translator, type UiLang,
 } from "@/app/_kit";
 import { Card, ProgressBar } from "@/app/_kit/local/studio/StudioCard";
@@ -35,18 +35,7 @@ const titleCase = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s
 
 // AA-760 — "Couldn't load …" + Retry on the Billing page (a failed /v1/billing call used to read as
 // "$0 · Custom pricing").
-function LoadError({ what, onRetry }: { what: string; onRetry: () => void }) {
-  const t = useT(BILLING_MESSAGES);
-  return (
-    <Card>
-      <div role="alert" style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", fontSize: 13, color: K.ink }}>
-        <AlertTriangle size={16} color={K.danger} style={{ flexShrink: 0 }} />
-        <span style={{ flex: 1, minWidth: 180 }}>{t("loadError", what)}</span>
-        <Button size="sm" onClick={onRetry} style={{ whiteSpace: "nowrap" }}>{t("tryAgain")}</Button>
-      </div>
-    </Card>
-  );
-}
+// AA-1221: the card-level LoadError moved to the UI kit core (this was its model); the Billing page uses the kit one.
 
 // ─── Contact modal (plan / account changes) ───────────────────────────────────
 // AA-761 — on the kit Modal (focus trap, Escape, scroll lock); was a hand-rolled dialog (AA-732 kit rule).

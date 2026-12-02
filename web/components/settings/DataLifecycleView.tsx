@@ -6,13 +6,13 @@
 // through the BFF allow-list (lib/bff.ts), which refuses cross-site writes first.
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, DataTable, K, useToast } from "@/app/_kit";
+import { Badge, Button, DataTable, K, LoadError, useToast } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import { OffboardingPanel } from "@/components/settings/OffboardingPanel";
 import { useConfirm } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
-import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
+import { fmt, MESSAGES, t, type Lang, type MessageKey } from "@/lib/i18n";
 import {
   inputRange,
   ruleWindow,
@@ -45,7 +45,8 @@ export function DataLifecycleView({
   locale,
 }: {
   view: LifecycleView;
-  trash: TrashItem[];
+  /** AA-1221: null when the trash read failed (never "Trash is empty"). */
+  trash: TrashItem[] | null;
   tenantId: string;
   /** AA-1129: the server render's clock (ISO), so the trash lines read the same on the server and in the browser. */
   now: string;
@@ -222,6 +223,9 @@ export function DataLifecycleView({
       )}
 
       <Panel title={t(lang, "data.trash")} testId="data-trash">
+        {trash === null ? (
+          <LoadError bare what={t(lang, "loadError.trash")} onRetry={() => router.refresh()} testId="data-trash-error" />
+        ) : (
         <TrashList
           trash={trash}
           dryRun={view.deletion_dry_run}
@@ -231,6 +235,7 @@ export function DataLifecycleView({
           busy={busy}
           onRestore={(i) => send("POST", `trash/${i.kind}/${i.id}/restore`)}
         />
+        )}
       </Panel>
 
       {owner && (
@@ -305,7 +310,6 @@ function TrashList({
   busy: boolean;
   onRestore: (item: TrashItem) => void;
 }) {
-  const tr = (key: string) => t(lang, key as MessageKey);
   if (trash.length === 0) return <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{t(lang, "data.trash.empty")}</p>;
   return (
     <>
@@ -317,7 +321,7 @@ function TrashList({
       <DataTable<TrashItem>
         data={trash}
         columns={[
-          { id: "kind", header: t(lang, "data.trash.col.kind"), accessorFn: (i) => tr(`data.trash.kind.${i.kind}`), cell: ({ getValue }) => <Badge tone="neutral">{String(getValue())}</Badge> },
+          { id: "kind", header: t(lang, "data.trash.col.kind"), accessorFn: (i) => trashKindLabel(lang, i.kind), cell: ({ getValue }) => <Badge tone="neutral">{String(getValue())}</Badge> },
           { id: "item", header: t(lang, "data.trash.col.item"), accessorFn: (i) => i.label ?? t(lang, "data.trash.untitled"), cell: ({ getValue }) => <span style={{ color: K.ink, overflowWrap: "anywhere" }}>{String(getValue())}</span> },
           {
             id: "removal",
@@ -347,4 +351,12 @@ function TrashList({
       />
     </>
   );
+}
+
+/** AA-1221 (S300 audit batch 7: 34 trash rows read "UNDEFINED"): the word of a trash kind; a kind the API added before
+ * its copy reads "Other item". tests/aa1221SenderCopy.test.ts fails while a kind of api/app/lifecycle/trash.py has no
+ * English or Vietnamese message. */
+export function trashKindLabel(lang: Lang, kind: string): string {
+  const key = `data.trash.kind.${kind}`;
+  return key in MESSAGES.en ? t(lang, key as MessageKey) : t(lang, "data.trash.kind.other");
 }

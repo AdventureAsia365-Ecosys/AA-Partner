@@ -1,11 +1,12 @@
 // web/components/finance/AgendaTiles.tsx — AA-1068 (crm-31): the Home "today" tiles (GET /reports/agenda): open
 // proposals, deposits due this week, overdue payments, trips leaving soon with passport details missing, overdue AA
 // invoices (owner / agent: null for the assistant, the tile is left out) and the next group departures with their
-// travellers, each opening its work list. Counts only (no amount), so every role sees them. A failed read shows
-// nothing: Home stays usable. AA-1129: the page reads the agenda once (readAgenda) and hands it to these tiles and to
+// travellers, each opening its work list. Counts only (no amount), so every role sees them. AA-1221 (S300 audit P0-11):
+// a failed read shows the kit LoadError with Retry in the panel (it used to show nothing). AA-1129: the page reads the agenda once (readAgenda) and hands it to these tiles and to
 // "Needs you"; a departure is named by its AA tour title and dated by its AA service date.
 import Link from "next/link";
 import { K, KpiTile } from "@/app/_kit";
+import { LoadErrorRefresh } from "@/components/LoadErrorRefresh";
 import { Panel } from "@/components/PageTitle";
 import type { WebConfig } from "@/lib/config";
 import { crmCall } from "@/lib/crmApi";
@@ -21,8 +22,14 @@ export async function readAgenda(cfg: WebConfig, session: Session): Promise<Agen
 }
 
 export function AgendaTiles({ agenda: a, lang, locale }: { agenda: AgendaView | null; lang: Lang; locale: DateLocale }) {
-  if (!a) return null;
   const tr = (key: string) => t(lang, key as MessageKey);
+  if (!a) {
+    return (
+      <Panel title={tr("agenda.title")} testId="crm-home-agenda">
+        <LoadErrorRefresh bare what={tr("loadError.agenda")} testId="crm-home-agenda-error" />
+      </Panel>
+    );
+  }
   const tile = (testId: string, label: string, value: number, href: string, tone?: "warning" | "danger", hint?: string) => (
     <Link href={href} style={{ textDecoration: "none", color: "inherit", minWidth: 0 }}>
       <KpiTile size="sm" testId={testId} label={label} value={String(value)} valueTone={value > 0 ? tone : undefined} hint={hint} />

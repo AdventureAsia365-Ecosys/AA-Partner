@@ -27,7 +27,7 @@ export default async function ImportPage() {
       </Link>
       <PageTitle title={t(ctx.lang, "onb.imp.title")} subtitle={t(ctx.lang, "onb.imp.subtitle")} />
       {owner ? (
-        <ImportWizard recent={recent && recent.ok ? recent.data.imports : []} lang={ctx.lang} locale={ctx.locale} />
+        <ImportWizard recent={recent && recent.ok ? recent.data.imports : null} lang={ctx.lang} locale={ctx.locale} />
       ) : (
         <EmptyState title={t(ctx.lang, "onb.imp.title")} description={t(ctx.lang, "onb.imp.ownerOnly")} />
       )}

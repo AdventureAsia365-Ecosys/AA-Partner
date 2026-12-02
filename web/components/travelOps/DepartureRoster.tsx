@@ -3,16 +3,17 @@
 // the Booking feed sent (scheduled / guaranteed / cancelled), the pax, every trip on it (stage, Stage 3, rooms placed,
 // passport issues) and every traveller (Stage 3 details, passport check, room), and the merged manifest for the
 // agency's own tour leader (pick the columns, download a watermarked CSV; the API logs it). Every role. A group code
-// of the agency's own (not an AA departure) has no roster: nothing shows. The manifest is a bulk reveal: a reason is
+// of the agency's own (not an AA departure) has no roster (the API's 404): nothing shows. The manifest is a bulk reveal: a reason is
 // needed above 5 travellers or with a health column (dietary, mobility), and it counts in the member's hourly limit.
 import { useEffect, useState } from "react";
-import { Badge, Button, Checkbox, Field, K, KpiTile, Select, useHydrated } from "@/app/_kit";
+import { Badge, Button, Checkbox, Field, K, KpiTile, LoadError, Select, SkeletonBar, SkeletonStyle, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import { ReportTable } from "@/components/reports/ReportTable";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { BULK_REASONS } from "@/lib/duty";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
+import { readFailed } from "@/lib/loadState";
 import {
   MANIFEST_FIELDS,
   departureTone,
@@ -35,21 +36,32 @@ export function DepartureRoster({ departureRef, lang, locale }: { departureRef: 
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // AA-1221 (S300 audit batch 3 X-2): a failed roster read (lib/loadState.ts readFailed) shows the kit LoadError with
+  // Retry and a read in flight a fixed-height skeleton; it used to render nothing, so the roster, manifest and passport
+  // checks just went missing. A 403 / 404 (a group code of the agency's own) is an answer: nothing, as before.
+  const [load, setLoad] = useState<RosterLoad>("reading");
+  const [tick, setTick] = useState(0);
 
   useEffect(() => {
     let stopped = false;
     void (async () => {
       const res = await bffSend<RosterView>("GET", `departures/${encodeURIComponent(departureRef)}/roster`);
-      if (stopped || !res.ok) return;
+      if (stopped) return;
+      if (!res.ok) {
+        // A redirect means the page is signing in again: keep the skeleton until it reloads.
+        if (!res.redirecting) setLoad(readFailed(res) ? "failed" : "absent");
+        return;
+      }
+      setLoad("reading");
       setView(res.data);
       setFields(res.data.manifest_default);
     })();
     return () => {
       stopped = true;
     };
-  }, [departureRef]);
+  }, [departureRef, tick]);
 
-  if (!view) return null;
+  if (!view) return <RosterPending load={load} lang={lang} onRetry={() => { setLoad("reading"); setTick((n) => n + 1); }} />;
 
   async function download() {
     setBusy(true);
@@ -145,6 +157,25 @@ export function DepartureRoster({ departureRef, lang, locale }: { departureRef: 
           {error && <span style={{ fontSize: 12.5, color: K.danger }}>{error}</span>}
         </div>
       </Panel>
+    </div>
+  );
+}
+
+/** AA-1221: the roster read before a roster is shown: running, failed (an outage), or answered "no roster" (403/404). */
+type RosterLoad = "reading" | "failed" | "absent";
+
+/** AA-1221: the roster before it is shown: a fixed-height skeleton while the read runs (no layout jump), the kit
+ * LoadError with Retry when it failed, nothing when there is no roster for this code. */
+function RosterPending({ load, lang, onRetry }: { load: RosterLoad; lang: Lang; onRetry: () => void }) {
+  if (load === "absent") return null;
+  if (load === "failed") return <LoadError what={t(lang, "loadError.roster")} onRetry={onRetry} testId="departure-roster-error" />;
+  return (
+    <div role="status" aria-busy="true" aria-label={t(lang, "loadError.roster")} data-testid="departure-roster-loading"
+      style={{ display: "grid", gap: 10, minHeight: 160 }}>
+      <SkeletonStyle />
+      <SkeletonBar w="40%" h={16} />
+      <SkeletonBar w="100%" h={60} />
+      <SkeletonBar w="70%" h={14} />
     </div>
   );
 }

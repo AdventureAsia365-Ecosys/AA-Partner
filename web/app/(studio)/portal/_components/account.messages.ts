@@ -16,7 +16,7 @@ export const MEMBERS_MESSAGES = defineMessages(
     howItWorks:
       "Adventure Asia adds, changes and removes members for you for now: use Request a change. A member who is removed is also signed out of the Partner CRM within a minute. Roles inside the Partner CRM are managed in the CRM.",
     noOwner: "Your workspace has no active owner. Ask Adventure Asia to restore one before you make account changes.",
-    loadError: "Could not load the members",
+    loadError: "Could not load the members. Check your connection and try again.",
     emptyTitle: "No members yet",
     emptySub: "Members appear here once Adventure Asia adds your team to the workspace.",
   },
@@ -33,7 +33,7 @@ export const MEMBERS_MESSAGES = defineMessages(
     howItWorks:
       "Hiện tại Adventure Asia sẽ thêm, thay đổi và xoá thành viên giúp bạn: hãy dùng Yêu cầu thay đổi. Thành viên bị xoá cũng sẽ bị đăng xuất khỏi Partner CRM trong vòng một phút. Vai trò trong Partner CRM được quản lý ngay trong CRM.",
     noOwner: "Không gian làm việc của bạn chưa có chủ sở hữu đang hoạt động. Hãy nhờ Adventure Asia khôi phục trước khi thay đổi tài khoản.",
-    loadError: "Không tải được danh sách thành viên",
+    loadError: "Không tải được danh sách thành viên. Hãy kiểm tra kết nối rồi thử lại.",
     emptyTitle: "Chưa có thành viên",
     emptySub: "Thành viên sẽ xuất hiện ở đây khi Adventure Asia thêm đội ngũ của bạn vào không gian làm việc.",
   },
@@ -98,7 +98,7 @@ export const ACTIVITY_MESSAGES = defineMessages(
     colBy: "By",
     title: "Activity Log",
     sub: (tenant: string) => `Sign-ins, writing, publishing and account changes${tenant ? ` for ${tenant}` : ""}.`,
-    loadError: "Could not load your activity",
+    loadError: "Could not load your activity. Check your connection and try again.",
     emptyFiltered: "No activity matches these filters",
     empty: "No activity yet",
     emptyFilteredSub: "Try another type or a wider date range.",
@@ -128,7 +128,7 @@ export const ACTIVITY_MESSAGES = defineMessages(
     colBy: "Người thực hiện",
     title: "Nhật ký hoạt động",
     sub: (tenant: string) => `Đăng nhập, viết bài, đăng bài và thay đổi tài khoản${tenant ? ` của ${tenant}` : ""}.`,
-    loadError: "Không tải được nhật ký hoạt động",
+    loadError: "Không tải được nhật ký hoạt động. Hãy kiểm tra kết nối rồi thử lại.",
     emptyFiltered: "Không có hoạt động nào khớp bộ lọc",
     empty: "Chưa có hoạt động nào",
     emptyFilteredSub: "Hãy thử loại khác hoặc khoảng ngày rộng hơn.",
@@ -150,8 +150,6 @@ export const ACTIVITY_MESSAGES = defineMessages(
 
 export const BILLING_MESSAGES = defineMessages(
   {
-    loadError: (what: string) => `Couldn’t load ${what}. Check your connection and try again.`,
-    tryAgain: "Try again",
     close: "Close",
     contactAa: "Contact Adventure Asia",
     subject: (s: string) => `Subject: ${s}`,
@@ -212,8 +210,6 @@ export const BILLING_MESSAGES = defineMessages(
     meterRate: (rate: string) => ` (${rate} per extra rewrite)`,
   },
   {
-    loadError: (what: string) => `Không tải được ${what}. Vui lòng kiểm tra kết nối và thử lại.`,
-    tryAgain: "Thử lại",
     close: "Đóng",
     contactAa: "Liên hệ Adventure Asia",
     subject: (s: string) => `Tiêu đề: ${s}`,

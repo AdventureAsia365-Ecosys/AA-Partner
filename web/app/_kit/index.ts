@@ -29,6 +29,8 @@ export * from "./core/DataTable";
 export { KpiTile } from "./core/KpiTile";
 // AA-1036 (R3): the kit card region, first used by the Content studio in place of its legacy Card.
 export { Section } from "./core/Section";
+// AA-1221 (S300 audit P0-11): the card-level "could not load" with Retry; a failed read never looks empty or all clear.
+export { LoadError, type LoadErrorProps } from "./core/LoadError";
 // AA-952: the kit form controls (Field, Input, Select, Textarea, Checkbox, Radio) for new forms (lint no-raw-form-control).
 export * from "./core/FormControls";
 // AA-1219: the enabled currencies (CIS setting, AA-1191): one picker for every currency field, a mark for old values.

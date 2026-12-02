@@ -7,7 +7,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Badge, Button, DataTable, EmptyState, K, useHydrated } from "@/app/_kit";
+import { Badge, Button, DataTable, EmptyState, K, LoadError, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import { useConfirm } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
@@ -287,7 +287,10 @@ export function TeamAdmin({ page, queue, lang, locale }: { page: TeamPage; queue
       </Panel>
 
       <Panel title={t(lang, "team.queue")} testId="team-reassign">
-        {!queue || queue.trips.length === 0 ? (
+        {/* AA-1221: null = the read failed; "Nothing to reassign" only after a successful read. */}
+        {queue === null ? (
+          <LoadError bare what={t(lang, "loadError.reassign")} onRetry={() => router.refresh()} testId="team-reassign-error" />
+        ) : queue.trips.length === 0 ? (
           <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{t(lang, "team.queueEmpty")}</p>
         ) : (
           <div style={{ display: "grid", gap: 12 }}>

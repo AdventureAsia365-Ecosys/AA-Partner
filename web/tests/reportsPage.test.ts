@@ -6,7 +6,7 @@ import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReportView } from "@/lib/reports";
 
-const state: { role: "owner" | "agent" | "assistant"; view: ReportView | null } = { role: "owner", view: null };
+const state: { role: "owner" | "agent" | "assistant"; view: ReportView | null; sideDown?: boolean } = { role: "owner", view: null };
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }), redirect: () => {} }));
 vi.mock("@/lib/crmContext", () => ({
@@ -15,6 +15,8 @@ vi.mock("@/lib/crmContext", () => ({
 vi.mock("@/lib/serverContext", () => ({ serverContext: async () => ({ session: { at: "x", tid: "t" } }) }));
 vi.mock("@/lib/crmApi", () => ({
   crmCall: async (_cfg: unknown, _s: unknown, _m: string, path: string) => {
+    // AA-1221: the side reads (profit, members) down while the report itself answers.
+    if (state.sideDown && (path === "reports/profit" || path === "members")) return { ok: false, status: 503, detail: "down" };
     if (path === "reports/profit") {
       // AA-1068: the profit cube (owner / agent only; the page never asks for it as the assistant).
       expect(state.role).not.toBe("assistant");
@@ -142,6 +144,7 @@ describe("Reports page", () => {
   beforeEach(() => {
     state.role = "owner";
     state.view = view();
+    state.sideDown = false;
   });
 
   it("renders every section with the API's numbers for the owner", async () => {
@@ -203,6 +206,14 @@ describe("Reports page", () => {
       expect(html, String(allowed)).toContain('data-testid="profit-export"');
       expect(html, String(allowed)).not.toContain("export-locked");
     }
+  });
+
+  it("AA-1221: a failed profit or members read says so; no row reads 'Former member'", async () => {
+    state.sideDown = true;
+    const html = await render();
+    expect(html).toContain('data-testid="reports-profit-error"');
+    expect(html).toContain('data-testid="reports-members-error"');
+    expect(html).not.toContain("Former member");
   });
 
   it("shows the API error state when the read fails", async () => {

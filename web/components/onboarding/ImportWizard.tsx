@@ -7,7 +7,7 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Badge, Button, DataTable, Field, Input, K, Tabs } from "@/app/_kit";
+import { Badge, Button, DataTable, Field, Input, K, LoadError, Tabs } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
@@ -36,7 +36,8 @@ export function ImportWizard({
   lang,
   locale,
 }: {
-  recent: ImportStatus[];
+  /** AA-1221: null when the read failed (never "no import yet"). */
+  recent: ImportStatus[] | null;
   lang: Lang;
   locale: DateLocale;
 }) {
@@ -48,7 +49,8 @@ export function ImportWizard({
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<PreviewReport | null>(null);
   const [running, setRunning] = useState<ImportStatus | null>(null);
-  const [history, setHistory] = useState<ImportStatus[]>(recent);
+  const [history, setHistory] = useState<ImportStatus[] | null>(recent);
+  const [reloading, setReloading] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   function reset(next?: Entity) {
@@ -58,6 +60,15 @@ export function ImportWizard({
     setRunning(null);
     setError(null);
     if (inputRef.current) inputRef.current.value = "";
+  }
+
+  // AA-1221 (review fix): Retry on a failed history read reads the list again in the browser (the same read as after
+  // an import); a route refresh would not reach `history`, which is seeded once from the server prop.
+  async function reloadHistory() {
+    setReloading(true);
+    const list = await bffSend<{ imports: ImportStatus[] }>("GET", "client-imports");
+    setReloading(false);
+    if (list.ok) setHistory(list.data.imports);
   }
 
   function fail(status: number, detail: string, body?: unknown) {
@@ -314,19 +325,7 @@ export function ImportWizard({
       )}
 
       <Panel title={t(lang, "onb.imp.recent")} testId="onb-import-recent">
-        {history.length === 0 ? (
-          <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{t(lang, "onb.imp.none")}</p>
-        ) : (
-          <DataTable<ImportStatus>
-            data={history}
-            columns={historyColumns}
-            tableId="onb-import-recent"
-            getRowId={(h) => h.import_id}
-            searchable={false}
-            paginate={false}
-            compact
-          />
-        )}
+        <RecentImports history={history} columns={historyColumns} lang={lang} retrying={reloading} onRetry={() => void reloadHistory()} />
       </Panel>
     </div>
   );
@@ -353,5 +352,30 @@ function Counts({ counts, lang }: { counts: Record<(typeof OUTCOMES)[number], nu
         </div>
       ))}
     </dl>
+  );
+}
+
+/** AA-1221: the recent imports; null = the read failed (the kit LoadError, never "no import yet"). */
+function RecentImports({ history, columns, lang, retrying, onRetry }: {
+  history: ImportStatus[] | null;
+  columns: ColumnDef<ImportStatus, unknown>[];
+  lang: Lang;
+  retrying: boolean;
+  onRetry: () => void;
+}) {
+  if (history === null) {
+    return <LoadError bare what={t(lang, "loadError.imports")} retrying={retrying} onRetry={onRetry} testId="onb-import-recent-error" />;
+  }
+  if (history.length === 0) return <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{t(lang, "onb.imp.none")}</p>;
+  return (
+    <DataTable<ImportStatus>
+      data={history}
+      columns={columns}
+      tableId="onb-import-recent"
+      getRowId={(h) => h.import_id}
+      searchable={false}
+      paginate={false}
+      compact
+    />
   );
 }
