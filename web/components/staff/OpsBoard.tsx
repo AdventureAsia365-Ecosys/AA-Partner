@@ -17,6 +17,7 @@ import {
   purgeLabel,
   purgeTone,
   releaseHref,
+  tripName,
   type Board,
   type BoardItem,
 } from "@/lib/staffConsole";
@@ -44,14 +45,21 @@ export function OpsBoard({ board, days, lang, locale }: { board: Board; days: nu
         id: "trip",
         header: tr("staff.ops.col.trip"),
         enableSorting: false,
-        cell: ({ row }) =>
-          row.original.status === "live" ? (
-            <Link href={releaseHref(row.original.tenant_id, row.original.trip_id)} prefetch={false} style={{ fontFamily: mono }}>
-              {row.original.trip_ref}
-            </Link>
-          ) : (
-            <span style={{ fontFamily: mono, color: K.muted }}>{row.original.trip_ref}</span>
-          ),
+        // AA-1220: the AA tour and start date name the trip; the short reference is a secondary line
+        cell: ({ row }) => {
+          const r = row.original;
+          const name = tripName({ tour: r.tour_title, start: r.start_date }, (iso) => day(iso)) || tr("staff.trip.unnamed");
+          return (
+            <span style={{ display: "grid", gap: 2 }}>
+              {r.status === "live" ? (
+                <Link href={releaseHref(r.tenant_id, r.trip_id)} prefetch={false}>{name}</Link>
+              ) : (
+                <span style={{ color: K.muted }}>{name}</span>
+              )}
+              <span style={{ fontFamily: mono, fontSize: 11.5, color: K.muted }}>{r.trip_ref}</span>
+            </span>
+          );
+        },
       },
       {
         id: "dates",
@@ -88,9 +96,15 @@ export function OpsBoard({ board, days, lang, locale }: { board: Board; days: nu
         id: "departures",
         header: tr("staff.ops.col.departures"),
         enableSorting: false,
-        cell: ({ row }) => (
-          <span style={{ fontFamily: mono, fontSize: 12, overflowWrap: "anywhere" }}>{row.original.departure_ids.join(", ") || "—"}</span>
-        ),
+        // AA-1220: a count, not a list of ids; the full ids stay in the tooltip and on the trip page
+        cell: ({ row }) =>
+          row.original.departure_ids.length ? (
+            <span title={row.original.departure_ids.join(", ")}>
+              {fmt(tr("staff.ops.departureCount"), { n: row.original.departure_ids.length })}
+            </span>
+          ) : (
+            "—"
+          ),
       },
       {
         id: "deletion",

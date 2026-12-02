@@ -21,6 +21,8 @@ export interface BoardItem {
   agency_status: "active" | "locked";
   trip_id: string;
   trip_ref: string;
+  /** AA-1220: the AA tour the trip books (a catalogue title, no personal data); null on an older API or no line. */
+  tour_title?: string | null;
   status: "live" | "withdrawn";
   withdrawn_at: string | null;
   withdraw_reason: "trip_cancelled" | "aa_lines_cancelled" | "agency_withdrawn" | null;
@@ -151,6 +153,21 @@ export function purgeTone(days: number | null | undefined): "warning" | "neutral
 }
 
 /** The console path of one release (agency and trip ids are UUIDs from the API). */
+/** AA-1220: how the console names a trip for a person: what it is (the AA tour, else its destinations) and when it
+ *  starts, e.g. "Tropical Jewels · 20 Nov 2026". Never the trip id: the short reference stays a secondary detail. An
+ *  empty result means the caller shows its own fallback ("Trip"). `day` formats an ISO date in the page's locale. */
+export function tripName(
+  parts: { tour?: string | null; destinations?: readonly string[] | null; start?: string | null; month?: string | null },
+  day: (iso: string) => string,
+): string {
+  const what = (parts.tour ?? "").trim() || (parts.destinations ?? []).filter(Boolean).join(", ");
+  const when = parts.start ? day(parts.start) : (parts.month ?? "");
+  return [what, when].filter(Boolean).join(" · ");
+}
+
+/** AA-1220: a short reference people can say or paste (the first 8 characters of an id), shown as secondary text. */
+export const shortRef = (id: string | null | undefined): string => (id ? id.slice(0, 8) : "");
+
 export function releaseHref(tenantId: string, tripId: string): string {
   return `/staff/ops/${encodeURIComponent(tenantId)}/${encodeURIComponent(tripId)}`;
 }

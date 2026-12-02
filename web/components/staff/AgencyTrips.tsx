@@ -9,10 +9,8 @@ import { Button, DataTable, K, useHydrated } from "@/app/_kit";
 import { codeLabel } from "@/lib/accessLog";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { t, type Lang, type MessageKey } from "@/lib/i18n";
-import { refusalKey, TRIPS_PAGE, type StaffTrip, type TripsPage } from "@/lib/staffConsole";
+import { refusalKey, TRIPS_PAGE, tripName, type StaffTrip, type TripsPage } from "@/lib/staffConsole";
 import { staffSend } from "@/lib/staffClient";
-
-const mono = "ui-monospace, SFMono-Regular, Menlo, monospace";
 
 export function AgencyTrips({ tenantId, first, lang, locale }: { tenantId: string; first: TripsPage; lang: Lang; locale: DateLocale }) {
   const hydrated = useHydrated();
@@ -29,8 +27,10 @@ export function AgencyTrips({ tenantId, first, lang, locale }: { tenantId: strin
         header: tr("staff.agency.trips"),
         enableSorting: false,
         cell: ({ row }) => (
-          <Link href={`/staff/support/${tenantId}/trips/${row.original.trip_id}`} prefetch={false} style={{ fontFamily: mono }}>
-            {row.original.trip_id.slice(0, 8)}
+          // AA-1220: destinations and start (no title: the agency's trip title can hold names), not an id slice
+          <Link href={`/staff/support/${tenantId}/trips/${row.original.trip_id}`} prefetch={false}>
+            {tripName({ destinations: row.original.destinations, start: row.original.start_date, month: row.original.month },
+              (iso) => day(iso)) || tr("staff.trip.unnamed")}
           </Link>
         ),
       },

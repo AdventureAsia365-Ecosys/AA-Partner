@@ -215,7 +215,7 @@ function SubjectHeader({ req }: { req: AngleGateRequest }) {
         <span style={{ fontSize: 12.5, fontWeight: 700, color: K.ink }}>
           {t("writingFor", req.channel ? channelName(req.channel, lang) : "—")}
         </span>
-        {req.subject_score !== null && <Badge>{t("score", req.subject_score)}</Badge>}
+        {/* AA-1220: no subject score here; agencies see content, never an internal score */}
       </div>
       {detail && <div style={{ fontSize: 12, color: K.muted, marginTop: 4 }}>{detail}</div>}
     </div>

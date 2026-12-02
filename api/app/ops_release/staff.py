@@ -59,7 +59,12 @@ AGENCY_NAME_SQL = "SELECT display_name FROM crm.tenant WHERE tenant_id = $1"
 BOARD_SQL = """
 SELECT r.ops_release_id, r.trip_id, r.payload_version, r.completeness, r.complete, r.traveller_count,
        r.departure_ids, r.start_date, r.end_date, r.purge_at, r.refreshed_at, r.t21_alerted_at, r.view_count,
-       r.last_viewed_at, r.withdrawn_at, r.withdraw_reason
+       r.last_viewed_at, r.withdrawn_at, r.withdraw_reason,
+       -- AA-1220: the board names a trip by its AA tour (a catalogue title, no personal data), not an id slice
+       (SELECT bl.title FROM crm.booking_line bl
+         WHERE bl.trip_id = r.trip_id AND bl.supplier_kind = 'aa' AND bl.deleted_at IS NULL
+         ORDER BY (bl.status = 'confirmed') DESC, bl.service_from NULLS LAST, bl.booking_line_id
+         LIMIT 1) AS tour_title
   FROM crm.ops_release r
  WHERE ((r.purged_at IS NULL AND r.withdrawn_at IS NULL
          AND (r.start_date IS NULL OR r.start_date BETWEEN $1 AND $2 OR (r.start_date < $1 AND r.end_date >= $1)))
@@ -147,6 +152,7 @@ async def _agency_board(ctx: OpsContext, horizon_days: int) -> list[dict[str, An
             "agency_status": ctx.status,
             "trip_id": str(r["trip_id"]),
             "trip_ref": _trip_ref(r["trip_id"]),
+            "tour_title": r["tour_title"],
             "status": "withdrawn" if r["withdrawn_at"] else "live",
             "withdrawn_at": _iso(r["withdrawn_at"]),
             "withdraw_reason": r["withdraw_reason"],

@@ -269,6 +269,8 @@ async def test_done_when_a_confirmed_aa_line_releases_the_trip_to_aa_ops(app_poo
     assert len(mine) == 1 and mine[0]["status"] == "live" and mine[0]["departure_ids"] == [DEP]
     assert mine[0]["days_to_purge"] == (s["end"] + 90 * DAY - s["today"]).days and mine[0]["t21_alerted"]
     assert "Lotus" not in json.dumps(mine) and board["incident_admin_url"] == "https://bk.example.test/b2b-desk"
+    # AA-1220: the board names the trip by its AA tour (the line title), never by the agency's trip title
+    assert mine[0]["tour_title"] == "River loop 5 days" and "river loop" not in json.dumps(mine)
 
     # The minimal manifest: logged with its watermark, the file itself never stored.
     m = await staff.manifest(app_pool, s["keys"], ops, s["tenant"], s["trip"], ["name", "arrival_flight"])

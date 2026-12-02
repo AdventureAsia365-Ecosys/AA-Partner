@@ -13,7 +13,7 @@ import { codeLabel } from "@/lib/accessLog";
 import { formatDate, formatInstant } from "@/lib/dates";
 import { fmt, t } from "@/lib/i18n";
 import { staffCall } from "@/lib/staffApi";
-import { liveSession, refusalKey, uuidParam, type MySessions, type TripDetail } from "@/lib/staffConsole";
+import { liveSession, refusalKey, shortRef, tripName, uuidParam, type MySessions, type TripDetail } from "@/lib/staffConsole";
 import { staffContext } from "@/lib/staffContext";
 
 export const dynamic = "force-dynamic";
@@ -58,9 +58,17 @@ export default async function StaffTripPage({ params }: { params: Promise<{ tena
     <div style={{ display: "grid", gap: 16, gridTemplateColumns: "minmax(0, 1fr)" }} data-testid="staff-trip">
       {back}
       {live && mine.ok && <SessionBanner session={live} agencyName={mine.data.agency_name ?? ""} lang={lang} locale={locale} />}
-      <PageTitle title={fmt(t(lang, "staff.trip.title"), { ref: trip.trip_id.slice(0, 8) })} subtitle={t(lang, "staff.audited")} />
+      {/* AA-1220: named by destinations and start date (no trip title: it can hold names); the id is a reference row */}
+      <PageTitle
+        title={tripName({ destinations: trip.destinations, start: trip.start_date, month: trip.month }, (iso) => day(iso))
+          || t(lang, "staff.trip.unnamed")}
+        subtitle={t(lang, "staff.audited")}
+      />
       <Panel>
         <div style={{ display: "grid", gap: 6 }}>
+          <Row label={t(lang, "staff.trip.reference")}>
+            <span style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 12 }}>{shortRef(trip.trip_id)}</span>
+          </Row>
           <Row label={t(lang, "staff.trip.stage")}>{codeLabel(lang, "stage", trip.stage)}</Row>
           <Row label={t(lang, "staff.trip.waiting")}>{codeLabel(lang, "waiting", trip.waiting_on)}</Row>
           <Row label={t(lang, "staff.trip.dates")}>{trip.start_date ? `${day(trip.start_date)} – ${day(trip.end_date)}` : trip.month ?? "—"}</Row>
