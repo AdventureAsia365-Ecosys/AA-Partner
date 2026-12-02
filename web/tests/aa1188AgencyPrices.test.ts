@@ -111,9 +111,8 @@ describe("AA prices: helpers", () => {
   });
 
   it("words the notes from what AA answered", () => {
-    expect(tariffNotes({ group_on_request_min_pax: 9, early_booking_days: 60 }, "en")).toEqual([
+    expect(tariffNotes({ early_booking_days: 60 }, "en")).toEqual([
       MESSAGES.en["tariff.note.twin"],
-      "Groups of 9 or more are priced on request: ask AA for a quote.",
       "Booking at least 60 days before departure can lower the price.",
       MESSAGES.en["tariff.note.departure"],
     ]);
@@ -149,7 +148,8 @@ describe("AA prices page", () => {
     expect(body).toContain("High season");
     expect(html).toContain('data-testid="tariff-coverage"');
     expect(body).toContain("Priced tours: 2 of 844");
-    expect(body).toContain("Groups of 9 or more are priced on request");
+    // AA-1356 (PR-33 R1, AA tours are private, FIT): no group-size note, even when an older AA still answers 9.
+    expect(body).not.toMatch(/Groups of \d+ or more/);
   });
 
   it("shows Booking conditions with AA under the prices", async () => {
@@ -197,7 +197,11 @@ describe("booking conditions helpers", () => {
       "0+ days before departure: 100% of the booking total",
     ]);
     expect(quoteRuleLines({ quote_rules: null }, "en")).toEqual([]);
-    expect(quoteRuleLines(TERMS, "vi")[1]).toBe("Đoàn từ 9 khách trở lên được báo giá theo yêu cầu");
+    // AA-1356 (PR-33 R1, AA tours are private, FIT): validity and ages only, never a group size (even an older 9).
+    const lines = quoteRuleLines(TERMS, "vi");
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toBe("Trẻ em: đến 11 tuổi · Em bé: đến 1 tuổi (tour có thể có độ tuổi riêng)");
+    expect(quoteRuleLines({ quote_rules: { ...TERMS.quote_rules!, group_on_request_min_pax: null } }, "en")).toHaveLength(2);
   });
 
   it("has every new string in English and Vietnamese, without issue ids", () => {

@@ -1,8 +1,8 @@
 // web/lib/aaTerms.ts
 // AA-1188 — the agency's booking conditions with AA (the CRM API's GET /crm/v1/aa/terms, booking.b2b.v1 GET /terms
 // 1.3 + quote_rules 1.12): deposit and balance, the default cancellation fee tiers, AA's approved clauses and the quote
-// rules (quote validity, group size quoted on request, child and infant ages). Shown on the AA prices page. Pure
-// helpers, unit-tested.
+// rules (quote validity, child and infant ages; AA-1356: no group size, AA tours are private, FIT). Shown on the AA
+// prices page. Pure helpers, unit-tested.
 
 import type { Lang } from "./i18n";
 import { fmt, t } from "./i18n";
@@ -36,7 +36,8 @@ export interface AaTerms {
   /** Null while AA answers an older contract or a policy value has no approved version. */
   quote_rules: {
     quote_validity_days: number;
-    group_on_request_min_pax: number;
+    /** Null from a 1.14 AA (AA-1356); never shown. */
+    group_on_request_min_pax?: number | null;
     age_bands: { child_age_max: number; infant_age_max: number };
   } | null;
   holds_paused: boolean;
@@ -78,7 +79,6 @@ export function quoteRuleLines(terms: Pick<AaTerms, "quote_rules">, lang: Lang):
   if (!r) return [];
   return [
     fmt(t(lang, "aaTerms.validity"), { days: r.quote_validity_days }),
-    fmt(t(lang, "aaTerms.group"), { n: r.group_on_request_min_pax }),
     fmt(t(lang, "aaTerms.ages"), { child: r.age_bands.child_age_max, infant: r.age_bands.infant_age_max }),
   ];
 }

@@ -1,6 +1,6 @@
 // web/lib/studio/aaPrices.ts
 // AA-1189 D1 — "AA prices for your agency" in the Content studio (STUDIO_AA_PRICES_PATH): the agency's own AA price per
-// tour, season and group size, read only, for every agency Adventure Asia has activated for B2B (Content plan; the CRM
+// tour, season and number of travellers, read only, for every agency Adventure Asia has activated for B2B (Content plan; the CRM
 // add-on is not needed). The studio's route handler (app/api/studio/aa-prices) asks the CRM API
 // GET /crm/v1/studio/aa-prices with the person's own partner token and the studio's tenant; the API asks CIS which
 // studio membership the person holds there (owner and editors read), writes the audit event, and reads Booking for that

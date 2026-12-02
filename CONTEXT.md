@@ -890,7 +890,7 @@ studio rules. Deploy Web Dev verifies the studio paths and runs the studio smoke
 - **AA prices for your agency** (AA-1189 D1, S295 pricing audit decision D1; `docs/implementation-notes/AA-1189-D1.md`):
   a read-only page in the Content studio, **Tours › AA prices** (`web/app/(studio)/portal/aa-prices`,
   `lib/studio/aaPrices.ts`), for every agency AA has activated for B2B, with or without the CRM add-on: the agency's
-  own AA price per tour, season and group size (the CRM page's table, `AaTariffTable`, without its own search box;
+  own AA price per tour, season and number of travellers (the CRM page's table, `AaTariffTable`, without its own search box;
   S299: tour column at least 200 px, season under the dates, short headers, empty price columns left out),
   USD only, a search box and a country filter, **Export CSV** of exactly the rows shown (built in the browser) and
   **Print** (the `data-print` rules of `app/globals.css` plus the studio bars in `studio.css`). The studio's route
@@ -2520,17 +2520,18 @@ hold / feed only, "from"-price warning, AA-aware Lost reasons, outage queue); mi
   AA-1188 (`booking.b2b.v1` 1.12, S295 decisions D5 / D10): the price per person is the **twin share** and the page
   shows the single supplement, child and infant prices beside it (`b2b_single_supplement_per_person`,
   `b2b_child_price_per_person`, `b2b_infant_price`: B2B names, stripped by the margin serializer like the adult
-  price); a band that reaches AA's group size (`availability: on_request`, the 8-10 and 11+ bands with AA's policy
-  value 9) reads "On request" with the computed amount kept as a guide; a row whose dates hold a departure with its own
+  price); a row AA confirms by hand (`availability: on_request`; since 1.14, AA-1356, only a provisional price, never
+  the number of travellers: AA tours are private, FIT) reads "On request" with the computed amount kept as a guide; a row whose dates hold a departure with its own
   price adjustment says so (`departure_adjusted`); the meta line adds "Priced tours N of M" (`tours_priced` /
-  `catalog_tours`) and notes under the table say twin share + supplement, the group size, the early-booking days and
-  that a departure can carry its own price. The reader (`contract.tariff`) takes an older answer without these fields
+  `catalog_tours`) and notes under the table say twin share + supplement, the early-booking days and that a departure
+  can carry its own price (AA-1356: no group-size note; the band column reads "Travellers (private tour)"). The reader (`contract.tariff`) takes an older answer without these fields
   as before. The page sits in the sidebar's **Money** group ("AA prices", owner and agent, `lib/nav.ts`).
 - **Booking conditions with AA** (AA-1188, `booking.b2b.v1` 1.3 `GET /terms` + 1.12 `quote_rules`;
   `app/booking/aa_terms.py`, `contract.partner_terms`): `GET /crm/v1/aa/terms` (every role: no price and no margin;
   membership checked by `tenant_tx`, then Booking live, `Cache-Control: no-store`, no copy kept) answers the deposit %,
   balance days and invoice due days, the default cancellation fee tiers (largest first), AA's approved clauses (title,
-  text, free-cancel days), the quote rules (quote validity days, group size quoted on request, child and infant ages)
+  text, free-cancel days), the quote rules (quote validity days, child and infant ages; `group_on_request_min_pax` is
+  read null or absent since 1.14 and never shown, AA-1356)
   and `holds_paused`. Errors as the tariff: 409 `aa_partner_not_active`, 422 `aa_terms_refused`, 503
   `booking_unavailable` + `Retry-After`. The AA prices page shows it under the table (`AaTermsPanel`, a server-only
   read; a failed read shows one line and never hides the prices).

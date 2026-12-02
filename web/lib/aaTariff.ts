@@ -42,7 +42,8 @@ export interface TariffItem {
   b2b_child_price_per_person?: TariffMoney | null;
   b2b_infant_price?: TariffMoney | null;
   b2b_single_supplement_per_person?: TariffMoney | null;
-  /** "on_request": the band reaches the group size AA quotes on request (absent = available). */
+  /** "on_request": AA confirms the price by hand (a provisional price; absent = available). Since booking.b2b.v1 1.14
+   * (AA-1356, AA tours are private, FIT) never because of the number of travellers. */
   availability?: "available" | "on_request";
   /** A departure inside the row's dates has its own price adjustment. */
   departure_adjusted?: boolean;
@@ -56,14 +57,14 @@ export interface TariffView {
   rate_date: string;
   truncated: boolean;
   items: TariffItem[];
-  /** AA-1188 (1.12): null / absent while AA answers an older contract (the page then leaves the line out). */
+  /** AA-1188 (1.12): always null from a 1.14 AA (AA-1356: no number of travellers is quoted on request); not shown. */
   group_on_request_min_pax?: number | null;
   early_booking_days?: number | null;
   tours_priced?: number | null;
   catalog_tours?: number | null;
 }
 
-/** AA-1188 (decision D5): the row's price is shown as "On request" (AA quotes that group size on request). */
+/** AA-1188 (decision D5): the row's price is shown as "On request" (AA confirms it by hand). */
 export function isOnRequest(item: Pick<TariffItem, "availability">): boolean {
   return item.availability === "on_request";
 }
@@ -76,13 +77,11 @@ export function coverageText(view: Pick<TariffView, "tours_priced" | "catalog_to
   return fmt(t(lang, "tariff.coverage"), { n: priced, m: total });
 }
 
-/** The notes under the table: twin share + single supplement, the group size on request, early booking, and that a
- * departure may carry its own price. Only the parts the answer supports. */
-export function tariffNotes(view: Pick<TariffView, "group_on_request_min_pax" | "early_booking_days">, lang: Lang): string[] {
+/** The notes under the table: twin share + single supplement, early booking, and that a departure may carry its own
+ * price. Only the parts the answer supports. AA-1356 (PR-33 R1, AA tours are private, FIT): no group-size note, even
+ * when an older AA still answers group_on_request_min_pax. */
+export function tariffNotes(view: Pick<TariffView, "early_booking_days">, lang: Lang): string[] {
   const out = [t(lang, "tariff.note.twin")];
-  if (typeof view.group_on_request_min_pax === "number") {
-    out.push(fmt(t(lang, "tariff.note.group"), { n: view.group_on_request_min_pax }));
-  }
   if (typeof view.early_booking_days === "number" && view.early_booking_days > 0) {
     out.push(fmt(t(lang, "tariff.note.early"), { days: view.early_booking_days }));
   }
@@ -184,7 +183,7 @@ export function tariffErrorKey(
 }
 
 /** S299 (live check at 1440 px): the optional price columns of the table, left out when no row has a value for them,
- * so the columns that carry a price keep their room. The twin-share price, the dates, the group size and the RRP are
+ * so the columns that carry a price keep their room. The twin-share price, the dates, the number of travellers and the RRP are
  * always shown. */
 export type OptionalTariffColumn = "single" | "child" | "infant" | "discount";
 

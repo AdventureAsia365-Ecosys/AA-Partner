@@ -8,9 +8,10 @@ tour, season and pax band, with its tier or contract rate card discount, read li
   fails the whole answer: 503, nothing half-shown), the price keys renamed ``b2b_price`` / ``b2b_price_per_person``
   (AA-1188: and ``b2b_child_price_per_person``, ``b2b_infant_price``, ``b2b_single_supplement_per_person``) so the
   serializer strips them for a role without ``view_margin`` too (defence in depth). ``agency_discount_pct`` and AA's
-  public ``rrp_per_person`` keep their names. AA-1188 (1.12): each row's ``availability`` (``on_request`` for a band
-  that reaches AA's group size) and ``departure_adjusted``, and the answer's ``group_on_request_min_pax``,
-  ``early_booking_days``, ``tours_priced`` and ``catalog_tours`` (None while Booking answers 1.11).
+  public ``rrp_per_person`` keep their names. AA-1188 (1.12): each row's ``availability`` (since 1.14, AA-1356:
+  ``on_request`` only for a provisional price, never for the band's size) and ``departure_adjusted``, and the
+  answer's ``group_on_request_min_pax`` (always None from a 1.14 Booking), ``early_booking_days``, ``tours_priced`` and
+  ``catalog_tours`` (None while Booking answers 1.11).
 - **CSV**: Booking's own file (its ``tariff.CSV_COLUMNS``), passed on unchanged with Booking's file name; the CRM never
   builds a second file shape.
 - **Errors** (:func:`booking_error`): ``unknown_partner`` / ``forbidden`` (no B2B partner row for the agency, or AA
