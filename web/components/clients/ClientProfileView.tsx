@@ -7,7 +7,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, K, serif } from "@/app/_kit";
+import { Badge, Button, K, serif, useToast } from "@/app/_kit";
 import { DocumentsPanel } from "@/components/clients/DocumentsPanel";
 import { RelationsPanel } from "@/components/clients/RelationsPanel";
 import { RevealField } from "@/components/clients/RevealField";
@@ -75,6 +75,17 @@ export function ClientProfileView({ view, members, role, lang, locale }: { view:
   const [codes, setCodes] = useState<{ dietary: string[]; mobility: string[]; medical: string[] }>({ dietary: [], mobility: [], medical: [] });
   const [consentNow, setConsentNow] = useState(false);
 
+  const toast = useToast();
+
+  // AA-1218: archiving stops every message to the client; it is reversible, so it goes at once with Undo on the toast.
+  async function archive() {
+    if (!(await send("POST", `travelers/${id}/archive`, { reason: "agent" }))) return;
+    toast.success(fmt(t(lang, "client.archivedToast"), { name: traveler.display_name }), {
+      duration: 8000,
+      action: { label: t(lang, "confirm.undo"), onClick: () => void send("POST", `travelers/${id}/unarchive`) },
+    });
+  }
+
   async function send(method: "POST" | "PATCH" | "PUT" | "DELETE", path: string, body?: unknown): Promise<boolean> {
     setBusy(true);
     setError(null);
@@ -113,11 +124,7 @@ export function ClientProfileView({ view, members, role, lang, locale }: { view:
             <Button
               size="sm"
               variant="ghost"
-              onClick={() =>
-                void (traveler.archived
-                  ? send("POST", `travelers/${id}/unarchive`)
-                  : send("POST", `travelers/${id}/archive`, { reason: "agent" }))
-              }
+              onClick={() => void (traveler.archived ? send("POST", `travelers/${id}/unarchive`) : archive())}
             >
               {t(lang, traveler.archived ? "client.unarchive" : "client.archive")}
             </Button>

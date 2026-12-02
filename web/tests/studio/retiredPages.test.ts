@@ -90,6 +90,14 @@ async function click(el: HTMLElement | null) {
   await act(async () => { el!.click(); await new Promise((r) => setTimeout(r, 20)); });
 }
 
+/** AA-1218: the action waits for the kit confirm; press its action button (the last one of the dialog). */
+async function confirmed(q: (s: string) => HTMLElement | null, testId: string) {
+  const dialog = q(`[data-testid=${testId}]`);
+  expect(dialog).not.toBeNull();
+  const buttons = [...dialog!.querySelectorAll("button")];
+  await click(buttons[buttons.length - 1]);
+}
+
 async function type(el: HTMLElement | null, value: string) {
   expect(el).not.toBeNull();
   const input = el as HTMLInputElement;
@@ -118,6 +126,7 @@ describe("Publish › Posts about tours no longer offered", () => {
     expect(text()).toContain("Edit or remove this post on Facebook.");
     expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
     await click(q("[data-testid=move-to-draft-button-p-1]"));
+    await confirmed(q, "move-to-draft-confirm");
     expect(calls.filter((c) => c.method === "POST").map((c) => c.url))
       .toEqual(["/api/tenant/v1/publish-log/p-1/move-to-draft"]);
     expect(text()).toContain("The page is now a draft on WordPress.");
@@ -136,6 +145,7 @@ describe("Publish › Posts about tours no longer offered", () => {
     });
     const { q, text } = await mount(createElement(RetiredPagesList));
     await click(q("[data-testid=move-to-draft-button-p-1]"));
+    await confirmed(q, "move-to-draft-confirm");
     expect(text()).toContain("back on sale");
   });
 

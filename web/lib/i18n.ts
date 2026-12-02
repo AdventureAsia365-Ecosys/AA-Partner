@@ -45,6 +45,7 @@ import { bookNowEn, bookNowVi } from "./i18nBookNow";
 import { inclusionsEn, inclusionsVi } from "./i18nInclusions";
 import { searchEn, searchVi } from "./i18nSearch";
 import { tagsEn, tagsVi } from "./i18nTags";
+import { confirmEn, confirmVi } from "./i18nConfirm";
 import { agencyUiEn, agencyUiVi } from "./i18nAgencyUi";
 import { campaignsEn, campaignsVi } from "./i18nCampaigns";
 import { settingsUxEn, settingsUxVi } from "./i18nSettingsUx";
@@ -108,6 +109,7 @@ const en = {
   ...bookNowEn, // AA-1072: Book now on the tour page, Pay online, Settings > online payment and booking
   ...searchEn, // AA-963: the global search and the Library page (lib/i18nSearch.ts)
   ...inclusionsEn, // AA-1070 crm-35: Settings > Proposal lines, the builder picker, the client lists (lib/i18nInclusions.ts)
+  ...confirmEn, // AA-1218: confirm steps and Undo toasts on money, legal, publish and delete actions (lib/i18nConfirm.ts)
   ...tagsEn, // AA-960: tags, system tags, bulk tagging, Settings > Tags, coverage, ready to travel again (lib/i18nTags.ts)
   ...agencyUiEn, // AA-1129: Home "Needs you", member names, the Unmatched inbox rows (lib/i18nAgencyUi.ts)
   ...campaignsEn, // AA-968: Marketing > Campaigns (lib/i18nCampaigns.ts)
@@ -2957,6 +2959,7 @@ const vi: Record<MessageKey, string> = {
   ...bookNowVi,
   ...inclusionsVi,
   ...searchVi,
+  ...confirmVi,
   ...tagsVi,
   ...agencyUiVi,
   ...campaignsVi, // AA-968

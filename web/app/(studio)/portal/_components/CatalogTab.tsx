@@ -22,7 +22,12 @@ import * as XLSX from "xlsx";
 import { CtaLink } from "@/app/_kit/local/studio/StudioCard";
 import { catalogExportRows, catalogTsv, catalogWorkbook, exportDisclosure } from "@/lib/studio/catalogExport";
 import { dispositionFileName } from "@/lib/studio/downloadHeaders";
-import { AiNotice, Button, type ColumnDef, DataTable, Drawer, ToastProvider, useToast, K, sans, useLang, useT } from "@/app/_kit";
+import { AiNotice, Button, type ColumnDef, DataTable, Drawer, ToastProvider, apiGet, useToast, K, sans, useLang, useT } from "@/app/_kit";
+import { useConfirm } from "@/components/useConfirm";
+import { usageMeter, type BillingFigures, type Quota } from "@/lib/studio/account";
+import { rewriteQuotaNote } from "@/lib/studio/tours";
+import { STUDIO_CONFIRM_MESSAGES } from "./confirm.messages";
+import { usePortalShell } from "./PortalShellContext";
 import { CATALOG_MESSAGES } from "./tours.messages";
 import { CatalogDrawer } from "./CatalogDrawer";
 import { TourRewritePanel, watchTourRewrite, type TourRewriteTarget } from "./TourRewritePanel";
@@ -47,6 +52,14 @@ import {
   type Version,
 } from "./catalogApi";
 
+/** AA-1218: the rewrite meter of Billing (same query key as Billing and the Marketplace) as the one-rewrite line that
+ *  "Request Rewrite" shows beside the button and in its confirm. */
+function useRewriteQuotaNote(lang: ReturnType<typeof useLang>) {
+  const { billing } = usePortalShell();
+  const quotaQ = useQuery({ queryKey: ["quota"], queryFn: () => apiGet<Quota>("/api/tenant/v1/quota") });
+  return rewriteQuotaNote(quotaQ.data ? usageMeter(quotaQ.data, (billing ?? null) as BillingFigures | null) : null, 1, lang);
+}
+
 function CatalogInner() {
   const t = useT(CATALOG_MESSAGES);
   const lang = useLang();
@@ -70,6 +83,9 @@ function CatalogInner() {
   const { watch, unwatch } = useWriteWatcher();
   // AA-1126 L1: a rewrite / Retry refused with 402 (allowance used up) shows the reason + Upgrade, not a toast.
   const allowance = useAllowanceRefusal();
+  const c = useT(STUDIO_CONFIRM_MESSAGES);
+  const { confirm, dialog } = useConfirm();
+  const quotaNote = useRewriteQuotaNote(lang);
 
   // ── Query: my versions. Poll (5s) only while a tour is still being written; stop automatically
   //    once nothing is writing — read the live result in the interval fn so no effect is needed. ──
@@ -157,9 +173,31 @@ function CatalogInner() {
       setSaveOk(false);
       setRewrite({ versionId: r.version_id, publishedTourId: vars.publishedTourId, title: vars.title, language: vars.lang });
       invalidate();
+      qc.invalidateQueries({ queryKey: ["quota"] });
     },
     onError: (e) => allowance.take(e) || toast.error(plainError(e, t("rewriteRequestFailed"), lang)),
   });
+
+  // AA-1218: a rewrite uses one rewrite of the plan and drops unsaved edits in the drawer, so it says both (with what
+  // is left of the plan) and waits for a confirm.
+  async function requestRewrite(v: Version) {
+    if (!v.published_tour_id) return;
+    const title = v.aa_name || t("tour");
+    const ok = await confirm({
+      title: c("rewriteTitle", title),
+      body: (
+        <>
+          <span style={{ display: "block" }}>{c("rewriteBody")}</span>
+          {quotaNote && <span data-testid="rewrite-confirm-quota" style={{ display: "block", marginTop: 6, fontWeight: 600 }}>{quotaNote.text}</span>}
+          {dirty && <span style={{ display: "block", marginTop: 6, color: K.danger }}>{c("rewriteLosesEdits")}</span>}
+        </>
+      ),
+      confirmLabel: c("rewriteAction"),
+      testId: "rewrite-confirm",
+    });
+    if (ok === null) return;
+    rewriteM.mutate({ publishedTourId: v.published_tour_id, lang: v.rewrite_language || "en-US", title });
+  }
 
   // ── DOCX export (unchanged endpoint/trigger) ──
   async function exportDocx(versionId: string) {
@@ -368,14 +406,8 @@ function CatalogInner() {
               setSaveOk(false);
             }}
             onSave={(edited) => saveM.mutate({ versionId: openGroup.id, edited })}
-            onRequestRewrite={() =>
-              openGroup.published_tour_id &&
-              rewriteM.mutate({
-                publishedTourId: openGroup.published_tour_id,
-                lang: openGroup.rewrite_language || "en-US",
-                title: openGroup.aa_name || t("tour"),
-              })
-            }
+            quota={quotaNote}
+            onRequestRewrite={() => void requestRewrite(openGroup)}
             onExportDocx={(id) => exportDocx(id)}
             onClose={() => setOpenVersionId(null)}
           />
@@ -400,6 +432,8 @@ function CatalogInner() {
         }}
         onExportDocx={() => rewrite && exportDocx(rewrite.versionId)}
       />
+
+      {dialog}
 
       {/* StatusBadge's "running" variant uses animation: spin — define the keyframe once. */}
       <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>

@@ -15,12 +15,16 @@ import { Badge, Button, Section, ToastProvider, useLang, useT, useToast, K, sans
 import { PUT_BACK_MESSAGES } from "./putBack.messages";
 import { PUT_BACK_ANCHOR, PUT_BACK_QUERY_KEY, isOnline, listPutBack, outcomeText, putBack, type PutBackPage } from "./putBackApi";
 import { plainError } from "./studioError";
+import { STUDIO_CONFIRM_MESSAGES } from "./confirm.messages";
+import { useConfirm } from "@/components/useConfirm";
 
 function PutBackListInner({ onPutBack }: { onPutBack?: () => void }) {
   const t = useT(PUT_BACK_MESSAGES);
   const lang = useLang();
   const toast = useToast();
   const qc = useQueryClient();
+  const c = useT(STUDIO_CONFIRM_MESSAGES);
+  const { confirm, dialog } = useConfirm();
 
   const { data: pages = [], isError } = useQuery({ queryKey: PUT_BACK_QUERY_KEY, queryFn: listPutBack, retry: false });
 
@@ -37,6 +41,17 @@ function PutBackListInner({ onPutBack }: { onPutBack?: () => void }) {
       qc.invalidateQueries({ queryKey: PUT_BACK_QUERY_KEY });
     },
   });
+
+  // AA-1218: this changes a public website at once, so it names the page and waits for a confirm (as Unpublish does).
+  async function confirmed(page: PutBackPage) {
+    const ok = await confirm({
+      title: c("putBackTitle", page.title),
+      body: c("putBackBody"),
+      confirmLabel: t("putBack"),
+      testId: "put-back-confirm",
+    });
+    if (ok !== null) putBackM.mutate(page);
+  }
 
   if (isError || pages.length === 0) return null;
 
@@ -66,7 +81,7 @@ function PutBackListInner({ onPutBack }: { onPutBack?: () => void }) {
                   {t("viewPage")} <ExternalLink size={11} />
                 </a>
               )}
-              <Button size="sm" variant="primary" disabled={putBackM.isPending} onClick={() => putBackM.mutate(p)}
+              <Button size="sm" variant="primary" disabled={putBackM.isPending} onClick={() => void confirmed(p)}
                 testId={`put-back-button-${p.publish_id}`} style={{ whiteSpace: "nowrap" }}>
                 <UploadCloud size={12} /> {busy ? t("puttingBack") : t("putBack")}
               </Button>
@@ -75,6 +90,7 @@ function PutBackListInner({ onPutBack }: { onPutBack?: () => void }) {
         );
       })}
     </Section>
+    {dialog}
     </div>
   );
 }

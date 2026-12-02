@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Badge, Button, K, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
+import { useConfirm } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import type { Role } from "@/lib/nav";
@@ -79,6 +80,19 @@ export function MessageTemplates({ library, role, lang }: { library: TemplateLib
   const [editing, setEditing] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const owner = role === "owner";
+  const { confirm, dialog } = useConfirm();
+
+  // AA-1218: a delete names the template and waits for a confirm.
+  async function remove(tp: MessageTemplate) {
+    const ok = await confirm({
+      title: fmt(tr("confirm.deleteNamed"), { name: tp.title }),
+      body: tr("templates.confirm.deleteBody"),
+      confirmLabel: tr("templates.delete"),
+      destructive: true,
+      testId: "template-delete-confirm",
+    });
+    if (ok !== null) await run("DELETE", `message-templates/${tp.message_template_id}`);
+  }
 
   async function run(method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown, ok?: string) {
     setBusy(true);
@@ -137,7 +151,7 @@ export function MessageTemplates({ library, role, lang }: { library: TemplateLib
                       <Button size="sm" variant="ghost" disabled={!hydrated || busy} onClick={() => setEditing(tp.message_template_id)}>
                         {tr("templates.edit")}
                       </Button>
-                      <Button size="sm" variant="ghost" disabled={!hydrated || busy} onClick={() => run("DELETE", `message-templates/${tp.message_template_id}`)}>
+                      <Button size="sm" variant="ghost" disabled={!hydrated || busy} onClick={() => void remove(tp)}>
                         {tr("templates.delete")}
                       </Button>
                     </>
@@ -158,6 +172,7 @@ export function MessageTemplates({ library, role, lang }: { library: TemplateLib
           <TemplateForm lang={lang} onSubmit={(body) => void run("POST", "message-templates", body)} />
         </Panel>
       )}
+      {dialog}
     </div>
   );
 }

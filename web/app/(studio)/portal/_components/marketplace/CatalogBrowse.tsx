@@ -28,6 +28,8 @@ import { POOL_KEY, PICKED_KEY, fetchPool, startRewrites, type PoolTour } from ".
 import { CardGridSkeleton, FromPriceLine, GRID_STYLE, TourCard, type CardStatus } from "./TourCard";
 import { QuotaLine, TourDrawer } from "./TourDrawer";
 import type { UsageMeter } from "@/lib/studio/account";
+import { useConfirm } from "@/components/useConfirm";
+import { STUDIO_CONFIRM_MESSAGES } from "../confirm.messages";
 
 const controlStyle: React.CSSProperties = {
   padding: "9px 12px", background: K.card, border: `1px solid ${K.line}`, borderRadius: 8, color: K.body,
@@ -43,6 +45,8 @@ export function CatalogBrowse({ externalSearch = "", meter }: { externalSearch?:
   const lang = useLang();
   const qc = useQueryClient();
   const toast = useToast();
+  const c = useT(STUDIO_CONFIRM_MESSAGES);
+  const { confirm, dialog } = useConfirm();
   const [filters, setFilters] = useState<CatalogFilters>({ ...NO_CATALOG_FILTERS, search: externalSearch });
   const [page, setPage] = useState(1);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -88,6 +92,25 @@ export function CatalogBrowse({ externalSearch = "", meter }: { externalSearch?:
       if (s.has(id)) s.delete(id); else s.add(id);
       return s;
     });
+  }
+
+  // AA-1218: one confirm for every rewrite (the drawer's and the bulk one), naming the tour or the count and what it
+  // means for the plan (the same quota line as beside the buttons).
+  async function confirmRewrite(ids: string[], title: string | null) {
+    if (ids.length === 0) return;
+    const note = rewriteQuotaNote(meter, ids.length, lang);
+    const ok = await confirm({
+      title: ids.length === 1 && title ? c("rewriteTitle", title) : c("rewriteBulkTitle", ids.length),
+      body: (
+        <>
+          <span style={{ display: "block" }}>{ids.length === 1 ? c("rewriteBody") : c("rewriteBulkBody")}</span>
+          {note && <span data-testid="rewrite-confirm-quota" style={{ display: "block", marginTop: 6, fontWeight: 600 }}>{note.text}</span>}
+        </>
+      ),
+      confirmLabel: c("rewriteAction"),
+      testId: "rewrite-confirm",
+    });
+    if (ok !== null) await rewrite(ids);
   }
 
   async function rewrite(ids: string[]) {
@@ -181,7 +204,7 @@ export function CatalogBrowse({ externalSearch = "", meter }: { externalSearch?:
           <span style={{ fontSize: 13, fontWeight: 600, color: K.accentDeep }}>
             {t("selected", checked.size)}{bulkIds.length < checked.size ? t("alreadyWriting", checked.size - bulkIds.length) : ""}
           </span>
-          <Button variant="primary" size="sm" disabled={busy || bulkIds.length === 0} onClick={() => rewrite(bulkIds)}>
+          <Button variant="primary" size="sm" disabled={busy || bulkIds.length === 0} onClick={() => void confirmRewrite(bulkIds, bulkIds.length === 1 ? (tours.find((x) => x.id === bulkIds[0])?.aa_name ?? null) : null)}>
             {busy ? t("starting") : bulkIds.length === 1 ? t("rewriteOne") : t("rewriteMany", bulkIds.length)}
           </Button>
           <Button variant="ghost" size="sm" onClick={() => setChecked(new Set())}>{t("clearSelection")}</Button>
@@ -236,7 +259,8 @@ export function CatalogBrowse({ externalSearch = "", meter }: { externalSearch?:
       )}
 
       <TourDrawer tour={open} status={open ? statusOf(open) : null} quota={rewriteQuotaNote(meter, 1, lang)} busy={busy}
-        onClose={() => setOpenId(null)} onRewrite={(t) => rewrite([t.id])} />
+        onClose={() => setOpenId(null)} onRewrite={(tour) => void confirmRewrite([tour.id], tour.aa_name)} />
+      {dialog}
     </div>
   );
 }

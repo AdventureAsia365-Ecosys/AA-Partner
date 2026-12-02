@@ -6,7 +6,7 @@
 // Stage 2 auto-send on Inquiry -> Qualifying, and the weekly call windows the inquiry form offers (R15).
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, EmptyState, ErrorState, K, mono } from "@/app/_kit";
+import { Badge, Button, EmptyState, ErrorState, K, mono, useToast } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import { bffSend } from "@/lib/bffClient";
 import { fmt, type Lang, type MessageKey, t } from "@/lib/i18n";
@@ -164,6 +164,17 @@ function FormCard({
   send: (body: Record<string, unknown>) => Promise<boolean>;
 }) {
   const active = f.status === "active";
+  const toast = useToast();
+  // AA-1218: turning a public form off is reversible, so it goes at once and the toast offers Undo (turn it back on).
+  async function toggle() {
+    if (!active) return void send({ status: "active" });
+    if (await send({ status: "disabled" })) {
+      toast.success(fmt(t(lang, "forms.turnedOff"), { name: f.label }), {
+        duration: 8000,
+        action: { label: t(lang, "confirm.undo"), onClick: () => void send({ status: "active" }) },
+      });
+    }
+  }
   return (
     <Panel testId="forms-item">
       <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
@@ -171,7 +182,7 @@ function FormCard({
         <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <Badge tone={active ? "success" : "neutral"}>{t(lang, active ? "forms.active" : "forms.disabled")}</Badge>
           {isOwner && (
-            <Button size="sm" variant="ghost" onClick={() => void send({ status: active ? "disabled" : "active" })}>
+            <Button size="sm" variant="ghost" onClick={() => void toggle()}>
               {t(lang, active ? "forms.disable" : "forms.enable")}
             </Button>
           )}

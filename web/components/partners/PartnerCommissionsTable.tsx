@@ -9,6 +9,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Badge, Button, DataTable, Input, K, useHydrated, useToast } from "@/app/_kit";
+import { useConfirm } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
 import { type DateLocale, formatDate } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -17,7 +18,7 @@ import { formatAmount } from "@/lib/proposals";
 
 const small: React.CSSProperties = { display: "block", fontSize: 12, color: K.muted, overflowWrap: "anywhere" };
 
-function Actions({ c, lang }: { c: PartnerCommission; lang: Lang }) {
+function Actions({ c, lang, locale, partner }: { c: PartnerCommission; lang: Lang; locale: DateLocale; partner: string }) {
   const router = useRouter();
   const hydrated = useHydrated();
   const toast = useToast();
@@ -28,6 +29,21 @@ function Actions({ c, lang }: { c: PartnerCommission; lang: Lang }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const base = `partner-commissions/${c.partner_commission_id}`;
+  const { confirm, dialog } = useConfirm();
+
+  // AA-1218: approve, send back and cancel name the amount, the partner and the trip before they post.
+  async function confirmed(action: "approve" | "unapprove" | "cancel", done: MessageKey) {
+    const vars = { amount: formatAmount(c.amount, c.currency, locale), partner: partner || "-", trip: c.trip_ref };
+    const ok = await confirm({
+      title: fmt(tr(`partners.confirm.${action}Title`), vars),
+      body: fmt(tr(`partners.confirm.${action}Body`), vars),
+      confirmLabel: tr(action === "approve" ? "partners.approve" : action === "unapprove" ? "partners.unapprove" : "partners.cancelCommission"),
+      destructive: action === "cancel",
+      testId: `partner-commission-${action}-confirm`,
+    });
+    if (ok === null) return;
+    await send(action, undefined, done);
+  }
 
   async function send(action: string, body: unknown, done: MessageKey) {
     setBusy(true);
@@ -69,7 +85,7 @@ function Actions({ c, lang }: { c: PartnerCommission; lang: Lang }) {
       ) : (
         <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           {actions.includes("approve") && (
-            <Button size="sm" disabled={!hydrated || busy} onClick={() => send("approve", undefined, "partners.approved")} testId="partner-commission-approve">
+            <Button size="sm" disabled={!hydrated || busy} onClick={() => void confirmed("approve", "partners.approved")} testId="partner-commission-approve">
               {tr("partners.approve")}
             </Button>
           )}
@@ -79,12 +95,12 @@ function Actions({ c, lang }: { c: PartnerCommission; lang: Lang }) {
             </Button>
           )}
           {actions.includes("unapprove") && (
-            <Button size="sm" variant="ghost" disabled={!hydrated || busy} onClick={() => send("unapprove", undefined, "partners.unapproved")}>
+            <Button size="sm" variant="ghost" disabled={!hydrated || busy} onClick={() => void confirmed("unapprove", "partners.unapproved")}>
               {tr("partners.unapprove")}
             </Button>
           )}
           {actions.includes("cancel") && (
-            <Button size="sm" variant="ghost" disabled={!hydrated || busy} onClick={() => send("cancel", undefined, "partners.cancelled")}>
+            <Button size="sm" variant="ghost" disabled={!hydrated || busy} onClick={() => void confirmed("cancel", "partners.cancelled")}>
               {tr("partners.cancelCommission")}
             </Button>
           )}
@@ -95,6 +111,7 @@ function Actions({ c, lang }: { c: PartnerCommission; lang: Lang }) {
           {error}
         </span>
       )}
+      {dialog}
     </span>
   );
 }
@@ -169,7 +186,7 @@ export function PartnerCommissionsTable({
             id: "actions",
             header: tr("partners.col.actions"),
             enableSorting: false,
-            cell: ({ row }) => <Actions c={row.original} lang={lang} />,
+            cell: ({ row }) => <Actions c={row.original} lang={lang} locale={locale} partner={names[row.original.sales_partner_id] ?? ""} />,
           },
         ] satisfies ColumnDef<PartnerCommission, unknown>[])
       : []),

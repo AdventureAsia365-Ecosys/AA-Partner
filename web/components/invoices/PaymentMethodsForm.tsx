@@ -8,8 +8,9 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Badge, Button, Field, Input, K, Textarea, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
+import { useConfirm } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
-import { t, type Lang, type MessageKey } from "@/lib/i18n";
+import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { invoiceErrorKey, providerBadge, type PaymentMethodsView } from "@/lib/invoices";
 
 export function PaymentMethodsForm({ view, lang }: { view: PaymentMethodsView; lang: Lang }) {
@@ -21,6 +22,19 @@ export function PaymentMethodsForm({ view, lang }: { view: PaymentMethodsView; l
   const [instructions, setInstructions] = useState(manual?.instructions ?? "");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: "danger" | "success"; text: string } | null>(null);
+  const { confirm, dialog } = useConfirm();
+
+  // AA-1218: "Stop using" takes the pay-by instructions off every new invoice; name the method and wait for a confirm.
+  async function stopUsing(accountId: string, label: string) {
+    const ok = await confirm({
+      title: fmt(tr("methods.confirm.stopTitle"), { name: label }),
+      body: tr("methods.confirm.stopBody"),
+      confirmLabel: tr("methods.disconnect"),
+      destructive: true,
+      testId: "payment-method-stop-confirm",
+    });
+    if (ok !== null) await call("POST", `settings/payment-methods/${accountId}/disconnect`, undefined, "methods.disconnected");
+  }
 
   async function call(method: "PUT" | "POST", path: string, body: unknown, done: string) {
     setBusy(true);
@@ -66,7 +80,7 @@ export function PaymentMethodsForm({ view, lang }: { view: PaymentMethodsView; l
             {tr("methods.save")}
           </Button>
           {manual && (
-            <Button type="button" size="sm" variant="ghost" disabled={!hydrated || busy} onClick={() => call("POST", `settings/payment-methods/${manual.account_id}/disconnect`, undefined, "methods.disconnected")}>
+            <Button type="button" size="sm" variant="ghost" disabled={!hydrated || busy} onClick={() => void stopUsing(manual.account_id, manual.display_name ?? tr("methods.defaultName"))}>
               {tr("methods.disconnect")}
             </Button>
           )}
@@ -84,6 +98,7 @@ export function PaymentMethodsForm({ view, lang }: { view: PaymentMethodsView; l
             ))}
         </div>
       </form>
+      {dialog}
     </Panel>
   );
 }

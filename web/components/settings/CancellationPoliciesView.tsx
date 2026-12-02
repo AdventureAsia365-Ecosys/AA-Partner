@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Badge, Button, Field, Input, K, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
+import { useConfirm, type ConfirmRequest } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
 import { fmt, langOf, t, type Lang, type MessageKey } from "@/lib/i18n";
 import type { DateLocale } from "@/lib/dates";
@@ -37,6 +38,7 @@ export function CancellationPoliciesView({ view, lang, locale, isOwner }: { view
     return true;
   }
 
+  const { confirm, dialog } = useConfirm();
   const hasDraftFor = (id: string) => view.policies.some((p) => p.status === "draft" && p.replaces_policy_id === id);
   return (
     <div style={{ display: "grid", gap: 14 }}>
@@ -68,6 +70,7 @@ export function CancellationPoliciesView({ view, lang, locale, isOwner }: { view
           busy={busy || !hydrated}
           canNewVersion={p.status === "published" && !hasDraftFor(p.policy_id)}
           call={call}
+          confirm={confirm}
           onInvalid={() => setMessage({ tone: "danger", text: tr("policy.invalid") })}
         />
       ))}
@@ -77,6 +80,7 @@ export function CancellationPoliciesView({ view, lang, locale, isOwner }: { view
           {message.text}
         </p>
       )}
+      {dialog}
     </div>
   );
 }
@@ -89,6 +93,7 @@ function PolicyCard({
   busy,
   canNewVersion,
   call,
+  confirm,
   onInvalid,
 }: {
   policy: CancellationPolicy;
@@ -98,6 +103,7 @@ function PolicyCard({
   busy: boolean;
   canNewVersion: boolean;
   call: (method: "POST" | "PATCH" | "DELETE", path: string, body?: Record<string, unknown>, done?: string) => Promise<boolean>;
+  confirm: (request: ConfirmRequest) => Promise<string | null>;
   onInvalid: () => void;
 }) {
   const [name, setName] = useState(policy.name);
@@ -108,6 +114,20 @@ function PolicyCard({
 
   function set(i: number, patch: Partial<DraftTier>) {
     setTiers(tiers.map((r, n) => (n === i ? { ...r, ...patch } : r)));
+  }
+
+  // AA-1218: publish (what clients are charged on a cancellation), retire and delete name the policy and wait for a
+  // confirm.
+  async function confirmed(kind: "publish" | "retire" | "delete", run: () => Promise<boolean>) {
+    const vars = { name: policy.name, n: policy.version };
+    const ok = await confirm({
+      title: fmt(tr(`policy.confirm.${kind}Title`), vars),
+      body: tr(`policy.confirm.${kind}Body`),
+      confirmLabel: tr(kind === "publish" ? "policy.publishDefault" : kind === "retire" ? "policy.retire" : "policy.delete"),
+      destructive: kind !== "publish",
+      testId: `policy-${kind}-confirm`,
+    });
+    if (ok !== null) await run();
   }
 
   async function save() {
@@ -168,11 +188,11 @@ function PolicyCard({
                 {tr("policy.save")}
               </Button>
               <span data-testid="policy-publish">
-                <Button type="button" size="sm" variant="primary" disabled={busy} onClick={() => void call("POST", `${path}/publish`, { make_default: true }, "policy.published")}>
+                <Button type="button" size="sm" variant="primary" disabled={busy} onClick={() => void confirmed("publish", () => call("POST", `${path}/publish`, { make_default: true }, "policy.published"))}>
                   {tr("policy.publishDefault")}
                 </Button>
               </span>
-              <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void call("DELETE", path)}>
+              <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void confirmed("delete", () => call("DELETE", path))}>
                 {tr("policy.delete")}
               </Button>
             </div>
@@ -202,7 +222,7 @@ function PolicyCard({
                     {tr("policy.setDefault")}
                   </Button>
                 )}
-                <Button size="sm" variant="ghost" disabled={busy} onClick={() => void call("POST", `${path}/retire`)}>
+                <Button size="sm" variant="ghost" disabled={busy} onClick={() => void confirmed("retire", () => call("POST", `${path}/retire`))}>
                   {tr("policy.retire")}
                 </Button>
               </div>
