@@ -39,6 +39,8 @@ on:
       - ".github/scripts/test_lychee_bin.py"
       - ".github/scripts/npm_audit_gate.py"
       - ".github/scripts/test_npm_audit_gate.py"
+      - ".github/scripts/dev_deploys.py"
+      - ".github/scripts/test_dev_deploys.py"
       - ".github/npm-audit-allow.json"
   push:
     branches: [main]
@@ -62,6 +64,8 @@ on:
       - ".github/scripts/test_lychee_bin.py"
       - ".github/scripts/npm_audit_gate.py"
       - ".github/scripts/test_npm_audit_gate.py"
+      - ".github/scripts/dev_deploys.py"
+      - ".github/scripts/test_dev_deploys.py"
       - ".github/npm-audit-allow.json"
 
 permissions:
@@ -111,4 +115,5 @@ jobs:
           python -B -m unittest discover -s .github/scripts -p 'test_cache_cleanup.py'
           python -B -m unittest discover -s .github/scripts -p 'test_cache_warm.py'
           python -B -m unittest discover -s .github/scripts -p 'test_npm_audit_gate.py'
+          python -B -m unittest discover -s .github/scripts -p 'test_dev_deploys.py'
           python -B .github/scripts/workflow_lint.py --skip WL1
