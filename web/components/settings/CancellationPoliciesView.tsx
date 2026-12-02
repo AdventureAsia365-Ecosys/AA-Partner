@@ -6,7 +6,7 @@
 // reads it; only the owner changes it (the API refuses the others too).
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, Field, Input, K, useHydrated } from "@/app/_kit";
+import { Badge, Button, CurrencySelect, Field, Input, K, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import { useConfirm, type ConfirmRequest } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
@@ -107,7 +107,8 @@ function PolicyCard({
   onInvalid: () => void;
 }) {
   const [name, setName] = useState(policy.name);
-  const [currency, setCurrency] = useState(policy.currency ?? "");
+  // AA-1219: an enabled currency (USD for a policy that had none); a stored other one stays shown, marked
+  const [currency, setCurrency] = useState(policy.currency ?? "USD");
   const [tiers, setTiers] = useState<DraftTier[]>(() => draftTiers(policy.tiers));
   const draft = policy.status === "draft" && isOwner;
   const path = `cancellation-policies/${policy.policy_id}`;
@@ -161,7 +162,7 @@ function PolicyCard({
                 <Input size="sm" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
               </Field>
               <Field label={tr("policy.currency")}>
-                <Input size="sm" value={currency} maxLength={3} onChange={(e) => setCurrency(e.target.value)} style={{ width: 80 }} />
+                <CurrencySelect size="sm" value={currency} onChange={(e) => setCurrency(e.target.value)} style={{ width: 90 }} />
               </Field>
             </div>
             {tiers.map((r, i) => (

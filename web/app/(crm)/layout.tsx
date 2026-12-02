@@ -13,15 +13,20 @@
 // AA-1129 (P3): every CRM page sits inside the kit I18nProvider (the studio's fixed-language provider, StudioLang), so
 // kit core text (DataTable "Columns", "1-4 of 4", "10 / page", Field hints) follows the person's language like the
 // CRM's own dictionary does. Before, kit core fell back to English on every CRM page in VI.
-import { ErrorState, PageFrame } from "@/app/_kit";
+// AA-1219: every CRM page sits inside the kit EnabledCurrenciesProvider (GET /currencies, read once here), so each kit
+// CurrencySelect offers only the enabled currencies (USD only when the read fails).
+import { EnabledCurrenciesProvider, ErrorState, PageFrame } from "@/app/_kit";
 import { MailboxBanner } from "@/components/mail/MailboxBanner";
 import { SupportBanner } from "@/components/support/SupportBanner";
 import { RecoveryBanner } from "@/components/team/RecoveryBanner";
 import { crmCall } from "@/lib/crmApi";
+import { CURRENCIES_PATH, enabledFrom, type CurrenciesView } from "@/lib/currencies";
 import { crmContext } from "@/lib/crmContext";
 import { dictionary, t } from "@/lib/i18n";
 import { contentStudioHref } from "@/lib/nav";
 import { serverContext } from "@/lib/serverContext";
+import type { WebConfig } from "@/lib/config";
+import type { Session } from "@/lib/session";
 import { studioAccess, studioLink } from "@/lib/studioAccess";
 import { disconnected, type MailboxView } from "@/lib/mail";
 import { bannerState, type SupportAccess } from "@/lib/supportAccess";
@@ -71,6 +76,7 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
   const studio = studioHref && session ? await studioAccess(ctx.cfg.cisApiUrl, session) : "unknown";
   const contentHref = studioLink(studioHref, studio);
   const search = await shellSearch(ctx.cfg, session, { tenantId: ctx.me.tenant_id, lang: ctx.lang, studio });
+  const currencies = await enabledOf(ctx.cfg, session);
   return (
     <AppLang lang={ctx.lang} locale={ctx.locale}>
       <CrmShell
@@ -91,8 +97,15 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
         {down.length > 0 && <MailboxBanner lang={ctx.lang} />}
         {ctx.me.ai_paused === true && <AiPausedBanner lang={ctx.lang} />}
         <PlanGraceBanner me={ctx.me} lang={ctx.lang} locale={ctx.locale} role={ctx.role} />
-        {children}
+        <EnabledCurrenciesProvider currencies={currencies}>{children}</EnabledCurrenciesProvider>
       </CrmShell>
     </AppLang>
   );
+}
+
+/** AA-1219: the enabled currencies for every kit CurrencySelect on the page; null (USD only) without a session or
+ *  when the read fails. */
+async function enabledOf(cfg: WebConfig, session: Session | null): Promise<string[] | null> {
+  if (!session) return null;
+  return enabledFrom(await crmCall<CurrenciesView>(cfg, session, "GET", CURRENCIES_PATH));
 }

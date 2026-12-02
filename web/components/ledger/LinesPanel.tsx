@@ -21,7 +21,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Badge, Button, DataTable, K, useHydrated, useIsPhone } from "@/app/_kit";
+import { Badge, Button, CurrencySelect, DataTable, K, useEnabledCurrencies, useHydrated, useIsPhone } from "@/app/_kit";
+import { defaultCurrency } from "@/app/_kit/core/currency";
 import { DateInput } from "@/components/DateInput";
 import { SupplierRequestsPanel } from "@/components/catalogue/SupplierRequestsPanel";
 import { AaItemForm } from "@/components/ledger/AaItemForm";
@@ -108,6 +109,10 @@ export function LinesPanel({
   const [editing, setEditing] = useState<string | null>(null);
   const [money, setMoney] = useState<Partial<Record<MoneyKind, string>>>({});
   const [currency, setCurrency] = useState(view.base_currency);
+  // AA-1219: the sell price currency is one of the enabled currencies (kit CurrencySelect); null = the line's own
+  const [sellCurrency, setSellCurrency] = useState<string | null>(null);
+  const defaultSell = defaultCurrency(useEnabledCurrencies(), { preferred: view.base_currency }) || "USD";
+  const sellOf = (line: Line) => sellCurrency ?? line.money?.sell?.currency ?? defaultSell;
   const [requesting, setRequesting] = useState(false);
   const [confNo, setConfNo] = useState<Record<string, string>>({});
   const requestable = view.lines.some((l) => l.supplier_kind === "agency" && (l.status === "planning" || l.status === "requested"));
@@ -145,8 +150,13 @@ export function LinesPanel({
     if (await run("POST", `trips/${tripId}/lines`, body)) setAdding(false);
   }
 
+  function toggleMoney(lineId: string) {
+    setSellCurrency(null);
+    setEditing(editing === lineId ? null : lineId);
+  }
+
   async function saveMoney(line: Line) {
-    const body = moneyBody(money, currency);
+    const body = moneyBody(money, currency, sellOf(line));
     if (!body) {
       setMessage({ tone: "danger", text: tr("ledger.error.money") });
       return;
@@ -154,6 +164,7 @@ export function LinesPanel({
     if (await run("PUT", `lines/${line.booking_line_id}/money`, body)) {
       setEditing(null);
       setMoney({});
+      setSellCurrency(null);
     }
   }
 
@@ -366,7 +377,7 @@ export function LinesPanel({
           </span>
         )}{" "}
         {!line.read_only && margin && line.status !== "cancelled" && (
-          <Button size="sm" disabled={!hydrated || busy} onClick={() => setEditing(editing === line.booking_line_id ? null : line.booking_line_id)}>
+          <Button size="sm" disabled={!hydrated || busy} onClick={() => toggleMoney(line.booking_line_id)}>
             {tr("ledger.editMoney")}
           </Button>
         )}{" "}
@@ -396,6 +407,15 @@ export function LinesPanel({
             <label style={{ display: "grid", gap: 2, fontSize: 12 }}>
               {tr("ledger.currency")}
               <input style={field} maxLength={3} value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} />
+            </label>
+            <label style={{ display: "grid", gap: 2, fontSize: 12 }}>
+              {tr("ledger.sellCurrency")}
+              {/* AA-1219: what the client pays is in an enabled currency; a stored other one stays shown, marked */}
+              <CurrencySelect
+                style={field}
+                value={sellOf(line)}
+                onChange={(e) => setSellCurrency(e.target.value)}
+              />
             </label>
             <Button size="sm" variant="primary" disabled={!hydrated || busy} onClick={() => saveMoney(line)}>
               {tr("ledger.save")}

@@ -48,6 +48,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth.identity_config import AGENCY
 from app.auth.route_guard import Caller, class_router, current_caller
+from app.catalog import currencies
 from app.db import request_pool
 from app.documents import pdf_job
 from app.errors import Forbidden
@@ -382,20 +383,22 @@ async def get_visa_templates(request: Request, caller: CallerDep, tenant_id: Ten
 async def post_visa_template(
     request: Request, caller: CallerDep, tenant_id: TenantDep, body: VisaTemplateIn
 ) -> dict[str, Any]:
+    allowed = await currencies.enabled(request.app.state)  # AA-1219: the enabled currencies
     pool = await request_pool(request)
     async with tenant_tx(pool, caller, tenant_id, action=Action.SETTINGS_FORMS_MANAGE) as ctx:
         _owner(ctx)
-        return await visas.create_template(ctx, body.model_dump(mode="json"))
+        return await visas.create_template(ctx, body.model_dump(mode="json"), allowed)
 
 
 @router.patch("/visa-templates/{template_id}")
 async def patch_visa_template(
     request: Request, caller: CallerDep, tenant_id: TenantDep, template_id: uuid.UUID, body: VisaTemplateChange
 ) -> dict[str, Any]:
+    allowed = await currencies.enabled(request.app.state)  # AA-1219: the enabled currencies
     pool = await request_pool(request)
     async with tenant_tx(pool, caller, tenant_id, action=Action.SETTINGS_FORMS_MANAGE) as ctx:
         _owner(ctx)
-        return await visas.update_template(ctx, template_id, body.model_dump(mode="json", exclude_unset=True))
+        return await visas.update_template(ctx, template_id, body.model_dump(mode="json", exclude_unset=True), allowed)
 
 
 @router.delete("/visa-templates/{template_id}")

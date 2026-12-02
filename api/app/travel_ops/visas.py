@@ -35,6 +35,7 @@ from typing import Any
 
 import asyncpg
 
+from app.catalog import currencies
 from app.errors import Conflict, Invalid, NotFound
 from app.intake import stage1
 from app.tenancy import AnyContext
@@ -287,8 +288,13 @@ async def list_templates(ctx: AnyContext) -> dict[str, Any]:
     return {"templates": [template_view(r) for r in rows], "visa_types": list(VISA_TYPES)}
 
 
-async def create_template(ctx: AnyContext, body: dict[str, Any]) -> dict[str, Any]:
+async def create_template(
+    ctx: AnyContext, body: dict[str, Any], allowed: tuple[str, ...] = (currencies.BASE,)
+) -> dict[str, Any]:
+    """``allowed`` = the enabled currencies (AA-1219): the fee shown to travellers is in one of them (422
+    ``currency_not_enabled`` otherwise)."""
     values = template_values(body)
+    currencies.refuse_unless_enabled(values[4], allowed, "fee_currency")
     await ctx.conn.execute(SETTINGS_ROW_SQL)
     try:
         async with ctx.conn.transaction():
@@ -299,12 +305,17 @@ async def create_template(ctx: AnyContext, body: dict[str, Any]) -> dict[str, An
     return template_view(await ctx.conn.fetchrow(TEMPLATE_SQL, template_id))
 
 
-async def update_template(ctx: AnyContext, template_id: uuid.UUID, changes: dict[str, Any]) -> dict[str, Any]:
+async def update_template(
+    ctx: AnyContext, template_id: uuid.UUID, changes: dict[str, Any], allowed: tuple[str, ...] = (currencies.BASE,)
+) -> dict[str, Any]:
+    """``allowed`` (AA-1219): a stored fee currency that is no longer enabled is kept; a change into one is 422."""
     row = await ctx.conn.fetchrow(TEMPLATE_SQL, template_id)
     if row is None:
         raise NotFound("visa_template_not_found")
     merged = {**template_view(row), **{k: v for k, v in changes.items() if k in TEMPLATE_KEYS}}
     values = template_values(merged)
+    if values[4] != row["fee_currency"]:
+        currencies.refuse_unless_enabled(values[4], allowed, "fee_currency")
     try:
         async with ctx.conn.transaction():
             await ctx.conn.execute(TEMPLATE_UPDATE_SQL, template_id, *values)

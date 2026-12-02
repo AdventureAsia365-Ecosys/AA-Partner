@@ -30,6 +30,7 @@ from typing import Any
 import asyncpg
 
 from app.cancel_policy import rules
+from app.catalog import currencies
 from app.errors import Conflict, Forbidden, Invalid, NotFound
 from app.tenancy import AnyContext, TenantContext
 
@@ -205,9 +206,13 @@ async def listing(ctx: TenantContext) -> dict[str, Any]:
     }
 
 
-async def create(ctx: TenantContext, body: dict[str, Any]) -> dict[str, Any]:
+async def create(
+    ctx: TenantContext, body: dict[str, Any], allowed: tuple[str, ...] = (currencies.BASE,)
+) -> dict[str, Any]:
     """A draft: ``from_policy_id`` = a new version of that published policy (its name, currency and tiers);
-    ``aa_default`` = the AA starting table; else the ``name`` / ``currency`` / ``tiers`` given."""
+    ``aa_default`` = the AA starting table; else the ``name`` / ``currency`` / ``tiers`` given. ``allowed`` = the
+    enabled currencies (AA-1219): a draft in another currency is refused (422 ``currency_not_enabled``), also a new
+    version of a policy stored in one (its minimum charges are in that currency and are never converted)."""
     await ctx.conn.execute(SETTINGS_ROW_SQL)
     if int(await ctx.conn.fetchval(COUNT_SQL)) >= MAX_POLICIES:
         raise Conflict("too_many_policies", f"at most {MAX_POLICIES} policy versions; delete drafts first")
@@ -229,6 +234,7 @@ async def create(ctx: TenantContext, body: dict[str, Any]) -> dict[str, Any]:
         name, currency, version, replaces = _name(body.get("name")), _currency(body.get("currency")), 1, None
         tiers = rules.check_tiers(body.get("tiers"))
     _min_needs_currency(tiers, currency)
+    currencies.refuse_unless_enabled(currency, allowed)
     await ctx.conn.execute(INSERT_SQL, policy_id, name, version, replaces, currency)
     await _write_tiers(ctx, policy_id, tiers)
     ctx.audit("create", "allowed", "cancellation_policy", str(policy_id),
@@ -247,7 +253,11 @@ async def _write_tiers(ctx: AnyContext, policy_id: uuid.UUID, tiers: list[rules.
         await ctx.conn.execute(INSERT_TIER_SQL, policy_id, t.days_before_min, t.charge_pct, t.min_charge_amount)
 
 
-async def update_draft(ctx: TenantContext, policy_id: uuid.UUID, changes: dict[str, Any]) -> dict[str, Any]:
+async def update_draft(
+    ctx: TenantContext, policy_id: uuid.UUID, changes: dict[str, Any], allowed: tuple[str, ...] = (currencies.BASE,)
+) -> dict[str, Any]:
+    """``allowed`` = the enabled currencies (AA-1219): a draft keeps a stored currency that is no longer enabled, but
+    is never moved into one (422 ``currency_not_enabled``)."""
     row = await _one(ctx, policy_id, lock=True)
     if row["published_at"] is not None:
         raise Conflict("policy_published", "a published policy never changes: make a new version")
@@ -255,6 +265,8 @@ async def update_draft(ctx: TenantContext, policy_id: uuid.UUID, changes: dict[s
     currency = _currency(changes["currency"]) if "currency" in changes else row["currency"]
     tiers = rules.check_tiers(changes["tiers"]) if "tiers" in changes else (await _tiers(ctx, [policy_id]))[policy_id]
     _min_needs_currency(tiers, currency)
+    if currency != row["currency"]:
+        currencies.refuse_unless_enabled(currency, allowed)
     await ctx.conn.execute(UPDATE_DRAFT_SQL, policy_id, name, currency)
     if "tiers" in changes:
         await _write_tiers(ctx, policy_id, tiers)

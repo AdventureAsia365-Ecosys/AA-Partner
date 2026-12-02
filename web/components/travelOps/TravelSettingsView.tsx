@@ -4,14 +4,14 @@
 // own visa guidance per country and visa type (processing days, fee, the documents a traveller collects, the official
 // page). The agency keeps the guidance: Adventure Asia gives no visa advice. Every role reads; the owner edits.
 import { useState } from "react";
-import { Badge, Button, Field, Input, K, Select, Textarea, useHydrated } from "@/app/_kit";
+import { Badge, Button, CurrencySelect, Field, Input, K, Select, Textarea, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import { useConfirm } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { VISA_TYPES, travelErrorKey, type VisaTemplate, type VisaType } from "@/lib/travelOps";
 
-const EMPTY = { country: "", visa_type: "evisa" as VisaType, processing_days: "", fee: "", fee_currency: "", documents: "", official_url: "" };
+const EMPTY = { country: "", visa_type: "evisa" as VisaType, processing_days: "", fee: "", fee_currency: "USD", documents: "", official_url: "" };
 
 export function TravelSettingsView({
   months: initialMonths,
@@ -168,7 +168,8 @@ export function TravelSettingsView({
               <Input size="sm" inputMode="decimal" value={form.fee} onChange={(e) => setForm({ ...form, fee: e.target.value })} />
             </Field>
             <Field label={tr("travel.settings.currency")}>
-              <Input size="sm" maxLength={3} value={form.fee_currency} onChange={(e) => setForm({ ...form, fee_currency: e.target.value })} />
+              {/* AA-1219: the kit picker, enabled currencies only (sent only with a fee) */}
+              <CurrencySelect size="sm" value={form.fee_currency} onChange={(e) => setForm({ ...form, fee_currency: e.target.value })} />
             </Field>
             <Field label={tr("travel.settings.url")}>
               <Input size="sm" type="url" maxLength={500} value={form.official_url} onChange={(e) => setForm({ ...form, official_url: e.target.value })} />

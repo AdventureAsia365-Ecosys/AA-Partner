@@ -32,6 +32,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth.identity_config import AGENCY
 from app.auth.route_guard import Caller, class_router, current_caller
+from app.catalog import currencies
 from app.db import request_pool
 from app.errors import Invalid
 from app.invoices import service
@@ -108,6 +109,10 @@ async def get_trip_invoices(
 async def post_invoice(
     request: Request, caller: CallerDep, tenant_id: TenantDep, trip_id: uuid.UUID, body: InvoiceIn
 ) -> dict[str, Any]:
+    if body.schedule_id is None:
+        # AA-1219: a typed invoice (adjustment, service fee) bills the client in an enabled currency only (checked
+        # before any database work; a schedule row's invoice takes the schedule's own currency)
+        currencies.refuse_unless_enabled(body.currency, await currencies.enabled(request.app.state))
     pool = await request_pool(request)
     async with tenant_tx(pool, caller, tenant_id, action=Action.PAYMENT_MARK_RECEIVED) as ctx:
         if body.schedule_id is not None:

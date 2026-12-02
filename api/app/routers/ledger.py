@@ -518,9 +518,10 @@ async def delete_line(request: Request, caller: CallerDep, tenant_id: TenantDep,
 async def put_line_money(
     request: Request, caller: CallerDep, tenant_id: TenantDep, line_id: uuid.UUID, body: LineMoney
 ) -> dict[str, Any]:
+    allowed = await currencies.enabled(request.app.state)  # AA-1219: the sell price is in an enabled currency
     pool = await request_pool(request)
     async with tenant_tx(pool, caller, tenant_id, action=Action.MONEY_FIELDS_EDIT) as ctx:
-        return await lines.put_money(ctx, line_id, body.model_dump(exclude_none=True))
+        return await lines.put_money(ctx, line_id, body.model_dump(exclude_none=True), allowed)
 
 
 @router.get("/bookings")
@@ -687,10 +688,11 @@ async def get_cancellation_policies(request: Request, caller: CallerDep, tenant_
 async def post_cancellation_policy(
     request: Request, caller: CallerDep, tenant_id: TenantDep, body: PolicyIn
 ) -> dict[str, Any]:
+    allowed = await currencies.enabled(request.app.state)  # AA-1219: the enabled currencies
     pool = await request_pool(request)
     async with tenant_tx(pool, caller, tenant_id, action=Action.PAYMENT_SETTINGS) as ctx:
         _payments_owner(ctx)
-        return await cancel_policy.create(ctx, body.model_dump(mode="json", exclude_none=True))
+        return await cancel_policy.create(ctx, body.model_dump(mode="json", exclude_none=True), allowed)
 
 
 @router.get("/cancellation-policies/{policy_id}")
@@ -706,10 +708,13 @@ async def get_cancellation_policy(
 async def patch_cancellation_policy(
     request: Request, caller: CallerDep, tenant_id: TenantDep, policy_id: uuid.UUID, body: PolicyChange
 ) -> dict[str, Any]:
+    allowed = await currencies.enabled(request.app.state)  # AA-1219: the enabled currencies
     pool = await request_pool(request)
     async with tenant_tx(pool, caller, tenant_id, action=Action.PAYMENT_SETTINGS) as ctx:
         _payments_owner(ctx)
-        return await cancel_policy.update_draft(ctx, policy_id, body.model_dump(mode="json", exclude_unset=True))
+        return await cancel_policy.update_draft(
+            ctx, policy_id, body.model_dump(mode="json", exclude_unset=True), allowed
+        )
 
 
 @router.delete("/cancellation-policies/{policy_id}")
