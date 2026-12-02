@@ -51,18 +51,23 @@ MANIFEST_FIELDS = ("name", "age_band", "dietary", "mobility", "arrival_flight", 
 MANIFEST_DEFAULT = ("name", "age_band", "dietary", "mobility")
 WATERMARK_PREFIX = "AAOPS"
 INCIDENT_ADMIN_PATH = "/b2b-desk"
+# AA-1220: the Booking staff admin's departure board; ``?departure=<id>`` opens that departure's drawer.
+DEPARTURES_ADMIN_PATH = "/departures"
 _FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
 
 AGENCY_NAME_SQL = "SELECT display_name FROM crm.tenant WHERE tenant_id = $1"
 # Live releases in the window, and the withdrawals of the last BOARD_PAST_DAYS days (the "AA ops get a notice" of a
 # cancel, data-privacy-integrations §3.4 step 6: the row shows as withdrawn, without its document).
+# AA-1220: the board names a trip by its AA tour (``tour_title``: a catalogue title, no personal data), not an id
+# slice. Only the lines the release document reads (confirmed); a withdrawn release may also be named by the line that
+# was cancelled (what was released). A planning or requested line never names a trip.
 BOARD_SQL = """
 SELECT r.ops_release_id, r.trip_id, r.payload_version, r.completeness, r.complete, r.traveller_count,
        r.departure_ids, r.start_date, r.end_date, r.purge_at, r.refreshed_at, r.t21_alerted_at, r.view_count,
        r.last_viewed_at, r.withdrawn_at, r.withdraw_reason,
-       -- AA-1220: the board names a trip by its AA tour (a catalogue title, no personal data), not an id slice
        (SELECT bl.title FROM crm.booking_line bl
          WHERE bl.trip_id = r.trip_id AND bl.supplier_kind = 'aa' AND bl.deleted_at IS NULL
+           AND (bl.status = 'confirmed' OR (r.withdrawn_at IS NOT NULL AND bl.status = 'cancelled'))
          ORDER BY (bl.status = 'confirmed') DESC, bl.service_from NULLS LAST, bl.booking_line_id
          LIMIT 1) AS tour_title
   FROM crm.ops_release r
@@ -96,6 +101,12 @@ RETURNING supplier_manifest_export_id
 def incident_admin_url(booking_admin_url: str) -> str | None:
     """Fix B3: where AA flags an incident on a departure (the Booking staff admin), or None when not configured."""
     return f"{booking_admin_url}{INCIDENT_ADMIN_PATH}" if booking_admin_url else None
+
+
+def departures_admin_url(booking_admin_url: str) -> str | None:
+    """AA-1220: the Booking staff admin's departure board (the console links each departure id to
+    ``<this>?departure=<id>``), or None when not configured."""
+    return f"{booking_admin_url}{DEPARTURES_ADMIN_PATH}" if booking_admin_url else None
 
 
 def _iso(value: dt.date | dt.datetime | None) -> str | None:
@@ -132,6 +143,7 @@ async def board(
         "items": items,
         "horizon_days": horizon_days,
         "incident_admin_url": incident_admin_url(booking_admin_url),
+        "departures_admin_url": departures_admin_url(booking_admin_url),
     }
 
 
@@ -222,6 +234,7 @@ async def read(
             "days_to_purge": (row["purge_at"] - on).days if row["purge_at"] else None,
             "view_count": views,
             "incident_admin_url": incident_admin_url(booking_admin_url),
+            "departures_admin_url": departures_admin_url(booking_admin_url),
             "document": doc,
         }
 

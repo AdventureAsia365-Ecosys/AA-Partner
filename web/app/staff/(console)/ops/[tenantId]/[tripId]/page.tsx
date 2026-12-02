@@ -13,7 +13,9 @@ import { ReleaseTravellers } from "@/components/staff/ReleaseTravellers";
 import { formatDate } from "@/lib/dates";
 import { fmt, t } from "@/lib/i18n";
 import { staffCall } from "@/lib/staffApi";
-import { missingItems, refusalKey, releaseHref, shortRef, tripName, uuidParam, type Release } from "@/lib/staffConsole";
+import {
+  departureHref, missingItems, refusalKey, releaseHref, shortRef, tripName, uuidParam, type Release,
+} from "@/lib/staffConsole";
 import { staffContext } from "@/lib/staffContext";
 
 export const dynamic = "force-dynamic";
@@ -133,6 +135,12 @@ export default async function StaffReleasePage({ params }: { params: Promise<{ t
                 {fmt(t(lang, "staff.release.line.refs"), { departure: shortRef(ln.departure_id) || "—",
                   booking: shortRef(ln.bk_booking_id) || "—" })}
               </span>
+              {departureHref(r.departures_admin_url, ln.departure_id) && (
+                <a href={departureHref(r.departures_admin_url, ln.departure_id) ?? undefined} target="_blank"
+                  rel="noopener noreferrer" style={{ fontSize: 12 }} data-testid="staff-release-departure-link">
+                  {t(lang, "staff.release.line.openDeparture")} ↗
+                </a>
+              )}
             </div>
           ))}
         </div>

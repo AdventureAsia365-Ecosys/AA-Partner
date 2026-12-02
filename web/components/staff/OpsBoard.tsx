@@ -13,6 +13,7 @@ import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import {
   BOARD_WINDOWS,
+  departureHref,
   missingItems,
   purgeLabel,
   purgeTone,
@@ -96,15 +97,21 @@ export function OpsBoard({ board, days, lang, locale }: { board: Board; days: nu
         id: "departures",
         header: tr("staff.ops.col.departures"),
         enableSorting: false,
-        // AA-1220: a count, not a list of ids; the full ids stay in the tooltip and on the trip page
-        cell: ({ row }) =>
-          row.original.departure_ids.length ? (
-            <span title={row.original.departure_ids.join(", ")}>
-              {fmt(tr("staff.ops.departureCount"), { n: row.original.departure_ids.length })}
-            </span>
+        // AA-1220: a count, not a list of ids; the full ids stay in the tooltip, and one departure links to its page in
+        // the Booking admin (several: each one is linked on the trip page)
+        cell: ({ row }) => {
+          const ids = row.original.departure_ids;
+          if (!ids.length) return "—";
+          const label = fmt(tr("staff.ops.departureCount"), { n: ids.length });
+          const href = ids.length === 1 ? departureHref(board.departures_admin_url, ids[0]) : null;
+          return href ? (
+            <a href={href} target="_blank" rel="noopener noreferrer" title={ids[0]} data-testid="staff-ops-departure-link">
+              {label} ↗
+            </a>
           ) : (
-            "—"
-          ),
+            <span title={ids.join(", ")}>{label}</span>
+          );
+        },
       },
       {
         id: "deletion",
@@ -142,8 +149,8 @@ export function OpsBoard({ board, days, lang, locale }: { board: Board; days: nu
         },
       },
     ],
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- labels follow lang/locale only
-    [lang, locale],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- labels follow lang/locale; the Booking link its base
+    [lang, locale, board.departures_admin_url],
   );
 
   return (

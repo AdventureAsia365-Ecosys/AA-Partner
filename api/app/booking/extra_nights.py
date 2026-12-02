@@ -62,8 +62,16 @@ UPDATE crm.aa_extra_night_request SET status = 'closed', close_reason = $2, clos
  WHERE request_id = $1 AND status = 'open' AND deleted_at IS NULL
 RETURNING request_id
 """
+# AA-1220: the staff list names a trip by its AA tour (a catalogue title, no personal data; a live AA line, the
+# confirmed one first), never by the agency's own trip title (it can hold traveller names) or an id slice alone.
 BOARD_SQL = f"""
-SELECT {_COLUMNS} FROM crm.aa_extra_night_request
+SELECT {_COLUMNS},
+       (SELECT bl.title FROM crm.booking_line bl
+         WHERE bl.trip_id = x.trip_id AND bl.supplier_kind = 'aa' AND bl.deleted_at IS NULL
+           AND bl.status IN ('confirmed', 'requested', 'planning')
+         ORDER BY (bl.status = 'confirmed') DESC, bl.service_from NULLS LAST, bl.booking_line_id
+         LIMIT 1) AS tour_title
+  FROM crm.aa_extra_night_request x
  WHERE status = 'open' AND deleted_at IS NULL
  ORDER BY check_in, created_at, request_id
  LIMIT $1
@@ -178,6 +186,12 @@ async def _agency_board(ctx: OpsContext) -> list[dict[str, Any]]:
     ctx.audit("extra_nights_list", "allowed", TABLE, None, reason="board",
               object_ids=tuple(str(r["request_id"]) for r in rows))  # fmt: skip
     return [
-        {**_view(r), "tenant_id": str(ctx.tenant_id), "agency_name": name, "trip_ref": str(r["trip_id"])[:8]}
+        {
+            **_view(r),
+            "tenant_id": str(ctx.tenant_id),
+            "agency_name": name,
+            "trip_ref": str(r["trip_id"])[:8],
+            "tour_title": r["tour_title"],
+        }
         for r in rows
     ]

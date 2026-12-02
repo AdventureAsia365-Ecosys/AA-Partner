@@ -18,6 +18,11 @@ import { staffContext } from "@/lib/staffContext";
 
 export const dynamic = "force-dynamic";
 
+/** AA-1220: the trip as a person names it (destinations and start, or month); never its id or its own title. */
+function supportTripTitle(trip: TripDetail, day: (iso: string) => string, unnamed: string): string {
+  return tripName({ destinations: trip.destinations, start: trip.start_date, month: trip.month }, day) || unnamed;
+}
+
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div style={{ display: "grid", gridTemplateColumns: "minmax(110px, 160px) minmax(0, 1fr)", gap: 8, fontSize: 13 }}>
@@ -60,8 +65,7 @@ export default async function StaffTripPage({ params }: { params: Promise<{ tena
       {live && mine.ok && <SessionBanner session={live} agencyName={mine.data.agency_name ?? ""} lang={lang} locale={locale} />}
       {/* AA-1220: named by destinations and start date (no trip title: it can hold names); the id is a reference row */}
       <PageTitle
-        title={tripName({ destinations: trip.destinations, start: trip.start_date, month: trip.month }, (iso) => day(iso))
-          || t(lang, "staff.trip.unnamed")}
+        title={supportTripTitle(trip, day, t(lang, "staff.trip.unnamed"))}
         subtitle={t(lang, "staff.audited")}
       />
       <Panel>

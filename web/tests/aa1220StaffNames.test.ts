@@ -4,7 +4,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { MESSAGES } from "@/lib/i18n";
-import { shortRef, tripName } from "@/lib/staffConsole";
+import { departureHref, shortRef, tripName } from "@/lib/staffConsole";
+import { tourNames } from "@/lib/studio/tourNames";
 
 const day = (iso: string) => `D(${iso})`;
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
@@ -61,5 +62,25 @@ describe("studio writer", () => {
     expect(src).not.toMatch(/t\("score"/);
     const msgs = readFileSync(join(process.cwd(), "app/(studio)/portal/_components/writer.messages.ts"), "utf8");
     expect(msgs).not.toMatch(/`Score \$\{n\}`/);
+  });
+});
+
+describe("departureHref", () => {
+  it("opens one departure on the Booking admin board", () => {
+    expect(departureHref("https://bk.example.test/departures", "824ac043-95cd-4b98-9e6a-9ba539a26202")).toBe(
+      "https://bk.example.test/departures?departure=824ac043-95cd-4b98-9e6a-9ba539a26202",
+    );
+  });
+  it("is null without an admin or an id", () => {
+    expect(departureHref(null, "x")).toBeNull();
+    expect(departureHref("https://bk.example.test/departures", null)).toBeNull();
+  });
+});
+
+describe("tourNames (studio reallocation card)", () => {
+  it("names the tours from the plan's scored trips and counts the rest", () => {
+    const scores = [{ trip_id: "a", name: "River loop 5 days" }, { trip_id: "b", name: " Hill tribes " }];
+    expect(tourNames(["a", "b", "zz-gone"], scores)).toEqual({ names: ["River loop 5 days", "Hill tribes"], unnamed: 1 });
+    expect(tourNames([], scores)).toEqual({ names: [], unnamed: 0 });
   });
 });
