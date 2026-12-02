@@ -43,6 +43,24 @@ const SELFTEST = process.env.VISUAL_SELFTEST === "1";
 
 if (AUTH === "signed" && fs.existsSync(TENANT_STATE)) test.use({ storageState: TENANT_STATE });
 
+// S301: a request budget for a deployed host. The edge WAF of the agency host blocks one viewer past 5000 requests in
+// 5 minutes (429, rule CloudFrontViewerRateLimit, root AA-1165); a run over every page (a kit or shell change) from one
+// runner passed it, so every page after went red and the security alarm fired on our own run. The run counts its own
+// same-origin requests over a sliding 5-minute window and waits before the next page when the window is near the
+// limit; the WAF rule stays as it is. A run against the in-runner server (localhost) has no budget. workers: 1, so one
+// counter per run is the whole run.
+const DEPLOYED = !/^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(process.env.BASE_URL ?? "http://localhost:3005");
+const WINDOW_MS = 300_000;
+const BUDGET = Number(process.env.VISUAL_REQUEST_BUDGET ?? 4000); // 80 % of the WAF limit
+const sent: number[] = [];
+
+/** Milliseconds to wait before the next page so the last 5 minutes stay under the budget (0 = go now). */
+function budgetWait(times: number[], now: number, budget = BUDGET, windowMs = WINDOW_MS): number {
+  while (times.length && times[0] <= now - windowMs) times.shift();
+  if (times.length < budget) return 0;
+  return times[times.length - budget] + windowMs - now + 1_000;
+}
+
 /** The overflow probe: the document and every kit frame, with the five widest offenders. */
 async function probeOverflow(page: Page) {
   // The configured viewport width, not window.innerWidth: a mobile (isMobile) page that overflows widens its layout
@@ -124,6 +142,17 @@ for (const p of selectPages(PAGES, { auth: AUTH, slugs: SLUGS, gallery: GALLERY,
         if (expected !== null ? r.status() !== expected : r.status() >= 400) failed.push(`${r.status()} ${url}`);
       });
 
+      if (DEPLOYED) {
+        page.on("request", (r) => {
+          if (r.url().startsWith(origin)) sent.push(Date.now());
+        });
+        const wait = budgetWait(sent, Date.now());
+        if (wait > 0) {
+          info.setTimeout(info.timeout + wait);
+          console.log(`request budget: ${sent.length} requests in the last 5 min, waiting ${Math.ceil(wait / 1000)} s`);
+          await new Promise((r) => setTimeout(r, wait));
+        }
+      }
       const res = await page.goto(p.path, { waitUntil: "load" });
       // Every wait has its own ceiling (lesson S220: a polling page never reaches networkidle).
       await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
