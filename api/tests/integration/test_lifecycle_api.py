@@ -576,6 +576,37 @@ async def test_a_published_agreement_never_changes(app_pool: asyncpg.Pool) -> No
     assert listed["v2026-10"] == "retired" and listed["v2026-11"] == "published"
 
 
+async def test_the_agreement_list_keeps_every_kind(app_pool: asyncpg.Pool) -> None:
+    """S302 (E2E Dev red): one kind with more versions than the cap never pushes the other kinds off the list. The
+    old ``ORDER BY kind, created_at DESC LIMIT`` listed booking terms only once an agency had drafted that many, so
+    the published waiver and a waiver just drafted vanished from Settings > Agreements."""
+    s = await _setup(app_pool)
+    drafts = agreements.LIST_CAP + 1
+    async with tenant_tx(app_pool, s["who"]["owner"], s["tenant"]) as ctx:
+        await ctx.conn.execute(
+            "INSERT INTO crm.agreement_doc (doc_id, kind, version_label, body_text, created_at) "
+            "SELECT gen_random_uuid(), 'booking_terms', 'bulk-' || n, 'Draft terms ' || n, "
+            "now() + n * interval '1 second' FROM generate_series(1, $1::int) AS n",
+            drafts,
+        )
+        waiver = await agreements.create(ctx, kind="waiver", version_label="v2", body_text="Second waiver.")
+        await agreements.create(ctx, kind="insurance_declination", version_label="d1", body_text="No insurance.")
+        docs = (await agreements.list_docs(ctx))["agreements"]
+    assert len(docs) == agreements.LIST_CAP
+    shown = {(d["kind"], d["version_label"]): d["status"] for d in docs}
+    assert shown[("waiver", "v1")] == "published" and shown[("waiver", "v2")] == "draft"
+    assert shown[("insurance_declination", "d1")] == "draft"
+    assert shown[("booking_terms", "v2026-10")] == "published"
+    assert next(d for d in docs if d["version_label"] == "v2")["doc_id"] == waiver["doc_id"]
+    # The cap drops the oldest drafts of the crowded kind, never the newest one.
+    assert ("booking_terms", f"bulk-{drafts}") in shown and ("booking_terms", "bulk-1") not in shown
+    # The page order stays kind by kind, newest first within a kind.
+    kinds = [d["kind"] for d in docs]
+    assert kinds == sorted(kinds)
+    bulk = [int(d["version_label"].split("-")[1]) for d in docs if d["version_label"].startswith("bulk-")]
+    assert bulk == sorted(bulk, reverse=True)
+
+
 async def _date_rule(pool: asyncpg.Pool, tenant_id: uuid.UUID) -> dict[str, int]:
     async with system_tx(pool, tenant_id, actor=stages_job.ACTOR) as ctx:
         return dict(await stages_job.run_agency(ctx))
