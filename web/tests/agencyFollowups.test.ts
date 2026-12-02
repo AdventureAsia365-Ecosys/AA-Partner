@@ -220,6 +220,14 @@ describe("trash and folded settings lists (rows 13, 14)", () => {
     expect(html.match(/data-testid="data-trash-item"/g)?.length).toBe(10); // the first page of the kit DataTable
   });
 
+  it("AA-1221: a failed trash read is the kit LoadError, never 'Trash is empty'", () => {
+    const html = renderToString(
+      createElement(ToastProvider, null, createElement(DataLifecycleView, { view: LIFECYCLE, trash: null, tenantId: "t-1", now: "2026-11-19T00:00:00Z", lang: "en", locale: "en-AU" })),
+    );
+    expect(html).toContain('data-testid="data-trash-error"');
+    expect(html).not.toContain(MESSAGES.en["data.trash.empty"]);
+  });
+
   it("folds a list after its first rows with 'Show all n' / 'Show fewer'", () => {
     const rows = Array.from({ length: 8 }, (_, i) => i);
     expect(fold(rows, false)).toEqual({ shown: rows.slice(0, FOLD_FIRST), hidden: 8 - FOLD_FIRST });

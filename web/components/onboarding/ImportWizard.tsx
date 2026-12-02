@@ -6,8 +6,9 @@
 // progress until done, and the agency's recent imports. A missing column is the API's 422 before any write (card R).
 import type { ColumnDef } from "@tanstack/react-table";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Badge, Button, DataTable, Field, Input, K, Tabs } from "@/app/_kit";
+import { Badge, Button, DataTable, Field, Input, K, LoadError, Tabs } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
@@ -36,11 +37,13 @@ export function ImportWizard({
   lang,
   locale,
 }: {
-  recent: ImportStatus[];
+  /** AA-1221: null when the read failed (never "no import yet"). */
+  recent: ImportStatus[] | null;
   lang: Lang;
   locale: DateLocale;
 }) {
   const tr = (key: string) => t(lang, key as MessageKey);
+  const router = useRouter();
   const [entity, setEntity] = useState<Entity>("clients");
   const [file, setFile] = useState<File | null>(null);
   const [region, setRegion] = useState("");
@@ -48,7 +51,7 @@ export function ImportWizard({
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<PreviewReport | null>(null);
   const [running, setRunning] = useState<ImportStatus | null>(null);
-  const [history, setHistory] = useState<ImportStatus[]>(recent);
+  const [history, setHistory] = useState<ImportStatus[] | null>(recent);
   const inputRef = useRef<HTMLInputElement>(null);
 
   function reset(next?: Entity) {
@@ -314,7 +317,9 @@ export function ImportWizard({
       )}
 
       <Panel title={t(lang, "onb.imp.recent")} testId="onb-import-recent">
-        {history.length === 0 ? (
+        {history === null ? (
+          <LoadError bare what={tr("loadError.imports")} onRetry={() => router.refresh()} testId="onb-import-recent-error" />
+        ) : history.length === 0 ? (
           <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{t(lang, "onb.imp.none")}</p>
         ) : (
           <DataTable<ImportStatus>

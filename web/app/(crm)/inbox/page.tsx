@@ -6,6 +6,8 @@ import { ErrorState } from "@/app/_kit";
 import { PageTitle } from "@/components/PageTitle";
 import { UnmatchedInbox } from "@/components/mail/UnmatchedInbox";
 import { NoTripInbox } from "@/components/messaging/NoTripInbox";
+import { LoadErrorRefresh } from "@/components/LoadErrorRefresh";
+import { readFailed } from "@/lib/loadState";
 import { crmCall } from "@/lib/crmApi";
 import { crmContext } from "@/lib/crmContext";
 import { t } from "@/lib/i18n";
@@ -35,7 +37,12 @@ export default async function InboxPage() {
       ) : (
         <UnmatchedInbox conversations={list.data.conversations} lang={ctx.lang} locale={ctx.locale} />
       )}
-      {noTrip.ok && <NoTripInbox conversations={noTrip.data.conversations} lang={ctx.lang} locale={ctx.locale} />}
+      {/* AA-1221: a failed read of the messages with no trip says so (the section used to vanish). */}
+      {noTrip.ok ? (
+        <NoTripInbox conversations={noTrip.data.conversations} lang={ctx.lang} locale={ctx.locale} />
+      ) : readFailed(noTrip) ? (
+        <LoadErrorRefresh what={t(ctx.lang, "loadError.noTripInbox")} testId="inbox-no-trip-error" />
+      ) : null}
     </div>
   );
 }

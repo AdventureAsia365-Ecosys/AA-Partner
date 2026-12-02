@@ -8,6 +8,8 @@
 // puts a Content-Security-Policy <meta> first in the document (a sandboxed srcdoc frame honours it): no remote image,
 // style, font or frame loads, so opening a mail sends the sender no read receipt and no IP address.
 
+import { MESSAGES, t, type Lang, type MessageKey } from "./i18n";
+
 export type MailboxKind = "gmail" | "microsoft" | "smtp";
 export type MailboxStatus = "connected" | "needs_attention" | "disconnected";
 export type MessageStatus = "received" | "draft_autosaved" | "queued" | "held_reconnect" | "sent" | "failed";
@@ -42,9 +44,17 @@ export interface IngestAddress {
 export interface SenderRow {
   path: string;
   sender_kind: "agency_mailbox" | "system";
-  recipient: "client" | "agency_member";
-  via: "agency_mailbox" | "aa_ses";
+  recipient: "client" | "agency_member" | "supplier";
+  via: "agency_mailbox" | "aa_ses" | "agency_twilio";
   module: string;
+}
+
+/** AA-1221 (S300 audit batch 6 X-1): the words of one column of "Who sends what" (Settings > Mailbox). A code the API
+ * added before its copy reads "Other notice", never blank text; tests/aa1221SenderCopy.test.ts fails while any code of
+ * the API's sender table (api/app/mail/senders.py) has no English or Vietnamese message. */
+export function senderLabel(lang: Lang, column: "path" | "to" | "via", code: string): string {
+  const key = `mail.senders.${column}.${code}`;
+  return key in MESSAGES.en ? t(lang, key as MessageKey) : t(lang, "mail.senders.other");
 }
 
 export interface Conversation {

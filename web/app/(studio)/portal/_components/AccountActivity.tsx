@@ -59,7 +59,7 @@ export default function AccountActivity() {
   const [exportError, setExportError] = useState<string | null>(null);
 
   const query = activityQuery(filters, pageIndex + 1, pageSize);
-  const { data, isLoading, isError, error, refetch } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["account-activity", query],
     queryFn: () => apiGet<ActivityPage>(`/api/tenant/v1/account/activity${query}`),
     placeholderData: keepPreviousData,
@@ -142,7 +142,7 @@ export default function AccountActivity() {
           tableId="portal-account-activity"
           getRowId={(r) => r.id}
           loading={isLoading}
-          error={isError ? plainError(error, t("loadError"), lang) : null}
+          error={isError ? t("loadError") : null /* AA-1221: never the API detail on a failed read */}
           onRetry={() => refetch()}
           searchable={false}
           serverPagination={{

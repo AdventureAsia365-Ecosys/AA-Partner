@@ -5,7 +5,7 @@
 // automation's own preview); Run = the apply for those trips (owner, agent; at most 100 per press, the API's limit),
 // started after the Undo window like any apply. ``stage`` limits the list to one pipeline stage's rules.
 import { useEffect, useState } from "react";
-import { Button, K, useHydrated } from "@/app/_kit";
+import { Button, K, LoadError, SkeletonBar, SkeletonStyle, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import { bffSend } from "@/lib/bffClient";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -72,13 +72,18 @@ export function CoveragePanel({ role, lang, stage, initial }: { role: Role; lang
   const tr = (key: string) => t(lang, key as MessageKey);
   const [view, setView] = useState<Coverage | null>(initial ?? null);
   const [tick, setTick] = useState(0);
+  // AA-1221 (S300 audit batch 5 X-1): a failed read shows the kit LoadError, a read in flight a skeleton; neither
+  // looks like "every trip has its automations" any more.
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     if (initial && tick === 0) return;
     let stopped = false;
     void (async () => {
       const res = await bffSend<Coverage>("GET", "workflows/coverage");
-      if (!stopped && res.ok) setView(res.data);
+      if (stopped) return;
+      if (res.ok) setView(res.data);
+      setFailed(!res.ok && !res.redirecting);
     })();
     return () => {
       stopped = true;
@@ -89,7 +94,16 @@ export function CoveragePanel({ role, lang, stage, initial }: { role: Role; lang
   return (
     <Panel title={tr("tag.coverage.title")} testId="workflow-coverage">
       <p style={{ margin: "0 0 8px", fontSize: 12.5, color: K.muted }}>{tr("tag.coverage.help")}</p>
-      {view !== null && rules.length === 0 && <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{tr("tag.coverage.none")}</p>}
+      {failed && (
+        <LoadError bare what={tr("loadError.coverage")} onRetry={() => { setFailed(false); setTick((n) => n + 1); }} testId="workflow-coverage-error" />
+      )}
+      {view === null && !failed && (
+        <div role="status" aria-busy="true" aria-label={tr("tag.coverage.title")} data-testid="workflow-coverage-loading">
+          <SkeletonStyle />
+          <SkeletonBar w="60%" h={14} />
+        </div>
+      )}
+      {!failed && view !== null && rules.length === 0 && <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{tr("tag.coverage.none")}</p>}
       {rules.length > 0 && (
         <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 10 }}>
           {rules.map((r) => (

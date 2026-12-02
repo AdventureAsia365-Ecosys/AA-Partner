@@ -6,12 +6,14 @@ import Link from "next/link";
 import { ErrorState } from "@/app/_kit";
 import { PageTitle } from "@/components/PageTitle";
 import { AiSettingsView } from "@/components/settings/AiSettingsView";
+import { LoadErrorRefresh } from "@/components/LoadErrorRefresh";
 import { AiVoicesPanel } from "@/components/settings/AiVoicesPanel";
 import type { AiSettings } from "@/lib/ai";
 import type { VoicesView } from "@/lib/aiExtras";
 import { crmCall } from "@/lib/crmApi";
 import { crmContext } from "@/lib/crmContext";
 import { t } from "@/lib/i18n";
+import { readFailed } from "@/lib/loadState";
 import { serverContext } from "@/lib/serverContext";
 
 export const dynamic = "force-dynamic";
@@ -36,7 +38,12 @@ export default async function AiSettingsPage() {
       ) : (
         <AiSettingsView settings={settings.data} lang={ctx.lang} locale={ctx.locale} />
       )}
-      {voices.ok && <AiVoicesPanel view={voices.data} lang={ctx.lang} />}
+      {/* AA-1221: a failed voices read says so (it used to remove the panel). */}
+      {voices.ok ? (
+        <AiVoicesPanel view={voices.data} lang={ctx.lang} />
+      ) : readFailed(voices) ? (
+        <LoadErrorRefresh what={t(ctx.lang, "loadError.voices")} testId="ai-voices-error" />
+      ) : null}
     </div>
   );
 }

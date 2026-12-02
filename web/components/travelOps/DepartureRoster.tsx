@@ -6,7 +6,7 @@
 // of the agency's own (not an AA departure) has no roster: nothing shows. The manifest is a bulk reveal: a reason is
 // needed above 5 travellers or with a health column (dietary, mobility), and it counts in the member's hourly limit.
 import { useEffect, useState } from "react";
-import { Badge, Button, Checkbox, Field, K, KpiTile, Select, useHydrated } from "@/app/_kit";
+import { Badge, Button, Checkbox, Field, K, KpiTile, LoadError, Select, SkeletonBar, SkeletonStyle, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import { ReportTable } from "@/components/reports/ReportTable";
 import { bffSend } from "@/lib/bffClient";
@@ -35,21 +35,49 @@ export function DepartureRoster({ departureRef, lang, locale }: { departureRef: 
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // AA-1221 (S300 audit batch 3 X-2): a failed roster read shows the kit LoadError with Retry and a read in flight a
+  // fixed-height skeleton; it used to render nothing, so the roster, manifest and passport checks just went missing.
+  const [failed, setFailed] = useState(false);
+  const [tick, setTick] = useState(0);
 
   useEffect(() => {
     let stopped = false;
     void (async () => {
       const res = await bffSend<RosterView>("GET", `departures/${encodeURIComponent(departureRef)}/roster`);
-      if (stopped || !res.ok) return;
+      if (stopped) return;
+      if (!res.ok) {
+        setFailed(!res.redirecting);
+        return;
+      }
+      setFailed(false);
       setView(res.data);
       setFields(res.data.manifest_default);
     })();
     return () => {
       stopped = true;
     };
-  }, [departureRef]);
+  }, [departureRef, tick]);
 
-  if (!view) return null;
+  if (!view) {
+    if (failed) {
+      return (
+        <LoadError
+          what={tr("loadError.roster")}
+          onRetry={() => { setFailed(false); setTick((n) => n + 1); }}
+          testId="departure-roster-error"
+        />
+      );
+    }
+    return (
+      <div role="status" aria-busy="true" aria-label={tr("loadError.roster")} data-testid="departure-roster-loading"
+        style={{ display: "grid", gap: 10, minHeight: 160 }}>
+        <SkeletonStyle />
+        <SkeletonBar w="40%" h={16} />
+        <SkeletonBar w="100%" h={60} />
+        <SkeletonBar w="70%" h={14} />
+      </div>
+    );
+  }
 
   async function download() {
     setBusy(true);

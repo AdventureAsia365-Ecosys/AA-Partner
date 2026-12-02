@@ -6,6 +6,7 @@
 // comes from the API, computed from the agency's own rows only (RLS); the assistant never receives money.
 // AA-1068 (crm-31): the profit cube (components/finance/ProfitSection.tsx, ?dimension=) for owner / agent.
 import { Badge, EmptyState, ErrorState, K } from "@/app/_kit";
+import { LoadErrorRefresh } from "@/components/LoadErrorRefresh";
 import { Panel, PageTitle } from "@/components/PageTitle";
 import { ProfitSection } from "@/components/finance/ProfitSection";
 import { ExportMenu } from "@/components/reports/ExportMenu";
@@ -32,6 +33,7 @@ import {
   successValue,
   type ReportView,
 } from "@/lib/reports";
+import { readFailed } from "@/lib/loadState";
 import { serverContext } from "@/lib/serverContext";
 
 export const dynamic = "force-dynamic";
@@ -64,6 +66,8 @@ export default async function ReportsPage({
   const r = view.data;
   const members = people.ok ? people.data.members.filter((m) => m.status === "active") : [];
   const label = (id: string | null) => {
+    // AA-1221: a failed members read never reads as staff turnover ("Former member"); the Team panel says it failed.
+    if (!people.ok) return "—";
     const m = members.find((x) => x.member_id === id);
     return m ? memberLabel(lang, m) : tr("reports.formerMember");
   };
@@ -345,6 +349,11 @@ export default async function ReportsPage({
           </Panel>
 
           <Panel title={tr("reports.team")} testId="reports-team">
+            {!people.ok && (
+              <div style={{ marginBottom: 10 }}>
+                <LoadErrorRefresh bare what={tr("loadError.members")} testId="reports-members-error" />
+              </div>
+            )}
             <ReportTable
               tableId="team"
               head={[
@@ -379,6 +388,10 @@ export default async function ReportsPage({
         </>
       )}
 
+      {/* AA-1221: a failed profit read says so (the section used to disappear). */}
+      {r.money_visible && readFailed(profit) && (
+        <LoadErrorRefresh what={tr("loadError.profit")} testId="reports-profit-error" />
+      )}
       {r.money_visible && profit?.ok && Array.isArray(profit.data.rows) && (
         <ProfitSection
           view={profit.data}

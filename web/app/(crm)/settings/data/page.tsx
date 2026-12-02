@@ -7,6 +7,7 @@
 // AA-970: links to the public pages "How we handle your data" and "Sub-processors" (rendered from the root DPA Annex 3).
 import Link from "next/link";
 import { ErrorState } from "@/app/_kit";
+import { LoadErrorRefresh } from "@/components/LoadErrorRefresh";
 import { PageTitle } from "@/components/PageTitle";
 import { DataLifecycleView } from "@/components/settings/DataLifecycleView";
 import { DataPortabilityView } from "@/components/settings/DataPortabilityView";
@@ -17,6 +18,7 @@ import { t } from "@/lib/i18n";
 import { DATA_PATH, SUBPROCESSORS_PATH } from "@/lib/studio/legal";
 import type { LifecycleView, TrashItem } from "@/lib/lifecycle";
 import type { ExportsView, RequestsView } from "@/lib/portability";
+import { readFailed } from "@/lib/loadState";
 import { serverContext } from "@/lib/serverContext";
 import type { SupportAccess } from "@/lib/supportAccess";
 
@@ -58,14 +60,19 @@ export default async function DataSettingsPage() {
       ) : (
         <DataLifecycleView
           view={view.data}
-          trash={bin && bin.ok ? bin.data.items : []}
+          trash={bin && bin.ok ? bin.data.items : null}
           tenantId={ctx.me.tenant_id}
           now={new Date().toISOString()}
           lang={ctx.lang}
           locale={ctx.locale}
         />
       )}
-      {support && support.ok && <SupportAccessView view={support.data} lang={ctx.lang} locale={ctx.locale} />}
+      {/* AA-1221: every role reads support access; a failed read says so instead of hiding the panel. */}
+      {support && support.ok ? (
+        <SupportAccessView view={support.data} lang={ctx.lang} locale={ctx.locale} />
+      ) : readFailed(support) ? (
+        <LoadErrorRefresh what={t(ctx.lang, "loadError.support")} testId="data-support-error" />
+      ) : null}
       {owner && (
         <DataPortabilityView
           exportsView={exportsView && exportsView.ok ? exportsView.data : null}

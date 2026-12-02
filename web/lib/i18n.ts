@@ -52,6 +52,7 @@ import { settingsUxEn, settingsUxVi } from "./i18nSettingsUx";
 import { helpEn, helpVi } from "./i18nHelp";
 import { auditLogEn } from "./i18nAuditLog";
 import { auditLogVi } from "./i18nAuditLogVi";
+import { loadErrorEn, loadErrorVi } from "./i18nLoadError";
 
 export type Lang = "en" | "vi";
 export const LOCALE_COOKIE = "aa_crm_locale";
@@ -116,6 +117,7 @@ const en = {
   ...settingsUxEn, // AA-1096 S280: per-form fields and quota, refund limit, markup / price-check notes (lib/i18nSettingsUx.ts)
   ...helpEn, // AA-970 (CRM-37b): What's new, preview panel, help topics, public data pages (lib/i18nHelp.ts)
   ...auditLogEn, // AA-1129: the words of every audit code, so an access log line is a sentence (lib/i18nAuditLog.ts)
+  ...loadErrorEn, // AA-1221: what a card names when its read failed (kit LoadError; lib/i18nLoadError.ts)
   "app.name": "Adventure Asia Partner",
   "app.short": "AA Partner",
   "nav.home": "Home",
@@ -1041,6 +1043,9 @@ const en = {
   "data.trash.kind.task": "Task",
   "data.trash.kind.note": "Note",
   "data.trash.kind.document": "Document",
+  "data.trash.kind.booking_line": "Booking line",
+  "data.trash.kind.agency_supplier": "Supplier",
+  "data.trash.kind.other": "Other item",
   "data.runs": "Last lifecycle runs",
   "data.runs.none": "No run yet.",
   "data.runs.dry": "Dry run",
@@ -1793,10 +1798,18 @@ const en = {
   "mail.senders.path.data_request_notice": "Data request notice",
   "mail.senders.path.mailbox_disconnected": "Mailbox disconnected alert",
   "mail.senders.path.breakglass_notice": "AA emergency access notice",
+  "mail.senders.path.supplier_request": "Booking requests to suppliers",
+  "mail.senders.path.studio_invitation": "Content studio invitations",
+  "mail.senders.path.client_text_message": "Text and WhatsApp messages to clients",
+  "mail.senders.path.messaging_test": "Messaging test",
+  "mail.senders.path.messaging_disconnected": "Messaging disconnected alert",
+  "mail.senders.path.task_digest": "Morning task digest",
   "mail.senders.via.agency_mailbox": "Your mailbox",
   "mail.senders.via.aa_ses": "Adventure Asia system mail",
+  "mail.senders.via.agency_twilio": "Your Twilio account",
   "mail.senders.to.client": "Client",
   "mail.senders.to.agency_member": "Agency team",
+  "mail.senders.to.supplier": "Supplier",
   "mail.oauthError.denied": "The connection was cancelled.",
   "mail.oauthError.provider": "The mail provider returned an error. Try again.",
   "mail.oauthError.invalid": "The connection link was not complete. Try again.",
@@ -2967,6 +2980,7 @@ const vi: Record<MessageKey, string> = {
   ...settingsUxVi,
   ...helpVi,
   ...auditLogVi,
+  ...loadErrorVi,
   "app.name": "Adventure Asia Partner",
   "app.short": "AA Partner",
   "nav.home": "Trang chủ",
@@ -3889,6 +3903,9 @@ const vi: Record<MessageKey, string> = {
   "data.trash.kind.task": "Việc",
   "data.trash.kind.note": "Ghi chú",
   "data.trash.kind.document": "Tài liệu",
+  "data.trash.kind.booking_line": "Dòng đặt dịch vụ",
+  "data.trash.kind.agency_supplier": "Nhà cung cấp",
+  "data.trash.kind.other": "Mục khác",
   "data.runs": "Các lần chạy gần đây",
   "data.runs.none": "Chưa chạy lần nào.",
   "data.runs.dry": "Chạy thử",
@@ -4641,10 +4658,18 @@ const vi: Record<MessageKey, string> = {
   "mail.senders.path.data_request_notice": "Thông báo yêu cầu dữ liệu",
   "mail.senders.path.mailbox_disconnected": "Cảnh báo hộp thư mất kết nối",
   "mail.senders.path.breakglass_notice": "Thông báo AA truy cập khẩn cấp",
+  "mail.senders.path.supplier_request": "Yêu cầu đặt dịch vụ gửi nhà cung cấp",
+  "mail.senders.path.studio_invitation": "Lời mời vào Content studio",
+  "mail.senders.path.client_text_message": "Tin nhắn SMS và WhatsApp gửi khách",
+  "mail.senders.path.messaging_test": "Thử kênh nhắn tin",
+  "mail.senders.path.messaging_disconnected": "Cảnh báo kênh nhắn tin mất kết nối",
+  "mail.senders.path.task_digest": "Bản tóm tắt việc buổi sáng",
   "mail.senders.via.agency_mailbox": "Hộp thư của bạn",
   "mail.senders.via.aa_ses": "Thư hệ thống Adventure Asia",
+  "mail.senders.via.agency_twilio": "Tài khoản Twilio của bạn",
   "mail.senders.to.client": "Khách",
   "mail.senders.to.agency_member": "Nhóm đại lý",
+  "mail.senders.to.supplier": "Nhà cung cấp",
   "mail.oauthError.denied": "Đã huỷ kết nối.",
   "mail.oauthError.provider": "Nhà cung cấp thư báo lỗi. Hãy thử lại.",
   "mail.oauthError.invalid": "Liên kết kết nối chưa đầy đủ. Hãy thử lại.",

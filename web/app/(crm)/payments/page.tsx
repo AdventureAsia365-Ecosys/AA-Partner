@@ -8,6 +8,8 @@ import { ErrorState, K } from "@/app/_kit";
 import { ReceivableFilters, ReceivablesTable } from "@/components/invoices/ReceivablesTable";
 import { RefundsPanel } from "@/components/invoices/RefundsPanel";
 import { PageTitle } from "@/components/PageTitle";
+import { LoadErrorRefresh } from "@/components/LoadErrorRefresh";
+import { readFailed } from "@/lib/loadState";
 import { crmCall } from "@/lib/crmApi";
 import { crmContext } from "@/lib/crmContext";
 import { t, type MessageKey } from "@/lib/i18n";
@@ -42,7 +44,12 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
       ) : (
         <ReceivablesTable invoices={view.data.invoices} lang={ctx.lang} locale={ctx.locale} timeZone={view.data.timezone ?? "UTC"} />
       )}
-      {refunds.ok && <RefundsPanel refunds={refunds.data.refund_requests} role={ctx.role} lang={ctx.lang} locale={ctx.locale} />}
+      {/* AA-1221 (S300 audit batch 4): a failed refunds read says so (the panel used to vanish). */}
+      {refunds.ok ? (
+        <RefundsPanel refunds={refunds.data.refund_requests} role={ctx.role} lang={ctx.lang} locale={ctx.locale} />
+      ) : readFailed(refunds) ? (
+        <LoadErrorRefresh what={tr("loadError.refunds")} testId="refunds-error" />
+      ) : null}
     </div>
   );
 }

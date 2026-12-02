@@ -44,6 +44,8 @@ import { canSeeMoney, type SupplierBill, type TripPnl } from "@/lib/finance";
 import type { AiSettings } from "@/lib/ai";
 import type { DocumentRow } from "@/lib/clients";
 import type { TripIncident } from "@/lib/duty";
+import { LoadErrorRefresh } from "@/components/LoadErrorRefresh";
+import { readFailed } from "@/lib/loadState";
 import { crmCall } from "@/lib/crmApi";
 import { CURRENCIES_PATH, enabledFrom, type CurrenciesView } from "@/lib/currencies";
 import type { PartnerList } from "@/lib/partners";
@@ -111,7 +113,12 @@ export default async function TripPage({ params }: { params: Promise<{ tripId: s
   return (
     <TripClosedProvider closed={closed}>
     <div style={{ display: "grid", gap: 16 }}>
-    {incidents.ok && <TripIncidentBanner incidents={incidents.data.incidents} lang={ctx.lang} locale={ctx.locale} />}
+    {/* AA-1221 (S300 audit batch 2 X-1): a failed section read says so instead of removing the section. */}
+    {incidents.ok ? (
+      <TripIncidentBanner incidents={incidents.data.incidents} lang={ctx.lang} locale={ctx.locale} />
+    ) : readFailed(incidents) ? (
+      <LoadErrorRefresh what={t(ctx.lang, "loadError.incidents")} testId="trip-incidents-error" />
+    ) : null}
     <TripPanel
       view={trip.data}
       members={members.ok ? members.data.members : []}
@@ -166,9 +173,17 @@ export default async function TripPage({ params }: { params: Promise<{ tripId: s
         closed={closed}
       />
     )}
-    {ops.ok && <OpsReleasePanel tripId={tripId} view={ops.data} lang={ctx.lang} locale={ctx.locale} canOpenAccessLog={ctx.role === "owner"} />}
+    {ops.ok ? (
+      <OpsReleasePanel tripId={tripId} view={ops.data} lang={ctx.lang} locale={ctx.locale} canOpenAccessLog={ctx.role === "owner"} />
+    ) : readFailed(ops) ? (
+      <LoadErrorRefresh what={t(ctx.lang, "loadError.opsRelease")} testId="trip-ops-error" />
+    ) : null}
     <TripTravelPanel tripId={tripId} lang={ctx.lang} locale={ctx.locale} closed={closed} />
-    {signed.ok && <TripAgreementsPanel view={signed.data} party={trip.data.party} lang={ctx.lang} locale={ctx.locale} closed={closed} />}
+    {signed.ok ? (
+      <TripAgreementsPanel view={signed.data} party={trip.data.party} lang={ctx.lang} locale={ctx.locale} closed={closed} />
+    ) : readFailed(signed) ? (
+      <LoadErrorRefresh what={t(ctx.lang, "loadError.signed")} testId="trip-signed-error" />
+    ) : null}
     {lines.ok && (
       <LinesPanel
         tripId={tripId}

@@ -21,7 +21,6 @@ import {
   type AccountMember,
   type AccountMembers as MembersBody,
 } from "@/lib/studio/members";
-import { plainError } from "./studioError";
 
 export const ACCOUNT_MEMBERS_QUERY_KEY = ["account-members"] as const;
 
@@ -29,7 +28,7 @@ export function AccountMembers() {
   const t = useT(MEMBERS_MESSAGES);
   const lang = useLang();
   const { formatDate } = useFormat();
-  const { data, isLoading, isError, error, refetch } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ACCOUNT_MEMBERS_QUERY_KEY,
     queryFn: () => apiGet<MembersBody>("/api/tenant/v1/account/members"),
   });
@@ -129,7 +128,7 @@ export function AccountMembers() {
         tableId="account-members"
         getRowId={(m) => m.membership_id}
         loading={isLoading}
-        error={isError ? plainError(error, t("loadError"), lang) : null}
+        error={isError ? t("loadError") : null /* AA-1221: never the API detail on a failed read */}
         onRetry={() => refetch()}
         searchable={false}
         enableCsv={false}
