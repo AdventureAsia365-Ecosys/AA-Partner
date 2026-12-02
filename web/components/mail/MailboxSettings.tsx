@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button, K, useHydrated } from "@/app/_kit";
 import { MailImport } from "@/components/mail/MailImport";
 import { Panel } from "@/components/PageTitle";
+import { useConfirm } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -60,6 +61,7 @@ export function MailboxSettings({
     oauth && "error" in oauth ? { ok: false, text: tr(`mail.oauthError.${oauth.error}`) } : null,
   );
   const [busy, setBusy] = useState(false);
+  const { confirm, dialog } = useConfirm();
   const [smtpFor, setSmtpFor] = useState<Scope | null>(null);
   const completed = useRef(false);
 
@@ -96,7 +98,16 @@ export function MailboxSettings({
     router.refresh();
   }
 
-  async function disconnect(scope: Scope) {
+  async function disconnect(scope: Scope, address: string) {
+    // AA-1218: disconnecting stops the mail this mailbox sends to clients; say so and wait for a confirm.
+    const ok = await confirm({
+      title: fmt(tr("mail.confirm.disconnectTitle"), { address }),
+      body: tr(scope === "own" ? "mail.confirm.disconnectOwnBody" : "mail.confirm.disconnectAgencyBody"),
+      confirmLabel: tr("mail.disconnect"),
+      destructive: true,
+      testId: "mailbox-disconnect-confirm",
+    });
+    if (ok === null) return;
     if (await call("DELETE", `mailbox?scope=${scope}`, undefined, "mail.disconnected")) router.refresh();
   }
 
@@ -152,7 +163,7 @@ export function MailboxSettings({
                   <Button size="sm" disabled={!hydrated || busy} onClick={() => test(scope)}>
                     {tr("mail.test")}
                   </Button>
-                  <Button size="sm" variant="danger" disabled={!hydrated || busy} onClick={() => disconnect(scope)}>
+                  <Button size="sm" variant="danger" disabled={!hydrated || busy} onClick={() => void disconnect(scope, box.address)}>
                     {tr("mail.disconnect")}
                   </Button>
                 </>
@@ -276,6 +287,7 @@ export function MailboxSettings({
           ))}
         </ul>
       </Panel>
+      {dialog}
     </div>
   );
 }

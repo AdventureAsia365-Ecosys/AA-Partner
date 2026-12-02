@@ -5,6 +5,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { createElement } from "react";
+import { ToastProvider } from "@/app/_kit";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { type AuditEventView, type AuditPage, actorText, eventText, whenText } from "@/lib/accessLog";
@@ -211,7 +212,7 @@ describe("trash and folded settings lists (rows 13, 14)", () => {
   it("pages a long trash and never says 'Removed for good' on a past date under a dry run", () => {
     const trash = Array.from({ length: 23 }, (_, i) => trashItem(i + 1, "2026-11-08T00:00:00Z"));
     const html = renderToString(
-      createElement(DataLifecycleView, { view: LIFECYCLE, trash, tenantId: "t-1", now: "2026-11-19T00:00:00Z", lang: "en", locale: "en-AU" }),
+      createElement(ToastProvider, null, createElement(DataLifecycleView, { view: LIFECYCLE, trash, tenantId: "t-1", now: "2026-11-19T00:00:00Z", lang: "en", locale: "en-AU" })),
     );
     expect(html).toContain("data-trash-dry-run");
     expect(html).toContain("Would have been removed on 8 Nov 2026");

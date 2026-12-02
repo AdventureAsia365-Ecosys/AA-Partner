@@ -78,6 +78,14 @@ async function click(el: HTMLElement | null) {
   await act(async () => { el!.click(); await new Promise((r) => setTimeout(r, 20)); });
 }
 
+/** AA-1218: the action waits for the kit confirm; press its action button (the last one of the dialog). */
+async function confirmed(q: (s: string) => HTMLElement | null, testId: string) {
+  const dialog = q(`[data-testid=${testId}]`);
+  expect(dialog).not.toBeNull();
+  const buttons = [...dialog!.querySelectorAll("button")];
+  await click(buttons[buttons.length - 1]);
+}
+
 describe("Publish › Pages to put back online", () => {
   it("lists the drafted page and publishes it with one POST only after the click", async () => {
     const calls = stubApi([PAGE], () => Response.json(result()));
@@ -88,6 +96,10 @@ describe("Publish › Pages to put back online", () => {
     expect(q("#put-back")).not.toBeNull();
     expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
     await click(q("[data-testid=put-back-button-p-1]"));
+    // AA-1218: nothing is sent until the confirm names the page and is accepted.
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
+    expect(text()).toContain('Put "Dawn over Juniper Bay" back online?');
+    await confirmed(q, "put-back-confirm");
     const posts = calls.filter((c) => c.method === "POST");
     expect(posts).toEqual([{ url: "/api/tenant/v1/publish-log/p-1/put-back", method: "POST" }]);
     expect(text()).toContain("The page is online again.");
@@ -98,6 +110,7 @@ describe("Publish › Pages to put back online", () => {
       status: "unpublished" })));
     const { q, text } = await mount(createElement(PutBackList));
     await click(q("[data-testid=put-back-button-p-1]"));
+    await confirmed(q, "put-back-confirm");
     expect(text()).toContain("it is private now");
   });
 
@@ -106,6 +119,7 @@ describe("Publish › Pages to put back online", () => {
       { status: 409 }));
     const { q, text } = await mount(createElement(PutBackList));
     await click(q("[data-testid=put-back-button-p-1]"));
+    await confirmed(q, "put-back-confirm");
     expect(text()).toContain("already being put back online");
   });
 
@@ -127,12 +141,16 @@ describe("Bell › restore notice with drafted pages", () => {
     pages: [{ publish_id: "p-1", url: PAGE.external_url }],
   };
 
-  it("puts the page back from the bell with one click, then shows the outcome instead of the button", async () => {
+  it("puts the page back from the bell after the confirm, then shows the outcome instead of the button", async () => {
     const calls = stubApi([], () => Response.json(result({ outcome: "already_online", replayed: true })));
     const { q, text } = await mount(createElement(PutBackNote, { note }));
     expect(text()).toContain(PAGE.external_url);
     expect(q("a")?.getAttribute("href")).toBe("/portal/content/publish#put-back");
     await click(q("[data-testid=bell-put-back-button-p-1]"));
+    // AA-1218: the bell asks like the Publish page (the dialog is portalled to the body).
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
+    expect(text()).toContain(`Put "${PAGE.external_url}" back online?`);
+    await confirmed((s) => document.querySelector(s), "bell-put-back-confirm");
     expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
     expect(q("[data-testid=bell-put-back-button-p-1]")).toBeNull();
     expect(q("[data-testid=bell-put-back-result-p-1]")?.textContent).toBe("The page was already online on WordPress.");

@@ -6,8 +6,9 @@
 import { useState } from "react";
 import { Badge, Button, Checkbox, Field, Input, K, Select, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
+import { useConfirm } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
-import { t, type Lang, type MessageKey } from "@/lib/i18n";
+import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { INCLUSION_KINDS, inclusionErrorKey, typedLine, type InclusionItem, type InclusionKind } from "@/lib/inclusions";
 
 type Edit = { id: string; en: string; vi: string };
@@ -30,6 +31,20 @@ export function InclusionLibraryView({ items: initial, canEdit, lang }: { items:
   const [edit, setEdit] = useState<Edit | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: "danger" | "success"; text: string } | null>(null);
+  const { confirm, dialog } = useConfirm();
+
+  // AA-1218: a delete names the line and waits for a confirm (Archive is the reversible way to hide it).
+  async function remove(x: InclusionItem) {
+    const ok = await confirm({
+      title: fmt(tr("confirm.deleteNamed"), { name: x.text_en }),
+      body: tr("incl.confirm.deleteBody"),
+      confirmLabel: tr("incl.delete"),
+      destructive: true,
+      testId: "incl-delete-confirm",
+    });
+    if (ok === null) return;
+    if (await send("DELETE", `inclusion-items/${x.inclusion_item_id}`)) setItems((now) => now.filter((y) => y.inclusion_item_id !== x.inclusion_item_id));
+  }
   const disabled = busy || !hydrated || !canEdit;
   const typed = typedLine(kind, en, vi);
 
@@ -150,9 +165,7 @@ export function InclusionLibraryView({ items: initial, canEdit, lang }: { items:
                               size="sm"
                               variant="ghost"
                               disabled={disabled}
-                              onClick={async () => {
-                                if (await send("DELETE", `inclusion-items/${x.inclusion_item_id}`)) setItems(items.filter((y) => y.inclusion_item_id !== x.inclusion_item_id));
-                              }}
+                              onClick={() => void remove(x)}
                             >
                               {tr("incl.delete")}
                             </Button>
@@ -187,6 +200,7 @@ export function InclusionLibraryView({ items: initial, canEdit, lang }: { items:
           </div>
         </Panel>
       )}
+      {dialog}
     </div>
   );
 }

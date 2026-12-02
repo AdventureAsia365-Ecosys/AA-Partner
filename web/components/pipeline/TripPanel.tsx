@@ -30,6 +30,7 @@ import { toast, UndoToast, type ToastState } from "@/components/pipeline/UndoToa
 import { RevealField } from "@/components/clients/RevealField";
 import { TripPartnerPicker } from "@/components/partners/TripPartnerPicker";
 import { Panel } from "@/components/PageTitle";
+import { useConfirm } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
 import { passportTone } from "@/lib/travelOps";
 import { deleteRefusal } from "@/lib/lifecycle";
@@ -106,6 +107,7 @@ export function TripPanel({
   const router = useRouter();
   const { trip } = view;
   const [busy, setBusy] = useState(false);
+  const { confirm, dialog } = useConfirm();
   const [error, setError] = useState<string | null>(null);
   const [lostOpen, setLostOpen] = useState(false);
   const [lostReason, setLostReason] = useState<string>("");
@@ -298,7 +300,14 @@ export function TripPanel({
               onClick={async () => {
                 // AA-942: to the trash (Settings > Data and privacy restores it); a trip with money, a signature, a
                 // commission or a held / confirmed AA line is refused and the agent is told to cancel it instead.
-                if (!window.confirm(t(lang, "trip.deleteConfirm"))) return;
+                const ok = await confirm({
+                  title: fmt(t(lang, "trip.confirm.deleteTitle"), { title: trip.title }),
+                  body: t(lang, "trip.deleteConfirm"),
+                  confirmLabel: t(lang, "trip.delete"),
+                  destructive: true,
+                  testId: "trip-delete-confirm",
+                });
+                if (ok === null) return;
                 setBusy(true);
                 setError(null);
                 const res = await bffSend("DELETE", `trips/${trip.trip_id}`);
@@ -628,6 +637,7 @@ export function TripPanel({
         />
       )}
       <UndoToast state={toastState} lang={lang} onClose={() => setToast(null)} />
+      {dialog}
     </div>
   );
 }

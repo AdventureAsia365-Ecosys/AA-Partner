@@ -19,12 +19,16 @@ import {
   RETIRED_PAGES_ANCHOR, RETIRED_PAGES_QUERY_KEY, listRetiredPages, moveOutcomeText, moveToDraft, type RetiredPage,
 } from "./retiredPagesApi";
 import { plainError } from "./studioError";
+import { STUDIO_CONFIRM_MESSAGES } from "./confirm.messages";
+import { useConfirm } from "@/components/useConfirm";
 
 function RetiredPagesListInner({ onMoved }: { onMoved?: () => void }) {
   const t = useT(RETIRED_PAGES_MESSAGES);
   const lang = useLang();
   const toast = useToast();
   const qc = useQueryClient();
+  const c = useT(STUDIO_CONFIRM_MESSAGES);
+  const { confirm, dialog } = useConfirm();
 
   const { data: pages = [], isError } = useQuery({
     queryKey: RETIRED_PAGES_QUERY_KEY, queryFn: listRetiredPages, retry: false,
@@ -42,6 +46,18 @@ function RetiredPagesListInner({ onMoved }: { onMoved?: () => void }) {
       qc.invalidateQueries({ queryKey: RETIRED_PAGES_QUERY_KEY });
     },
   });
+
+  // AA-1218: this changes a public website at once, so it names the page and waits for a confirm (as Unpublish does).
+  async function confirmed(page: RetiredPage) {
+    const ok = await confirm({
+      title: c("moveTitle", page.title),
+      body: c("moveBody"),
+      confirmLabel: t("moveToDraft"),
+      destructive: true,
+      testId: "move-to-draft-confirm",
+    });
+    if (ok !== null) moveM.mutate(page);
+  }
 
   if (isError || pages.length === 0) return null;
 
@@ -77,7 +93,7 @@ function RetiredPagesListInner({ onMoved }: { onMoved?: () => void }) {
                 </a>
               )}
               {p.can_move_to_draft ? (
-                <Button size="sm" variant="secondary" disabled={moveM.isPending} onClick={() => moveM.mutate(p)}
+                <Button size="sm" variant="secondary" disabled={moveM.isPending} onClick={() => void confirmed(p)}
                   testId={`move-to-draft-button-${p.publish_id}`} style={{ whiteSpace: "nowrap" }}>
                   <FileDown size={12} /> {busy ? t("moving") : t("moveToDraft")}
                 </Button>
@@ -89,6 +105,7 @@ function RetiredPagesListInner({ onMoved }: { onMoved?: () => void }) {
         );
       })}
     </Section>
+    {dialog}
     </div>
   );
 }

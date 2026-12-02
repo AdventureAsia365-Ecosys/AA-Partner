@@ -2,6 +2,7 @@
 // request AA raised with Confirm / Decline (EN by default, VI strings present); a locked agency shows "This agency is
 // locked by AA" on the chooser (403 tenant_locked, or the membership listed as locked).
 import { createElement } from "react";
+import { ToastProvider } from "@/app/_kit";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { matchBff } from "@/lib/bff";
@@ -54,7 +55,7 @@ function view(offboarding: Offboarding | null): LifecycleView {
 
 function render(offboarding: Offboarding | null, lang: "en" | "vi" = "en"): string {
   return renderToString(
-    createElement(DataLifecycleView, { view: view(offboarding), trash: [], tenantId: TENANT, now: "2026-11-19T00:00:00Z", lang, locale: "en-AU" }),
+    createElement(ToastProvider, null, createElement(DataLifecycleView, { view: view(offboarding), trash: [], tenantId: TENANT, now: "2026-11-19T00:00:00Z", lang, locale: "en-AU" })),
   );
 }
 

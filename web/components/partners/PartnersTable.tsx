@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Badge, Button, DataTable, Field, K, Modal, Select, useHydrated, useToast } from "@/app/_kit";
 import { PartnerForm } from "@/components/partners/PartnerForm";
+import { useConfirm } from "@/components/useConfirm";
 import { bffDownload, bffSend } from "@/lib/bffClient";
 import type { DateLocale } from "@/lib/dates";
 import { formatDate } from "@/lib/dates";
@@ -50,15 +51,34 @@ export function PartnersTable({
   const [linksOf, setLinksOf] = useState<Partner | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function act(method: "PATCH" | "DELETE", p: Partner, body: unknown, done: MessageKey) {
+  const { confirm, dialog } = useConfirm();
+
+  async function act(method: "PATCH" | "DELETE", p: Partner, body: unknown, done: MessageKey, undo?: () => void) {
     setError(null);
     const res = await bffSend(method, `sales-partners/${p.sales_partner_id}`, body);
     if (!res.ok) {
       setError(tr(partnerErrorKey(res.detail)));
       return;
     }
-    toast.success(tr(done));
+    toast.success(tr(done), undo ? { duration: 8000, action: { label: tr("confirm.undo"), onClick: undo } } : undefined);
     router.refresh();
+  }
+
+  // AA-1218: deactivating is reversible, so it goes at once with Undo on the toast; a delete waits for a confirm.
+  function toggleStatus(p: Partner) {
+    if (p.status !== "active") return void act("PATCH", p, { status: "active" }, "partners.saved");
+    void act("PATCH", p, { status: "inactive" }, "partners.deactivated", () => void act("PATCH", p, { status: "active" }, "partners.saved"));
+  }
+
+  async function remove(p: Partner) {
+    const ok = await confirm({
+      title: fmt(tr("partners.confirm.deleteTitle"), { name: p.name }),
+      body: tr("partners.deleteConfirm"),
+      confirmLabel: tr("partners.delete"),
+      destructive: true,
+      testId: "partner-delete-confirm",
+    });
+    if (ok !== null) await act("DELETE", p, undefined, "partners.deleted");
   }
 
   async function edit(p: Partner) {
@@ -143,7 +163,7 @@ export function PartnersTable({
                         size="sm"
                         variant="ghost"
                         disabled={!hydrated}
-                        onClick={() => act("PATCH", p, { status: p.status === "active" ? "inactive" : "active" }, "partners.saved")}
+                        onClick={() => toggleStatus(p)}
                       >
                         {tr(p.status === "active" ? "partners.deactivate" : "partners.activate")}
                       </Button>
@@ -152,7 +172,7 @@ export function PartnersTable({
                           size="sm"
                           variant="ghost"
                           disabled={!hydrated}
-                          onClick={() => window.confirm(tr("partners.deleteConfirm")) && act("DELETE", p, undefined, "partners.deleted")}
+                          onClick={() => void remove(p)}
                         >
                           {tr("partners.delete")}
                         </Button>
@@ -193,6 +213,7 @@ export function PartnersTable({
       )}
       {editing && <PartnerForm open partner={editing.partner} base={base} lang={lang} onClose={() => setEditing(null)} />}
       {linksOf && <PartnerLinks partner={linksOf} forms={forms} clientOrigin={clientOrigin} lang={lang} locale={locale} onClose={() => setLinksOf(null)} />}
+      {dialog}
     </div>
   );
 }
@@ -230,7 +251,18 @@ function PartnerLinks({
     router.refresh();
   }
 
-  async function revoke(linkId: string) {
+  const { confirm, dialog } = useConfirm();
+
+  async function revoke(purpose: "intake" | "view", linkId: string) {
+    // AA-1218: a revoked link stops working for everyone who has it; a new link is a new address to send again.
+    const ok = await confirm({
+      title: fmt(tr("partners.confirm.revokeTitle"), { link: tr(`partners.link.${purpose}`), name: partner.name }),
+      body: tr("partners.confirm.revokeBody"),
+      confirmLabel: tr("partners.link.revoke"),
+      destructive: true,
+      testId: "partner-link-revoke-confirm",
+    });
+    if (ok === null) return;
     const res = await bffSend("POST", `sales-partners/${partner.sales_partner_id}/links/${linkId}/revoke`);
     if (!res.ok) {
       setError(tr(partnerErrorKey(res.detail)));
@@ -287,7 +319,7 @@ function PartnerLinks({
             {tr("partners.link.new")}
           </Button>
           {live && !url && (
-            <Button size="sm" variant="ghost" onClick={() => revoke(live.link_id)}>
+            <Button size="sm" variant="ghost" onClick={() => void revoke(purpose, live.link_id)}>
               {tr("partners.link.revoke")}
             </Button>
           )}
@@ -297,6 +329,7 @@ function PartnerLinks({
   };
 
   return (
+    <>
     <Modal open onClose={onClose} title={`${tr("partners.links")}: ${partner.name}`} testId="partner-links-modal">
       <div style={{ display: "grid", gap: 18 }}>
         {block("intake")}
@@ -308,5 +341,7 @@ function PartnerLinks({
         )}
       </div>
     </Modal>
+    {dialog}
+    </>
   );
 }

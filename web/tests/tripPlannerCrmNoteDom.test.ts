@@ -3,6 +3,7 @@
 // CRM agency yet (S285: crm.core, no agency, leads skipped), CIS answers effective_channel = the stored route, and the
 // section says the CRM is not taking planner leads instead of "Leads go to your CRM". Invented names only.
 import { act, createElement } from "react";
+import { ToastProvider } from "@/app/_kit";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MESSAGES } from "@/lib/i18n";
@@ -43,9 +44,9 @@ async function mount(p: PlannerPage, lang: "en" | "vi"): Promise<HTMLElement> {
   await act(async () => {
     const root = createRoot(el);
     roots.push(root);
-    root.render(createElement(TripPlannerModuleView, { page: p, leads: null, owner: true, lang, locale: "en-GB",
+    root.render(createElement(ToastProvider, null, createElement(TripPlannerModuleView, { page: p, leads: null, owner: true, lang, locale: "en-GB",
                                                        send: (async () => ({ ok: true, status: 200 })) as never,
-                                                       onRefresh: () => {} }));
+                                                       onRefresh: () => {} })));
   });
   return el;
 }

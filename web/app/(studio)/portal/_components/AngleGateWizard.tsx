@@ -75,6 +75,8 @@ import { CtaReviewNotice, ctaWarningFrom, useCtaReviewCheck, type CtaWarning } f
 import { channelName, humanizeKey } from "./channelLabels";
 import { atomReplacedNote, type AtomReplacement } from "@/lib/studio/myContent";
 import { detailOf } from "./studioError";
+import { STUDIO_CONFIRM_MESSAGES } from "./confirm.messages";
+import { useConfirm } from "@/components/useConfirm";
 import { WizardRefusal, refusalFromResponse, refusalOf, type Refusal } from "./wizardRefusal";
 
 /** AA-668 — the goal's name from the 8-value list (`GET /v1/angle-gate/goals`), never its key:
@@ -323,7 +325,9 @@ export default function AngleGateWizard({ requestId, embedded = false, onPieceCh
 }) {
   const router = useRouter();
   const t = useT(ANGLE_MESSAGES);
+  const c = useT(STUDIO_CONFIRM_MESSAGES);
   const lang = useLang();
+  const { confirm, dialog } = useConfirm();
 
   const [goals, setGoals] = useState<Goal[]>([]);
   // AA-522 — only gates the initial paint while a requestId is actually being resolved; with
@@ -598,15 +602,17 @@ export default function AngleGateWizard({ requestId, embedded = false, onPieceCh
   // Subject from the Slate to start again). The Writer panel (embedded, AA-668) has no such
   // button: closing the panel is the way out. Confirms before wiping real progress (a goal
   // already submitted means at least one real LLM call happened).
-  const reset = useCallback(() => {
-    if (req && !window.confirm(t("startOverConfirm"))) return;
+  // AA-1218: the kit confirm instead of the browser's window.confirm.
+  const reset = useCallback(async () => {
+    const ask = { title: c("startOverTitle"), body: t("startOverConfirm"), confirmLabel: c("startOverAction"), destructive: true, testId: "start-over-confirm" };
+    if (req && (await confirm(ask)) === null) return;
     stopPolling();
     setReq(null); setSelectedGoal(""); setError(null);
     setPiece(null); setWriteError(null); setNeedsCtaInput(false); setCtaInput("");
     setReopenError(null); setShowDonePopup(false); setWriteCtaWarning(null);
     resolvedWriteStepFor.current = null;
     router.push("/portal/create/write");
-  }, [req, stopPolling, router, t]);
+  }, [req, stopPolling, router, t, c, confirm]);
 
   if (initialLoading) return <LoadingScreen message={t("loading")} />;
 
@@ -637,7 +643,7 @@ export default function AngleGateWizard({ requestId, embedded = false, onPieceCh
       {req && (
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", borderBottom: `1px solid ${K.line2}` }}>
           <Stepper step={step} canChangeAngle={req.status === "approved" && !replaced} onChangeAngle={changeAngle} />
-          {!embedded && <Button variant="ghost" size="sm" onClick={reset}><RotateCcw size={12} /> {t("startOver")}</Button>}
+          {!embedded && <Button variant="ghost" size="sm" onClick={() => void reset()}><RotateCcw size={12} /> {t("startOver")}</Button>}
         </div>
       )}
 
@@ -860,6 +866,7 @@ export default function AngleGateWizard({ requestId, embedded = false, onPieceCh
           onOpenInMyContent={() => router.push(`/portal/content?piece=${piece.piece_id}`)}
         />
       )}
+      {dialog}
     </div>
   );
 }

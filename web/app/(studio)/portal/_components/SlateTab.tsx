@@ -74,6 +74,8 @@ type SlateT = Translator<typeof SLATE_MESSAGES.en>;
 import type { ContentPiece } from "./AngleGateWizard";
 import { WriterPanel, useWriteWatcher, watchPiece, type WriterTarget } from "./WriterPanel";
 import { plainError } from "./studioError";
+import { STUDIO_CONFIRM_MESSAGES } from "./confirm.messages";
+import { useConfirm } from "@/components/useConfirm";
 import { BlogTopicsNote } from "./BlogTopicsNote";
 import type { BlogTopics } from "@/lib/studio/blogTopics";
 import { countryNames } from "@/lib/studio/brandMarkets";
@@ -507,6 +509,8 @@ function SubjectRow({ subject, onPicked, writer }: {
   const [pickError, setPickError] = useState<string | null>(null);
   const [cutting, setCutting] = useState(false);
   const [cutError, setCutError] = useState<string | null>(null);
+  const c = useT(STUDIO_CONFIRM_MESSAGES);
+  const { confirm, dialog } = useConfirm();
 
   const title = subjectTitle(subject, t);
   const demand = demandText(subject.cleared_bar_reason, t, lang);
@@ -554,8 +558,16 @@ function SubjectRow({ subject, onPicked, writer }: {
   // AA-556 — one-way action (no "un-cut"), so a confirm dialog gates every call. Disabled while
   // `picking` or `isExpanded` (see file header) — purely to avoid a same-row race that would just
   // 409 harmlessly, not a data-safety guard (the backend already re-checks live DB state).
-  const cut = useCallback(() => {
-    if (!window.confirm(t("skipConfirm"))) return;
+  // AA-1218: the kit confirm (named topic) instead of the browser's window.confirm.
+  const cut = useCallback(async () => {
+    const ok = await confirm({
+      title: c("skipTitle", title),
+      body: t("skipConfirm"),
+      confirmLabel: t("skipTopic"),
+      destructive: true,
+      testId: "skip-topic-confirm",
+    });
+    if (ok === null) return;
     setCutting(true);
     setCutError(null);
     fetch(`/api/tenant/v1/subjects/${subject.subject_id}/cut`, { method: "POST" })
@@ -572,7 +584,7 @@ function SubjectRow({ subject, onPicked, writer }: {
         setCutError(e?.detail ?? t("skipFailed"));
         setCutting(false);
       });
-  }, [subject.subject_id, onPicked, t]);
+  }, [subject.subject_id, onPicked, t, c, title, confirm]);
 
   const stateVariant = subject.state === "proposed" ? "gold"
     : subject.state === "picked" ? "info"
@@ -630,7 +642,7 @@ function SubjectRow({ subject, onPicked, writer }: {
             </Button>
             {/* AA-556 — disabled while picking/isExpanded/cutting: UX polish only (see file
                 header) — the backend already 409s a stale/racing cut safely on its own. */}
-            <Button variant="ghost" size="sm" disabled={picking || isExpanded || cutting} onClick={cut}>
+            <Button variant="ghost" size="sm" disabled={picking || isExpanded || cutting} onClick={() => void cut()}>
               {cutting ? t("skipping") : <><X size={12} /> {t("skipTopic")}</>}
             </Button>
           </div>
@@ -644,6 +656,7 @@ function SubjectRow({ subject, onPicked, writer }: {
           </div>
         )}
       </div>
+      {dialog}
     </div>
   );
 }

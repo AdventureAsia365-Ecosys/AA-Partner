@@ -27,6 +27,8 @@ import {
   type FactForm, type FactKind, type TenantFact, type TenantFactList,
 } from "@/lib/studio/facts";
 import { plainError } from "./studioError";
+import { STUDIO_CONFIRM_MESSAGES } from "./confirm.messages";
+import { useConfirm } from "@/components/useConfirm";
 
 export const BRAND_FACTS_QUERY_KEY = ["brand-facts"] as const;
 
@@ -342,9 +344,22 @@ function EditFact({ fact, own, onClose, onChanged }: {
   const problem = formProblem(form);
   const duplicate = ownOnSubject(own, form, fact.fact_id);
 
-  const close = () => {
+  const c = useT(STUDIO_CONFIRM_MESSAGES);
+  const { confirm, dialog } = useConfirm();
+  // AA-1218: the kit confirm instead of the browser's window.confirm.
+  const close = async () => {
     if (busy) return;
-    if (dirty && typeof window !== "undefined" && !window.confirm(t("unsaved"))) return;
+    if (dirty) {
+      const ok = await confirm({
+        title: c("unsavedTitle"),
+        body: t("unsaved"),
+        confirmLabel: c("unsavedAction"),
+        cancelLabel: t("cancel"),
+        destructive: true,
+        testId: "brand-fact-unsaved-confirm",
+      });
+      if (ok === null) return;
+    }
     onClose();
   };
   const save = async () => {
@@ -372,9 +387,9 @@ function EditFact({ fact, own, onClose, onChanged }: {
 
   return (
     <>
-      <Drawer open onClose={close} title={t("yourFact")} width={560}
+      <Drawer open onClose={() => void close()} title={t("yourFact")} width={560}
         footer={<EditFooter t={t} busy={busy} canSave={locked ? null : dirty && !problem} onDelete={() => setConfirmDelete(true)}
-          onCancel={close} onSave={() => void save()} />}>
+          onCancel={() => void close()} onSave={() => void save()} />}>
         <div data-testid="brand-fact-drawer" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           {fact.expired && (
             <div style={noteStyle}><Badge tone="warning">{t("expired")}</Badge> {t("expiredNote")}</div>
@@ -394,6 +409,7 @@ function EditFact({ fact, own, onClose, onChanged }: {
         onConfirm={() => void remove()} title={t("deleteTitle")} destructive busy={busy} confirmLabel={t("delete")}
         cancelLabel={t("cancel")}
         body={t("deleteBody")} />
+      {dialog}
     </>
   );
 }

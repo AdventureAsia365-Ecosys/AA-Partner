@@ -7,8 +7,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, K, serif } from "@/app/_kit";
+import { Badge, Button, K, serif, useToast } from "@/app/_kit";
 import { DocumentsPanel } from "@/components/clients/DocumentsPanel";
+import { RelationsPanel } from "@/components/clients/RelationsPanel";
 import { RevealField } from "@/components/clients/RevealField";
 import { Panel } from "@/components/PageTitle";
 import { bffSend } from "@/lib/bffClient";
@@ -17,20 +18,17 @@ import {
   MEDICAL,
   MOBILITY,
   PROFILE_CHOICES,
-  RELATION_KINDS,
   REVEAL_FIELDS,
   bandLabel,
   consentLabel,
   label,
   leadSourceLabel,
-  relationLabel,
   roleText,
   type ClientProfile,
   type ProfileChoice,
-  type RelationKind,
 } from "@/lib/clients";
 import type { DateLocale } from "@/lib/dates";
-import { fmt, type Lang, type MessageKey, plural, t } from "@/lib/i18n";
+import { fmt, type Lang, type MessageKey, t } from "@/lib/i18n";
 import type { Role } from "@/lib/nav";
 import { memberLabel, stageLabel, whenLabel, type Member } from "@/lib/pipeline";
 
@@ -76,10 +74,17 @@ export function ClientProfileView({ view, members, role, lang, locale }: { view:
   const [editHealth, setEditHealth] = useState(false);
   const [codes, setCodes] = useState<{ dietary: string[]; mobility: string[]; medical: string[] }>({ dietary: [], mobility: [], medical: [] });
   const [consentNow, setConsentNow] = useState(false);
-  const [relQuery, setRelQuery] = useState("");
-  const [relFound, setRelFound] = useState<{ traveler_id: string; display_name: string }[]>([]);
-  const [relPick, setRelPick] = useState("");
-  const [relKind, setRelKind] = useState<RelationKind>("spouse");
+
+  const toast = useToast();
+
+  // AA-1218: archiving stops every message to the client; it is reversible, so it goes at once with Undo on the toast.
+  async function archive() {
+    if (!(await send("POST", `travelers/${id}/archive`, { reason: "agent" }))) return;
+    toast.success(fmt(t(lang, "client.archivedToast"), { name: traveler.display_name }), {
+      duration: 8000,
+      action: { label: t(lang, "confirm.undo"), onClick: () => void send("POST", `travelers/${id}/unarchive`) },
+    });
+  }
 
   async function send(method: "POST" | "PATCH" | "PUT" | "DELETE", path: string, body?: unknown): Promise<boolean> {
     setBusy(true);
@@ -92,12 +97,6 @@ export function ClientProfileView({ view, members, role, lang, locale }: { view:
     }
     router.refresh();
     return true;
-  }
-
-  async function findRelation() {
-    const res = await bffSend<{ items: { traveler_id: string; display_name: string }[] }>("GET", `travelers?q=${encodeURIComponent(relQuery.trim())}`);
-    setRelFound(res.ok ? res.data.items.filter((i) => i.traveler_id !== id) : []);
-    setRelPick("");
   }
 
   const owner = members.find((m) => m.member_id === traveler.owner_member_id);
@@ -125,11 +124,7 @@ export function ClientProfileView({ view, members, role, lang, locale }: { view:
             <Button
               size="sm"
               variant="ghost"
-              onClick={() =>
-                void (traveler.archived
-                  ? send("POST", `travelers/${id}/unarchive`)
-                  : send("POST", `travelers/${id}/archive`, { reason: "agent" }))
-              }
+              onClick={() => void (traveler.archived ? send("POST", `travelers/${id}/unarchive`) : archive())}
             >
               {t(lang, traveler.archived ? "client.unarchive" : "client.archive")}
             </Button>
@@ -344,70 +339,7 @@ export function ClientProfileView({ view, members, role, lang, locale }: { view:
           )}
         </Panel>
 
-        <Panel title={t(lang, "clients.relations")} testId="client-relations">
-          {view.relations.length === 0 ? (
-            <p style={{ margin: "0 0 10px", fontSize: 13, color: K.muted }}>{t(lang, "clients.noRelations")}</p>
-          ) : (
-            <ul style={{ listStyle: "none", margin: "0 0 12px", padding: 0, display: "grid", gap: 8 }}>
-              {view.relations.map((r) => (
-                <li key={r.relation_id} style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", justifyContent: "space-between", fontSize: 13.5 }}>
-                  <span style={{ minWidth: 0 }}>
-                    <a href={`/clients/${r.traveler_id}`} style={{ color: K.ink, overflowWrap: "anywhere" }}>
-                      {r.display_name}
-                    </a>{" "}
-                    <span style={{ color: K.muted }}>
-                      · {relationLabel(lang, r.kind)}
-                      {r.trips_together ? ` · ${plural(lang, "clients.together", r.trips_together)}` : ""}
-                    </span>
-                  </span>
-                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => void send("DELETE", `travelers/${id}/relations/${r.relation_id}`)}>
-                    {t(lang, "clients.remove")}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <div style={{ display: "grid", gap: 6 }}>
-            <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-              <input aria-label={t(lang, "clients.relationSearch")} placeholder={t(lang, "clients.relationSearch")} value={relQuery} onChange={(e) => setRelQuery(e.target.value)} style={{ ...field, flex: "1 1 200px" }} />
-              <Button size="sm" variant="ghost" disabled={!relQuery.trim()} onClick={() => void findRelation()}>
-                {t(lang, "clients.searchButton")}
-              </Button>
-            </span>
-            {relFound.length > 0 && (
-              <span style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-                <select aria-label={t(lang, "clients.relationSearch")} value={relPick} onChange={(e) => setRelPick(e.target.value)} style={field}>
-                  <option value="">—</option>
-                  {relFound.map((c) => (
-                    <option key={c.traveler_id} value={c.traveler_id}>
-                      {c.display_name}
-                    </option>
-                  ))}
-                </select>
-                <select aria-label={t(lang, "clients.relationKind")} value={relKind} onChange={(e) => setRelKind(e.target.value as RelationKind)} style={field}>
-                  {RELATION_KINDS.map((k) => (
-                    <option key={k} value={k}>
-                      {relationLabel(lang, k)}
-                    </option>
-                  ))}
-                </select>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={!relPick || busy}
-                  onClick={async () => {
-                    if (await send("POST", `travelers/${id}/relations`, { to_traveler_id: relPick, kind: relKind })) {
-                      setRelFound([]);
-                      setRelQuery("");
-                    }
-                  }}
-                >
-                  {t(lang, "clients.addRelation")}
-                </Button>
-              </span>
-            )}
-          </div>
-        </Panel>
+        <RelationsPanel travelerId={id} relations={view.relations} lang={lang} />
 
         <Panel title={t(lang, "clients.tripsTitle")} testId="client-trips">
           {view.trips.length === 0 ? (

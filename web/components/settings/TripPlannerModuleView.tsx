@@ -10,7 +10,7 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useState } from "react";
-import { Badge, Button, ConfirmModal, DataTable, EmptyState, Field, Input, K, KpiTile, Radio, Section, Select, useHydrated } from "@/app/_kit";
+import { Badge, Button, ConfirmModal, DataTable, EmptyState, Field, Input, K, KpiTile, Radio, Section, Select, useHydrated, useToast } from "@/app/_kit";
 import { bffSend, type BffResult } from "@/lib/bffClient";
 import { type DateLocale, formatDate } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -228,17 +228,33 @@ function LookSection({ site, owner, lang, onSaved }: { site: TripPlannerModule; 
   const [msg, setMsg] = useState<Msg>(null);
   const tr = (key: MessageKey) => t(lang, key);
 
-  async function save(theme: Record<string, string>) {
+  const toast = useToast();
+
+  async function save(theme: Record<string, string>): Promise<boolean> {
     setBusy(true);
     setMsg(null);
     const res = await send("PUT", "trip-planner/appearance", { theme, locale });
     setBusy(false);
     if (!res.ok) {
       if (!res.redirecting) setMsg({ tone: "danger", text: tr(refusalKey(res.detail)) });
-      return;
+      return false;
     }
     setMsg({ tone: "success", text: tr("tp.look.saved") });
     onSaved();
+    return true;
+  }
+
+  // AA-1218: "Use the default colours" saves at once (the public planner changes), so the toast offers Undo: the
+  // colours saved before the reset go back.
+  async function reset() {
+    const before = { ...colours };
+    const previous = themeToSend(site.theme, before);
+    setColours({});
+    if (!(await save({}))) return;
+    toast.success(tr("tp.look.resetDone"), {
+      duration: 8000,
+      action: { label: tr("confirm.undo"), onClick: () => { setColours(before); void save(previous); } },
+    });
   }
 
   const bad = EDITED_TOKENS.some((k) => (colours[k] ?? "") !== "" && !/^#[0-9a-fA-F]{6}$/.test(colours[k] ?? ""));
@@ -268,7 +284,7 @@ function LookSection({ site, owner, lang, onSaved }: { site: TripPlannerModule; 
               {busy ? tr("tp.saving") : tr("tp.save")}
             </Button>
             <Button variant="secondary" size="sm" disabled={!hydrated || busy}
-                    onClick={() => { setColours({}); void save({}); }}>
+                    onClick={() => void reset()}>
               {tr("tp.look.reset")}
             </Button>
           </span>

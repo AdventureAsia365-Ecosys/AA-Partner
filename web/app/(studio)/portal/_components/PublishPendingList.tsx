@@ -26,6 +26,8 @@ import { PUBLISH_LOG_QUERY_KEY, channelName } from "./PublishedList";
 import { channelName as channelLabel } from "./channelLabels";
 import { AiNotice, Button, EmptyState, K, sans, useFormat, useLang, useT, type Translator } from "@/app/_kit";
 import { PUBLISH_MESSAGES } from "./publish.messages";
+import { STUDIO_CONFIRM_MESSAGES } from "./confirm.messages";
+import { useConfirm } from "@/components/useConfirm";
 import { StudioError } from "./studioError";
 import { finalCheckRefusal, publishRequestInit } from "@/lib/studio/publishCheck";
 import {
@@ -73,6 +75,27 @@ export function PublishPendingList({ connected, reloadSignal = 0 }: {
   const [pieces, setPieces] = useState<PendingPiece[] | null>(null);
   const [publishingId, setPublishingId] = useState<string | null>(null);
   const [results, setResults] = useState<Record<string, PublishResult>>({});
+  const c = useT(STUDIO_CONFIRM_MESSAGES);
+  const { confirm, dialog } = useConfirm();
+
+  // AA-1218: a post goes to a public site and can be seen and shared before an unpublish, so Publish (and the owner's
+  // "Publish anyway") names the post and the channel and waits for a confirm, like Unpublish does.
+  async function confirmPublish(p: PendingPiece, publishAnyway = false) {
+    const channel = channelLabel(p.channel, lang);
+    const ok = await confirm({
+      title: c("publishTitle", p.title, channel),
+      body: publishAnyway ? (
+        <>
+          <span style={{ display: "block" }}>{c("publishAnywayBody")}</span>
+          <span style={{ display: "block", marginTop: 6 }}>{c("publishBody", channel)}</span>
+        </>
+      ) : c("publishBody", channel),
+      confirmLabel: publishAnyway ? t("publishAnyway") : c("publishAction"),
+      destructive: publishAnyway,
+      testId: "publish-confirm",
+    });
+    if (ok !== null) await handlePublish(p.piece_id, publishAnyway);
+  }
 
   const load = useCallback(() => {
     fetch("/api/tenant/v1/publish-log/pending")
@@ -195,7 +218,7 @@ export function PublishPendingList({ connected, reloadSignal = 0 }: {
                   ) : channelConnected ? (
                     <Button
                       size="sm" variant="primary"
-                      onClick={() => handlePublish(p.piece_id)}
+                      onClick={() => void confirmPublish(p)}
                       disabled={busy}
                       style={{ flexShrink: 0 }}
                     >
@@ -225,7 +248,7 @@ export function PublishPendingList({ connected, reloadSignal = 0 }: {
                     {/* AA-1088: only the account owner, only after the final-read refusal */}
                     {result.can_publish_anyway && channelConnected && !workClosed(p) && (
                       <span data-testid="publish-anyway" style={{ flexShrink: 0 }}>
-                        <Button size="sm" variant="secondary" disabled={busy} onClick={() => handlePublish(p.piece_id, true)}>
+                        <Button size="sm" variant="secondary" disabled={busy} onClick={() => void confirmPublish(p, true)}>
                           {t("publishAnyway")}
                         </Button>
                       </span>
@@ -237,6 +260,7 @@ export function PublishPendingList({ connected, reloadSignal = 0 }: {
           })}
         </div>
       )}
+      {dialog}
     </Card>
   );
 }

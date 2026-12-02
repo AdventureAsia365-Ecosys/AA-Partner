@@ -90,6 +90,14 @@ async function click(el: HTMLElement | null) {
   await act(async () => { el!.click(); await new Promise((r) => setTimeout(r, 20)); });
 }
 
+/** AA-1218: the action waits for the kit confirm; press its action button (the last one of the dialog). */
+async function confirmed(q: (s: string) => HTMLElement | null, testId: string) {
+  const dialog = q(`[data-testid=${testId}]`);
+  expect(dialog).not.toBeNull();
+  const buttons = [...dialog!.querySelectorAll("button")];
+  await click(buttons[buttons.length - 1]);
+}
+
 async function type(el: HTMLElement | null, value: string) {
   expect(el).not.toBeNull();
   const input = el as HTMLInputElement;
@@ -118,6 +126,7 @@ describe("Publish › Posts about tours no longer offered", () => {
     expect(text()).toContain("Edit or remove this post on Facebook.");
     expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
     await click(q("[data-testid=move-to-draft-button-p-1]"));
+    await confirmed(q, "move-to-draft-confirm");
     expect(calls.filter((c) => c.method === "POST").map((c) => c.url))
       .toEqual(["/api/tenant/v1/publish-log/p-1/move-to-draft"]);
     expect(text()).toContain("The page is now a draft on WordPress.");
@@ -136,6 +145,7 @@ describe("Publish › Posts about tours no longer offered", () => {
     });
     const { q, text } = await mount(createElement(RetiredPagesList));
     await click(q("[data-testid=move-to-draft-button-p-1]"));
+    await confirmed(q, "move-to-draft-confirm");
     expect(text()).toContain("back on sale");
   });
 
@@ -156,7 +166,7 @@ describe("Bell › pages about a tour no longer offered", () => {
     is_read: false, created_at: null, pages: [{ publish_id: "p-1", url: WP.external_url, draft_on: null }],
   };
 
-  it("offers the three choices, never says AA changes the site, and drafts with one click", async () => {
+  it("offers the three choices, never says AA changes the site, and drafts after the confirm", async () => {
     const calls = stubApi({ [MOVE]: () => Response.json(result({ outcome: "already_drafted", replayed: true })) });
     const { q, text } = await mount(createElement(ReviewPagesNote, { note }));
     expect(text()).toContain("still online");
@@ -165,6 +175,10 @@ describe("Bell › pages about a tour no longer offered", () => {
     expect(q("a")?.getAttribute("href")).toBe("/portal/content/publish#retired-pages");
     expect(calls).toHaveLength(0);
     await click(q("[data-testid=bell-move-to-draft-button-p-1]"));
+    // AA-1218: the bell asks like the Publish page (the dialog is portalled to the body).
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
+    expect(text()).toContain(`Move "${WP.external_url}" to draft?`);
+    await confirmed((s) => document.querySelector(s), "bell-move-to-draft-confirm");
     expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
     expect(q("[data-testid=bell-move-to-draft-button-p-1]")).toBeNull();
     expect(q("[data-testid=bell-review-result-p-1]")?.textContent).toBe("The page is already a draft on WordPress.");

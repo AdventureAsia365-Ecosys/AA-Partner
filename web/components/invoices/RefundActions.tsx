@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Badge, Button, Field, Input, K, Select, useHydrated } from "@/app/_kit";
 import { DateInput } from "@/components/DateInput";
+import { useConfirm } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -34,9 +35,25 @@ export function RefundActions({
   const tr = (key: string) => t(lang, key as MessageKey);
   const step = readOnly ? null : refundStep(refund, role);
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState("");
   const [executing, setExecuting] = useState(false);
   const [method, setMethod] = useState("bank_transfer");
+  const { confirm, dialog } = useConfirm();
+  const amount = formatAmount(refund.amount, refund.currency, locale);
+
+  // AA-1218: a refund decision names the amount and waits for a confirm; a rejection needs its reason (it becomes the
+  // decision note the requester reads).
+  async function decide(kind: "approve" | "reject") {
+    const reason = await confirm({
+      title: fmt(tr(kind === "approve" ? "refund.confirmApproveTitle" : "refund.confirmRejectTitle"), { amount }),
+      body: tr(kind === "approve" ? "refund.confirmApproveBody" : "refund.confirmRejectBody"),
+      confirmLabel: tr(kind === "approve" ? "refund.approve" : "refund.reject"),
+      destructive: kind === "reject",
+      reason: { label: tr(kind === "approve" ? "refund.noteLabel" : "refund.rejectReasonLabel"), required: kind === "reject", maxLength: 500 },
+      testId: `refund-${kind}-confirm`,
+    });
+    if (reason === null) return;
+    await send(kind, { note: reason || null }, kind === "approve" ? "refund.approved" : "refund.rejected");
+  }
 
   async function send(path: string, body: unknown, done: string) {
     setBusy(true);
@@ -68,14 +85,11 @@ export function RefundActions({
       </div>
       {refund.decision_note && <span style={{ color: K.muted, fontSize: 12.5 }}>{fmt(tr("refund.note"), { note: refund.decision_note })}</span>}
       {step === "decide" && (
-        <div style={{ display: "flex", gap: 8, alignItems: "end", flexWrap: "wrap" }}>
-          <Field label={tr("refund.noteLabel")} style={{ flex: "1 1 200px", minWidth: 0 }}>
-            <Input size="sm" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
-          </Field>
-          <Button size="sm" disabled={!hydrated || busy} onClick={() => send("approve", { note: note.trim() || null }, "refund.approved")}>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <Button size="sm" disabled={!hydrated || busy} onClick={() => void decide("approve")}>
             {tr("refund.approve")}
           </Button>
-          <Button size="sm" variant="ghost" disabled={!hydrated || busy} onClick={() => send("reject", { note: note.trim() || null }, "refund.rejected")}>
+          <Button size="sm" variant="ghost" disabled={!hydrated || busy} onClick={() => void decide("reject")}>
             {tr("refund.reject")}
           </Button>
         </div>
@@ -117,6 +131,7 @@ export function RefundActions({
           </div>
         </form>
       )}
+      {dialog}
     </div>
   );
 }

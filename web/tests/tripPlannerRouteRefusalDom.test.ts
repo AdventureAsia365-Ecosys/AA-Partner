@@ -4,6 +4,7 @@
 // is not on screen: the section then shows the reason as its message, naming the hidden field. A refusal of the field
 // on screen stays under that field. Invented names only.
 import { act, createElement } from "react";
+import { ToastProvider } from "@/app/_kit";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fmt, MESSAGES } from "@/lib/i18n";
@@ -56,8 +57,8 @@ async function mount(p: PlannerPage, detail: string): Promise<{ el: HTMLElement;
   await act(async () => {
     const root = createRoot(el);
     roots.push(root);
-    root.render(createElement(TripPlannerModuleView, { page: p, leads: null, owner: true, lang: "en", locale: "en-GB",
-                                                       send: send as never, onRefresh: () => {} }));
+    root.render(createElement(ToastProvider, null, createElement(TripPlannerModuleView, { page: p, leads: null, owner: true, lang: "en", locale: "en-GB",
+                                                       send: send as never, onRefresh: () => {} })));
   });
   return { el, sent };
 }
