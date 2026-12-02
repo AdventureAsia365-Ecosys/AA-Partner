@@ -141,12 +141,16 @@ describe("Bell › restore notice with drafted pages", () => {
     pages: [{ publish_id: "p-1", url: PAGE.external_url }],
   };
 
-  it("puts the page back from the bell with one click, then shows the outcome instead of the button", async () => {
+  it("puts the page back from the bell after the confirm, then shows the outcome instead of the button", async () => {
     const calls = stubApi([], () => Response.json(result({ outcome: "already_online", replayed: true })));
     const { q, text } = await mount(createElement(PutBackNote, { note }));
     expect(text()).toContain(PAGE.external_url);
     expect(q("a")?.getAttribute("href")).toBe("/portal/content/publish#put-back");
     await click(q("[data-testid=bell-put-back-button-p-1]"));
+    // AA-1218: the bell asks like the Publish page (the dialog is portalled to the body).
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
+    expect(text()).toContain(`Put "${PAGE.external_url}" back online?`);
+    await confirmed((s) => document.querySelector(s), "bell-put-back-confirm");
     expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
     expect(q("[data-testid=bell-put-back-button-p-1]")).toBeNull();
     expect(q("[data-testid=bell-put-back-result-p-1]")?.textContent).toBe("The page was already online on WordPress.");

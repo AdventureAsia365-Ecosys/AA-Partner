@@ -15,7 +15,12 @@
 // WordPress pages about it stay online) lists each page with its own "Move to draft" button (retiredPagesApi.ts), in the
 // UI language; nothing changes on the site until the agency clicks, unless it turned automatic drafts on (a page then
 // shows its draft date). The same pages are on Publish (RetiredPagesList, #retired-pages).
-import { useEffect, useRef, useState } from "react";
+// AA-1218 follow-up: both bell buttons change a public website at once, so each waits for the same confirm as the
+// Publish page (components/useConfirm, the studio's confirm messages), naming the page; Cancel sends nothing. The
+// dialog is portalled to document.body (the panel sits in the sticky topbar's stacking context), and a mousedown while
+// a dialog is open does not count as a click outside the panel, so the panel and the note stay open behind the confirm.
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Bell, Check, FileDown, X, RefreshCw, RotateCcw, UploadCloud } from "lucide-react";
@@ -26,6 +31,8 @@ import { PUT_BACK_ANCHOR, PUT_BACK_QUERY_KEY, isOnline, outcomeText, putBack, ty
 import { RETIRED_PAGES_MESSAGES } from "./retiredPages.messages";
 import { RETIRED_PAGES_ANCHOR, RETIRED_PAGES_QUERY_KEY, moveOutcomeText, moveToDraft } from "./retiredPagesApi";
 import { plainError } from "./studioError";
+import { STUDIO_CONFIRM_MESSAGES } from "./confirm.messages";
+import { useConfirm } from "@/components/useConfirm";
 import { fmtDateTime } from "@/lib/studio/format";
 import { ADD_ONS_PATH, PLAN_PATH } from "@/lib/apps";
 import { resetsOnLabel } from "./AllowanceHeld";
@@ -113,16 +120,36 @@ export function AllowanceNote({ note, onNavigate }: { note: TenantNotification; 
 }
 const PAGES_TO_REVIEW = "tour.pages_to_review";
 
-/** One restore notice with drafted pages: the sentence, then each page with "Put back online" (one click, one call). */
+/** The confirm dialog above everything (the bell panel lives in the topbar's stacking context). */
+function portalled(dialog: ReactNode): ReactNode {
+  return typeof document === "undefined" ? null : createPortal(dialog, document.body);
+}
+
+/** How a confirm names a bell page: its address, else the tour, else the notice title. */
+function pageName(url: string | null, note: TenantNotification): string {
+  return url || note.tour_name || note.title;
+}
+
+/** One restore notice with drafted pages: the sentence, then each page with "Put back online" (a confirm, then one call). */
 export function PutBackNote({ note, onNavigate }: { note: TenantNotification; onNavigate?: () => void }) {
   const t = useT(PUT_BACK_MESSAGES);
   const lang = useLang();
   const qc = useQueryClient();
   const [done, setDone] = useState<Record<string, { text: string; ok: boolean }>>({});
   const [busy, setBusy] = useState<string | null>(null);
+  const c = useT(STUDIO_CONFIRM_MESSAGES);
+  const { confirm, dialog } = useConfirm();
 
-  async function click(publishId: string) {
+  async function click(publishId: string, url: string | null) {
     if (busy) return;
+    // AA-1218: the page goes live on the agency's site at once, so it waits for the same confirm as Publish.
+    const ok = await confirm({
+      title: c("putBackTitle", pageName(url, note)),
+      body: c("putBackBody"),
+      confirmLabel: t("putBack"),
+      testId: "bell-put-back-confirm",
+    });
+    if (ok === null) return;
     setBusy(publishId);
     try {
       const r: PutBackResult = await putBack(publishId);
@@ -157,7 +184,7 @@ export function PutBackNote({ note, onNavigate }: { note: TenantNotification; on
                 <span data-testid={`bell-put-back-result-${p.publish_id}`}
                   style={{ fontSize: 11.5, color: result.ok ? K.success : K.muted, flex: "1 1 100%" }}>{result.text}</span>
               ) : (
-                <Button size="sm" variant="primary" disabled={!!busy} onClick={() => click(p.publish_id)}
+                <Button size="sm" variant="primary" disabled={!!busy} onClick={() => click(p.publish_id, p.url)}
                   testId={`bell-put-back-button-${p.publish_id}`} style={{ whiteSpace: "nowrap" }}>
                   {busy === p.publish_id ? t("puttingBack") : t("putBack")}
                 </Button>
@@ -166,12 +193,13 @@ export function PutBackNote({ note, onNavigate }: { note: TenantNotification; on
           );
         })}
       </span>
+      {portalled(dialog)}
     </div>
   );
 }
 
 /** S276: a retirement notice with live WordPress pages: the sentence in the UI language, then each page with "Move to
- *  draft" (one click, one call). Nothing changes on the site before the click. */
+ *  draft" (a confirm, then one call). Nothing changes on the site before the confirm. */
 export function ReviewPagesNote({ note, onNavigate }: { note: TenantNotification; onNavigate?: () => void }) {
   const t = useT(RETIRED_PAGES_MESSAGES);
   const lang = useLang();
@@ -179,9 +207,20 @@ export function ReviewPagesNote({ note, onNavigate }: { note: TenantNotification
   const [done, setDone] = useState<Record<string, { text: string; ok: boolean }>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const pages = note.pages ?? [];
+  const c = useT(STUDIO_CONFIRM_MESSAGES);
+  const { confirm, dialog } = useConfirm();
 
-  async function click(publishId: string) {
+  async function click(publishId: string, url: string | null) {
     if (busy) return;
+    // AA-1218: the page leaves the agency's site at once, so it waits for the same confirm as Publish.
+    const ok = await confirm({
+      title: c("moveTitle", pageName(url, note)),
+      body: c("moveBody"),
+      confirmLabel: t("moveToDraft"),
+      destructive: true,
+      testId: "bell-move-to-draft-confirm",
+    });
+    if (ok === null) return;
     setBusy(publishId);
     try {
       const r = await moveToDraft(publishId);
@@ -219,7 +258,7 @@ export function ReviewPagesNote({ note, onNavigate }: { note: TenantNotification
                 <span data-testid={`bell-review-result-${p.publish_id}`}
                   style={{ fontSize: 11.5, color: result.ok ? K.success : K.muted, flex: "1 1 100%" }}>{result.text}</span>
               ) : (
-                <Button size="sm" variant="secondary" disabled={!!busy} onClick={() => click(p.publish_id)}
+                <Button size="sm" variant="secondary" disabled={!!busy} onClick={() => click(p.publish_id, p.url)}
                   testId={`bell-move-to-draft-button-${p.publish_id}`} style={{ whiteSpace: "nowrap" }}>
                   <FileDown size={12} /> {busy === p.publish_id ? t("moving") : t("moveToDraft")}
                 </Button>
@@ -228,6 +267,7 @@ export function ReviewPagesNote({ note, onNavigate }: { note: TenantNotification
           );
         })}
       </span>
+      {portalled(dialog)}
     </div>
   );
 }
@@ -241,7 +281,12 @@ export default function NotificationsBell({ activity }: { activity: Activity[] }
 
   useEffect(() => {
     if (!open) return;
-    const onDown = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    const onDown = (e: MouseEvent) => {
+      // AA-1218: while a confirm opened from a note is up (portalled to body), a click on it or on its backdrop answers
+      // the confirm only: the panel and the note stay open behind it.
+      if (document.querySelector('[aria-modal="true"]')) return;
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
