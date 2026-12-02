@@ -2218,7 +2218,9 @@ code in `app/ops_release/` (`build.py`, `service.py`, `job.py`, `staff.py`). Imp
   `GET .../ops-release/manifest?fields=` (CSV text of `name, age_band, dietary, mobility, arrival_flight,
   departure_flight`, default the first four, the watermark on every row, formula-safe cells; one
   `crm.supplier_manifest_export` record and one `ops_manifest_export` event; the file is never stored). **Fix B3**: no
-  incident flag here; the board and the release carry `incident_admin_url` = `<BOOKING_ADMIN_URL>/b2b-desk`.
+  incident flag here; the board and the release carry `incident_admin_url` = `<BOOKING_ADMIN_URL>/b2b-desk`
+  and (AA-1220) `departures_admin_url` = `<BOOKING_ADMIN_URL>/departures` (a departure opens with `?departure=<id>`);
+  the board names a trip by `tour_title` (its confirmed AA line, no personal data).
 - **Staff web screen (AA-1019)**: `/staff/ops` (board, window 14 / 30 / 60 / 120 days, the Booking incident admin link)
   and `/staff/ops/<agency>/<trip>` (one release: every render is one counted view; the manifest download with column
   picks), section "AA staff console". Not built: paid paging (SMS / WhatsApp) to AA ops.

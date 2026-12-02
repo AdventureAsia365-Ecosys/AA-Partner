@@ -32,7 +32,8 @@
 // (<SlateTab/> itself calls GET /v1/slate + POST /v1/subjects/{id}/pick — see that file.)
 
 import { useState, useCallback } from "react";
-import { Badge, Button, K, Section, mono, useT } from "@/app/_kit";
+import { Badge, Button, K, Section, useT } from "@/app/_kit";
+import { tourNames } from "@/lib/studio/tourNames";
 import { PLANNING_MESSAGES } from "./writer.messages";
 // AA-511 — the Slate replaces SlotPickerPanel.tsx (Weekly Slots) on this render path. The old
 // component/file is deliberately left in place, unused, per the epic's own "giữ code cũ, chỉ
@@ -105,6 +106,13 @@ export default function PlanningTab({ kind = "social" }: { kind?: "social" | "ar
   );
 }
 
+function TourList({ ids, scores }: { ids: string[]; scores: TripScore[] }) {
+  const t = useT(PLANNING_MESSAGES);
+  const { names, unnamed } = tourNames(ids, scores ?? []);
+  const parts = unnamed ? [...names, t("otherTours", unnamed)] : names;
+  return <span style={{ marginLeft: 8, color: K.muted, fontSize: 12 }}>{parts.join(", ")}</span>;
+}
+
 function ReallocationSection({ defaultYear, defaultQuarter }: { defaultYear: number; defaultQuarter: number }) {
   const nextQuarter = defaultQuarter === 4 ? 1 : defaultQuarter + 1;
   const nextYear = defaultQuarter === 4 ? defaultYear + 1 : defaultYear;
@@ -154,17 +162,13 @@ function ReallocationSection({ defaultYear, defaultQuarter }: { defaultYear: num
               {suggestion.added.length > 0 && (
                 <div style={{ marginBottom: 8, fontSize: 12.5 }}>
                   <Badge tone="success">{t("add", suggestion.added.length)}</Badge>
-                  <span style={{ marginLeft: 8, color: K.muted, fontFamily: mono, fontSize: 11 }}>
-                    {suggestion.added.join(", ")}
-                  </span>
+                  <TourList ids={suggestion.added} scores={suggestion.plan.trip_scores} />
                 </div>
               )}
               {suggestion.removed.length > 0 && (
                 <div style={{ marginBottom: 12, fontSize: 12.5 }}>
                   <Badge tone="danger">{t("remove", suggestion.removed.length)}</Badge>
-                  <span style={{ marginLeft: 8, color: K.muted, fontFamily: mono, fontSize: 11 }}>
-                    {suggestion.removed.join(", ")}
-                  </span>
+                  <TourList ids={suggestion.removed} scores={suggestion.plan.trip_scores} />
                 </div>
               )}
               <div style={{ display: "flex", gap: 8 }}>

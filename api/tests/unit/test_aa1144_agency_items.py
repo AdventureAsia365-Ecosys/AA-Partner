@@ -177,8 +177,15 @@ async def test_the_staff_board_lists_the_open_requests_of_every_agency(monkeypat
     the context refuses (offboarding, or not synthetic for the Dev E2E identity) is skipped."""
     first, second, gone = uuid.UUID(int=1), uuid.UUID(int=2), uuid.UUID(int=3)
     rows = {
-        first: [_row(check_in=dt.date(2027, 4, 1))],
-        second: [_row(request_id=uuid.UUID(int=52), trip_id=uuid.UUID(int=62), check_in=dt.date(2027, 3, 1))],
+        first: [_row(check_in=dt.date(2027, 4, 1), tour_title=None)],
+        second: [
+            _row(
+                request_id=uuid.UUID(int=52),
+                trip_id=uuid.UUID(int=62),
+                check_in=dt.date(2027, 3, 1),
+                tour_title="River loop 5 days",
+            )
+        ],
     }
     contexts: list[_OpsCtx] = []
 
@@ -206,6 +213,8 @@ async def test_the_staff_board_lists_the_open_requests_of_every_agency(monkeypat
         ("Agency 1", "2027-04-01"),
     ]
     assert board["items"][0]["trip_ref"] == str(uuid.UUID(int=62))[:8]
+    # AA-1220: the AA tour names the trip (a catalogue title); none without a live AA line
+    assert [i["tour_title"] for i in board["items"]] == ["River loop 5 days", None]
     assert [c.audited[0][0] for c in contexts] == ["extra_nights_list", "extra_nights_list"]
 
 

@@ -261,6 +261,7 @@ async def test_done_when_a_confirmed_aa_line_releases_the_trip_to_aa_ops(app_poo
         assert never not in text, never
     assert doc["lines"][0]["departure_id"] == DEP and doc["trip"]["agency_name"] == "Sen Vàng Travel"
     assert got["view_count"] == 1 and got["incident_admin_url"] == "https://bk.example.test/b2b-desk"
+    assert got["departures_admin_url"] == "https://bk.example.test/departures"
     assert ("ops_release_view", "aa_ops", f"ops:{ops.sub}") in await _events(app_pool, s["tenant"], s["trip"])
 
     # The board: no personal data, the departure ids and the purge countdown.
@@ -269,6 +270,9 @@ async def test_done_when_a_confirmed_aa_line_releases_the_trip_to_aa_ops(app_poo
     assert len(mine) == 1 and mine[0]["status"] == "live" and mine[0]["departure_ids"] == [DEP]
     assert mine[0]["days_to_purge"] == (s["end"] + 90 * DAY - s["today"]).days and mine[0]["t21_alerted"]
     assert "Lotus" not in json.dumps(mine) and board["incident_admin_url"] == "https://bk.example.test/b2b-desk"
+    # AA-1220: the board names the trip by its AA tour (the line title), never by the agency's trip title
+    assert mine[0]["tour_title"] == "River loop 5 days" and "river loop" not in json.dumps(mine)
+    assert board["departures_admin_url"] == "https://bk.example.test/departures"
 
     # The minimal manifest: logged with its watermark, the file itself never stored.
     m = await staff.manifest(app_pool, s["keys"], ops, s["tenant"], s["trip"], ["name", "arrival_flight"])

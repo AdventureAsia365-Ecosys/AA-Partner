@@ -143,7 +143,7 @@ async def test_ask_aa_for_extra_nights_reaches_aa_ops(app_pool: asyncpg.Pool) ->
     board = await extra_nights.staff_board(app_pool, _ops())
     mine = [i for i in board["items"] if i["request_id"] == made["request_id"]]
     assert len(mine) == 1 and mine[0]["tenant_id"] == str(s["tenant"]) and mine[0]["trip_ref"] == str(s["trip"])[:8]
-    assert set(mine[0]) >= {"agency_name", "place", "check_in", "nights", "rooms", "adults", "children"}
+    assert set(mine[0]) >= {"agency_name", "place", "check_in", "nights", "rooms", "adults", "children", "tour_title"}
     async with tenant_tx(app_pool, other["who"]["agent"], other["tenant"]) as ctx:
         assert (await extra_nights.list_for_trip(ctx, other["trip"]))["requests"] == []
     # The agent closes it once AA quoted (the AA hotel room is then added from the AA drawer); closed stays closed.

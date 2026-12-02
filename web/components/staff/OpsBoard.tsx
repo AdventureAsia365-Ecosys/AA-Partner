@@ -13,10 +13,12 @@ import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import {
   BOARD_WINDOWS,
+  departureHref,
   missingItems,
   purgeLabel,
   purgeTone,
   releaseHref,
+  tripName,
   type Board,
   type BoardItem,
 } from "@/lib/staffConsole";
@@ -44,14 +46,21 @@ export function OpsBoard({ board, days, lang, locale }: { board: Board; days: nu
         id: "trip",
         header: tr("staff.ops.col.trip"),
         enableSorting: false,
-        cell: ({ row }) =>
-          row.original.status === "live" ? (
-            <Link href={releaseHref(row.original.tenant_id, row.original.trip_id)} prefetch={false} style={{ fontFamily: mono }}>
-              {row.original.trip_ref}
-            </Link>
-          ) : (
-            <span style={{ fontFamily: mono, color: K.muted }}>{row.original.trip_ref}</span>
-          ),
+        // AA-1220: the AA tour and start date name the trip; the short reference is a secondary line
+        cell: ({ row }) => {
+          const r = row.original;
+          const name = tripName({ tour: r.tour_title, start: r.start_date }, (iso) => day(iso)) || tr("staff.trip.unnamed");
+          return (
+            <span style={{ display: "grid", gap: 2 }}>
+              {r.status === "live" ? (
+                <Link href={releaseHref(r.tenant_id, r.trip_id)} prefetch={false}>{name}</Link>
+              ) : (
+                <span style={{ color: K.muted }}>{name}</span>
+              )}
+              <span style={{ fontFamily: mono, fontSize: 11.5, color: K.muted }}>{r.trip_ref}</span>
+            </span>
+          );
+        },
       },
       {
         id: "dates",
@@ -88,9 +97,21 @@ export function OpsBoard({ board, days, lang, locale }: { board: Board; days: nu
         id: "departures",
         header: tr("staff.ops.col.departures"),
         enableSorting: false,
-        cell: ({ row }) => (
-          <span style={{ fontFamily: mono, fontSize: 12, overflowWrap: "anywhere" }}>{row.original.departure_ids.join(", ") || "—"}</span>
-        ),
+        // AA-1220: a count, not a list of ids; the full ids stay in the tooltip, and one departure links to its page in
+        // the Booking admin (several: each one is linked on the trip page)
+        cell: ({ row }) => {
+          const ids = row.original.departure_ids;
+          if (!ids.length) return "—";
+          const label = fmt(tr("staff.ops.departureCount"), { n: ids.length });
+          const href = ids.length === 1 ? departureHref(board.departures_admin_url, ids[0]) : null;
+          return href ? (
+            <a href={href} target="_blank" rel="noopener noreferrer" title={ids[0]} data-testid="staff-ops-departure-link">
+              {label} ↗
+            </a>
+          ) : (
+            <span title={ids.join(", ")}>{label}</span>
+          );
+        },
       },
       {
         id: "deletion",
@@ -128,8 +149,8 @@ export function OpsBoard({ board, days, lang, locale }: { board: Board; days: nu
         },
       },
     ],
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- labels follow lang/locale only
-    [lang, locale],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- labels follow lang/locale; the Booking link its base
+    [lang, locale, board.departures_admin_url],
   );
 
   return (

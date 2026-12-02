@@ -13,7 +13,9 @@ import { ReleaseTravellers } from "@/components/staff/ReleaseTravellers";
 import { formatDate } from "@/lib/dates";
 import { fmt, t } from "@/lib/i18n";
 import { staffCall } from "@/lib/staffApi";
-import { missingItems, refusalKey, releaseHref, uuidParam, type Release } from "@/lib/staffConsole";
+import {
+  departureHref, missingItems, refusalKey, releaseHref, shortRef, tripName, uuidParam, type Release,
+} from "@/lib/staffConsole";
 import { staffContext } from "@/lib/staffContext";
 
 export const dynamic = "force-dynamic";
@@ -63,16 +65,22 @@ export default async function StaffReleasePage({ params }: { params: Promise<{ t
   const r = res.data;
   const doc = r.document;
   const day = (iso: string | null) => (iso ? formatDate(iso.slice(0, 10), locale) : "—");
+  // AA-1220: the trip is named by its AA tour and start date; the id is a secondary reference, never the title
+  const lines = [...doc.lines].sort((a, b) => (a.service_from ?? "9999").localeCompare(b.service_from ?? "9999"));
+  const name = tripName({ tour: lines.find((ln) => ln.title)?.title, start: doc.trip.start_date }, (iso) => day(iso));
   return (
     <div style={{ display: "grid", gap: 16, gridTemplateColumns: "minmax(0, 1fr)" }} data-testid="staff-release">
       {back}
       <PageTitle
-        title={fmt(t(lang, "staff.release.title"), { ref: doc.trip.trip_ref })}
+        title={name || t(lang, "staff.trip.unnamed")}
         subtitle={fmt(t(lang, "staff.release.viewNote"), { n: r.view_count })}
       />
       <Panel title={t(lang, "staff.release.summary")}>
         <div style={{ display: "grid", gap: 6 }}>
           <Row label={t(lang, "staff.release.agency")}>{doc.trip.agency_name ?? "—"}</Row>
+          <Row label={t(lang, "staff.trip.reference")}>
+            <span style={{ fontFamily: mono, fontSize: 12 }} data-testid="staff-release-ref">{doc.trip.trip_ref}</span>
+          </Row>
           <Row label={t(lang, "staff.release.timezone")}>{doc.trip.agency_timezone}</Row>
           <Row label={t(lang, "staff.release.dates")}>
             {day(doc.trip.start_date)} – {day(doc.trip.end_date)}
@@ -93,12 +101,6 @@ export default async function StaffReleasePage({ params }: { params: Promise<{ t
                 </span>
               ))}
             </span>
-          </Row>
-          <Row label={t(lang, "staff.ops.col.departures")}>
-            <span style={{ fontFamily: mono, fontSize: 12 }}>{r.departure_ids.join(", ") || "—"}</span>
-          </Row>
-          <Row label={t(lang, "staff.release.line.booking")}>
-            <span style={{ fontFamily: mono, fontSize: 12 }}>{r.bk_booking_ids.join(", ") || "—"}</span>
           </Row>
           <Row label={t(lang, "staff.ops.col.deletion")}>
             <span data-testid="staff-release-purge">
@@ -121,14 +123,24 @@ export default async function StaffReleasePage({ params }: { params: Promise<{ t
       </Panel>
       <Panel title={t(lang, "staff.release.lines")}>
         <div style={{ display: "grid", gap: 8 }}>
-          {doc.lines.map((ln) => (
-            <div key={ln.booking_line_id} style={{ display: "grid", gap: 2, fontSize: 13 }}>
-              <span style={{ color: K.ink, fontWeight: 600 }}>{ln.title ?? ln.tour_id ?? "—"}</span>
-              <span style={{ color: K.muted, overflowWrap: "anywhere" }}>
-                {t(lang, "staff.release.line.departure")}: <span style={{ fontFamily: mono }}>{ln.departure_id ?? "—"}</span> ·{" "}
-                {t(lang, "staff.release.line.booking")}: <span style={{ fontFamily: mono }}>{ln.bk_booking_id ?? "—"}</span> ·{" "}
+          {lines.map((ln) => (
+            <div key={ln.booking_line_id} style={{ display: "grid", gap: 2, fontSize: 13 }} data-testid="staff-release-line">
+              <span style={{ color: K.ink, fontWeight: 600 }}>{ln.title ?? t(lang, "staff.trip.unnamed")}</span>
+              <span style={{ color: K.body }}>
                 {t(lang, "staff.release.line.service")}: {day(ln.service_from)} – {day(ln.service_to)}
               </span>
+              {/* the references ops paste into the Booking admin: short form shown, the full id in the tooltip */}
+              <span style={{ color: K.muted, fontSize: 12, fontFamily: mono, overflowWrap: "anywhere" }}
+                title={[ln.departure_id, ln.bk_booking_id].filter(Boolean).join(" · ") || undefined}>
+                {fmt(t(lang, "staff.release.line.refs"), { departure: shortRef(ln.departure_id) || "—",
+                  booking: shortRef(ln.bk_booking_id) || "—" })}
+              </span>
+              {departureHref(r.departures_admin_url, ln.departure_id) && (
+                <a href={departureHref(r.departures_admin_url, ln.departure_id) ?? undefined} target="_blank"
+                  rel="noopener noreferrer" style={{ fontSize: 12 }} data-testid="staff-release-departure-link">
+                  {t(lang, "staff.release.line.openDeparture")} ↗
+                </a>
+              )}
             </div>
           ))}
         </div>
