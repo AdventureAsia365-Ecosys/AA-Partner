@@ -26,9 +26,21 @@ KINDS = ("booking_terms", "waiver", "insurance_declination")
 MAX_TEXT = 100_000
 MAX_LABEL = 40
 
+# The list keeps every kind on the page however many versions one kind piles up (S302: the Dev E2E agency drafted
+# more than LIST_CAP booking terms, the old ``ORDER BY kind, created_at DESC LIMIT`` cut off every insurance
+# declination and waiver row, the published ones included, so Settings > Agreements lost the waiver the run had just
+# drafted). The cap picks the published version of each kind first, then the drafts newest first, interleaved across
+# kinds (rank within the kind), then the retired ones the same way; the page order stays kind, newest first.
+LIST_CAP = 100  # technical-constant: response size bound of one Settings > Agreements page (the old LIMIT)
 LIST_SQL = """
-SELECT doc_id, kind, version_label, status, body_text, body_sha256, published_at, updated_at FROM crm.agreement_doc
- WHERE deleted_at IS NULL ORDER BY kind, created_at DESC LIMIT 100
+SELECT doc_id, kind, version_label, status, body_text, body_sha256, published_at, updated_at FROM (
+  SELECT doc_id, kind, version_label, status, body_text, body_sha256, published_at, updated_at, created_at,
+         row_number() OVER (PARTITION BY kind, status = 'retired'
+                            ORDER BY status = 'published' DESC, created_at DESC, doc_id) AS kind_rank
+    FROM crm.agreement_doc WHERE deleted_at IS NULL
+   ORDER BY status = 'retired', kind_rank, kind LIMIT $1
+) listed
+ ORDER BY kind, created_at DESC
 """
 ONE_SQL = "SELECT doc_id, kind, status FROM crm.agreement_doc WHERE doc_id = $1 AND deleted_at IS NULL FOR UPDATE"
 INSERT_SQL = """
@@ -76,7 +88,7 @@ def _view(r: Any) -> dict[str, Any]:
 
 async def list_docs(ctx: TenantContext) -> dict[str, Any]:
     return {
-        "agreements": [_view(r) for r in await ctx.conn.fetch(LIST_SQL)],
+        "agreements": [_view(r) for r in await ctx.conn.fetch(LIST_SQL, LIST_CAP)],
         "merge_fields": [{"name": k, "description": v} for k, v in merge.MERGE_FIELDS.items()],
     }
 
