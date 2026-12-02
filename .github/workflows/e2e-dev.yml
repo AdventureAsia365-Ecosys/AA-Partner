@@ -94,28 +94,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # AA-1196: a merge can deploy the API and the web one after the other. Testing while either still rolls out
-      # meets two builds behind the load balancer (deployment skew, lesson S262), so wait (up to 20 minutes) until no
-      # Deploy Dev / Deploy Web Dev run of main is queued or in progress.
-      - name: Wait for Dev deploys to finish
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          for i in $(seq 1 40); do
-            busy=0
-            for wf in deploy-dev.yml deploy-web-dev.yml; do
-              for st in queued in_progress; do
-                n=$(gh run list --workflow "$wf" --branch main --status "$st" --limit 5 --json databaseId --jq 'length')
-                busy=$((busy + n))
-              done
-            done
-            if [ "$busy" -eq 0 ]; then echo "no Dev deploy rolling"; exit 0; fi
-            echo "a Dev deploy is still rolling ($busy run(s)); waiting 30 s ($i/40)"
-            sleep 30
-          done
-          echo "::warning::a Dev deploy was still rolling after 20 minutes; testing anyway"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22"
@@ -129,6 +107,17 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Type check
         run: npx tsc --noEmit
+      # AA-1196: a merge can deploy the API and the web one after the other. Testing while either still rolls out
+      # meets two builds behind the load balancer (deployment skew, lesson S262), so wait (up to 20 minutes) until no
+      # Deploy Dev / Deploy Web Dev run of main is queued or in progress. S302: the wait sits right before the tests
+      # (after the installs, which took minutes; run 46862351182 started its tests 31 s after a deploy began), and the
+      # Run step checks again after a red result (.github/scripts/dev_deploys.py).
+      - name: Wait for Dev deploys to finish
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 -B .github/scripts/dev_deploys.py wait --attempts 40 --interval 30
       - name: Configure AWS credentials (OIDC, read-only mailbox role)
         uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
         with:
@@ -137,12 +126,34 @@ jobs:
           role-session-name: crm-e2e-dev-${{ github.run_id }}
       - name: Run
         # The partner-pool credentials (owner; optional assistant) reach this step only (never the install steps above).
+        # S302 (run 46862351182): a merge during the run deploys a new build under the tests. After a red result, when a
+        # Dev deploy of main was in flight at any moment since the tests started, wait for it and run the failed tests
+        # once more on the settled build; that second result is the run's result. A red run with no deploy in flight
+        # stays red at once (no blind retry). Exit 2 from the check (gh failed) also keeps the red.
         env:
           E2ECRMPASSWORD: ${{ secrets.E2ECRMPASSWORD }}
           E2ECRMTOTP: ${{ secrets.E2ECRMTOTP }}
           E2ECRMASSISTANTPASSWORD: ${{ secrets.E2ECRMASSISTANTPASSWORD }}
           E2ECRMASSISTANTTOTP: ${{ secrets.E2ECRMASSISTANTTOTP }}
-        run: npx playwright test
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          npx playwright test && exit 0
+          if ! python3 -B ../.github/scripts/dev_deploys.py overlapped --since "$since" > overlap.txt; then
+            echo "red, and no Dev deploy was in flight since $since: a real red"
+            exit 1
+          fi
+          {
+            echo "### A Dev deploy rolled during the tests"
+            echo "The failed tests ran again after it finished (deployment skew, lesson S262):"
+            sed 's/^/- /' overlap.txt
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning::a Dev deploy rolled during the tests; re-running the failed tests on the settled build"
+          cat overlap.txt
+          python3 -B ../.github/scripts/dev_deploys.py wait --attempts 40 --interval 30
+          npx playwright test --last-failed
       # Screenshots only, never the reports (a fill step would name the sign-in code).
       - name: Upload screenshots
         if: always()
