@@ -120,6 +120,16 @@ export function spendBadgeKey(overage: number, bill: QuoteView | null): "include
   return bill ? "noOverage" : "withinPlan";
 }
 
+/** AA-1370 launch pricing: the plan-fee wording of Billing and the Dashboard ("reference price · free at launch"). */
+export function planFeeKey(bill: QuoteView | null): "perMonthLaunch" | "perMonth" {
+  return bill?.launchFree ? "perMonthLaunch" : "perMonth";
+}
+
+/** AA-1370 launch pricing: the "Compare plans" heading names the prices as reference prices. */
+export function comparePlansKey(bill: QuoteView | null): "comparePlansLaunch" | "comparePlans" {
+  return bill?.launchFree ? "comparePlansLaunch" : "comparePlans";
+}
+
 /** Billing's "Amount due so far" note when there is no overage. */
 export function noOverageKey(bill: QuoteView | null): "noOverageBill" | "noOverage" {
   return bill ? "noOverageBill" : "noOverage";

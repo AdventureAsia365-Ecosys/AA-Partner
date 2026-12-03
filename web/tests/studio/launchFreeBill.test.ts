@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { dueSoFar, quoteView, type BillingMoneyRecord } from "@/lib/studio/billingMoney";
 
-const { QuoteCard, QuoteLines } = await import("@/app/(studio)/portal/_components/QuoteCard");
+const { comparePlansKey, planFeeKey, QuoteCard, QuoteLines } = await import("@/app/(studio)/portal/_components/QuoteCard");
 
 const plain = (s: string) => s.replace(/[  ]/g, " ");
 
@@ -47,8 +47,9 @@ describe("launch pricing on the bill", () => {
   });
 
   it("an older CIS without launch_free reads as charged", () => {
-    const { launch_free: _drop, ...older } = launch.quote!;
-    const v = quoteView({ ...launch, quote: { ...older, monthly_total: "349" } })!;
+    const older = { ...launch.quote, monthly_total: "349" };
+    delete older.launch_free;
+    const v = quoteView({ ...launch, quote: older })!;
     expect(v.launchFree).toBe(false);
     expect(v.total).toBe("$349");
   });
@@ -68,6 +69,14 @@ describe("launch pricing on the bill", () => {
     const html = plain(renderToStaticMarkup(createElement(QuoteLines, { quote: quoteView(launch)!, compact: true })));
     expect(html).toContain("Free at launch");
     expect(html).not.toContain("reference prices");
+  });
+
+  it("the plan fee and the plan list say reference price while launch-free", () => {
+    const v = quoteView(launch)!;
+    expect(planFeeKey(v)).toBe("perMonthLaunch");
+    expect(comparePlansKey(v)).toBe("comparePlansLaunch");
+    expect(planFeeKey(null)).toBe("perMonth");
+    expect(comparePlansKey(quoteView({ ...launch, quote: { ...launch.quote, launch_free: false } }))).toBe("comparePlans");
   });
 
   it("the amount due is the AI overage only (the AI budget is unchanged)", () => {
