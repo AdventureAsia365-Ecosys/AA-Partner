@@ -6,20 +6,25 @@
 // the box itself hidden by the print rules). The prices are AA's B2B price for this agency; the page and
 // the API serve them to the owner and the agent only. AA-1188 (D5): the price per person is the twin share, with the
 // single supplement, child and infant prices beside it; a band AA quotes on request reads "On request" (the computed
-// amount kept as a guide); a row with a departure that has its own price says so under its dates.
+// amount kept as a guide); a row with a departure that has its own price says so under its dates. AA-1369 (contract
+// 1.16): each tour says what its price includes under its title ("Includes 4 nights BB, 2 dinners") and "What's
+// included" opens the detail (the boards, the meals, AA's included and not included lists) in a kit Drawer.
 import type { ColumnDef } from "@tanstack/react-table";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, CurrencySelect, DataTable, K } from "@/app/_kit";
+import { Badge, Button, CurrencySelect, DataTable, Drawer, K, TEXT, space } from "@/app/_kit";
 import {
   AA_TARIFF_PATH,
   discountText,
+  hasIncludes,
+  includesText,
   isOnRequest,
   paxBand,
   seasonText,
   tariffFilename,
   tariffOptionalColumns,
   tariffPath,
+  type TariffIncludes,
   type TariffItem,
 } from "@/lib/aaTariff";
 import { bffDownload } from "@/lib/bffClient";
@@ -108,6 +113,7 @@ export function AaTariffTable({
   tableId?: string;
 }) {
   const tr = (key: string) => t(lang, key as MessageKey);
+  const [detail, setDetail] = useState<TariffItem | null>(null);
   const money = (m: { amount: string; currency: string } | null | undefined) => (m ? formatAmount(m.amount, m.currency, locale) : "—");
   const amountOf = (m: { amount: string } | null | undefined) => Number(m?.amount ?? 0);
   const amountCell = (testId: string, m: { amount: string; currency: string } | null | undefined) => (
@@ -130,6 +136,7 @@ export function AaTariffTable({
                 .join(" · ")}
             </span>
           )}
+          <IncludesLine item={row.original} lang={lang} onOpen={() => setDetail(row.original)} />
         </span>
       ),
     },
@@ -243,6 +250,80 @@ export function AaTariffTable({
         emptyTitle={tr("tariff.empty.title")}
         emptyDescription={tr("tariff.empty.body")}
       />
+      {detail && hasIncludes(detail.includes) && (
+        <IncludesDrawer item={detail} includes={detail.includes} lang={lang} onClose={() => setDetail(null)} />
+      )}
     </div>
+  );
+}
+
+/** AA-1369: "Includes 4 nights BB, 2 dinners" under the tour, and the "What's included" button (nothing from an older
+ *  AA without the block). */
+function IncludesLine({ item, lang, onOpen }: { item: TariffItem; lang: Lang; onOpen: () => void }) {
+  if (!hasIncludes(item.includes)) return null;
+  const text = includesText(item.includes, lang);
+  return (
+    <span style={{ ...small, marginTop: space(0.5) }}>
+      {text && (
+        <span data-testid="tariff-includes" style={{ display: "block", color: K.ink }}>
+          {t(lang, "tariff.incl.label")}: {text}
+        </span>
+      )}
+      <span data-print="hide">
+        <Button type="button" size="sm" variant="ghost" onClick={onOpen} testId="tariff-includes-open">
+          {t(lang, "tariff.incl.details")}
+        </Button>
+      </span>
+    </span>
+  );
+}
+
+const listStyle: React.CSSProperties = { margin: 0, marginTop: space(1), paddingLeft: space(4), display: "flex", flexDirection: "column", gap: space(0.5) };
+const headStyle: React.CSSProperties = { ...TEXT.small, margin: 0, marginTop: space(4), fontWeight: 600, color: K.ink };
+
+/** AA-1369: the detail of one tour's price: the hotel nights per board and the meal services that price it, then AA's
+ *  included and not included lists (as AA's tour description words them). */
+function IncludesDrawer({ item, includes, lang, onClose }: { item: TariffItem; includes: TariffIncludes; lang: Lang; onClose: () => void }) {
+  const tr = (key: string) => t(lang, key as MessageKey);
+  const meals = includesText({ ...includes, hotel_nights: [] }, lang);
+  return (
+    <Drawer open onClose={onClose} title={tr("tariff.incl.title")} testId="tariff-includes-drawer" width={460}>
+      <div style={{ ...TEXT.body, color: K.body, overflowWrap: "break-word" }}>
+        <strong style={{ display: "block", color: K.ink }}>{item.title ?? item.source_id}</strong>
+        <p style={headStyle}>{tr("tariff.incl.priced")}</p>
+        {includes.source === "none" ? (
+          <p style={{ margin: 0, marginTop: space(1) }}>{tr("tariff.incl.none")}</p>
+        ) : (
+          <ul style={listStyle} data-testid="tariff-includes-priced">
+            {includes.hotel_nights.map((h) => (
+              <li key={h.meal_plan}>
+                {plural(lang, "tariff.incl.nights", h.nights, { board: h.meal_plan })} · {tr(`tariff.incl.board.${h.meal_plan}`)}
+              </li>
+            ))}
+            {meals && <li>{meals}</li>}
+          </ul>
+        )}
+        {includes.inclusions.length > 0 && (
+          <>
+            <p style={headStyle}>{tr("tariff.incl.included")}</p>
+            <ul style={listStyle} data-testid="tariff-includes-cis">
+              {includes.inclusions.map((line, i) => (
+                <li key={`in-${i}`}>{line}</li>
+              ))}
+            </ul>
+          </>
+        )}
+        {includes.exclusions.length > 0 && (
+          <>
+            <p style={headStyle}>{tr("tariff.incl.excluded")}</p>
+            <ul style={listStyle} data-testid="tariff-excludes-cis">
+              {includes.exclusions.map((line, i) => (
+                <li key={`ex-${i}`}>{line}</li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+    </Drawer>
   );
 }

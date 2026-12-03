@@ -96,7 +96,8 @@ admin at `/admin/docs?path=docs/architecture/diagrams/README.md`.
   AA-1030: `booking.b2b.v1` is consumed up to **1.4** (`GET /tariff`, the agency's AA tariff; section "CRM-19",
   "AA prices"); AA-1152: **1.11** `GET /add-ons` (the "AA add-on" drawer and the planner prices, section "CRM-19");
   AA-1188: **1.12** (the tariff's twin share, availability and coverage fields, `GET /terms` `quote_rules`; "AA prices"
-  and "Booking conditions with AA").
+  and "Booking conditions with AA"); AA-1369: **1.16** `TariffItem.includes` (what an AA tour price includes; "AA
+  prices").
   **Pilot fence** (S298, AA-1054 follow-up, root ADR 0006a A15): the CIS switch `cis.platform.pilot_e2e_fence`, read
   over `catalog.http.v1` **1.6** `GET /catalog/v1/pilot-fence` (`app/auth/pilot_fence.py`: one process cache kept for
   the `cache_s` CIS sends, a failed read retried after 30 s). The class guard refuses a WORKFORCE token of the E2E
@@ -2531,6 +2532,14 @@ hold / feed only, "from"-price warning, AA-aware Lost reasons, outage queue); mi
   `catalog_tours`) and notes under the table say twin share + supplement, the early-booking days and that a departure
   can carry its own price (AA-1356: no group-size note; the band column reads "Travellers (private tour)"). The reader (`contract.tariff`) takes an older answer without these fields
   as before. The page sits in the sidebar's **Money** group ("AA prices", owner and agent, `lib/nav.ts`).
+  AA-1369 (`booking.b2b.v1` 1.16; the business owner's answer of 2026-12-02: an AA tour price includes its hotels and
+  meals and is a reference for the buyer): each row carries `includes` (`app/booking/tariff_includes.py`, no price in
+  it, so no `b2b_*` name; the Content studio's AA prices get it unchanged): the hotel nights per board (RO, BB, HB, FB,
+  AI), the meal services by kind, `source` (`components`, or `none` for a tour AA prices as a whole) and AA's CIS
+  included / not included lines. Read tolerantly: a block that does not read, or an older Booking without it, is
+  `null` and the row shows as before (display text never fails the tariff; a broken price still does). The page shows
+  "Includes: 4 nights BB, 2 dinners" under the tour (worded from the counts in the member's language,
+  `lib/aaTariff.ts includesText`) and "What's included" opens a kit Drawer with the boards, the meals and AA's lists.
 - **Booking conditions with AA** (AA-1188, `booking.b2b.v1` 1.3 `GET /terms` + 1.12 `quote_rules`;
   `app/booking/aa_terms.py`, `contract.partner_terms`): `GET /crm/v1/aa/terms` (every role: no price and no margin;
   membership checked by `tenant_tx`, then Booking live, `Cache-Control: no-store`, no copy kept) answers the deposit %,
