@@ -4,7 +4,8 @@
 // seats above the plan, the founding / combo discount, a free pilot, the monthly total and the yearly price. Before,
 // Billing and the Dashboard showed the amount due next to the plan fee alone ("$409.50" beside "$349 · Within plan").
 // AA-1370 (contract 1.13, launch pricing): `launch_free` shows "Free at launch" under the reference-price lines and a
-// 0 total. `compact` is the Dashboard's short form (lines, discount, total; no heading or yearly line). No quote lines (an
+// 0 total; S303 live check: the row shows the waived amount as a minus ("− $409.50"), so subtotal − discount − waived
+// = total adds up on the page. `compact` is the Dashboard's short form (lines, discount, total; no heading or yearly line). No quote lines (an
 // older CIS): nothing renders and the pages keep the plan fee.
 import { Card } from "@/app/_kit/local/studio/StudioCard";
 import { K, useLang, useT, type Translator } from "@/app/_kit";
@@ -86,7 +87,14 @@ export function QuoteLines({ quote, compact = false }: { quote: QuoteView; compa
         </>
       )}
       {quote.pilotFree && <Row label={t("pilotFree")} amount="" testId="quote-pilot" />}
-      {quote.launchFree && <Row label={t("launchFree")} sub={compact ? undefined : t("launchFreeSub")} amount="" testId="quote-launch" />}
+      {quote.launchFree && (
+        <Row
+          label={t("launchFree")}
+          sub={compact ? undefined : t("launchFreeSub")}
+          amount={quote.launchWaived ? `− ${quote.launchWaived}` : ""}
+          testId="quote-launch"
+        />
+      )}
       <Row label={t("total")} amount={quote.total} strong testId="quote-total" />
     </ul>
   );

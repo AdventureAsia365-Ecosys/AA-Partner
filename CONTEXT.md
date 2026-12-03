@@ -1001,7 +1001,8 @@ original CIS commit). P2a moves the code only:
   billed in now, USD while VND is not enabled, so the studio shows no VND then. AA-1370 (launch pricing, contract
   1.13): while CIS serves the plan fees as reference prices only (`quote.launch_free`, CIS setting
   `cis.billing.plan_fees_mode`), the bill card keeps every line at its reference price, adds a "Free at launch" row
-  and a 0 total with no yearly price, and the plan card, the Dashboard plan fee and "Compare plans" say "reference
+  with the waived amount as a minus (subtotal − discount − waived = the 0 total, S303) and a 0 total with no yearly
+  price, and the plan card, the Dashboard plan fee and "Compare plans" say "reference
   price · free at launch"; any overage CIS reports still counts in the amount due, as before; Activity = kit
   DataTable with server paging over CIS `GET /v1/account/activity` (type and UTC-date filters) and a CSV export of the
   whole filtered set (`GET /v1/account/activity/export`); Integrations = each channel's health and test (Publish only
