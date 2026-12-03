@@ -171,6 +171,20 @@ function RewriteQuota({ note }: { note?: QuotaNote | null }) {
   return <div style={{ flex: "1 0 100%", display: "flex", justifyContent: "flex-end" }}><QuotaLine note={note} /></div>;
 }
 
+/** AA-1372: the "My TripPlanner site" panel for the open version (the detail read when it carries the state, else the
+ *  list row). */
+function VersionSite({ detail, group, body }: { detail: Version; group: Version; body: CatalogDrawerBody }) {
+  return (
+    <SitePanel
+      version={detail.site_state != null ? detail : group}
+      role={body.role ?? null}
+      dirty={body.dirty}
+      deciding={body.deciding ?? null}
+      onDecide={(a) => body.onDecide?.(a)}
+    />
+  );
+}
+
 export function CatalogDrawer(props: CatalogDrawerBody) {
   const { group, saving, saveOk, dirty, exporting, rewriting } = props;
   const t = useT(DRAWER_MESSAGES);
@@ -261,13 +275,7 @@ export function CatalogDrawer(props: CatalogDrawerBody) {
         </div>
 
         {/* AA-1372: where this version stands on the agency's TripPlanner site; approve or reject it here. */}
-        <SitePanel
-          version={detail.site_state != null ? detail : group}
-          role={props.role ?? null}
-          dirty={dirty}
-          deciding={props.deciding ?? null}
-          onDecide={(a) => props.onDecide?.(a)}
-        />
+        <VersionSite detail={detail} group={group} body={props} />
 
         {/* AA-990: AA updated the tour after this version. Informational only; the tenant's text stays as it is. */}
         <MasterNewerNotice
