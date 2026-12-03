@@ -6,11 +6,13 @@
 import { apiGet } from "@/app/_kit";
 
 import type { AiDisclosure, VersionAiMark } from "@/lib/studio/catalogExport";
+import { decisionErrorCode, type SiteDecision, type SiteFields } from "@/lib/studio/siteState";
 
 import type { ServedFields } from "./ServedBadge";
 import { AI_QUOTA_EXHAUSTED, StudioError, allowanceError, factLockedError } from "./studioError";
 
-export interface Version extends ServedFields {
+/** AA-1372: `site_state` / `site_reason` (SiteFields) say where the version stands on the agency's TripPlanner site. */
+export interface Version extends ServedFields, SiteFields {
   id: string;
   version_number: number;
   status: string;
@@ -107,6 +109,18 @@ export async function saveVersionEdit(
   });
   // AA-1144 (D8): CIS keeps the tour facts (days, places, figures, what is or is not included); only the wording changes.
   if (!r.ok) throw factLockedError(r.status, await r.json().catch(() => null)) ?? new StudioError("saveFailed", r.status);
+  return r.json();
+}
+
+/** AA-1372 — approve ("Show on my site") or reject a finished version (PATCH /v1/tours/versions/{id}). CIS answers a
+ *  viewer 403 and an unfinished version 409; both come back as a StudioError in the UI language. */
+export async function decideVersion(versionId: string, action: SiteDecision): Promise<{ status: string; version_id: string }> {
+  const r = await fetch(`/api/tenant/v1/tours/versions/${versionId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action }),
+  });
+  if (!r.ok) throw new StudioError(decisionErrorCode(r.status), r.status);
   return r.json();
 }
 

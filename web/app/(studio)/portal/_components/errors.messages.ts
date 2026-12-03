@@ -28,6 +28,10 @@ export const ERROR_MESSAGES = defineMessages(
     // AA-1144 (D8): CIS 422 fact_locked on an edit of the agency's tour copy
     factLocked:
       "This edit changes a tour fact (days, places, figures or what is or is not included). Only the wording can change: the facts come from Adventure Asia.",
+    // AA-1372: approve / reject of a tour version for the agency's site (CIS 403 studio_role_forbidden, 409 version_not_ready)
+    decisionForbidden: "Only the account owner or an editor can approve or reject text for your site.",
+    versionNotReady: "This version cannot go on your site yet.",
+    decisionFailed: (status: number) => `Could not save your decision (${status})`,
     unknown: "Something went wrong — try again.",
   },
   {
@@ -49,6 +53,9 @@ export const ERROR_MESSAGES = defineMessages(
     rewriteRequestFailed: (status: number) => `Yêu cầu viết lại không thành công (${status})`,
     aiAllowanceUsed:
       "Hạn mức viết bằng AI trong gói của bạn đã dùng hết cho tháng này. Nâng cấp gói để viết tiếp ngay, hoặc chờ đến khi hạn mức được làm mới vào tháng sau.",
+    decisionForbidden: "Chỉ chủ tài khoản hoặc biên tập viên mới duyệt hoặc từ chối được nội dung cho trang của bạn.",
+    versionNotReady: "Phiên bản này chưa thể lên trang của bạn.",
+    decisionFailed: (status: number) => `Không lưu được quyết định của bạn (${status})`,
     unknown: "Đã có lỗi — vui lòng thử lại.",
   },
 );

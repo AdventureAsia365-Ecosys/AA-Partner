@@ -19,6 +19,8 @@ import { fetchVersionDetail, type Version } from "./catalogApi";
 import { editedFields, hasEdits } from "@/lib/studio/versionEdit";
 import type { QuotaNote } from "@/lib/studio/tours";
 import { QuotaLine } from "./marketplace/TourDrawer";
+import { SitePanel } from "./SiteState";
+import type { SiteDecision } from "@/lib/studio/siteState";
 
 function TripFact({ label, value }: { label: string; value: string }) {
   return (
@@ -147,6 +149,11 @@ export type CatalogDrawerBody = {
   rewriting: boolean;
   /** AA-1218: what a rewrite means for the plan (the Billing meter), shown beside "Request Rewrite". */
   quota?: QuotaNote | null;
+  /** AA-1372: the Content studio role (owner / editor decide; a viewer reads), the decision being saved, and the
+   *  approve ("Show on my site") / reject callback the parent runs as a mutation. */
+  role?: string | null;
+  deciding?: SiteDecision | null;
+  onDecide?: (action: SiteDecision) => void;
   onSave: (edited: Record<string, unknown>) => void;
   onRequestRewrite: () => void;
   onExportDocx: (versionId: string) => void;
@@ -162,6 +169,20 @@ export type CatalogDrawerBody = {
 function RewriteQuota({ note }: { note?: QuotaNote | null }) {
   if (!note) return null;
   return <div style={{ flex: "1 0 100%", display: "flex", justifyContent: "flex-end" }}><QuotaLine note={note} /></div>;
+}
+
+/** AA-1372: the "My TripPlanner site" panel for the open version (the detail read when it carries the state, else the
+ *  list row). */
+function VersionSite({ detail, group, body }: { detail: Version; group: Version; body: CatalogDrawerBody }) {
+  return (
+    <SitePanel
+      version={detail.site_state != null ? detail : group}
+      role={body.role ?? null}
+      dirty={body.dirty}
+      deciding={body.deciding ?? null}
+      onDecide={(a) => body.onDecide?.(a)}
+    />
+  );
 }
 
 export function CatalogDrawer(props: CatalogDrawerBody) {
@@ -252,6 +273,9 @@ export function CatalogDrawer(props: CatalogDrawerBody) {
           <span>{t("created", fmtDateTime(detail.created_at, lang))}</span>
           {detail.edited_at && <span>{t("edited", fmtDateTime(detail.edited_at, lang))}</span>}
         </div>
+
+        {/* AA-1372: where this version stands on the agency's TripPlanner site; approve or reject it here. */}
+        <VersionSite detail={detail} group={group} body={props} />
 
         {/* AA-990: AA updated the tour after this version. Informational only; the tenant's text stays as it is. */}
         <MasterNewerNotice

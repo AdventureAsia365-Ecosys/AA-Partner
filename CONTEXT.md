@@ -1032,6 +1032,20 @@ original CIS commit). P2a moves the code only:
   as a price (root ADR 0005 d7) and CIS no longer sends it to an agency (AA-1188, DB-01). AA-Partner reads no `booking.*` itself.
   `/portal/tours/marketplace` and `/portal/marketplace` answer 308 to `?view=mine`. Activity / intensity filters wait
   for the CIS pool API to expose them (implementation notes AA-671).
+- **Agency approval for the TripPlanner site (AA-1372, root ADR 0019 d10 S303 amendment)**: AI-written tour text goes
+  live on the agency's TripPlanner site only after the agency approves it, unless an AA administrator switched the CIS
+  setting `cis.content.t2_requires_agency_approval` off for that agency (default on; CIS 521 applies the rule in the
+  database). My Tours shows, per version, the site state CIS computes (`site_state` / `site_reason` on
+  `GET /v1/tours/my-versions` and `/v1/tours/versions/{id}`; `lib/studio/siteState.ts`, `_components/SiteState.tsx`):
+  "Live on my site", "Waiting for my approval" or "Not on my site" with the reason, in place of "Ready" in the status
+  column; the drawer's "My TripPlanner site" panel offers "Show on my site" (asks first; waits for unsaved edits to be
+  saved) and "Reject" (CIS `PATCH /v1/tours/versions/{id}` action approve / reject) to the owner and editors only (a
+  viewer reads a note; CIS answers 403 `studio_role_forbidden`, 409 `version_not_ready` on a version not ready for the
+  site: still being written, failed, or held by AA's checks, which CIS never tells the agency). Only text AA's checks
+  cleared can wait for approval: approval adds the agency's step after AA's QA, never instead of it. TripPlanner caches
+  its catalogue reads for up to 30 minutes, so a decision reaches the public site within 30 minutes (the toasts and the
+  confirm say so). The dashboard's My Tours line counts the tours waiting for approval. No state from CIS = the work
+  status alone, no buttons.
 - **The AA-CIS-App copy** of `portal/` was deleted at the P2b clean-up (a CIS guard keeps it gone). Portal changes are
   made here only.
 - **P2b (AA-979, prepared S252; `portal.` cut over to Fargate in S253, 27/10/2026)**: the studio runs as the

@@ -31,7 +31,9 @@ import { usePortalShell } from "./PortalShellContext";
 import { CATALOG_MESSAGES } from "./tours.messages";
 import { CatalogDrawer } from "./CatalogDrawer";
 import { TourRewritePanel, watchTourRewrite, type TourRewriteTarget } from "./TourRewritePanel";
-import { WorkStatusBadge, activePollInterval, latestVersionByTour, tourWorkStatus } from "./workStatus";
+import { activePollInterval, latestVersionByTour, tourWorkStatus } from "./workStatus";
+import { VersionStatusBadge, useSiteDecision } from "./SiteState";
+import { useStudioRole } from "@/app/_kit/local/studio/useShellData";
 import { ServedBadge } from "./ServedBadge";
 import { AllowanceHeldActions, AllowanceRefusalBanner, useAllowanceRefusal } from "./AllowanceHeld";
 import { plainError } from "./studioError";
@@ -86,6 +88,9 @@ function CatalogInner() {
   const c = useT(STUDIO_CONFIRM_MESSAGES);
   const { confirm, dialog } = useConfirm();
   const quotaNote = useRewriteQuotaNote(lang);
+  // AA-1372: approve ("Show on my site") / reject; owner and editor only (CIS refuses a viewer with 403).
+  const role = useStudioRole();
+  const site = useSiteDecision({ confirm, toast, lang });
 
   // ── Query: my versions. Poll (5s) only while a tour is still being written; stop automatically
   //    once nothing is writing — read the live result in the interval fn so no effect is needed. ──
@@ -282,7 +287,7 @@ function CatalogInner() {
         id: "state",
         header: t("colStatus"),
         enableSorting: false,
-        cell: (c) => <WorkStatusBadge status={tourWorkStatus(c.row.original)} />,
+        cell: (c) => <VersionStatusBadge version={c.row.original} />, // AA-1372: the site state once written
       },
       {
         id: "actions",
@@ -406,6 +411,9 @@ function CatalogInner() {
               setSaveOk(false);
             }}
             onSave={(edited) => saveM.mutate({ versionId: openGroup.id, edited })}
+            role={role}
+            deciding={site.deciding}
+            onDecide={(action) => void site.decide(openGroup, action)}
             quota={quotaNote}
             onRequestRewrite={() => void requestRewrite(openGroup)}
             onExportDocx={(id) => exportDocx(id)}
