@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { dueSoFar, quoteView, type BillingMoneyRecord } from "@/lib/studio/billingMoney";
 
-const { comparePlansKey, planFeeKey, QuoteCard, QuoteLines } = await import("@/app/(studio)/portal/_components/QuoteCard");
+const { comparePlansKey, planFeeKey, planFeeSubKey, QuoteCard, QuoteLines } = await import("@/app/(studio)/portal/_components/QuoteCard");
 
 const plain = (s: string) => s.replace(/[  ]/g, " ");
 
@@ -82,5 +82,12 @@ describe("launch pricing on the bill", () => {
   it("the amount due is only the overage CIS reports, as before", () => {
     expect(dueSoFar(launch).amount).toBe(0);
     expect(dueSoFar({ ...launch, overage_usd: "12.5" }).amount).toBe(12.5);
+  });
+
+  it("the plan fee tile says reference price, free at launch, only while launch free", () => {
+    expect(planFeeSubKey(quoteView(launch))).toBe("planFeeSubLaunch");
+    expect(planFeeSubKey(null)).toBe("planFeeSub");
+    const charged = { ...launch, quote: { ...launch.quote!, launch_free: false, monthly_total: "349" } };
+    expect(planFeeSubKey(quoteView(charged))).toBe("planFeeSub");
   });
 });

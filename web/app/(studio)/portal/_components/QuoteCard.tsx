@@ -125,6 +125,11 @@ export function planFeeKey(bill: QuoteView | null): "perMonthLaunch" | "perMonth
   return bill?.launchFree ? "perMonthLaunch" : "perMonth";
 }
 
+/** AA-1370 launch pricing: the plan fee tile's line says the fee is a reference price while plan fees are free. */
+export function planFeeSubKey(bill: QuoteView | null): "planFeeSubLaunch" | "planFeeSub" {
+  return bill?.launchFree ? "planFeeSubLaunch" : "planFeeSub";
+}
+
 /** AA-1370 launch pricing: the "Compare plans" heading names the prices as reference prices. */
 export function comparePlansKey(bill: QuoteView | null): "comparePlansLaunch" | "comparePlans" {
   return bill?.launchFree ? "comparePlansLaunch" : "comparePlans";
