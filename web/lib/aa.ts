@@ -144,6 +144,7 @@ export const AA_RESULT_CODES = [
   "booking_cancelled",
   "cancelled_by_agency",
   "cancelled",
+  "supplier_not_confirmed",
 ] as const;
 
 /** The i18n key of a line's AA result code; a code a later Booking version adds reads as a plain refusal, never raw. */
@@ -247,6 +248,7 @@ const ERRORS = new Set([
   "aa_partner_not_active",
   "aa_product_not_found",
   "role_forbidden",
+  "supplier_not_confirmed",
 ]);
 
 export function aaErrorKey(detail: string): string {

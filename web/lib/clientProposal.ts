@@ -20,8 +20,11 @@ export function proposalCookie(token: string): string {
   return `${PROPOSAL_COOKIE}=${token}; Path=${PROPOSAL_API}; Max-Age=${PROPOSAL_COOKIE_MAX_AGE}; HttpOnly; Secure; SameSite=Strict`;
 }
 
-export type ConfirmClass = "on_payment" | "partner" | "agent" | "arrival";
-export type HoldStatus = "none" | "missing" | "active" | "expired" | "stale";
+// AA-1358: "aa_confirming" (was "partner", "confirmed by our partner within 1 business day"): AA is still confirming the
+// item with its suppliers; it is not bookable yet.
+export type ConfirmClass = "on_payment" | "aa_confirming" | "agent" | "arrival";
+// AA-1358: "confirming" = held, but AA is still confirming a chosen item; accept waits (409 aa_not_confirmed).
+export type HoldStatus = "none" | "missing" | "active" | "confirming" | "expired" | "stale";
 
 export interface ClientOption {
   option_id: string;
@@ -159,6 +162,7 @@ export function holdKey(hold: HoldBox): string {
   if (hold.status === "stale") return "client.hold.stale";
   if (hold.status === "missing") return "client.hold.missing";
   if (hold.status === "active") return "client.hold.activeUntil";
+  if (hold.status === "confirming") return "client.hold.confirming";
   return "client.hold.none";
 }
 
@@ -169,7 +173,10 @@ export function acceptOpen(page: ClientBuilderPage): boolean {
 
 /** The "Check availability" button: needed when AA items are chosen and no live hold covers them; once the day's
  * re-checks are used, only "Ask your agent" is left (card R). */
-export function holdAction(hold: HoldBox): "none" | "hold" | "recheck" | "ask_agent" {
+export function holdAction(hold: HoldBox): "none" | "hold" | "recheck" | "ask_agent" | "wait" {
+  // AA-1358: while AA confirms with its suppliers there is nothing to press (no Continue either): the page shows the
+  // answer when it comes.
+  if (hold.status === "confirming") return "wait";
   if (hold.status === "none" || hold.status === "active") return "none";
   if (hold.first_hold) return "hold";
   return hold.rechecks_left > 0 ? "recheck" : "ask_agent";
@@ -192,6 +199,7 @@ const HOLD_CODES = new Set([
   "option_conflict",
   "already_accepted",
   "nothing_to_charge",
+  "aa_not_confirmed",
 ]);
 
 /** The i18n key of a refusal of the interactive page (client.proposalError.<code>), else null (the shared ones). */

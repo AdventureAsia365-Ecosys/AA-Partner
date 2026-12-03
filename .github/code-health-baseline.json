@@ -9,7 +9,6 @@
   ".github/scripts/workflow_lint.py::lint_workflow": 11,
   "api/app/audit_export/verify.py::_check": 18,
   "api/app/bodylimit.py::BodyLimitMiddleware.__call__": 14,
-  "api/app/booking/aa_lines.py::ask": 12,
   "api/app/booking/client.py::BookingClient._send": 12,
   "api/app/booking/proposal_lines.py::write_lines": 13,
   "api/app/booking/rehold.py::ask": 18,

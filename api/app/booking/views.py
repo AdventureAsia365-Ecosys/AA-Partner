@@ -11,7 +11,9 @@ state ``waiting`` (the line reads "Waiting for supplier" and the due time), ``co
 The ``actions`` list is what a member may ask for now (the route checks again):
 
 - ``hold``: a quoted line (or one whose hold expired) of an open trip;
-- ``confirm``: a held line once the trip is booked or later (after the deposit, design F6);
+- ``confirm``: a held line once the trip is booked or later (after the deposit, design F6), and (AA-1358) only when
+  no supplier was asked or its suppliers confirmed (``confirmed`` / ``price_changed``): AA refuses the confirm while
+  a supplier line is open, so the button is not offered;
 - ``release``: any line Booking has not booked (a held one releases its seats; a quote is simply dropped);
 - ``requote``: a line without an active hold (a new price, an expired quote, a sold-out answer to try again).
 """
@@ -26,6 +28,7 @@ OPEN_STAGES = frozenset({"inquiry", "qualifying", "proposal", "booked", "pre_dep
 CONFIRM_STAGES = frozenset({"booked", "pre_departure", "travelling"})
 HOLDABLE = frozenset({"quoted", "expired"})
 REQUOTABLE = frozenset({"quoted", "sold_out", "expired", "failed", "not_served"})
+SUPPLIER_OK = frozenset({None, "confirmed", "price_changed"})  # AA-1358: AA confirms only after its suppliers
 DECLINE_TO_LOST = {"sold_out": "aa_sold_out"}
 
 
@@ -50,7 +53,7 @@ def actions(row: Any, trip_stage: str | None) -> list[str]:
     out: list[str] = []
     if open_trip and sub in HOLDABLE:
         out.append("hold")
-    if sub == "held" and trip_stage in CONFIRM_STAGES:
+    if sub == "held" and trip_stage in CONFIRM_STAGES and row.get("aa_supplier_state") in SUPPLIER_OK:
         out.append("confirm")
     if row["bk_booking_id"] is None:
         out.append("release")

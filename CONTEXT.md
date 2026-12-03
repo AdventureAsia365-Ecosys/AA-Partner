@@ -2611,6 +2611,30 @@ contract `booking.b2b.v1` 1.15). Decisions in `docs/implementation-notes/AA-1357
   "Supplier declined"; nothing for `not_requested`. The deadline and the reminder cadence are Booking
   settings (Pricing > Policy); the CRM only shows them.
 
+### AA confirms before the client books (AA-1358; Jira PR-33 R2, pipeline step 3 to 4)
+
+AA confirms an agency booking only once every supplier of it said yes (Booking 409 `supplier_not_confirmed`,
+contract `booking.b2b.v1` 1.16). The CRM never offers an unconfirmed AA item as bookable. Decisions in
+`docs/implementation-notes/AA-1358.md`. No migration.
+
+- **The client's choice asks the suppliers.** The hold set of a sent builder version (`app/proposals/holds.py`) quotes
+  with `request_suppliers: true` (1.15): Booking asks the suppliers of the chosen on-request AA items and reuses the
+  request on a re-check that asks the same. An answer `confirmed` / `price_changed` in the hold's quote makes the
+  option `instant` at once (`holds.confirm_options`); `declined` reads as sold out (card E fallback).
+- **The feed** (`app/booking/supplier_status.py`): a `line.supplier_status` that names no AA line but an AA option of an
+  open version whose hold is that quote (`crm.proposal.hold_quote_id`) moves the option: `confirmed` /
+  `price_changed` → `instant`; `declined` → `sold_out`, the pick dropped and the trip owner's bell
+  (`proposal.option_sold_out`, source `supplier_declined`). Outcome `option_supplier_status`.
+- **The client page** (`app/proposals/client_page.py`): an AA option `on_request` is the class `aa_confirming` ("AA is
+  confirming availability", replacing "confirmed by our partner within 1 business day"); while a chosen AA item waits
+  the hold box reads `confirming` (no button; the page shows the answer when it comes) and accept is 409
+  `aa_not_confirmed`. An item AA cannot ask a supplier about (a hand-priced tour) stays not bookable on the page: the
+  agent books it with AA (Bookings tab).
+- **The agency's AA line** (`app/booking/views.py`, `aa_lines.ask`): "Confirm with AA" is offered only when no supplier
+  was asked or every supplier confirmed (`aa_supplier_state` null, `confirmed`, `price_changed`); otherwise 409
+  `supplier_not_confirmed`. A confirm Booking refuses with `supplier_not_confirmed` (a supplier withdrew later) marks
+  the lines failed with that code and opens the urgent task, like any refused confirm.
+
 ## CRM-21a proposal model + day-list builder (AA-949)
 
 Design v3 §6.3 CRM-21a (M3 agent side, spec rule 5, §11.2 concurrent edits, R33, R38 slot; Fix B10, E1, A5 / D1);
