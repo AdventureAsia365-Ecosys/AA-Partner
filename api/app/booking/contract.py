@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import datetime as dt
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -173,6 +173,9 @@ class Hold:
     status: str
     expires_at: dt.datetime
     line_status: str | None
+    # AA-1358: how the hold holds each line (line_ref -> available | on_request), read tolerantly (unknown values left
+    # out). A room the quote answered available can be held on request (its allotment was used up in between).
+    line_statuses: dict[str, str] = field(default_factory=dict)
 
 
 def hold(data: Any, line_ref: str | None = None) -> Hold:
@@ -180,16 +183,17 @@ def hold(data: Any, line_ref: str | None = None) -> Hold:
     status = _str(body, "status")
     if status not in HOLD_STATUSES:
         raise ContractError("hold status is unknown")
-    line_status = None
-    if line_ref is not None:
-        for line in body.get("lines") or []:
-            if isinstance(line, dict) and line.get("line_ref") == line_ref:
-                line_status = line.get("line_status") if line.get("line_status") in AVAILABILITY else None
+    statuses = {
+        line["line_ref"]: line["line_status"]
+        for line in body.get("lines") or []
+        if isinstance(line, dict) and isinstance(line.get("line_ref"), str) and line.get("line_status") in AVAILABILITY
+    }
     return Hold(
         hold_id=_str(body, "hold_id", _ID),
         status=status,
         expires_at=_datetime(body.get("expires_at"), "expires_at"),
-        line_status=line_status,
+        line_status=statuses.get(line_ref) if line_ref is not None else None,
+        line_statuses=statuses,
     )
 
 

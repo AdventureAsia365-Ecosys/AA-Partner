@@ -2,9 +2,10 @@
 the client can book it.
 
 - the hold of a client's choice asks AA's suppliers (``request_suppliers``); a confirmed / new-net supplier answer makes
-  the option ``instant`` at once, a declined one is a sold-out option;
+  the option ``instant`` at once, a declined one is a sold-out option; the hold answer moves an option both ways
+  (a supplier open again, or a room held on request after the quote said available, makes it ``on_request``);
 - the ``line.supplier_status`` feed moves an option of a version whose hold is that quote (confirmed → instant,
-  declined → sold out with the pick dropped and the owner told);
+  declined → sold out with the pick dropped and the owner told, waiting / not requested → back to on request);
 - the client page: an AA option on request reads "AA is confirming availability" (never "confirmed by our partner
   within 1 business day"), the hold box reads ``confirming`` and accept waits (``aa_not_confirmed``);
 - the agency's AA line: "Confirm with AA" is not offered while a supplier has not confirmed.
@@ -43,20 +44,44 @@ async def _asking(fake: FakeBooking) -> holds.Placed:
     return await holds.place(booking_client(fake), uuid.uuid4(), p, remember)
 
 
+def _on_request(**kw: Any) -> FakeBooking:
+    return FakeBooking(availability="on_request", **kw)
+
+
 @pytest.mark.asyncio
 async def test_the_hold_of_a_choice_asks_the_suppliers_and_takes_a_confirmed_answer() -> None:
     p = await holds.plan(_Ctx(), _row(), _s(), [], NOW)
     assert p.action == "place" and p.body is not None and p.body["request_suppliers"] is True
-    fake = FakeBooking(supplier_request={"state": "confirmed"})
+    fake = _on_request(supplier_request={"state": "confirmed"})
     held = await _asking(fake)
-    assert held.outcome == "held" and held.confirmed == [str(T1)]
+    assert held.outcome == "held" and held.availability == {str(T1): "instant"}
     assert fake.quote_requests[-1]["request_suppliers"] is True
-    waiting = await _asking(FakeBooking(supplier_request={"state": "waiting", "due_at": "2026-10-27T10:00:00Z"}))
-    assert waiting.outcome == "held" and waiting.confirmed == []
-    new_net = await _asking(FakeBooking(supplier_request={"state": "price_changed"}))
-    assert new_net.confirmed == [str(T1)]
-    declined = await _asking(FakeBooking(supplier_request={"state": "declined"}))
+    waiting = await _asking(_on_request(supplier_request={"state": "waiting", "due_at": "2026-10-27T10:00:00Z"}))
+    assert waiting.outcome == "held" and waiting.availability == {str(T1): "on_request"}
+    new_net = await _asking(_on_request(supplier_request={"state": "price_changed"}))
+    assert new_net.availability == {str(T1): "instant"}
+    declined = await _asking(_on_request(supplier_request={"state": "declined"}))
     assert declined.outcome == "sold_out" and declined.sold_out == [str(T1)]
+
+
+@pytest.mark.asyncio
+async def test_the_hold_answer_moves_an_option_both_ways() -> None:
+    """Review fixes: AA's own space (held available) is bookable even when the option was on request; a room the quote
+    answered available but Booking held on request (allotment used up, no supplier asked) is not; an on-request line
+    on an AA departure with no supplier asked keeps its availability."""
+    space = await _asking(FakeBooking())
+    assert space.availability == {str(T1): "instant"}
+    downgraded = await _asking(FakeBooking(hold_line_status={str(T1): "on_request"}))
+    assert downgraded.availability == {str(T1): "on_request"}
+    line = contract.QuoteLine(quote_id="q", price_hash="h", valid_until=NOW, currency="USD", rate_per_usd=1,
+                              rate_date=NOW.date(), b2b_price=1, unit="per_line", availability="on_request",
+                              departure_id="d-1")  # type: ignore[arg-type]  # fmt: skip
+    assert holds.aa_answer(line, "on_request") is None
+    assert holds.aa_answer(line, None) is None
+    hold = contract.Hold(hold_id="h1", status="active", expires_at=NOW, line_status=None,
+                         line_statuses={"b": "available"})  # fmt: skip
+    assert holds.answers({"a": line, "b": line}, hold) == {"b": "instant"}
+    assert holds.answers({"a": line}, None) == {}
 
 
 class _Recorder:
@@ -73,16 +98,33 @@ class _Recorder:
 
 
 @pytest.mark.asyncio
-async def test_finish_makes_the_confirmed_options_instant() -> None:
+async def test_finish_makes_the_confirmed_options_instant_and_the_open_ones_on_request() -> None:
     ctx = type("Ctx", (), {"conn": _Recorder()})()
     hold = contract.Hold(hold_id="h1", status="active", expires_at=NOW + dt.timedelta(hours=48), line_status=None)
-    placed = holds.Placed(outcome="held", hold=hold, quote_id=QUOTE, confirmed=[str(T1)])
+    placed = holds.Placed(outcome="held", hold=hold, quote_id=QUOTE,
+                          availability={str(T1): "instant", str(T2): "on_request"})  # fmt: skip
     await holds.finish(ctx, _row(), _plan(), placed)  # type: ignore[arg-type]
-    confirmed = [args for sql, args in ctx.conn.executed if sql == holds.CONFIRM_SQL]
-    assert confirmed == [([T1],)]
+    assert [args for sql, args in ctx.conn.executed if sql == holds.CONFIRM_SQL] == [([T1],)]
+    assert [args for sql, args in ctx.conn.executed if sql == holds.REOPEN_SQL] == [([T2],)]
     ctx2 = type("Ctx", (), {"conn": _Recorder()})()
-    await holds.confirm_options(ctx2, [])  # type: ignore[arg-type]
+    await holds.set_availability(ctx2, {})  # type: ignore[arg-type]
     assert ctx2.conn.executed == []
+
+
+@pytest.mark.asyncio
+async def test_pick_a_then_b_then_a_asks_again_and_a_is_not_bookable_meanwhile() -> None:
+    """Review fix: A's supplier confirmed (A instant); the client switched to B (Booking superseded A's request), then
+    back to A: the new hold asks A's supplier anew (``waiting``), so A goes back to on request until it confirms."""
+    first = await _asking(_on_request(supplier_request={"state": "confirmed"}))
+    assert first.availability == {str(T1): "instant"}
+    again = await _asking(_on_request(supplier_request={"state": "waiting", "due_at": "2026-10-27T10:00:00Z"}))
+    assert again.availability == {str(T1): "on_request"}
+    ctx = type("Ctx", (), {"conn": _Recorder()})()
+    hold = contract.Hold(hold_id="h2", status="active", expires_at=NOW + dt.timedelta(hours=48), line_status=None)
+    await holds.finish(ctx, _row(hold_id="h1"), _plan(), holds.Placed(outcome="held", hold=hold, quote_id=QUOTE,
+                                                                      availability=again.availability))  # fmt: skip
+    assert [args for sql, args in ctx.conn.executed if sql == holds.REOPEN_SQL] == [([T1],)]
+    assert "availability = 'instant'" in flat(holds.REOPEN_SQL)  # only an instant option moves; sold out stays
 
 
 def _event(state: str, line_ref: uuid.UUID = T2) -> contract.Event:
@@ -122,9 +164,11 @@ async def test_the_feed_confirms_or_sells_out_an_option_of_a_client_choice(monke
         "applied", "option_supplier_status")  # fmt: skip
     assert declined.sql(flat(holds.SOLD_OUT_SQL)) == [([T2],)]
     assert recorded == [(TRIP, "proposal.option_sold_out", True, "supplier_declined")]
-    waiting = _option_conn()
-    await supplier_status.apply_event(system_ctx(waiting), _event("waiting"))
-    assert waiting.sql(flat(holds.CONFIRM_SQL)) == [] and waiting.sql(flat(holds.SOLD_OUT_SQL)) == []
+    for state in ("waiting", "not_requested"):  # review fix: a supplier open again makes the option not bookable
+        reopened = _option_conn("instant")
+        await supplier_status.apply_event(system_ctx(reopened), _event(state))
+        assert reopened.sql(flat(holds.REOPEN_SQL)) == [([T2],)]
+        assert reopened.sql(flat(holds.CONFIRM_SQL)) == [] and reopened.sql(flat(holds.SOLD_OUT_SQL)) == []
     gone = _option_conn(option=False)
     assert await supplier_status.apply_event(system_ctx(gone), _event("confirmed")) == ("ignored", "unknown_line")
 

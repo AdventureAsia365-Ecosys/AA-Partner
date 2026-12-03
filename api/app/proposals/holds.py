@@ -22,8 +22,10 @@ migration crm-021). Called by :mod:`app.proposals.public` in steps, so no connec
    was lost (a timeout after its commit), or makes it now. Booking's quote leaves the version's own live hold out of
    its seat count (AA-Booking ``app.b2b.quotes``), so the seats this client holds never read as sold out to them.
 3. :func:`finish` (a new transaction): a hold goes on the version row (id, quote, expiry, the AA choice it covers),
-   with the count, and the options whose suppliers confirmed become ``instant`` (AA-1358, :func:`confirm_options`:
-   the client may book them; an ``on_request`` option waits for AA, ``app.booking.supplier_status``); when the old
+   with the count, and each chosen AA option takes what the hold answer means (AA-1358, :func:`aa_answer`, both
+   ways): ``instant`` when AA holds the space or every supplier of it confirmed (the client may book it),
+   ``on_request`` while a supplier is open or was never asked (an option confirmed earlier goes back: a requote that
+   superseded its request asks anew; ``app.booking.supplier_status`` moves it later); when the old
    hold was released and no new one came, the hold columns are cleared (the page then shows "check availability",
    never a hold Booking no longer has); when the release itself got no answer (a timeout
    or a 5xx: Booking may have released it), the hold leaves the hold columns too and waits in ``hold_release_id``:
@@ -100,13 +102,22 @@ SOLD_OUT_SQL = """
 UPDATE crm.option SET availability = 'sold_out', availability_checked_at = now()
  WHERE option_id = ANY($1::uuid[]) AND availability <> 'sold_out'
 """
-# AA-1358: AA confirmed an option (every supplier of it said yes): the client may book it.
+# AA-1358: AA confirmed an option (every supplier of it said yes, or AA holds the space): the client may book it.
 CONFIRM_SQL = """
 UPDATE crm.option SET availability = 'instant', availability_checked_at = now()
  WHERE option_id = ANY($1::uuid[]) AND source = 'aa' AND availability = 'on_request'
 """
+# AA-1358 review fix: an option AA had confirmed that waits for a supplier again (a re-check asked anew after a requote
+# superseded the earlier request, or the hold no longer had AA's space for it): not bookable until it is confirmed.
+REOPEN_SQL = """
+UPDATE crm.option SET availability = 'on_request', availability_checked_at = now()
+ WHERE option_id = ANY($1::uuid[]) AND source = 'aa' AND availability = 'instant'
+"""
 SUPPLIER_CONFIRMED = frozenset({"confirmed", "price_changed"})
+SUPPLIER_OPEN = frozenset({"waiting", "not_requested"})
 DECLINED = "declined"
+INSTANT, ON_REQUEST = "instant", "on_request"
+HELD_AVAILABLE = "available"  # a hold line held from AA's own space (Booking confirms it at once)
 DROP_PICKS_SQL = """
 DELETE FROM crm.selection WHERE proposal_id = $1 AND option_id = ANY($2::uuid[]) RETURNING option_block_id
 """
@@ -140,8 +151,9 @@ class Placed:
     hold: contract.Hold | None = None
     quote_id: str | None = None
     sold_out: list[str] = field(default_factory=list)
-    # AA-1358: the chosen options whose suppliers confirmed (the hold quote's supplier_request): AA has confirmed them
-    confirmed: list[str] = field(default_factory=list)
+    # AA-1358: what the hold answer means for each chosen AA option (:func:`aa_answer`): ``instant`` (AA confirmed it:
+    # bookable) or ``on_request`` (AA is still confirming); an option left out keeps its availability
+    availability: dict[str, str] = field(default_factory=dict)
     code: str | None = None
     released: str | None = None  # the old hold Booking released on the way
     release_unknown: str | None = None  # the old hold whose release got no answer (Booking may have released it)
@@ -317,8 +329,34 @@ async def place(client: BookingClient, tenant_id: uuid.UUID, p: Plan, remember: 
         "proposal_version": p.body["proposal_version"],
     }
     placed = await _post(client, tenant_id, body, p.idempotency_key, released, first.quote_id)
-    placed.confirmed = [oid for oid, line in lines.items() if line.supplier_state in SUPPLIER_CONFIRMED]
+    placed.availability = answers(lines, placed.hold)
     return placed
+
+
+def aa_answer(line: contract.QuoteLine, held_as: str | None) -> str | None:
+    """AA-1358: what Booking's answer for a chosen AA option means for the client, the same rule as Booking's confirm
+    gate. ``instant`` (bookable): the hold holds AA's own space (allotment, free sale, auto-confirm departure), or
+    every supplier of it confirmed (``confirmed`` / ``price_changed``). ``on_request`` (AA is confirming): a supplier
+    still open (``waiting``, ``not_requested``), or the hold holds it on request without a departure and no supplier
+    was asked (a room the quote answered available whose allotment was used up before the hold). None: no change (an
+    on-request line on an AA departure; a line the hold does not name)."""
+    if held_as == HELD_AVAILABLE:
+        return INSTANT
+    if line.supplier_state in SUPPLIER_CONFIRMED:
+        return INSTANT
+    if line.supplier_state in SUPPLIER_OPEN:
+        return ON_REQUEST
+    if held_as == ON_REQUEST and line.departure_id is None:
+        return ON_REQUEST
+    return None
+
+
+def answers(lines: dict[str, contract.QuoteLine], hold: contract.Hold | None) -> dict[str, str]:
+    """:func:`aa_answer` of every chosen option that has one (none without a hold)."""
+    if hold is None:
+        return {}
+    out = {oid: aa_answer(line, hold.line_statuses.get(oid)) for oid, line in lines.items()}
+    return {oid: answer for oid, answer in out.items() if answer is not None}
 
 
 async def remember(ctx: AnyContext, proposal_id: uuid.UUID, key: str, quote_id: str, price_hash: str,
@@ -339,7 +377,7 @@ async def finish(ctx: AnyContext, row: Any, p: Plan, placed: Placed) -> int | No
             count = int(await ctx.conn.fetchval(STORE_SQL, p.proposal_id, proposal_ref(p.proposal_id),
                                                 placed.hold.hold_id, placed.quote_id, placed.hold.expires_at,
                                                 p.selection_sha256))  # fmt: skip
-        await confirm_options(ctx, placed.confirmed)
+        await set_availability(ctx, placed.availability)
     elif placed.released is not None:
         # Booking let the old hold go and no new one came: the row must not show a hold Booking no longer has.
         await ctx.conn.execute(CLEAR_HOLD_SQL, p.proposal_id, placed.released)
@@ -361,6 +399,19 @@ async def confirm_options(ctx: AnyContext, option_ids: list[str]) -> None:
     version change availability only). Only an ``on_request`` option moves."""
     if option_ids:
         await ctx.conn.execute(CONFIRM_SQL, [uuid.UUID(o) for o in option_ids])
+
+
+async def reopen_options(ctx: AnyContext, option_ids: list[str]) -> None:
+    """AA-1358 review fix: options AA had confirmed that wait for a supplier again go back to ``on_request`` (not
+    bookable). Only an ``instant`` option moves; a sold-out option stays sold out."""
+    if option_ids:
+        await ctx.conn.execute(REOPEN_SQL, [uuid.UUID(o) for o in option_ids])
+
+
+async def set_availability(ctx: AnyContext, availability: dict[str, str]) -> None:
+    """The options of a hold answer (:func:`answers`): each moves both ways, never out of ``sold_out``."""
+    await confirm_options(ctx, [o for o, a in availability.items() if a == INSTANT])
+    await reopen_options(ctx, [o for o, a in availability.items() if a == ON_REQUEST])
 
 
 async def sell_out(ctx: AnyContext, proposal_id: uuid.UUID, option_ids: list[str]) -> list[str]:

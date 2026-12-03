@@ -6,6 +6,10 @@ confirming availability", the hold of the client's choice asks AA's suppliers (`
 reads ``confirming`` and accept is 409 ``aa_not_confirmed``; once the supplier's yes arrives on the feed
 (``line.supplier_status`` naming the hold's quote and the option) the option is ``instant`` and the client accepts. A
 declined supplier sells the option out (the pick falls back to the included option).
+
+Review fixes: a re-check that asks the supplier anew (a requote superseded the request that had confirmed) makes the
+option not bookable again; a room the quote answered available but Booking held on request (its allotment was used up
+before the hold) is not bookable either.
 """
 
 from __future__ import annotations
@@ -30,7 +34,9 @@ DUE = (dt.datetime.now(dt.UTC) + dt.timedelta(hours=20)).isoformat()
 
 
 async def _on_request(pool: asyncpg.Pool, s: dict[str, Any]) -> None:
-    """The version's AA options as AA answered an on-request tour (no allotment, no departure)."""
+    """The version's AA options as AA answered an on-request tour (no allotment, no departure); Booking keeps answering
+    it on request (its quotes and holds)."""
+    s["fake"].availability = "on_request"
     await _raw(pool, s, "UPDATE crm.option SET availability = 'on_request' WHERE proposal_id = $1 AND source = 'aa'",
                _pid(s["v"]))  # fmt: skip
 
@@ -90,3 +96,34 @@ async def test_a_supplier_that_declines_sells_the_option_out(app_pool: asyncpg.P
     after = await page.read(app_pool, s["keys"], s["token"])
     declined = next(o for o in _blk(after, TOUR)["options"] if o["option_id"] == tour["option_id"])
     assert declined["availability"] == "sold_out" and declined["blocked"] == {"reason": "sold_out"}
+
+
+async def test_a_recheck_that_asks_the_supplier_again_is_not_bookable_until_it_confirms(app_pool: asyncpg.Pool) -> None:
+    """Review fix: the supplier confirmed (the option is instant); the client changed the AA pick and came back, so
+    Booking superseded that request and the new hold asks anew (``waiting``): the hold box reads ``confirming``."""
+    s = await _sent(app_pool)
+    await _on_request(app_pool, s)
+    s["fake"].supplier_request = {"state": "confirmed"}
+    s["fake"].hold_expires_in = dt.timedelta(seconds=-1)  # it runs out: the next check is a re-check (a new hold)
+    _, out = await _hold(app_pool, s)
+    assert _tour(out["page"])["availability"] == "instant"
+    s["fake"].hold_expires_in = None
+    s["fake"].supplier_request = {"state": "waiting", "due_at": DUE}
+    status, again = await _hold(app_pool, s)
+    assert status == 200 and again["page"]["hold"]["status"] == "confirming"
+    assert _tour(again["page"])["confirm_class"] == "aa_confirming"
+    with pytest.raises(Conflict) as err:
+        await _accept(app_pool, s, again["page"])
+    assert err.value.code == "aa_not_confirmed"
+
+
+async def test_a_room_held_on_request_after_an_available_quote_is_not_bookable(app_pool: asyncpg.Pool) -> None:
+    """Review fix: AA's quote answered the item available (instant), Booking's hold held it on request (no supplier
+    asked yet): the option goes back to on request and the client cannot book it."""
+    s = await _sent(app_pool)
+    p = await page.read(app_pool, s["keys"], s["token"])
+    assert _tour(p)["confirm_class"] == "on_payment"
+    s["fake"].hold_line_status = {_tour(p)["option_id"]: "on_request"}
+    status, out = await _hold(app_pool, s)
+    assert status == 200 and out["page"]["hold"]["status"] == "confirming"
+    assert _tour(out["page"])["availability"] == "on_request"

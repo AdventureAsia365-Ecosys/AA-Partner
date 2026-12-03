@@ -18,8 +18,9 @@ a requote has since superseded (the line now waits on a new request) is ``suppli
 (:mod:`app.proposals.holds`); its ``line_ref`` is an option id. An event that names no AA line but an AA option of a
 version whose hold is that quote (``crm.proposal.hold_quote_id``) moves the option: ``confirmed`` / ``price_changed``
 → ``instant`` (the client may now book it), ``declined`` → ``sold_out`` (the client's pick on it is dropped and the
-block falls back to its default, as when Booking answers sold out; the trip owner gets a bell item). Other states
-change nothing (the option stays ``on_request``: not bookable). Outcome ``option_supplier_status``.
+block falls back to its default, as when Booking answers sold out; the trip owner gets a bell item), ``waiting`` /
+``not_requested`` → back to ``on_request`` when it was ``instant`` (a supplier must confirm it again: not bookable).
+Outcome ``option_supplier_status``.
 """
 
 from __future__ import annotations
@@ -76,6 +77,8 @@ async def _apply_option(ctx: SystemContext, option_id: uuid.UUID, ev: contract.E
         return "ignored", "unknown_line"
     if ev.supplier_state in holds.SUPPLIER_CONFIRMED:
         await holds.confirm_options(ctx, [str(option_id)])
+    elif ev.supplier_state in holds.SUPPLIER_OPEN:
+        await holds.reopen_options(ctx, [str(option_id)])
     elif ev.supplier_state == holds.DECLINED and option["availability"] != "sold_out":
         await holds.sell_out(ctx, option["proposal_id"], [str(option_id)])
         detail = {"options": [option["title"]], "source": "supplier_declined"}
