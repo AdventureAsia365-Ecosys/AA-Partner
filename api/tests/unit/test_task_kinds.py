@@ -148,11 +148,11 @@ def test_every_stage_reason_the_api_writes_is_listed_and_every_listed_reason_is_
 
 def test_the_scan_sees_the_shapes_it_relies_on() -> None:
     # The kinds of the live evidence come from three different shapes: a literal in an execute call (stages_job), a
-    # literal in the INSERT text (proposals/public) and a *_TASK constant (booking/sync).
+    # literal in the INSERT text (proposals/public) and a *_TASK constant (booking/incidents).
     kinds = written_task_kinds()
     assert "stages_job.py:TASK_SQL" in kinds["stage3_due_t21"]
     assert "proposals/public.py:sql" in kinds["collect_deposit"]
-    assert "booking/sync.py:INCIDENT_TASK" in kinds["aa_incident"]
+    assert "booking/incidents.py:INCIDENT_TASK" in kinds["aa_incident"]  # AA-1357 moved the incident handler
     reasons = written_stage_reasons()
     assert "proposals/service.py:move" in reasons["deposit_paid"]
     assert "imports/engine.py:sql" in reasons["import"]

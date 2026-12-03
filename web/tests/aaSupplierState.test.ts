@@ -99,7 +99,10 @@ describe("AA line supplier state", () => {
 
   it("shows the answer once the supplier answered, and nothing without a request", () => {
     expect(render({ state: "declined", due_at: null })).toContain("Supplier declined");
-    expect(render({ state: "price_changed", due_at: null })).toContain("Supplier confirmed at a new price");
+    const priceChanged = render({ state: "price_changed", due_at: null });
+    expect(priceChanged).toContain("Supplier confirmed at a new price");
+    expect(priceChanged).toContain("AA will update the quote"); // not "ask for a new quote": a requote reuses the request
+    expect(priceChanged).not.toContain("new quote");
     expect(render({ state: "not_requested", due_at: null })).not.toContain('data-testid="aa-supplier"');
     expect(render(null)).not.toContain('data-testid="aa-supplier"');
   });

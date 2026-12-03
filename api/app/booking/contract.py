@@ -303,6 +303,13 @@ class Event:
     occurred_at: dt.datetime | None = None
     supplier_state: str | None = None
     supplier_due_at: dt.datetime | None = None
+    quote_id: str | None = None  # 1.15: line.supplier_status, the Booking quote the state belongs to
+
+
+def _quote_id(value: Any) -> str | None:
+    """The quote id of a ``line.supplier_status`` event; None when absent or malformed (tolerant: the event is then
+    ``supplier_status_incomplete``, not a rejected page)."""
+    return value if isinstance(value, str) and _ID.match(value) else None
 
 
 def _occurred_at(value: Any) -> dt.datetime | None:
@@ -337,6 +344,7 @@ def event(item: Any) -> Event:
         occurred_at=_occurred_at(body.get("occurred_at")),
         supplier_state=supplier_state,
         supplier_due_at=supplier_due_at,
+        quote_id=_quote_id(body.get("quote_id")),
     )
 
 

@@ -17,6 +17,7 @@ from tests.unit.fakes import ScriptedConn
 from tests.unit.slice_fakes import system_ctx
 
 LINE = uuid.UUID("00000000-0000-4000-8000-0000000013a7")
+QUOTE = "7c0b8d1e-1357-4a57-9e57-000000001357"
 TRIP = uuid.UUID("00000000-0000-4000-8000-0000000013a8")
 DUE = "2026-12-05T07:00:00+00:00"
 
@@ -45,7 +46,7 @@ def quote(supplier_request: Any = None, *, with_key: bool = True) -> dict[str, A
 
 
 def event(**over: Any) -> contract.Event:
-    body = {"event_id": "e-1", "type": "line.supplier_status", "line_ref": str(LINE)} | over
+    body = {"event_id": "e-1", "type": "line.supplier_status", "line_ref": str(LINE), "quote_id": QUOTE} | over
     return contract.event(body)
 
 
@@ -80,6 +81,8 @@ def test_the_feed_event_is_known_and_read_tolerantly() -> None:
     assert event(supplier_state="price_changed").supplier_state == "price_changed"
     odd = event(supplier_state="maybe", supplier_due_at=DUE)
     assert (odd.supplier_state, odd.supplier_due_at) == (None, None)
+    assert ev.quote_id == QUOTE
+    assert event(quote_id=None).quote_id is None and event(quote_id="no spaces!").quote_id is None  # tolerant
 
 
 @pytest.mark.asyncio
@@ -92,7 +95,7 @@ async def test_the_event_stores_the_state_on_the_aa_line() -> None:
         "line_supplier_status",
     )
     sql = [c for c in conn.calls if flat(supplier_status.STATE_SQL) in flat(c[0])]
-    assert sql and sql[0][1][:2] == (LINE, "waiting")
+    assert sql and sql[0][1][:2] == (LINE, "waiting") and sql[0][1][3] == QUOTE  # only while the line holds it
 
 
 @pytest.mark.asyncio
@@ -102,6 +105,8 @@ async def test_an_incomplete_or_unknown_line_event_is_ignored() -> None:
     ctx = system_ctx(conn)
     assert await supplier_status.apply_event(ctx, event(supplier_state="declined")) == ("ignored", "unknown_line")
     assert await supplier_status.apply_event(ctx, event()) == ("ignored", "supplier_status_incomplete")
+    no_quote = event(supplier_state="confirmed", quote_id=None)
+    assert await supplier_status.apply_event(ctx, no_quote) == ("ignored", "supplier_status_incomplete")
     no_ref = contract.event({"event_id": "e-2", "type": "line.supplier_status", "supplier_state": "confirmed"})
     assert await supplier_status.apply_event(ctx, no_ref) == ("ignored", "supplier_status_incomplete")
     bad_ref = contract.event(
@@ -138,3 +143,17 @@ def test_the_line_view_carries_the_supplier_block() -> None:
     assert views.aa_block(_row(), "proposal")["supplier"] is None  # type: ignore[index]
     declined = views.aa_block(_row(aa_supplier_state="declined", aa_supplier_due_at=None), "proposal")
     assert declined["supplier"] == {"state": "declined", "due_at": None}  # type: ignore[index]
+
+
+@pytest.mark.asyncio
+async def test_an_answer_about_a_replaced_quote_is_stale() -> None:
+    """Review finding: staff confirm request R1, then a requote supersedes it and the line waits on R2. The late event
+    about R1's quote must not overwrite "waiting" with "confirmed"."""
+    conn = ScriptedConn()
+    conn.on(flat(supplier_status.STATE_SQL), None)  # the line holds another quote now
+    conn.on(flat(supplier_status.HELD_SQL), True)
+    ctx = system_ctx(conn)
+    assert await supplier_status.apply_event(ctx, event(supplier_state="confirmed")) == (
+        "ignored",
+        "supplier_status_stale",
+    )
