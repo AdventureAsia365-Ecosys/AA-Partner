@@ -10,7 +10,9 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, FileText, Code2, Globe2, BookOpen, Sparkles, Clock, AlertTriangle, Check, X, RefreshCw } from "lucide-react";
 import { Card, CardHead, CtaLink, ProgressBar, TextLink } from "@/app/_kit/local/studio/StudioCard";
 import { fmtDateTime, fmtBillingMonth } from "@/lib/studio/format";
-import { ActivityStateBadge } from "./workStatus";
+import { ActivityStateBadge, latestVersionByTour } from "./workStatus";
+import { useCatalog } from "@/app/_kit/local/studio/useShellData";
+import { waitingCount } from "@/lib/studio/siteState";
 import { usePortalShell } from "./PortalShellContext";
 import { Button, IconButton, LinkButton, PageHeader, Pressable, alpha, apiGet, useIsPhone, K, mono, sans, serif, useLang, useT, type Translator } from "@/app/_kit";
 import { STUDIO_MESSAGES } from "@/app/_kit/local/studio/studio.messages";
@@ -52,6 +54,8 @@ export default function DashboardTab({ onNavigate }: { onNavigate: (href: string
   // AA-760 — billing, the pool total and the activity feed come from the shell's react-query
   // queries (they were fetched a second time here, in an effect); only /v1/quota is page-local.
   const { tenantName, catTotal, poolTotal: pool, activity } = usePortalShell();
+  // AA-1372: the shared ["my-versions"] query (no extra request): how many tours wait for the agency's approval.
+  const { versions } = useCatalog();
   // Same key + request as the shell's billing query (one cached answer); read here for its state.
   const billingQ = useQuery({
     queryKey: ["tenant-billing"],
@@ -276,7 +280,7 @@ export default function DashboardTab({ onNavigate }: { onNavigate: (href: string
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 14 }}>
           {[
             { icon: <Globe2 size={18} />, title: t("qaMarketplace"), sub: pool != null ? t("qaPoolCount", n(pool)) : t("qaPool"), href: "/portal/tours" }, // AA-576 Phần 3 (was "Browse Pool"); AA-671: "Browse Tours" → "Marketplace"
-            { icon: <BookOpen size={18} />, title: t("qaMyTours"), sub: t("qaMyToursSub", n(toursUsed)), href: "/portal/tours/mine" }, // AA-576 Phần 3 (was "My Catalog")
+            { icon: <BookOpen size={18} />, title: t("qaMyTours"), sub: myToursSub(t, n, toursUsed, versions), href: "/portal/tours/mine" }, // AA-576 Phần 3 (was "My Catalog")
             { icon: <Sparkles size={18} />, title: t("qaBrand"), sub: t("qaBrandSub"), href: "/portal/brand" },
           ].map(a => (
             <ActionCard key={a.href} icon={a.icon} title={a.title} sub={a.sub} onClick={() => onNavigate(a.href)} />
@@ -293,6 +297,14 @@ const ONE_LINE: React.CSSProperties = { minWidth: 0, overflow: "hidden", textOve
 const TWO_LINES: React.CSSProperties = {
   minWidth: 0, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical",
 };
+
+/** AA-1372: the My Tours action line: the tours waiting for the agency's approval when there are any, else the
+ *  month's rewrites. */
+function myToursSub(t: DashT, n: (v: number) => string, used: number,
+  versions: Parameters<typeof latestVersionByTour>[0] | undefined): string {
+  const waiting = versions ? waitingCount(latestVersionByTour(versions).values()) : 0;
+  return waiting > 0 ? t("qaMyToursWaiting", n(waiting)) : t("qaMyToursSub", n(used));
+}
 
 function firstOfNextMonthUTC(): string {
   const now = new Date();

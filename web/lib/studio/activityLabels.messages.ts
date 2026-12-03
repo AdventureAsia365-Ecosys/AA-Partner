@@ -22,6 +22,8 @@ export const ACTIVITY_LABEL_MESSAGES = defineMessages(
     tenantTourRetirementSettingsChanged: "Changed the discontinued tour setting",
     tourRewriteTriggered: "Requested a tour rewrite",
     tenantTourVersionExported: "Downloaded a tour",
+    tenantTourVersionApproved: "Approved a tour for my site", // AA-1372: Show on my site
+    tenantTourVersionRejected: "Kept a tour off my site", // AA-1372: Reject
     integrationDisconnected: "Disconnected a channel",
     factCreated: "Added a fact",
     factUpdated: "Edited a fact",
@@ -53,6 +55,8 @@ export const ACTIVITY_LABEL_MESSAGES = defineMessages(
     tenantTourRetirementSettingsChanged: "Đã đổi cài đặt tour ngừng bán",
     tourRewriteTriggered: "Đã yêu cầu viết lại một tour",
     tenantTourVersionExported: "Đã tải xuống một tour",
+    tenantTourVersionApproved: "Đã duyệt một tour lên trang của tôi",
+    tenantTourVersionRejected: "Đã giữ một tour khỏi trang của tôi",
     integrationDisconnected: "Đã ngắt kết nối một kênh",
     factCreated: "Đã thêm một dữ kiện",
     factUpdated: "Đã sửa một dữ kiện",
