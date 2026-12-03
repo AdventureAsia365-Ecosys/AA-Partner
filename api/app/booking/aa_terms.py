@@ -4,7 +4,7 @@ What AA's terms say before the agency quotes: its deposit % and when the balance
 fee tiers, AA's approved clauses (for example how AA corrects a clearly wrong price) and the quote rules (how long a
 quote holds its price, the group size AA quotes on request, the child and infant age bands). Read live from Booking
 after the membership check (no copy is kept: the terms change rarely and the page is opened rarely), through
-:func:`app.booking.contract.partner_terms` (a field that breaks the contract fails the whole answer: 503).
+:func:`app.booking.terms_contract.partner_terms` (a field that breaks the contract fails the whole answer: 503).
 
 Errors (:func:`booking_error`): ``unknown_partner`` / ``forbidden`` -> 409 ``aa_partner_not_active`` (the same as the
 AA prices page); any other refusal -> 422 ``aa_terms_refused`` with Booking's code; Booking down or a contract break ->
@@ -16,7 +16,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from app.booking import contract
+from app.booking import contract, terms_contract
 from app.booking.client import BookingClient, BookingRefusal, BookingUnavailable
 from app.booking.tariff import RETRY_AFTER_S
 from app.errors import Conflict, Invalid, ServiceError, UnavailableRetry
@@ -38,6 +38,6 @@ def booking_error(exc: Exception) -> ServiceError:
 async def read(client: BookingClient, tenant_id: uuid.UUID) -> dict[str, Any]:
     """The agency's terms with AA as the CRM's JSON. Raises the :func:`booking_error` Problem."""
     try:
-        return contract.partner_terms(await client.terms(tenant_id))
+        return terms_contract.partner_terms(await client.terms(tenant_id))
     except (BookingRefusal, BookingUnavailable, contract.ContractError) as exc:
         raise booking_error(exc) from None

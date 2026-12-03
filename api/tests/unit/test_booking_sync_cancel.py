@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 
 from app import cancellation, stages
-from app.booking import contract, sync
+from app.booking import contract, incidents, sync
 from app.booking.sync import Outcome, Work, apply, apply_event
 from app.ledger import fx
 from app.ops_release import service as ops_release
@@ -299,13 +299,13 @@ async def test_events_the_feed_cannot_place_are_ignored(seams: dict[str, list[An
 async def test_a_departure_incident_opens_one_flag_and_a_task_per_live_trip(seams: dict[str, list[Any]]) -> None:
     at = dt.datetime(2026, 11, 1, 3, tzinfo=dt.UTC)
     conn = ScriptedConn()
-    conn.on(flat(sync.INCIDENT_OPEN_SQL), uuid.UUID(int=31))
-    conn.on(flat(sync.INCIDENT_TRIPS_SQL), [{"trip_id": TRIP}, {"trip_id": TRIP2}])
+    conn.on(flat(incidents.INCIDENT_OPEN_SQL), uuid.UUID(int=31))
+    conn.on(flat(incidents.INCIDENT_TRIPS_SQL), [{"trip_id": TRIP}, {"trip_id": TRIP2}])
     ctx = system_ctx(conn)
     ev = event("departure.incident", departure_id="dep-1", incident_code="weather", occurred_at=at)
     assert await apply_event(ctx, ev) == ("applied", "departure_incident")
-    assert conn.sql(flat(sync.INCIDENT_OPEN_SQL)) == [("dep-1", "weather", at, "ev-1")]
-    assert conn.sql(flat(sync.TASK_SQL)) == [(TRIP, sync.INCIDENT_TASK), (TRIP2, sync.INCIDENT_TASK)]
+    assert conn.sql(flat(incidents.INCIDENT_OPEN_SQL)) == [("dep-1", "weather", at, "ev-1")]
+    assert conn.sql(flat(sync.TASK_SQL)) == [(TRIP, incidents.INCIDENT_TASK), (TRIP2, incidents.INCIDENT_TASK)]
     assert ctx.audit_events[0].object_ids == (str(TRIP), str(TRIP2))
     # A second incident while one is open keeps the first.
     conn = ScriptedConn()
@@ -323,10 +323,10 @@ async def test_a_departure_incident_opens_one_flag_and_a_task_per_live_trip(seam
 @pytest.mark.asyncio
 async def test_clearing_an_incident_needs_an_open_flag(seams: dict[str, list[Any]]) -> None:
     ev = event("departure.incident_cleared", departure_id="dep-1")
-    conn = ScriptedConn().on(flat(sync.INCIDENT_CLEAR_SQL), uuid.UUID(int=31))
+    conn = ScriptedConn().on(flat(incidents.INCIDENT_CLEAR_SQL), uuid.UUID(int=31))
     ctx = system_ctx(conn)
     assert await apply_event(ctx, ev) == ("applied", "departure_incident_cleared")
-    assert conn.sql(flat(sync.INCIDENT_CLEAR_SQL)) == [("dep-1", None, "ev-1")]
+    assert conn.sql(flat(incidents.INCIDENT_CLEAR_SQL)) == [("dep-1", None, "ev-1")]
     assert ctx.audit_events[0].object_id == str(uuid.UUID(int=31))
     assert await apply_event(system_ctx(ScriptedConn()), ev) == ("ignored", "incident_not_open")
 

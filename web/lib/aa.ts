@@ -22,6 +22,16 @@ export type AaSubStatus = (typeof AA_SUB_STATUSES)[number];
 export const COMPONENT_KINDS = ["trip_plan", "hotel_room", "transfer", "guide", "activity", "entrance", "meal"] as const;
 export type ComponentKind = (typeof COMPONENT_KINDS)[number];
 
+/** AA-1357 (contract booking.b2b.v1 1.15): what AA's suppliers answered before the agency quotes the line. */
+export const AA_SUPPLIER_STATES = ["waiting", "confirmed", "price_changed", "declined", "not_requested"] as const;
+export type AaSupplierState = (typeof AA_SUPPLIER_STATES)[number];
+
+export interface AaSupplier {
+  state: AaSupplierState;
+  /** When the supplier must answer (waiting only). */
+  due_at: string | null;
+}
+
 export interface AaPending {
   aa_request_id: string;
   kind: "quote" | "requote" | "hold" | "confirm" | "release" | "refresh";
@@ -47,6 +57,8 @@ export interface AaBlock {
   no_longer_offered: boolean;
   pending: AaPending | null;
   actions: AaAction[];
+  /** AA-1357: null (or absent from an older API) when no supplier was asked. */
+  supplier?: AaSupplier | null;
 }
 
 export interface CatalogTour {
@@ -89,6 +101,15 @@ export function allowedAaActions(actions: readonly AaAction[], role: string): Aa
 export function statusKey(aa: AaBlock): string {
   if (aa.pending) return "aa.status.pending";
   return `aa.status.${aa.sub_status ?? "confirmed"}`;
+}
+
+/** AA-1357: the i18n key of the line's supplier note ("Waiting for supplier", due time added by the caller), or null
+ * when there is nothing to say (no supplier asked, every request withdrawn, or a state a later Booking adds). */
+export function aaSupplierKey(aa: AaBlock): string | null {
+  const state = aa.supplier?.state;
+  if (!state || state === "not_requested" || !(AA_SUPPLIER_STATES as readonly string[]).includes(state)) return null;
+  if (state === "waiting") return aa.supplier?.due_at ? "aa.supplier.waitingDue" : "aa.supplier.waiting";
+  return `aa.supplier.${state}`;
 }
 
 /** S262 (AA-957 live): the AA sub-status badge of a line, or null when it would only repeat (or contradict) the line's

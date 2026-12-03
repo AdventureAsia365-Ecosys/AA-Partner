@@ -38,7 +38,8 @@ event in its own transaction, recorded once in ``crm.inbox_events`` (a replayed 
 cursor moves only from the value this run read (compare and set). ``hold.expired`` -> expired; ``hold.extended`` -> a
 refresh request; ``line.confirmed`` -> confirmed; ``line.declined`` -> cancelled / declined (the Lost hint) and an
 urgent task for the trip owner; ``booking.cancelled`` -> cancelled; ``departure.incident`` /
-``departure.incident_cleared`` -> ``crm.incident_flag`` (AA-961, :func:`apply_incident`); ``departure.guaranteed`` /
+``departure.incident_cleared`` -> ``crm.incident_flag`` (AA-961, :mod:`app.booking.incidents`); ``line.supplier_status``
+-> the line's supplier state (AA-1357, :mod:`app.booking.supplier_status`); ``departure.guaranteed`` /
 ``departure.cancelled`` -> ``crm.aa_departure_state`` (AA-1070, :func:`app.travel_ops.departures.apply_event`); the
 other ``departure.*`` -> recorded ``informational``; an unknown type -> ``unknown_type``. A feed failure backs off like
 a request.
@@ -63,10 +64,10 @@ from typing import Any
 import asyncpg
 
 from app import cancellation, stages, tenant_status
-from app.audit import MAX_OBJECT_IDS
 from app.audit_export import registry
-from app.booking import contract, proposal_checks, proposal_lines, rehold
+from app.booking import contract, proposal_checks, proposal_lines, rehold, supplier_status
 from app.booking.client import BookingClient, BookingRefusal, BookingUnavailable
+from app.booking.incidents import TASK_SQL, apply_incident
 from app.errors import Forbidden, NotFound
 from app.jobs.queue import Job
 from app.ledger import fx
@@ -145,7 +146,8 @@ UPDATE crm.aa_request SET lease_until = NULL, result_code = $2, next_attempt_at 
 QUOTED_SQL = """
 UPDATE crm.booking_line
    SET aa_sub_status = $2, bk_quote_id = $3, aa_price_hash = $4, quote_valid_until = $5, aa_quote_version = $6,
-       departure_id = COALESCE($7, departure_id), from_price = $8, below_from_price = $9, aa_result_code = $10
+       departure_id = COALESCE($7, departure_id), from_price = $8, below_from_price = $9, aa_result_code = $10,
+       aa_supplier_state = $11, aa_supplier_due_at = $12
  WHERE booking_line_id = $1
 """
 SUB_SQL = "UPDATE crm.booking_line SET aa_sub_status = $2, aa_result_code = $3 WHERE booking_line_id = $1"
@@ -196,11 +198,6 @@ CANCEL_OTHERS_SQL = """
 UPDATE crm.aa_request SET status = 'cancelled', finished_at = now(), result_code = 'released', lease_until = NULL
  WHERE booking_line_id = $1 AND status = 'pending' AND aa_request_id <> $2
 """
-TASK_SQL = """
-INSERT INTO crm.task (trip_id, kind, priority, assignee_member_id, due_anchor, due_at)
-SELECT $1, $2, 'urgent', t.owner_member_id, 'created', now() + interval '1 day' FROM crm.trip t WHERE t.trip_id = $1
-ON CONFLICT (trip_id, kind) WHERE status = 'open' AND deleted_at IS NULL AND trip_id IS NOT NULL DO NOTHING
-"""
 EVENT_LINES_SQL = """
 SELECT l.booking_line_id, l.trip_id, l.status, l.aa_sub_status, l.bk_hold_id
   FROM crm.booking_line l
@@ -211,33 +208,6 @@ SELECT l.booking_line_id, l.trip_id, l.status, l.aa_sub_status, l.bk_hold_id
  ORDER BY l.booking_line_id
    FOR UPDATE
 """
-# AA-961 (crm-027): an AA incident on a departure. One open flag per departure (a second incident while one is open
-# keeps the first); a replayed event never opens a second (raised_event_id is unique).
-INCIDENT_OPEN_SQL = """
-INSERT INTO crm.incident_flag (departure_id, incident_code, raised_at, raised_event_id)
-VALUES ($1, $2, COALESCE($3, now()), $4)
-ON CONFLICT DO NOTHING
-RETURNING incident_flag_id
-"""
-INCIDENT_CLEAR_SQL = """
-UPDATE crm.incident_flag
-   SET status = 'cleared', cleared_at = GREATEST(COALESCE($2, now()), raised_at), cleared_event_id = $3
- WHERE departure_id = $1 AND status = 'open' AND deleted_at IS NULL
-RETURNING incident_flag_id
-"""
-# The agency's live trips with a line on the departure (an agency without one has nothing to show or do), and a
-# trip the stage job completed today (its return day, the agency's timezone): the travellers may still be there.
-INCIDENT_TRIPS_SQL = """
-SELECT DISTINCT t.trip_id
-  FROM crm.booking_line l JOIN crm.trip t ON t.trip_id = l.trip_id
- WHERE l.departure_id = $1 AND l.status <> 'cancelled' AND l.deleted_at IS NULL
-   AND t.deleted_at IS NULL
-   AND (t.stage IN ('booked', 'pre_departure', 'travelling')
-        OR (t.stage = 'completed' AND t.end_date >= (now() AT TIME ZONE coalesce(
-                (SELECT timezone FROM crm.tenant_settings LIMIT 1), 'Asia/Ho_Chi_Minh'))::date))
- ORDER BY t.trip_id
-"""
-INCIDENT_TASK = "aa_incident"
 SEEN_SQL = """
 SELECT 1 FROM crm.inbox_events WHERE source = 'booking' AND contract = 'booking.b2b.v1' AND idempotency_key = $1
 """
@@ -342,6 +312,7 @@ def quote_body(line: dict[str, Any], version: int) -> dict[str, Any]:
         "proposal_version": version,
         "currency": line["aa_currency"],
         "lines": [item],
+        "request_suppliers": True,  # 1.15 (AA-1357): Booking asks the suppliers before the agency quotes
     }
 
 
@@ -506,6 +477,8 @@ async def _apply_quote(ctx: SystemContext, w: Work, out: Outcome) -> None:
         out.from_price,
         below_from_price(sell, _json(w.line["aa_pax"]), out.from_price),
         "sold_out" if sub == "sold_out" else None,
+        q.supplier_state,  # AA-1357 (1.15): "waiting" with its due time, or null when no supplier is asked
+        q.supplier_due_at,
     )
     await _money(ctx, w, q, sell)
 
@@ -675,8 +648,9 @@ async def apply_event(ctx: SystemContext, ev: contract.Event) -> tuple[str, str]
     """``(outcome, reason)`` of one known event, its changes made in ``ctx``'s transaction."""
     if not ev.known:
         return "ignored", "unknown_type"
-    if ev.type in ("departure.incident", "departure.incident_cleared"):
-        return await apply_incident(ctx, ev)
+    own = OWN_HANDLERS.get(ev.type)  # incidents (AA-961) and the supplier state of a line (AA-1357)
+    if own is not None:
+        return await own(ctx, ev)
     if ev.type in departures.EVENT_STATES:
         # AA-1070 (crm-054): the departure roster's guaranteed / cancelled state.
         return await departures.apply_event(
@@ -730,35 +704,11 @@ async def apply_event(ctx: SystemContext, ev: contract.Event) -> tuple[str, str]
     return "applied", ev.type.replace(".", "_")
 
 
-async def apply_incident(ctx: SystemContext, ev: contract.Event) -> tuple[str, str]:
-    """``departure.incident`` opens a ``crm.incident_flag`` for the departure and one urgent ``aa_incident`` task per
-    affected booked / pre-departure / travelling trip, or one completed today (its return day): the agent decides whom
-    to reach, AA never messages travellers (design F9.3). ``departure.incident_cleared`` clears the open flag (the
-    tasks stay for the agent to close). An event without a departure id or a known code is recorded as
-    ``incident_incomplete``."""
-    if ev.departure_id is None or (ev.type == "departure.incident" and ev.incident_code is None):
-        return "ignored", "incident_incomplete"
-    if ev.type == "departure.incident_cleared":
-        cleared = await ctx.conn.fetchval(INCIDENT_CLEAR_SQL, ev.departure_id, ev.occurred_at, ev.event_id)
-        if cleared is None:
-            return "ignored", "incident_not_open"
-        ctx.audit("aa_sync", "allowed", "incident_flag", str(cleared), reason="departure_incident_cleared")
-        return "applied", "departure_incident_cleared"
-    flag = await ctx.conn.fetchval(INCIDENT_OPEN_SQL, ev.departure_id, ev.incident_code, ev.occurred_at, ev.event_id)
-    if flag is None:
-        return "ignored", "incident_already_open"
-    trips = [r["trip_id"] for r in await ctx.conn.fetch(INCIDENT_TRIPS_SQL, ev.departure_id)]
-    for trip_id in trips:
-        await ctx.conn.execute(TASK_SQL, trip_id, INCIDENT_TASK)
-    ctx.audit(
-        "aa_sync",
-        "allowed",
-        "incident_flag",
-        str(flag),
-        reason="departure_incident",
-        object_ids=tuple(str(t) for t in trips[:MAX_OBJECT_IDS]),
-    )
-    return "applied", "departure_incident"
+OWN_HANDLERS = {
+    "departure.incident": apply_incident,
+    "departure.incident_cleared": apply_incident,
+    "line.supplier_status": supplier_status.apply_event,
+}
 
 
 class _Replayed(Exception):

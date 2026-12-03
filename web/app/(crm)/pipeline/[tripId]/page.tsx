@@ -194,6 +194,7 @@ export default async function TripPage({ params }: { params: Promise<{ tripId: s
         role={ctx.role}
         lang={ctx.lang}
         locale={ctx.locale}
+        timeZone={agencyZone}
         closed={closed}
       />
       )}

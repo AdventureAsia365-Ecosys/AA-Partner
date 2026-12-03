@@ -131,6 +131,9 @@ class FakeBooking:
     tenants: list[str] = field(default_factory=list)
     quotes: int = 0
     on_hold: Callable[[], Awaitable[None]] | None = None
+    # AA-1357 (1.15): the supplier_request each quoted line carries when the request asks request_suppliers.
+    supplier_request: dict[str, Any] | None = None
+    quote_requests: list[dict[str, Any]] = field(default_factory=list)
 
     async def __call__(
         self, method: str, url: str, headers: Mapping[str, str], body: bytes | None, timeout_s: float
@@ -196,6 +199,7 @@ class FakeBooking:
     def _route(self, method: str, path: str, query: dict[str, str], data: Any, key: str | None) -> HttpResponse:
         if method == "POST" and path == "/quotes":
             self.quotes += 1
+            self.quote_requests.append(data)
             answered = []
             for line in data["lines"]:
                 price = self.b2b_price
@@ -205,6 +209,8 @@ class FakeBooking:
                                  "b2b_price": {"amount": price, "currency": data["currency"]}, "unit": "per_line",
                                  "availability": self._quote_availability(data, line),
                                  "departure_id": None})  # fmt: skip
+                if data.get("request_suppliers") and self.supplier_request is not None:
+                    answered[-1]["supplier_request"] = self.supplier_request
             self.quote_seats[f"q{self.quotes}"] = {line["line_ref"]: _seats(line) for line in data["lines"]}
             total = str(sum(Decimal(a["b2b_price"]["amount"]) for a in answered))
             self.quote_answers[f"q{self.quotes}"] = answer = {

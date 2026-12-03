@@ -59,7 +59,7 @@ l.aa_sub_status, l.title, l.confirmation_no, l.service_from, l.service_to, l.col
 l.visible_to_travelers, l.confirmed_at, l.departure_id, l.created_at, l.updated_at, l.requested_at, l.request_ref,
 l.aa_tour_source_id, l.aa_component_kind, l.aa_currency, l.aa_pax, l.quote_valid_until, l.hold_expires_at,
 l.from_price, l.below_from_price, l.aa_decline_code, l.aa_result_code, l.bk_hold_id, l.bk_booking_id,
-l.option_id, l.due_at, l.bundled,
+l.option_id, l.due_at, l.bundled, l.aa_supplier_state, l.aa_supplier_due_at,
 (SELECT c.served_state FROM crm.aa_catalog_tour c
   WHERE c.source_system = 'cis' AND c.source_id = l.aa_tour_source_id) AS aa_catalog_state,
 (SELECT jsonb_build_object('aa_request_id', r.aa_request_id, 'kind', r.kind, 'attempts', r.attempts,

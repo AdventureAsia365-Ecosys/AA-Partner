@@ -4,6 +4,10 @@ Pure functions over the columns :mod:`app.ledger.lines` selects (crm-017), so th
 show the same thing. Nothing here is margin-bearing: AA's public "from" price is public, and the money of an AA line
 stays in the line's keyed ``money`` block (cost / sell), which the margin serializer handles.
 
+``supplier`` (AA-1357, crm-093) is what AA's suppliers answered before the agency quotes: ``{state, due_at}`` with
+state ``waiting`` (the line reads "Waiting for supplier" and the due time), ``confirmed``, ``price_changed``,
+``declined`` or ``not_requested``; None when no supplier was asked.
+
 The ``actions`` list is what a member may ask for now (the route checks again):
 
 - ``hold``: a quoted line (or one whose hold expired) of an open trip;
@@ -31,6 +35,11 @@ def _iso(value: Any) -> str | None:
 
 def _json(value: Any) -> Any:
     return json.loads(value) if isinstance(value, str) else value
+
+
+def _supplier(row: Any) -> dict[str, Any] | None:
+    state = row.get("aa_supplier_state")
+    return None if state is None else {"state": state, "due_at": _iso(row.get("aa_supplier_due_at"))}
 
 
 def actions(row: Any, trip_stage: str | None) -> list[str]:
@@ -70,6 +79,8 @@ def aa_block(row: Any, trip_stage: str | None) -> dict[str, Any] | None:
         "below_from_price": row["below_from_price"],
         "decline_code": row["aa_decline_code"],
         "result_code": row["aa_result_code"],
+        # AA-1357 (crm-093): what AA's suppliers answered before the agency quotes; None = no supplier was asked.
+        "supplier": _supplier(row),
         "no_longer_offered": row.get("aa_catalog_state") == "retired",
         # "AA pending": a request waits for Booking (kind, attempts, the next try, the last transient error).
         "pending": pending,

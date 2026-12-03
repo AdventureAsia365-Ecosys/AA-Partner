@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from app.booking import contract
+from app.booking import contract, terms_contract
 from tests.aa_fakes import tariff_body, terms_body
 
 AGES = {"child_age_max": 11, "infant_age_max": 1}
@@ -24,7 +24,7 @@ AGES = {"child_age_max": 11, "infant_age_max": 1}
     ],
 )
 def test_terms_read_a_null_or_missing_group_size(rules: dict[str, Any], expected: int | None) -> None:
-    terms = contract.partner_terms(terms_body(quote_rules=rules))
+    terms = terms_contract.partner_terms(terms_body(quote_rules=rules))
     assert terms["quote_rules"]["group_on_request_min_pax"] == expected
     assert terms["quote_rules"]["quote_validity_days"] == 14 and terms["quote_rules"]["age_bands"] == AGES
 
@@ -33,7 +33,7 @@ def test_terms_read_a_null_or_missing_group_size(rules: dict[str, Any], expected
 def test_a_group_size_that_is_sent_must_still_be_a_count(bad: Any) -> None:
     rules = {"quote_validity_days": 14, "group_on_request_min_pax": bad, "age_bands": AGES}
     with pytest.raises(contract.ContractError):
-        contract.partner_terms(terms_body(quote_rules=rules))
+        terms_contract.partner_terms(terms_body(quote_rules=rules))
 
 
 def test_the_tariff_reads_a_null_group_size() -> None:

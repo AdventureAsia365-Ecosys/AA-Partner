@@ -2108,7 +2108,7 @@ Design v3 R37 (A-02 Travelling now, F9 "an AA incident shows a banner") and R15 
 design's fallback, §5.10). Implementation notes: `docs/implementation-notes/AA-961.md`.
 
 - **Incident flags.** `crm_booking_sync` applies the booking.b2b.v1 1.1 events `departure.incident` /
-  `departure.incident_cleared` (`app/booking/sync.py` `apply_incident`): one `crm.incident_flag` per departure while
+  `departure.incident_cleared` (`app/booking/incidents.py` `apply_incident`): one `crm.incident_flag` per departure while
   open (a replay or a second incident while open: `incident_already_open`), one urgent `aa_incident` task per affected
   booked / pre-departure / travelling trip (the agent decides whom to reach; AA never messages travellers), the clear
   closes the flag (`incident_not_open` when none is open; an event without a departure or a known code:
@@ -2562,6 +2562,29 @@ hold / feed only, "from"-price warning, AA-aware Lost reasons, outage queue); mi
   default with VI strings; the trip page passes `lost_reason_hint` to the Lost picker. Dev E2E:
   `e2e/tests/aa-lines.spec.ts` (needs the AA-973 seed tour in `E2ECRMAATOUR`, a Booking partner row for the synthetic
   agency and a per-person price hint on the seed plan; card E stays in the integration tests).
+
+### Waiting for supplier on an AA line (AA-1357, crm-093; Jira PR-33 pipeline steps 1 to 3)
+
+Before an agency quotes an AA line, AA asks its own suppliers (hotel, transport, guide) to confirm (Booking bk-081,
+contract `booking.b2b.v1` 1.15). Decisions in `docs/implementation-notes/AA-1357.md`.
+
+- **Ask.** Every AA line quote and requote the CRM sends (`app/booking/sync.py` `quote_body`) carries
+  `request_suppliers: true`; Booking makes one request per supplier for the on-request parts and reuses it on a
+  requote that asks the same, so a requote never asks a supplier twice.
+- **Store.** The quote answer's `supplier_request {state, due_at}` is read tolerantly (`contract.supplier_request`:
+  an unknown state or an older Booking reads as none) and written with the quote on `crm.booking_line`
+  `aa_supplier_state` / `aa_supplier_due_at` (`QUOTED_SQL`). Each later answer comes as the feed event
+  `line.supplier_status` (`app/booking/supplier_status.py`, dispatched through `sync.OWN_HANDLERS` like the departure
+  incidents in `app/booking/incidents.py`): it changes only those two columns of the named AA line, never its status,
+  price or hold, and only while the line still holds the quote the event names (`quote_id`): an answer about a quote
+  a requote has replaced is `supplier_status_stale` (the requote's answer already set the state); `unknown_line`,
+  `supplier_status_incomplete` otherwise.
+- **Show.** The line view's `aa.supplier` (`app/booking/views.py`, null when no supplier was asked) drives
+  `web/components/ledger/AaSupplierNote.tsx` under the AA status on the Bookings tab: "Waiting for supplier · due
+  <time>" in the agency timezone, then "Supplier confirmed", "Supplier confirmed at a new price: AA will update the
+  quote" (Booking does not reprice from the supplier's new net yet, so the agency is not sent to requote) or
+  "Supplier declined"; nothing for `not_requested`. The deadline and the reminder cadence are Booking
+  settings (Pricing > Policy); the CRM only shows them.
 
 ## CRM-21a proposal model + day-list builder (AA-949)
 
