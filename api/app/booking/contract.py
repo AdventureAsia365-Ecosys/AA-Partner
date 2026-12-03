@@ -563,6 +563,7 @@ class TariffItem:
     # row's dates carries a price adjustment. A 1.11 answer has neither: available, False.
     availability: str = "available"
     departure_adjusted: bool = False
+    includes: Any = None  # 1.16 (AA-1369): the raw block, read tolerantly by app.booking.tariff_includes (display)
 
 
 @dataclass(frozen=True)
@@ -642,6 +643,7 @@ def _tariff_item(value: Any, currency: str) -> TariffItem:
         single_supplement_per_person=_price_or_none(item, "single_supplement_per_person", currency),
         availability=_availability(item),
         departure_adjusted=_flag(item, "departure_adjusted"),
+        includes=item.get("includes"),
     )
 
 

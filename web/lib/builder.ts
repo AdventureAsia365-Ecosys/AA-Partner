@@ -258,14 +258,51 @@ export function builderErrorKey(detail: string): MessageKey {
 /** What "Refresh AA prices" says: how many were checked, how many are left for another run (40 a run, the oldest
  *  quotes first) and how many Booking refused or could not quote (no date). */
 export function refreshMessage(
-  r: { quoted: number; failed: { option_id: string; code: string }[]; skipped: number },
+  r: { quoted: number; failed: { option_id: string; code: string }[]; skipped: number; warnings?: AaWarning[] },
   tr: (key: string) => string,
-): { tone: "danger" | "success"; text: string } {
+  day: (iso: string) => string = (iso) => iso,
+): { tone: BuilderTone; text: string } {
   const failed = r.failed.filter((f) => f.code !== "refresh_limit").length;
   const parts = [fmt(tr("builder.aa.refreshed"), { n: r.quoted })];
   if (r.skipped > 0) parts.push(fmt(tr("builder.aa.refreshSkipped"), { n: r.skipped }));
   if (failed > 0) parts.push(fmt(tr("builder.aa.refreshFailed"), { n: failed }));
-  return { tone: failed > 0 || r.skipped > 0 ? "danger" : "success", text: parts.join(" ") };
+  const warned = aaWarningText(r.warnings, tr, day);
+  if (warned) parts.push(warned);
+  return { tone: failed > 0 || r.skipped > 0 ? "danger" : warned ? "warning" : "success", text: parts.join(" ") };
+}
+
+export type BuilderTone = "danger" | "success" | "warning";
+
+/** AA-1369 (booking.b2b.v1 1.16 ``QuoteLine.warnings``): a warning on an AA item's live quote. double_dinner = the
+ *  hotel night of ``date`` is on ``meal_plan`` (HB, FB or AI) and a dinner is also priced that day. */
+export interface AaWarning {
+  option_id?: string;
+  code: string;
+  date: string;
+  meal_plan: string;
+}
+
+/** "Possible double dinner (3 Mar HB): …" for the warnings of a quote (a code the page does not know is left out);
+ *  null when there is none. Shown at quote time (adding an AA item, refreshing AA prices); never stored. */
+export function aaWarningText(
+  warnings: AaWarning[] | undefined,
+  tr: (key: string) => string,
+  day: (iso: string) => string = (iso) => iso,
+): string | null {
+  const known = (warnings ?? []).filter((w) => w.code === "double_dinner");
+  if (!known.length) return null;
+  return fmt(tr("builder.aa.doubleDinner"), { nights: known.map((w) => `${day(w.date)} ${w.meal_plan}`).join(", ") });
+}
+
+/** The builder's status line after a write whose answer carries ``aa_warnings`` (an AA item just added): the warning
+ *  in the warning tone, else null (nothing to say). */
+export function aaWarningMessage(
+  answer: unknown,
+  tr: (key: string) => string,
+  day: (iso: string) => string = (iso) => iso,
+): { tone: BuilderTone; text: string } | null {
+  const text = aaWarningText((answer as { aa_warnings?: AaWarning[] } | null)?.aa_warnings, tr, day);
+  return text ? { tone: "warning", text } : null;
 }
 
 /** The blocking checks and warnings the API lists, worded. */

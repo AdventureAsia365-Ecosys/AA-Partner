@@ -438,7 +438,8 @@ async def post_aa_option(
         plan = await builder.aa_plan(ctx, proposal_id, body.seq, block_id, _changes(body))
     quote = await aa_options.quote(client, tenant_id, plan)
     async with tenant_tx(pool, caller, tenant_id, action=Action.PROPOSAL_DRAFT) as ctx:
-        return await builder.add_aa_option(ctx, Vault(keys, ctx), plan, quote, _changes(body))
+        out = await builder.add_aa_option(ctx, Vault(keys, ctx), plan, quote, _changes(body))
+    return {**out, "aa_warnings": list(quote.warnings)}  # AA-1369: shown once by the page, never stored
 
 
 @router.get("/proposals/{proposal_id}/blocks/{block_id}/aa-addons")
@@ -576,7 +577,8 @@ async def post_aa_refresh(
     async with tenant_tx(pool, caller, tenant_id, action=Action.PROPOSAL_DRAFT) as ctx:
         out = await builder.apply_refresh(ctx, Vault(keys, ctx), proposal_id, body.seq, answers)
     skipped = sum(1 for f in failed if f["code"] == "refresh_limit")
-    return {**out, "refresh": {"quoted": len(answers), "failed": failed, "skipped": skipped}}
+    refresh = {"quoted": len(answers), "failed": failed, "skipped": skipped}
+    return {**out, "refresh": {**refresh, "warnings": aa_options.refresh_warnings(answers)}}
 
 
 @router.post("/proposals/{proposal_id}/publish")

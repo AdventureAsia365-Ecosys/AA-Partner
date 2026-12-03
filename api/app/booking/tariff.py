@@ -11,7 +11,9 @@ tour, season and pax band, with its tier or contract rate card discount, read li
   public ``rrp_per_person`` keep their names. AA-1188 (1.12): each row's ``availability`` (since 1.14, AA-1356:
   ``on_request`` only for a provisional price, never for the band's size) and ``departure_adjusted``, and the
   answer's ``group_on_request_min_pax`` (always None from a 1.14 Booking), ``early_booking_days``, ``tours_priced`` and
-  ``catalog_tours`` (None while Booking answers 1.11).
+  ``catalog_tours`` (None while Booking answers 1.11). AA-1369 (1.16): each row's ``includes``, what the tour's price
+  includes ("4 nights BB, 2 dinners", the hotel nights per board, the meal services, the CIS inclusions and
+  exclusions lines; :mod:`app.booking.tariff_includes`, None from an older Booking).
 - **CSV**: Booking's own file (its ``tariff.CSV_COLUMNS``), passed on unchanged with Booking's file name; the CRM never
   builds a second file shape.
 - **Errors** (:func:`booking_error`): ``unknown_partner`` / ``forbidden`` (no B2B partner row for the agency, or AA
@@ -49,7 +51,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Literal
 
-from app.booking import contract
+from app.booking import contract, tariff_includes
 from app.booking.client import BookingClient, BookingRefusal, BookingUnavailable
 from app.errors import Conflict, Invalid, RateLimited, ServiceError, UnavailableRetry
 
@@ -136,6 +138,8 @@ def view(tariff: contract.Tariff) -> dict[str, Any]:
                 "b2b_single_supplement_per_person": _money_or_none(item.single_supplement_per_person, tariff.currency),
                 "availability": item.availability,
                 "departure_adjusted": item.departure_adjusted,
+                # AA-1369 (1.16): what the price includes (no price in it); None from an older Booking.
+                "includes": tariff_includes.view(tariff_includes.read(item.includes)),
             }
             for item in tariff.items
         ],

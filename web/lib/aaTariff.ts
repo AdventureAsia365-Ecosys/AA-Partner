@@ -7,7 +7,7 @@
 import { currencyCode, normaliseCurrencies } from "@/app/_kit/core/currency";
 import type { Me } from "./crmApi";
 import type { Lang, MessageKey } from "./i18n";
-import { fmt, t } from "./i18n";
+import { fmt, plural, t } from "./i18n";
 
 export const AA_TARIFF_PATH = "/aa-tariff";
 export const TARIFF_CURRENCIES_PATH = "aa/tariff/currencies";
@@ -47,6 +47,25 @@ export interface TariffItem {
   availability?: "available" | "on_request";
   /** A departure inside the row's dates has its own price adjustment. */
   departure_adjusted?: boolean;
+  /** AA-1369 (booking.b2b.v1 1.16): what the tour's price includes; null or absent from an older AA. */
+  includes?: TariffIncludes | null;
+}
+
+export type MealPlan = "RO" | "BB" | "HB" | "FB" | "AI";
+export const MEAL_KINDS = ["breakfast", "lunch", "dinner", "other"] as const;
+export type MealKind = (typeof MEAL_KINDS)[number];
+
+/** AA-1369: what an AA tour price includes (the business owner's answer of 2026-12-02: hotels and meals are in the
+ * price). `source` "components": the hotel nights (per board) and meal services that price it; "none": AA prices the
+ * tour as a whole (only AA's included / not included lists). `summary` is AA's English line; the page words its own
+ * from the counts (`includesText`) so it follows the member's language. */
+export interface TariffIncludes {
+  source: "components" | "none";
+  summary: string | null;
+  hotel_nights: { meal_plan: MealPlan; nights: number }[];
+  meal_services: Partial<Record<MealKind, number>>;
+  inclusions: string[];
+  exclusions: string[];
 }
 
 export interface TariffView {
@@ -196,4 +215,23 @@ export function tariffOptionalColumns(items: readonly TariffItem[]): OptionalTar
   if (items.some((i) => present(i.b2b_infant_price))) out.push("infant");
   if (items.some((i) => discountText(i.agency_discount_pct) !== "—")) out.push("discount");
   return out;
+}
+
+/** AA-1369: "4 nights BB, 2 dinners" in the member's language, from the block's counts; null when the price is not
+ * built from hotel nights or meals (a tour AA prices as a whole, or an older AA without the block). */
+export function includesText(includes: TariffIncludes | null | undefined, lang: Lang): string | null {
+  if (!includes) return null;
+  const parts = includes.hotel_nights
+    .filter((h) => h.nights > 0)
+    .map((h) => plural(lang, "tariff.incl.nights", h.nights, { board: h.meal_plan }));
+  for (const kind of MEAL_KINDS) {
+    const n = includes.meal_services?.[kind] ?? 0;
+    if (n > 0) parts.push(plural(lang, `tariff.incl.${kind}` as MessageKey, n));
+  }
+  return parts.length ? parts.join(", ") : null;
+}
+
+/** AA-1369: whether a row has anything to show in its "What's included" detail. */
+export function hasIncludes(includes: TariffIncludes | null | undefined): includes is TariffIncludes {
+  return !!includes && (includesText(includes, "en") !== null || includes.inclusions.length > 0 || includes.exclusions.length > 0);
 }
