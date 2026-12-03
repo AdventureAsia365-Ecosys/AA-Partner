@@ -7,8 +7,9 @@
 //                     contract plan, or no price in that currency) next to the old `price_usd_monthly`;
 //   quote             what the agency pays a month in its currency (option B: every product, the seat minimum, an
 //                     agreed price, the founding / combo discount, a free pilot): {currency, lines, subtotal,
-//                     discount_kind, discount_pct, discount, pilot_free, monthly_total, annual_paid_months,
-//                     annual_total}, amounts as decimal strings;
+//                     discount_kind, discount_pct, discount, pilot_free, launch_free, monthly_total,
+//                     annual_paid_months, annual_total}, amounts as decimal strings; launch_free (contract 1.13,
+//                     AA-1370 launch pricing): the plan fees are reference prices only, the totals are 0;
 //   overage_usd       the rewrite overage so far: always USD (the per-tour overage rate is a USD price).
 // An older CIS (before 438) sends none of the three: everything falls back to the USD fields.
 
@@ -43,6 +44,8 @@ export interface BillingQuote {
   currency?: string | null;
   monthly_total?: string | number | null;
   pilot_free?: boolean | null;
+  // AA-1370 (contract 1.13): launch pricing, the lines are reference prices and the totals are 0.
+  launch_free?: boolean | null;
   discount?: string | number | null;
   discount_kind?: string | null;
   // AA-1129 (S283 rows 18, 24): the lines and the discount the agency pays for, shown on Billing and the Dashboard.
@@ -162,6 +165,8 @@ export interface QuoteView {
   /** The discount, when there is one: its kind (founding | combo | another code), percent and amount (positive). */
   discount: { kind: string | null; pct: number | null; amount: string } | null;
   pilotFree: boolean;
+  /** AA-1370 launch pricing: the lines are reference prices, the agency pays 0 for its plans. */
+  launchFree: boolean;
   total: string;
   annual: { months: number; total: string } | null;
 }
@@ -200,7 +205,7 @@ function quoteDiscount(q: BillingQuote, currency: string): QuoteView["discount"]
 function quoteAnnual(q: BillingQuote, currency: string): QuoteView["annual"] {
   const months = toNumber(q.annual_paid_months);
   const total = toNumber(q.annual_total);
-  if (q.pilot_free || months === null || months <= 0 || total === null) return null;
+  if (q.pilot_free || q.launch_free || months === null || months <= 0 || total === null) return null;
   return { months, total: fmtMoney(total, currency) };
 }
 
@@ -216,6 +221,7 @@ export function quoteView(b: BillingMoneyRecord | null | undefined): QuoteView |
     subtotal: fmtMoney(toNumber(q.subtotal) ?? sum, currency),
     discount: quoteDiscount(q, currency),
     pilotFree: q.pilot_free === true,
+    launchFree: q.launch_free === true && q.pilot_free !== true,
     total: fmtMoney(toNumber(q.monthly_total), currency),
     annual: quoteAnnual(q, currency),
   };

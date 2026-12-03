@@ -18,6 +18,8 @@ export const DASHBOARD_MESSAGES = defineMessages(
     upgrade: "Upgrade →",
     active: "Active",
     perMonth: "/ month · billed monthly",
+    // AA-1370 launch pricing: the plan fee is a reference price.
+    perMonthLaunch: "/ month reference price · free at launch",
     rewritesMo: "Rewrites per month",
     apiCalls: "API Calls",
     rateLimit: "Rate limit",
@@ -74,6 +76,7 @@ export const DASHBOARD_MESSAGES = defineMessages(
     upgrade: "Nâng cấp →",
     active: "Đang hoạt động",
     perMonth: "/ tháng · thanh toán hằng tháng",
+    perMonthLaunch: "/ tháng giá tham khảo · miễn phí giai đoạn ra mắt",
     rewritesMo: "Lượt viết lại mỗi tháng",
     apiCalls: "Lượt gọi API",
     rateLimit: "Giới hạn tốc độ",

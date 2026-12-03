@@ -3,7 +3,8 @@
 // agency's monthly bill line by line (GET /v1/billing `quote`, contract tenant.entitlements.v1 1.9): every product, the
 // seats above the plan, the founding / combo discount, a free pilot, the monthly total and the yearly price. Before,
 // Billing and the Dashboard showed the amount due next to the plan fee alone ("$409.50" beside "$349 · Within plan").
-// `compact` is the Dashboard's short form (lines, discount, total; no heading or yearly line). No quote lines (an
+// AA-1370 (contract 1.13, launch pricing): `launch_free` shows "Free at launch" under the reference-price lines and a
+// 0 total. `compact` is the Dashboard's short form (lines, discount, total; no heading or yearly line). No quote lines (an
 // older CIS): nothing renders and the pages keep the plan fee.
 import { Card } from "@/app/_kit/local/studio/StudioCard";
 import { K, useLang, useT, type Translator } from "@/app/_kit";
@@ -62,7 +63,8 @@ function Row({ label, sub, amount, strong = false, testId }: { label: string; su
   );
 }
 
-/** The bill's rows: one per product, then the subtotal and discount (when there is one), the pilot note and the total. */
+/** The bill's rows: one per product, then the subtotal and discount (when there is one), the pilot or launch note and
+ *  the total. */
 export function QuoteLines({ quote, compact = false }: { quote: QuoteView; compact?: boolean }) {
   const t = useT(QUOTE_MESSAGES);
   const lang = useLang();
@@ -84,6 +86,7 @@ export function QuoteLines({ quote, compact = false }: { quote: QuoteView; compa
         </>
       )}
       {quote.pilotFree && <Row label={t("pilotFree")} amount="" testId="quote-pilot" />}
+      {quote.launchFree && <Row label={t("launchFree")} sub={compact ? undefined : t("launchFreeSub")} amount="" testId="quote-launch" />}
       <Row label={t("total")} amount={quote.total} strong testId="quote-total" />
     </ul>
   );
@@ -98,7 +101,7 @@ export function QuoteCard({ quote }: { quote: QuoteView | null }) {
     <Card style={{ marginBottom: 16 }}>
       <div data-testid="billing-quote">
         <div style={{ fontSize: 11, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.14em", color: K.muted, marginBottom: 4 }}>{t("title")}</div>
-        <p style={{ fontSize: 12.5, color: K.muted, margin: "0 0 10px", lineHeight: 1.5 }}>{t("sub")}</p>
+        <p style={{ fontSize: 12.5, color: K.muted, margin: "0 0 10px", lineHeight: 1.5 }}>{t(quote.launchFree ? "subLaunch" : "sub")}</p>
         <QuoteLines quote={quote} />
         {quote.annual && (
           <p data-testid="quote-annual" style={{ fontSize: 12, color: K.muted, margin: "10px 0 0" }}>

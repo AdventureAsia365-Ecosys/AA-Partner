@@ -996,7 +996,11 @@ original CIS commit). P2a moves the code only:
   contract 1.9): the plan prices, the amount due (the CIS `quote.monthly_total`) and the Dashboard spend tiles are shown
   in the agency's `billing_currency` (`web/lib/studio/billingMoney.ts`: VND whole with ₫, USD with $, never a literal
   "$"); the rewrite overage stays USD (a VND agency sees it apart). AA-1191: CIS serves the currency the agency is
-  billed in now, USD while VND is not enabled, so the studio shows no VND then; Activity = kit
+  billed in now, USD while VND is not enabled, so the studio shows no VND then. AA-1370 (launch pricing, contract
+  1.13): while CIS serves the plan fees as reference prices only (`quote.launch_free`, CIS setting
+  `cis.billing.plan_fees_mode`), the bill card keeps every line at its reference price, adds a "Free at launch" row
+  and a 0 total with no yearly price, and the plan card, the Dashboard plan fee and "Compare plans" say "reference
+  price · free at launch"; the AI overage (AI budget unchanged) still counts in the amount due; Activity = kit
   DataTable with server paging over CIS `GET /v1/account/activity` (type and UTC-date filters) and a CSV export of the
   whole filtered set (`GET /v1/account/activity/export`); Integrations = each channel's health and test (Publish only
   shows a summary that links here; the API key card went with the tenant API keys, AA-1036). Pure helpers in `portal/lib/account.ts`, tested by `npm test` (node --test, in Portal Build).

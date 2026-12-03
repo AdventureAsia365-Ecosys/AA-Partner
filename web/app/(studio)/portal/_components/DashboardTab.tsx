@@ -143,7 +143,7 @@ export default function DashboardTab({ onNavigate }: { onNavigate: (href: string
             </div>
             <div style={{ display: "flex", alignItems: "baseline", gap: 4, marginTop: 8, color: alpha(K.sideTitle, 65) }}>
               <span style={{ fontSize: 22, fontWeight: 600, color: K.onSolid, letterSpacing: "-0.01em" }}>{planFee}</span>
-              <span style={{ fontSize: 12 }}>{t("perMonth")}</span>
+              <span style={{ fontSize: 12 }}>{t(bill?.launchFree ? "perMonthLaunch" : "perMonth")}</span>
             </div>
           </div>
           <div style={{ display: "flex", gap: 22, marginTop: 22, paddingTop: 18, borderTop: `1px solid ${alpha(K.sideTitle, 8)}` }}>

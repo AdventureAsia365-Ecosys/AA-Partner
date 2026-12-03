@@ -174,7 +174,7 @@ export function BillingTab({ billing }: { billing: ShellBilling | null }) {
             <div style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: "0.14em", color: alpha(K.sideTitle, 50), marginBottom: 8 }}>{t("currentPlan")}</div>
             <div style={{ fontSize: 32, fontWeight: 600, color: K.onSolid, letterSpacing: "-0.02em" }}>{noPlan ? t("noPlan") : titleCase(plan || "—")}</div>
             <div style={{ fontSize: 14, color: alpha(K.sideTitle, 65), marginTop: 4 }}>
-              {noPlan ? t("setUpPlan") : price > 0 ? t("perMonth", fmtMoney(price, current.currency)) : t("customPricing")}
+              {noPlan ? t("setUpPlan") : price > 0 ? t(bill?.launchFree ? "perMonthLaunch" : "perMonth", fmtMoney(price, current.currency)) : t("customPricing")}
             </div>
           </div>
           <Button variant="primary" onClick={() => setContactPlan(plans.find(p => p.plan_name !== plan && (planPrice(p).amount ?? Infinity) > price)?.plan_name ?? "enterprise")}>
@@ -233,7 +233,7 @@ export function BillingTab({ billing }: { billing: ShellBilling | null }) {
       {/* Plan comparison — from shared.membership_plans via /v1/billing */}
       {plans.length > 0 && (
         <Card>
-          <div style={{ fontSize: 11, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.14em", color: K.muted, marginBottom: 16 }}>{t("comparePlans")}</div>
+          <div style={{ fontSize: 11, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.14em", color: K.muted, marginBottom: 16 }}>{t(bill?.launchFree ? "comparePlansLaunch" : "comparePlans")}</div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 12 }}>
             {plans.map(p => {
               const active = p.plan_name === plan;
