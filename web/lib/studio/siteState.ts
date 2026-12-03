@@ -6,8 +6,10 @@
 // administrator switched agency approval off. The studio only reads that state; it never infers it.
 //
 //   live             — this version is the text the agency's site shows for the tour
-//   waiting_approval — a finished AI rewrite the site does not show; "Show on my site" puts it there
-//   not_shown        — anything else, with a reason (no site, tour paused by AA, rejected, replaced, not finished)
+//   waiting_approval — a finished AI rewrite AA's checks cleared that the site does not show; "Show on my site" puts
+//                      it there (within 30 minutes: TripPlanner caches its catalogue reads)
+//   not_shown        — anything else, with a reason (no site, tour paused by AA, rejected, replaced, not ready: still
+//                      being written, failed, or held by Adventure Asia's checks; CIS never says which)
 //
 // Decisions (PATCH /v1/tours/versions/{id} action approve | reject) belong to the Content studio owner and editors; CIS
 // answers a viewer 403 studio_role_forbidden, so the buttons are not offered to a viewer (role from /api/tenant/me,
@@ -55,7 +57,8 @@ export function siteActions(v: SiteFields, role: string | null | undefined): { s
 }
 
 /** The message key (errors.messages.ts) of a refused decision: 403 = not the owner or an editor, 409 = the version is
- *  not finished (CIS version_not_ready), anything else = the decision was not saved. */
+ *  not ready for the site (CIS version_not_ready: not written yet, or held by AA's checks; CIS never says which),
+ *  anything else = the decision was not saved. */
 export function decisionErrorCode(status: number): "decisionForbidden" | "versionNotReady" | "decisionFailed" {
   if (status === 403) return "decisionForbidden";
   if (status === 409) return "versionNotReady";

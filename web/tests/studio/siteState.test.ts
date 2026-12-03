@@ -48,7 +48,7 @@ test("Show on my site for a waiting or a rejected version; Reject for a waiting 
   assert.deepEqual(siteActions({}, "owner"), { show: false, reject: false }, "no state from CIS: no decision");
 });
 
-test("a refused decision maps to a sentence key: 403 role, 409 not finished, else not saved", () => {
+test("a refused decision maps to a sentence key: 403 role, 409 not ready, else not saved", () => {
   assert.equal(decisionErrorCode(403), "decisionForbidden");
   assert.equal(decisionErrorCode(409), "versionNotReady");
   assert.equal(decisionErrorCode(500), "decisionFailed");
@@ -73,4 +73,16 @@ test("every state and reason has its explanation in both languages", () => {
 test("the dashboard counts the tours waiting for approval", () => {
   assert.equal(waitingCount([waiting, live, rejected, waiting, {}]), 2);
   assert.equal(waitingCount([]), 0);
+});
+
+test("decision texts state TripPlanner's 30-minute refresh and never name a QA verdict", () => {
+  // The public site caches catalogue reads for up to 30 minutes: no text may promise an instant change.
+  for (const key of ["shownToast", "rejectedToast", "confirmShowBody"] as const) {
+    assert.match(SITE_STATE_MESSAGES.en[key], /within 30 minutes/);
+    assert.match(SITE_STATE_MESSAGES.vi[key], /trong vòng 30 phút/);
+  }
+  // A held version reads "not ready" like one still being written: the tenant never learns why (QA stays internal).
+  for (const text of [SITE_STATE_MESSAGES.en.explainNotReady, ERROR_MESSAGES.en.versionNotReady]) {
+    assert.doesNotMatch(text, /\b(QA|review|held|score|quality)\b/i);
+  }
 });
