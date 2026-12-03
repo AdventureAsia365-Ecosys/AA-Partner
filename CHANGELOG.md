@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.18.0](https://github.com/AdventureAsia365-Ecosys/AA-Partner/compare/v0.17.0...v0.18.0) (2026-12-03)
+
+
+### Features
+
+* AA prices show what each AA tour price includes; builder flags a possible double dinner ([#465](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/465)) ([4337a65](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/4337a656a456a2bfb3fbd5150304f429947586f3))
+* change guard notes-present blocks, kit core copies exempt ([#453](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/453)) ([5f4853b](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/5f4853ba5eb55674d994a9bfb838d68429931ef5))
+* Content studio approve and site state for agency approval ([#462](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/462)) ([590d576](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/590d576e5a620a4b01875570be7cb6893d1ebb4d))
+* CRM and studio cards show a failed read as LoadError, never empty or all clear ([#455](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/455)) ([4fd1a41](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/4fd1a411a9d0b65aa49a5cd17ae59aa6e941275c))
+* crm-093 stores the supplier state of an AA line ([#460](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/460)) ([4e3ebe7](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/4e3ebe781f5429b70d3500f9b5f19db492ede3f3))
+* read a null AA group size and drop the group wording from AA prices ([#459](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/459)) ([2615d1e](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/2615d1e84bb5dcf9c243394bb46fe7c3c6700aa7))
+* studio billing card shows reference prices and free at launch ([#461](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/461)) ([aba8b4f](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/aba8b4f45a45ef845de2eb60328ee98145559684))
+* the agency AA line shows waiting for supplier and the due time ([#464](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/464)) ([b0b2c6a](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/b0b2c6afe78f52c4e3d321dcc331a04b38da6ed0))
+* the client page shows no AA item as bookable until AA has confirmed it with its suppliers ([#469](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/469)) ([438448c](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/438448c4857c03f936c20af2223568a8501c8bed))
+
+
+### Bug Fixes
+
+* agreements list keeps every kind when one kind passes the cap ([#456](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/456)) ([691daa7](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/691daa783423c5c721681782c689afb8cd967a8f))
+* E2E Dev re-runs failed tests after a Dev deploy rolled during the run ([#458](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/458)) ([02a2c42](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/02a2c429030c21ce4df6aed9371daf6f1d8eff52))
+* studio bill shows the amount launch pricing waives ([#468](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/468)) ([5732c82](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/5732c82765f94c25169592586354f8ccb66b4383))
+
 ## [0.17.0](https://github.com/AdventureAsia365-Ecosys/AA-Partner/compare/v0.16.0...v0.17.0) (2026-12-02)
 
 
