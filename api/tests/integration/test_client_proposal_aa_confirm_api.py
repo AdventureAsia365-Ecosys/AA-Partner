@@ -10,6 +10,12 @@ declined supplier sells the option out (the pick falls back to the included opti
 Review fixes: a re-check that asks the supplier anew (a requote superseded the request that had confirmed) makes the
 option not bookable again; a room the quote answered available but Booking held on request (its allotment was used up
 before the hold) is not bookable either.
+
+The file sorts after ``test_aa_lines_api`` on purpose (like ``test_aa_supplier_state_api`` and
+``test_client_proposal_api``, whose helpers it uses): CI shards keep path order on one database per shard, and that
+file reads state shared by every agency. An accepted proposal made here would be picked up by its whole-job feed sync
+(Booking would be asked about this agency's accepted hold), and the T-950 catalog row ``_sent`` writes would be
+re-checked by its catalog sync.
 """
 
 from __future__ import annotations
