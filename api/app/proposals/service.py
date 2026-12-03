@@ -640,7 +640,9 @@ async def client_activity(ctx: TenantContext, proposal_id: uuid.UUID) -> dict[st
         out["choices"] = client_page.choice_diff(s, picks)
         state = client_page.effective(s, picks)
         aa_ids = client_page.aa_chosen(state["choice"], builder._option_map(s))
-        out["hold"] = {**client_page.hold_state(row, aa_ids, dt.datetime.now(dt.UTC)), "hold_count": row["hold_count"]}
+        pending = client_page.aa_pending(aa_ids, builder._option_map(s))  # AA-1358: AA still confirming
+        out["hold"] = {**client_page.hold_state(row, aa_ids, dt.datetime.now(dt.UTC), pending),
+                       "hold_count": row["hold_count"]}  # fmt: skip
         t = client_page.totals(s, row, state["picks"])
         out["totals"] = {"published": _money(row["total_amount"]), "current": t["total"], "currency": row["currency"]}
     out["events"] = await events.proposal_events(ctx, proposal_id, events.NAMES)

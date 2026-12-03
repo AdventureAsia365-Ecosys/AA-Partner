@@ -10,9 +10,13 @@ the agency side reads the same choice diff (R19) through :mod:`app.proposals.ser
   name or a cancelled line (§2.9 rule 3). AA-1066: an option priced per traveller type lists the types and counts
   (``price_lines``, no unit price); a discounted version adds the total before the discount, the percent and the
   amount off.
-- **Groups (R26)**: the chosen items by confirmation class: confirmed when you pay (AA, instant), confirmed by our
-  partner within 1 business day (AA, on request), your agent books (agency items), paid on arrival (listed, never
-  charged).
+- **Groups (R26)**: the chosen items by confirmation class: confirmed when you pay (AA, instant: AA holds the space,
+  or every supplier of it confirmed), AA is confirming availability (AA, on request: not bookable yet, AA-1358), your
+  agent books (agency items), paid on arrival (listed, never charged).
+- **AA confirms before the client books** (AA-1358, Jira PR-33 R2 / step 3 to 4): the hold of the client's choice
+  asks AA's suppliers (:mod:`app.proposals.holds`); an AA option stays ``on_request`` until they confirm (the hold
+  answer or the ``line.supplier_status`` feed makes it ``instant``). While a chosen AA option waits, the hold box reads
+  ``confirming`` and accept is 409 ``aa_not_confirmed``: no unconfirmed AA item is bookable.
 - **Hashes**: ``selection_hash`` (the whole choice, accept sends it back) and the AA choice hash (what a hold covers).
 - **Diffs**: the notice of a new version on the same link (what changed, how many picks carried over), and R19 the
   client's choice against the defaults (the bundled diff the agent gets).
@@ -26,16 +30,17 @@ import json
 from decimal import Decimal
 from typing import Any
 
+from app.errors import Conflict
 from app.ledger import agency_extras
 from app.payments import schedule_plan
 from app.proposals import builder, rules
 from app.tenancy import AnyContext
 
 CONFIRM_ON_PAYMENT = "on_payment"
-CONFIRM_PARTNER = "partner"
+CONFIRM_AA_PENDING = "aa_confirming"  # AA-1358: was "partner" ("confirmed by our partner within 1 business day")
 CONFIRM_AGENT = "agent"
 CONFIRM_ARRIVAL = "arrival"
-CONFIRM_ORDER = (CONFIRM_ON_PAYMENT, CONFIRM_PARTNER, CONFIRM_AGENT, CONFIRM_ARRIVAL)
+CONFIRM_ORDER = (CONFIRM_ON_PAYMENT, CONFIRM_AA_PENDING, CONFIRM_AGENT, CONFIRM_ARRIVAL)
 MAX_RECHECKS = 3
 MAX_NOTICE = 30
 
@@ -48,7 +53,7 @@ def confirm_class(option: dict[str, Any]) -> str:
     if option["pay_on_arrival"]:
         return CONFIRM_ARRIVAL
     if option["source"] == "aa":
-        return CONFIRM_ON_PAYMENT if option["availability"] == "instant" else CONFIRM_PARTNER
+        return CONFIRM_ON_PAYMENT if option["availability"] == "instant" else CONFIRM_AA_PENDING
     return CONFIRM_AGENT
 
 
@@ -171,9 +176,15 @@ def _blocked(
     return None
 
 
-def hold_state(row: Any, aa_ids: list[str], now: dt.datetime) -> dict[str, Any]:
+def aa_pending(aa_ids: list[str], options: dict[str, dict[str, Any]]) -> list[str]:
+    """AA-1358: the chosen AA options AA has not confirmed yet (``on_request``: a supplier has not said yes)."""
+    return [o for o in aa_ids if o in options and options[o]["availability"] == "on_request"]
+
+
+def hold_state(row: Any, aa_ids: list[str], now: dt.datetime, pending: list[str] | None = None) -> dict[str, Any]:
     """The C-04 / C-12 hold box: ``none`` (no AA item chosen: nothing to hold), ``missing`` (not placed yet),
-    ``active``, ``expired``, ``stale`` (the client changed an AA pick since)."""
+    ``active``, ``confirming`` (AA-1358: held, but AA is still confirming a chosen item with its suppliers: not
+    bookable yet), ``expired``, ``stale`` (the client changed an AA pick since)."""
     today = now.date()
     used = int(row["recheck_count_day"]) if row["recheck_day"] == today else 0
     left = max(0, MAX_RECHECKS - used) if int(row["hold_count"]) >= 1 else MAX_RECHECKS
@@ -186,13 +197,24 @@ def hold_state(row: Any, aa_ids: list[str], now: dt.datetime) -> dict[str, Any]:
     elif row["hold_expires_at"] <= now:
         status = "expired"
     else:
-        status = "active"
+        status = "confirming" if pending else "active"
     return {
         "status": status,
         "expires_at": row["hold_expires_at"].isoformat() if row["hold_expires_at"] and status != "none" else None,
         "first_hold": int(row["hold_count"]) == 0,
         "rechecks_left": left,
     }
+
+
+def accept_hold_box(ctx: AnyContext, row: Any, s: dict[str, Any], aa_ids: list[str], now: dt.datetime) -> dict:
+    """The hold box an accept judges (:func:`hold_state` with the AA items still to confirm). AA-1358 (PR-33 R2): no AA
+    item is booked before AA confirmed it with its suppliers: ``confirming`` is 409 ``aa_not_confirmed`` (audited)."""
+    box = hold_state(row, aa_ids, now, aa_pending(aa_ids, builder._option_map(s)))
+    if box["status"] == "confirming":
+        ctx.audit("proposal_accept", "denied", "proposal", str(row["proposal_id"]), reason="aa_not_confirmed")
+        raise Conflict("aa_not_confirmed", "AA is still confirming availability for an item you chose; your agent "
+                       "will let you know")  # fmt: skip
+    return box
 
 
 async def view(ctx: AnyContext, vault: Any, row: Any, s: dict[str, Any], pick_rows: list[dict[str, Any]],
@@ -283,7 +305,7 @@ async def view(ctx: AnyContext, vault: Any, row: Any, s: dict[str, Any], pick_ro
         "groups": [{"confirm_class": c, "items": groups[c]} for c in CONFIRM_ORDER if groups[c]],
         "totals": public_totals(t),
         "selection_hash": selection_hash(choice, later),
-        "hold": hold_state(row, aa_ids, now),
+        "hold": hold_state(row, aa_ids, now, aa_pending(aa_ids, options)),
         # AA-1147 (T18): the agency's own services of the choice with their price (none when folded into the tour
         # price) and the disclaimer printed under them; null when the choice has none.
         "agency_services": out_services,

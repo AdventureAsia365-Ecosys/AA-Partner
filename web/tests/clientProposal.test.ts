@@ -142,6 +142,23 @@ describe("the pure helpers", () => {
     expect(acceptOpen(page({ hold: hold({ status: "none" }), status: "accepted" }))).toBe(false);
   });
 
+  it("AA-1358: while AA confirms a chosen item with its suppliers, nothing is bookable and nothing is pressed", () => {
+    const confirming = hold({ status: "confirming", first_hold: false });
+    expect(holdAction(confirming)).toBe("wait");
+    expect(holdKey(confirming)).toBe("client.hold.confirming");
+    expect(acceptOpen(page({ hold: confirming }))).toBe(false);
+    expect(interactiveErrorKey("aa_not_confirmed")).toBe("client.proposalError.aa_not_confirmed");
+    const en = dictionary("en") as Record<string, string>;
+    const vi = dictionary("vi") as Record<string, string>;
+    for (const key of ["client.confirm.aa_confirming", "client.group.aa_confirming", "client.hold.confirming",
+      "client.proposalError.aa_not_confirmed"]) {
+      expect(en[key]).toBeTruthy();
+      expect(vi[key]).toBeTruthy();
+    }
+    // The old promise is gone from every client text.
+    expect(Object.values(en).some((v) => v.includes("within 1 business day") && v.includes("partner"))).toBe(false);
+  });
+
   it("refusal codes, notice lines, the bell line and the page kind", () => {
     expect(interactiveErrorKey("recheck_limit")).toBe("client.proposalError.recheck_limit");
     expect(interactiveErrorKey("hold_in_progress")).toBe("client.proposalError.hold_in_progress");

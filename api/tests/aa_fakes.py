@@ -134,6 +134,9 @@ class FakeBooking:
     # AA-1357 (1.15): the supplier_request each quoted line carries when the request asks request_suppliers.
     supplier_request: dict[str, Any] | None = None
     quote_requests: list[dict[str, Any]] = field(default_factory=list)
+    # AA-1358: how a new hold holds a line, overriding the quote's answer (a room the quote answered available that
+    # Booking holds on request because its allotment was used up in between).
+    hold_line_status: dict[str, str] = field(default_factory=dict)
 
     async def __call__(
         self, method: str, url: str, headers: Mapping[str, str], body: bytes | None, timeout_s: float
@@ -299,8 +302,9 @@ class FakeBooking:
             if quoted is not None:
                 # The hold holds every line of its quote (one line for an AA line's own quote, crm-line:<id>).
                 self.holds[hold_id]["lines"] = [
-                    {"line_ref": q["line_ref"], "line_status": "on_request" if q["availability"] == "on_request"
-                     else "available", "b2b_price": q["b2b_price"]} for q in quoted["lines"]
+                    {"line_ref": q["line_ref"], "line_status": self.hold_line_status.get(q["line_ref"], "on_request"
+                     if q["availability"] == "on_request" else "available"), "b2b_price": q["b2b_price"]}
+                    for q in quoted["lines"]
                 ]  # fmt: skip
                 if self.hold_quote_fields:
                     self.holds[hold_id].update(price_hash=quoted["price_hash"], currency=quoted["currency"],

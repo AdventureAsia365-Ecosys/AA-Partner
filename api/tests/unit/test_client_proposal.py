@@ -99,7 +99,7 @@ def test_selection_hash_follows_the_choice_and_choose_later() -> None:
 def test_confirm_classes_and_choose_later_only_for_agency_items() -> None:
     s = _s()
     opts = {str(o["option_id"]): o for o in s["options"]}
-    assert [client_page.confirm_class(opts[str(x)]) for x in (L1, T1, T2)] == ["agent", "on_payment", "partner"]
+    assert [client_page.confirm_class(opts[str(x)]) for x in (L1, T1, T2)] == ["agent", "on_payment", "aa_confirming"]
     assert client_page.confirm_class({**opts[str(L1)], "pay_on_arrival": True}) == "arrival"
     assert client_page.choose_later_ok(s["blocks"][0], opts) and not client_page.choose_later_ok(s["blocks"][1], opts)
 

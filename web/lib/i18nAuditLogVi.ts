@@ -55,6 +55,7 @@ export const auditLogVi: Record<keyof typeof auditLogEn, string> = {
   "log.obj.message": "tin nhắn",
   "log.obj.message_template": "mẫu tin nhắn",
   "log.obj.messaging_connection": "kết nối SMS và WhatsApp",
+  "log.obj.option": "lựa chọn trong đề xuất",
   "log.obj.owner_recovery_request": "yêu cầu khôi phục chủ đại lý",
   "log.obj.partner_commission": "hoa hồng đối tác",
   "log.obj.payment_provider_account": "tài khoản thanh toán",
@@ -430,6 +431,7 @@ export const auditLogVi: Record<keyof typeof auditLogEn, string> = {
 
   "why.aa_default": "mặc định của AA",
   "why.aa_line_read_only": "dòng AA chỉ được xem",
+  "why.aa_not_confirmed": "AA chưa xác nhận với nhà cung cấp",
   "why.aa_rebook": "đặt lại với AA",
   "why.aa_starter": "bộ mẫu của AA",
   "why.above_limit": "vượt giới hạn",

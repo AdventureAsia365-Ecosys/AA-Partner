@@ -65,6 +65,7 @@ export const auditLogEn = {
   "log.obj.message": "message",
   "log.obj.message_template": "message template",
   "log.obj.messaging_connection": "SMS and WhatsApp connection",
+  "log.obj.option": "proposal option",
   "log.obj.owner_recovery_request": "owner recovery request",
   "log.obj.partner_commission": "partner commission",
   "log.obj.payment_provider_account": "payment account",
@@ -444,6 +445,7 @@ export const auditLogEn = {
   // Reasons.
   "why.aa_default": "AA default",
   "why.aa_line_read_only": "AA line is read only",
+  "why.aa_not_confirmed": "not yet confirmed by AA with its suppliers",
   "why.aa_rebook": "rebooked with AA",
   "why.aa_starter": "AA starter set",
   "why.above_limit": "above the limit",

@@ -49,7 +49,7 @@ NUDGE_ATTEMPTS = 3
 REQUEST_SQL = "SELECT crm.aa_line_request($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12, $13)"
 LINE_SQL = """
 SELECT l.booking_line_id, l.trip_id, l.supplier_kind, l.status, l.aa_sub_status, l.bk_hold_id, l.bk_booking_id,
-       l.bk_quote_id, t.stage AS trip_stage,
+       l.bk_quote_id, l.aa_supplier_state, t.stage AS trip_stage,
        EXISTS (SELECT 1 FROM crm.aa_request r WHERE r.booking_line_id = l.booking_line_id AND r.status = 'pending'
                   AND r.deleted_at IS NULL) AS aa_pending
   FROM crm.booking_line l JOIN crm.trip t ON t.trip_id = l.trip_id AND t.deleted_at IS NULL
@@ -226,6 +226,21 @@ async def request_line(ctx: TenantContext, trip_id: uuid.UUID, body: dict[str, A
     return await ledger_lines.line(ctx, line_id)
 
 
+def _not_allowed(action: str, row: Any) -> Conflict:
+    """Why :func:`app.booking.views.actions` does not offer ``action`` for the line, worded as a 409."""
+    held = action == "confirm" and row["aa_sub_status"] == "held"
+    if held and row.get("aa_supplier_state") not in views.SUPPLIER_OK:
+        # AA-1358: AA confirms only once every supplier of the line confirmed (Booking refuses it otherwise).
+        return Conflict("supplier_not_confirmed", "AA confirms once its suppliers confirmed this line",
+                        supplier_state=row["aa_supplier_state"])  # fmt: skip
+    if held:
+        return Conflict("deposit_required", "confirm with AA once the trip is booked (deposit received)")
+    if action == "release" and row["bk_booking_id"] is not None:
+        return Conflict("use_cancel_flow", "AA booked this line; cancel the trip to cancel it")
+    return Conflict("aa_action_not_allowed", f"{action} is not possible for this line now",
+                    sub_status=row["aa_sub_status"])  # fmt: skip
+
+
 async def ask(ctx: TenantContext, line_id: uuid.UUID, action: str, body: dict[str, Any] | None = None) -> dict:
     """One of :data:`ACTIONS` for an AA line; the rules of :func:`app.booking.views.actions`, worded as 409s."""
     if action not in ACTIONS:
@@ -242,12 +257,7 @@ async def ask(ctx: TenantContext, line_id: uuid.UUID, action: str, body: dict[st
     if action != "release":  # S262 round 3: a release frees AA's places, everything else asks AA for more
         await cancellation.ensure_not_cancelled(ctx, row["trip_id"], "no new AA quote, hold or confirm")
     if action not in views.actions({**dict(row), "aa_pending": None}, row["trip_stage"]):
-        if action == "confirm" and row["aa_sub_status"] == "held":
-            raise Conflict("deposit_required", "confirm with AA once the trip is booked (deposit received)")
-        if action == "release" and row["bk_booking_id"] is not None:
-            raise Conflict("use_cancel_flow", "AA booked this line; cancel the trip to cancel it")
-        raise Conflict("aa_action_not_allowed", f"{action} is not possible for this line now",
-                       sub_status=row["aa_sub_status"])  # fmt: skip
+        raise _not_allowed(action, row)
     sell = _amount((body or {}).get("sell_amount")) if action == "requote" else None
     try:
         async with ctx.conn.transaction():

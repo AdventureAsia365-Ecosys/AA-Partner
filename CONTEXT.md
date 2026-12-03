@@ -98,7 +98,8 @@ admin at `/admin/docs?path=docs/architecture/diagrams/README.md`.
   AA-1188: **1.12** (the tariff's twin share, availability and coverage fields, `GET /terms` `quote_rules`; "AA prices"
   and "Booking conditions with AA"); AA-1369: **1.16** `TariffItem.includes` (what an AA tour price includes; "AA
   prices") and `QuoteLine.warnings` (read tolerantly by `app/booking/quote_warnings.py`; the builder shows a double
-  dinner at quote time, section "CRM-21a").
+  dinner at quote time, section "CRM-21a"); AA-1358: **1.17** `supplier_not_confirmed` on the AA confirm (section "AA
+  confirms before the client books").
   **Pilot fence** (S298, AA-1054 follow-up, root ADR 0006a A15): the CIS switch `cis.platform.pilot_e2e_fence`, read
   over `catalog.http.v1` **1.6** `GET /catalog/v1/pilot-fence` (`app/auth/pilot_fence.py`: one process cache kept for
   the `cache_s` CIS sends, a failed read retried after 30 s). The class guard refuses a WORKFORCE token of the E2E
@@ -2610,6 +2611,36 @@ contract `booking.b2b.v1` 1.15). Decisions in `docs/implementation-notes/AA-1357
   quote" (Booking does not reprice from the supplier's new net yet, so the agency is not sent to requote) or
   "Supplier declined"; nothing for `not_requested`. The deadline and the reminder cadence are Booking
   settings (Pricing > Policy); the CRM only shows them.
+
+### AA confirms before the client books (AA-1358; Jira PR-33 R2, pipeline step 3 to 4)
+
+AA confirms an agency booking only once every supplier of it said yes (Booking 409 `supplier_not_confirmed`,
+contract `booking.b2b.v1` 1.17). The CRM never offers an unconfirmed AA item as bookable. Decisions in
+`docs/implementation-notes/AA-1358.md`. No migration.
+
+- **The client's choice asks the suppliers.** The hold set of a sent builder version (`app/proposals/holds.py`) quotes
+  with `request_suppliers: true` (1.15): Booking asks the suppliers of the chosen on-request AA items and reuses the
+  request on a re-check that asks the same. Each chosen AA option then takes what the hold answer means
+  (`holds.aa_answer`, both ways, never out of `sold_out`): `instant` when the hold holds AA's own space (hold line
+  `available`) or every supplier confirmed (`confirmed` / `price_changed`); `on_request` while a supplier is open
+  (`waiting`, `not_requested`) or the hold holds it on request without a departure and nobody was asked (a room the
+  quote answered available whose allotment was used up before the hold). An option confirmed earlier goes back to
+  `on_request` when a re-check asks anew (Booking superseded the request that had confirmed, e.g. pick A, B, then A).
+  An on-request line on an AA departure keeps its availability. `declined` reads as sold out (card E fallback).
+- **The feed** (`app/booking/supplier_status.py`): a `line.supplier_status` that names no AA line but an AA option of an
+  open version whose hold is that quote (`crm.proposal.hold_quote_id`) moves the option: `confirmed` /
+  `price_changed` → `instant`; `waiting` / `not_requested` → back to `on_request` (only from `instant`);
+  `declined` → `sold_out`, the pick dropped and the trip owner's bell (`proposal.option_sold_out`, source
+  `supplier_declined`). Outcome `option_supplier_status`.
+- **The client page** (`app/proposals/client_page.py`): an AA option `on_request` is the class `aa_confirming` ("AA is
+  confirming availability", replacing "confirmed by our partner within 1 business day"); while a chosen AA item waits
+  the hold box reads `confirming` (no button; the page shows the answer when it comes) and accept is 409
+  `aa_not_confirmed`. An item AA cannot ask a supplier about (a hand-priced tour) stays not bookable on the page: the
+  agent books it with AA (Bookings tab).
+- **The agency's AA line** (`app/booking/views.py`, `aa_lines.ask`): "Confirm with AA" is offered only when no supplier
+  was asked or every supplier confirmed (`aa_supplier_state` null, `confirmed`, `price_changed`); otherwise 409
+  `supplier_not_confirmed`. A confirm Booking refuses with `supplier_not_confirmed` (a supplier withdrew later) marks
+  the lines failed with that code and opens the urgent task, like any refused confirm.
 
 ## CRM-21a proposal model + day-list builder (AA-949)
 

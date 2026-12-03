@@ -601,7 +601,7 @@ async def accept(
                                "in a moment", requote=_requote(row, now))  # fmt: skip
             if running == "hold_required":
                 raise Conflict("hold_required", "check availability first", requote=_requote(row, now))
-            hold_box = client_page.hold_state(row, aa_ids, now)
+            hold_box = client_page.accept_hold_box(ctx, row, s, aa_ids, now)  # AA-1358: 409 aa_not_confirmed
             if hold_box["status"] in ("missing", "stale"):
                 raise Conflict("hold_required", "check availability first", requote=_requote(row, now))
             if hold_box["status"] == "expired":
