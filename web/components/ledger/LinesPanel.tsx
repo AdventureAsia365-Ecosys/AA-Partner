@@ -17,6 +17,8 @@
 // AA line is switchable once AA confirmed it (shown by default then; its travellers' voucher names the agency).
 // AA-1147: a planning or requested agency line takes "Deadline and supplier" (LineServiceEdit): the lines an accepted
 // proposal writes start without a deadline, so the agent sets it (or clears it), the supplier and the fold here.
+// AA-1357: an AA line AA asked its suppliers about says "Waiting for supplier · due <time>" (agency timezone), then
+// the answer (AaSupplierNote).
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useState } from "react";
@@ -26,6 +28,7 @@ import { defaultCurrency } from "@/app/_kit/core/currency";
 import { DateInput } from "@/components/DateInput";
 import { SupplierRequestsPanel } from "@/components/catalogue/SupplierRequestsPanel";
 import { AaItemForm } from "@/components/ledger/AaItemForm";
+import { AaSupplierNote } from "@/components/ledger/AaSupplierNote";
 import { LineServiceEdit } from "@/components/ledger/LineServiceEdit";
 import { useTripClosed, useTripUpdating } from "@/components/pipeline/TripClosed";
 import { aaBadgeKey, aaErrorKey, aaResultKey, allowedAaActions, isRetrying, type AaAction } from "@/lib/aa";
@@ -81,6 +84,7 @@ export function LinesPanel({
   role,
   lang,
   locale,
+  timeZone,
   closed: closedProp = false,
 }: {
   tripId: string;
@@ -89,6 +93,8 @@ export function LinesPanel({
   role: string;
   lang: Lang;
   locale: DateLocale;
+  /** AA-1357: the agency timezone (the supplier's due time on an AA line). */
+  timeZone?: string;
   /** AA-957 S262 round 3: the trip is cancelled or being cancelled (the page's closed state wins once the run ends). */
   closed?: boolean;
 }) {
@@ -180,6 +186,7 @@ export function LinesPanel({
       <span style={{ display: "grid", gap: 2, marginTop: 4 }} data-testid="aa-status">
         {key && <Badge tone={aa.pending ? "warning" : (AA_TONE[aa.sub_status ?? ""] ?? "neutral")}>{tr(key)}</Badge>}
         {aa.pending && <span style={{ color: K.muted, fontSize: 11.5 }}>{tr(`aa.ask.${aa.pending.kind}`)}</span>}
+        <AaSupplierNote aa={aa} tr={tr} locale={locale} timeZone={timeZone} />
         {isRetrying(aa) && aa.pending && (
           <span style={{ color: K.muted, fontSize: 11.5 }} data-testid="aa-retrying">
             {fmt(tr("aa.retrying"), { at: formatDate(aa.pending.next_attempt_at.slice(0, 10), locale), n: aa.pending.attempts })}

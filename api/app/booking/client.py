@@ -256,7 +256,7 @@ class BookingClient:
 
     async def terms(self, tenant_id: uuid.UUID) -> dict[str, Any]:
         """AA-1188 (contract 1.3 ``GET /terms``, 1.12 ``quote_rules``): the agency's booking conditions with AA (read
-        with :func:`app.booking.contract.partner_terms`)."""
+        with :func:`app.booking.terms_contract.partner_terms`)."""
         return await self._call("GET", "/terms", READ, tenant_id)
 
     async def invoices(self, tenant_id: uuid.UUID, *, limit: int = 100, offset: int = 0) -> dict[str, Any]:

@@ -2563,6 +2563,26 @@ hold / feed only, "from"-price warning, AA-aware Lost reasons, outage queue); mi
   `e2e/tests/aa-lines.spec.ts` (needs the AA-973 seed tour in `E2ECRMAATOUR`, a Booking partner row for the synthetic
   agency and a per-person price hint on the seed plan; card E stays in the integration tests).
 
+### Waiting for supplier on an AA line (AA-1357, crm-093; Jira PR-33 pipeline steps 1 to 3)
+
+Before an agency quotes an AA line, AA asks its own suppliers (hotel, transport, guide) to confirm (Booking bk-081,
+contract `booking.b2b.v1` 1.15). Decisions in `docs/implementation-notes/AA-1357.md`.
+
+- **Ask.** Every AA line quote and requote the CRM sends (`app/booking/sync.py` `quote_body`) carries
+  `request_suppliers: true`; Booking makes one request per supplier for the on-request parts and reuses it on a
+  requote that asks the same, so a requote never asks a supplier twice.
+- **Store.** The quote answer's `supplier_request {state, due_at}` is read tolerantly (`contract.supplier_request`:
+  an unknown state or an older Booking reads as none) and written with the quote on `crm.booking_line`
+  `aa_supplier_state` / `aa_supplier_due_at` (`QUOTED_SQL`). Each later answer comes as the feed event
+  `line.supplier_status` (`app/booking/supplier_status.py`, dispatched through `sync.OWN_HANDLERS` like the departure
+  incidents in `app/booking/incidents.py`): it changes only those two columns of the named AA line, never its status,
+  price or hold (`unknown_line`, `supplier_status_incomplete` otherwise).
+- **Show.** The line view's `aa.supplier` (`app/booking/views.py`, null when no supplier was asked) drives
+  `web/components/ledger/AaSupplierNote.tsx` under the AA status on the Bookings tab: "Waiting for supplier · due
+  <time>" in the agency timezone, then "Supplier confirmed", "Supplier confirmed at a new price: ask AA for a new
+  quote" or "Supplier declined"; nothing for `not_requested`. The deadline and the reminder cadence are Booking
+  settings (Pricing > Policy); the CRM only shows them.
+
 ## CRM-21a proposal model + day-list builder (AA-949)
 
 Design v3 §6.3 CRM-21a (M3 agent side, spec rule 5, §11.2 concurrent edits, R33, R38 slot; Fix B10, E1, A5 / D1);

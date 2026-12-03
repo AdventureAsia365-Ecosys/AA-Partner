@@ -13,7 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import margin
-from app.booking import aa_terms, contract
+from app.booking import aa_terms, contract, terms_contract
 from app.booking import tariff as aa_tariff
 from app.booking.client import BookingRefusal, BookingUnavailable
 from app.errors import Conflict, Invalid, UnavailableRetry
@@ -117,7 +117,7 @@ def test_the_view_names_every_b2b_price_b2b_and_the_serializer_strips_them() -> 
 
 
 def test_the_terms_reader_keeps_what_the_crm_shows() -> None:
-    out = contract.partner_terms(terms_body())
+    out = terms_contract.partner_terms(terms_body())
     assert out["payment"] == {
         "deposit_pct": "30.00",
         "balance_days_before_departure": 45,
@@ -139,11 +139,11 @@ def test_the_terms_reader_keeps_what_the_crm_shows() -> None:
 
 
 def test_terms_without_payment_policy_or_quote_rules() -> None:
-    out = contract.partner_terms(terms_body(payment=None, cancellation_policy=None, quote_rules=None))
+    out = terms_contract.partner_terms(terms_body(payment=None, cancellation_policy=None, quote_rules=None))
     assert (out["payment"], out["cancellation_tiers"], out["quote_rules"]) == (None, None, None)
     older = terms_body()
     del older["quote_rules"]  # a 1.11 Booking
-    assert contract.partner_terms(older)["quote_rules"] is None
+    assert terms_contract.partner_terms(older)["quote_rules"] is None
 
 
 @pytest.mark.parametrize(
@@ -165,7 +165,7 @@ def test_terms_without_payment_policy_or_quote_rules() -> None:
 )  # fmt: skip
 def test_terms_that_break_the_contract_are_refused(over: dict[str, Any]) -> None:
     with pytest.raises(contract.ContractError):
-        contract.partner_terms(terms_body(**over))
+        terms_contract.partner_terms(terms_body(**over))
 
 
 @pytest.mark.parametrize(
