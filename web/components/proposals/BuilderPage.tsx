@@ -31,13 +31,12 @@ import {
   moneyInput,
   offsetLabel,
   optionLabel,
-  refreshMessage,
+  refreshMessage, aaWarningMessage, type BuilderTone,
   ROOM_TYPES,
   roomsBody,
   roomsSummary,
   versionConflict,
-  type BlockType,
-  type BuilderBlock,
+  type BlockType, type BuilderBlock,
   type BuilderOption,
   type BuilderView,
   type Room,
@@ -95,7 +94,7 @@ export function BuilderPage({
   const [view, setView] = useState<BuilderView>(initial);
   const [dayId, setDayId] = useState<string>(initial.days.find((d) => d.day_no === 1)?.proposal_day_id ?? initial.days[0]?.proposal_day_id ?? "");
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ tone: "danger" | "success"; text: string } | null>(null);
+  const [message, setMessage] = useState<{ tone: BuilderTone; text: string } | null>(null);
   const [conflict, setConflict] = useState<VersionConflict | null>(null);
   const [drawer, setDrawer] = useState<string | null>(null);
   const [advanced, setAdvanced] = useState(false);
@@ -142,6 +141,7 @@ export function BuilderPage({
     if (res.ok) {
       setView(res.data);
       setRooms(res.data.room_config);
+      setMessage(aaWarningMessage(res.data, tr, (iso) => formatDate(iso, locale))); // AA-1369: quote-time only
       return res.data;
     }
     const vc = versionConflict(res.status, res.detail, res.body);
@@ -171,7 +171,7 @@ export function BuilderPage({
   /** Refresh AA prices: the oldest quotes first, 40 a run; says how many were checked, left or refused. */
   async function refreshAa() {
     const r = (await send("POST", `proposals/${view.proposal_id}/aa-refresh`))?.refresh;
-    if (r) setMessage(refreshMessage(r, tr));
+    if (r) setMessage(refreshMessage(r, tr, (iso) => formatDate(iso, locale)));
   }
 
   async function newVersion() {
@@ -465,7 +465,7 @@ export function BuilderPage({
           </div>
         )}
         {message && (
-          <p role="status" data-testid="builder-message" style={{ margin: "8px 0 0", fontSize: 13, color: message.tone === "danger" ? K.danger : K.success }}>
+          <p role="status" data-testid="builder-message" style={{ margin: "8px 0 0", fontSize: 13, color: { danger: K.danger, warning: K.amber, success: K.success }[message.tone] }}>
             {message.text}
           </p>
         )}

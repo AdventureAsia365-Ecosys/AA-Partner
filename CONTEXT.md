@@ -97,7 +97,8 @@ admin at `/admin/docs?path=docs/architecture/diagrams/README.md`.
   "AA prices"); AA-1152: **1.11** `GET /add-ons` (the "AA add-on" drawer and the planner prices, section "CRM-19");
   AA-1188: **1.12** (the tariff's twin share, availability and coverage fields, `GET /terms` `quote_rules`; "AA prices"
   and "Booking conditions with AA"); AA-1369: **1.16** `TariffItem.includes` (what an AA tour price includes; "AA
-  prices").
+  prices") and `QuoteLine.warnings` (read tolerantly by `app/booking/quote_warnings.py`; the builder shows a double
+  dinner at quote time, section "CRM-21a").
   **Pilot fence** (S298, AA-1054 follow-up, root ADR 0006a A15): the CIS switch `cis.platform.pilot_e2e_fence`, read
   over `catalog.http.v1` **1.6** `GET /catalog/v1/pilot-fence` (`app/auth/pilot_fence.py`: one process cache kept for
   the `cache_s` CIS sends, a failed read retried after 30 s). The class guard refuses a WORKFORCE token of the E2E
@@ -2628,6 +2629,12 @@ migration crm-019; code in `app/proposals/` (`builder.py`, `rules.py` pure, `aa_
   owner / agent to price it (`aa_item_unpriced`). "Refresh AA prices" re-quotes with the same nights, the oldest quote
   first, 40 a run; an item left over is reported `refresh_limit` (`refresh.skipped`), an undated one
   `day_has_no_date`. No hold, no AA line, no money row: those come after the client accepts (CRM-21b).
+  AA-1369 (`booking.b2b.v1` 1.16 `QuoteLine.warnings`): when the live quote of an added or refreshed AA item carries a
+  `double_dinner` warning (a hotel night on HB / FB / AI and a dinner priced the same day), the answer carries it
+  (`aa_warnings` on the add, `refresh.warnings` with each `option_id`) and the page says "Possible double dinner
+  (<night> <board>)" once (amber; the price is as quoted, AA checks with its supplier). A warning entry that does not
+  read is left out, never a quote failure. Not stored: no CRM column holds it, so the synced AA line (lines panel)
+  does not show it yet.
   AA-1086 (S279 rehearsal): a whole tour (`trip_plan`) also copies the tour's days from the catalog cache
   (`aa_catalog_tour.body` `days`: title, place names, zone) into the block's day and the following ones
   (`app/proposals/aa_days.py` `after_add`): only when it is the block's only whole tour, only empty titles / places

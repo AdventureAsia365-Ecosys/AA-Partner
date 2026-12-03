@@ -5,7 +5,9 @@ assistant. The services run on PostgreSQL in tests/integration/test_builder_api.
 
 from __future__ import annotations
 
+import datetime as dt
 import logging
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -23,6 +25,8 @@ from tests.unit.slice_fakes import TENANT, FakeVault, fake_tx, tenant_ctx
 
 P = "00000000-0000-4000-8000-0000000000b1"
 X = "00000000-0000-4000-8000-0000000000b2"
+WARN = {"code": "double_dinner", "date": "2027-03-01", "meal_plan": "HB"}  # AA-1369
+QUOTE = aa_options.AaQuote("q1", Decimal("100"), "instant", dt.datetime(2027, 1, 1, tzinfo=dt.UTC), None, (WARN,))
 VIEW = {"proposal_id": P, "edit_seq": 3, "totals": {"sell_total": "10.00", "net_total": "6.00", "margin_total": "4.00"}}
 
 
@@ -69,9 +73,9 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, tuple[Any, ...], d
         monkeypatch.setattr(builder, name, stub(name))
     monkeypatch.setattr(builder, "aa_plan", stub("aa_plan", {"option_id": X, "component_kind": "trip_plan"}))
     monkeypatch.setattr(builder, "aa_refresh_plan", stub("aa_refresh_plan", [{"option_id": X}]))
-    monkeypatch.setattr(aa_options, "quote", stub("quote", "QUOTE"))
-    monkeypatch.setattr(aa_options, "refresh", stub("refresh", ([("plan", "QUOTE")], [])))
-    monkeypatch.setattr(aa_addons, "refresh_rrp", stub("refresh_rrp", [("plan", "QUOTE")]))  # AA-1152
+    monkeypatch.setattr(aa_options, "quote", stub("quote", QUOTE))
+    monkeypatch.setattr(aa_options, "refresh", stub("refresh", ([({"option_id": X}, QUOTE)], [])))
+    monkeypatch.setattr(aa_addons, "refresh_rrp", stub("refresh_rrp", [({"option_id": X}, QUOTE)]))  # AA-1152
     return out
 
 
@@ -169,9 +173,12 @@ def test_aa_routes_quote_between_two_transactions(
     )
     assert r.status_code == 201, r.text
     assert [c[0] for c in calls] == ["aa_plan", "quote", "add_aa_option"]
+    assert r.json()["aa_warnings"] == [WARN]  # AA-1369: the quote's warnings, shown once by the page
     calls.clear()
     r = client.post(f"{base}/aa-refresh", headers=h, json={"seq": 3})
-    assert r.status_code == 200 and r.json()["refresh"] == {"quoted": 1, "failed": [], "skipped": 0}
+    assert r.status_code == 200 and r.json()["refresh"] == {
+        "quoted": 1, "failed": [], "skipped": 0, "warnings": [{"option_id": X, **WARN}],
+    }  # fmt: skip
     assert [c[0] for c in calls] == ["aa_refresh_plan", "refresh", "refresh_rrp", "apply_refresh"]
 
 
