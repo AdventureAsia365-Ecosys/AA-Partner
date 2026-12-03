@@ -73,7 +73,7 @@ ALTER TABLE crm.booking_line ADD CONSTRAINT booking_line_aa_supplier_chk CHECK (
     (supplier_kind = 'aa' OR (aa_supplier_state IS NULL AND aa_supplier_due_at IS NULL))
     AND (aa_supplier_state IS NULL
          OR aa_supplier_state IN ('waiting', 'confirmed', 'price_changed', 'declined', 'not_requested'))
-    AND (aa_supplier_due_at IS NULL OR aa_supplier_state = 'waiting')
+    AND (aa_supplier_due_at IS NULL OR aa_supplier_state IS NOT DISTINCT FROM 'waiting')
 );
 
 -- ── Post-check ────────────────────────────────────────────────────────────────────────────────────
