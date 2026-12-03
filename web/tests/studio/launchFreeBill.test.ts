@@ -79,7 +79,7 @@ describe("launch pricing on the bill", () => {
     expect(comparePlansKey(quoteView({ ...launch, quote: { ...launch.quote, launch_free: false } }))).toBe("comparePlans");
   });
 
-  it("the amount due is the AI overage only (the AI budget is unchanged)", () => {
+  it("the amount due is only the overage CIS reports, as before", () => {
     expect(dueSoFar(launch).amount).toBe(0);
     expect(dueSoFar({ ...launch, overage_usd: "12.5" }).amount).toBe(12.5);
   });

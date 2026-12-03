@@ -452,7 +452,7 @@ export const QUOTE_MESSAGES = defineMessages(
     // AA-1370 launch pricing: the plan prices are reference prices, the agency pays nothing for them at launch.
     launchFree: "Free at launch",
     launchFreeSub: "The prices above are reference prices. Plan fees are free while launch pricing lasts.",
-    subLaunch: "Your products at their reference prices. Plan fees are free at launch; usage above your AI budget is not.",
+    subLaunch: "Every product on your account at its reference price. Plan fees are free at launch.",
     total: "Monthly total",
     annual: (months: string, total: string) => `Paid yearly: ${total} (${months} months)`,
     tableLabel: "Monthly bill lines",
@@ -479,7 +479,7 @@ export const QUOTE_MESSAGES = defineMessages(
     pilotFree: "Miễn phí trong thời gian thí điểm",
     launchFree: "Miễn phí giai đoạn ra mắt",
     launchFreeSub: "Các giá ở trên là giá tham khảo. Phí gói được miễn trong giai đoạn giá ra mắt.",
-    subLaunch: "Các sản phẩm của bạn theo giá tham khảo. Phí gói được miễn giai đoạn ra mắt; phần dùng vượt ngân sách AI thì không.",
+    subLaunch: "Mọi sản phẩm trong tài khoản của bạn theo giá tham khảo. Phí gói được miễn trong giai đoạn ra mắt.",
     total: "Tổng mỗi tháng",
     annual: (months: string, total: string) => `Thanh toán theo năm: ${total} (${months} tháng)`,
     tableLabel: "Các dòng của hoá đơn tháng",
