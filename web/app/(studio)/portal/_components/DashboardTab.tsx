@@ -22,7 +22,7 @@ import GettingStarted from "./GettingStarted";
 import UsageSparkline, { type DailyPoint } from "./UsageSparkline";
 import { DashboardSkeleton } from "./Skeleton";
 import { billOf, fmtMoney, monthMoney, type BillingPlanPrice, type BillingQuote } from "@/lib/studio/billingMoney";
-import { DashboardBill, spendBadgeKey } from "./QuoteCard";
+import { DashboardBill, planFeeKey, planFeeSubKey, spendBadgeKey } from "./QuoteCard";
 
 interface BillingData {
   tenant_name: string | null; plan_tier: string | null; tours_quota_monthly: number | null;
@@ -143,7 +143,7 @@ export default function DashboardTab({ onNavigate }: { onNavigate: (href: string
             </div>
             <div style={{ display: "flex", alignItems: "baseline", gap: 4, marginTop: 8, color: alpha(K.sideTitle, 65) }}>
               <span style={{ fontSize: 22, fontWeight: 600, color: K.onSolid, letterSpacing: "-0.01em" }}>{planFee}</span>
-              <span style={{ fontSize: 12 }}>{t("perMonth")}</span>
+              <span style={{ fontSize: 12 }}>{t(planFeeKey(bill))}</span>
             </div>
           </div>
           <div style={{ display: "flex", gap: 22, marginTop: 22, paddingTop: 18, borderTop: `1px solid ${alpha(K.sideTitle, 8)}` }}>
@@ -201,7 +201,7 @@ export default function DashboardTab({ onNavigate }: { onNavigate: (href: string
           </div>
           <DashboardBill quote={bill} />
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 12, marginTop: 18 }}>
-            <SpendTile label={t("planFee")} value={planFee} sub={t("planFeeSub", planLabel)} />
+            <SpendTile label={t("planFee")} value={planFee} sub={t(planFeeSubKey(bill), planLabel)} />
             <SpendTile label={t("rewritesThisMonth")} value={`${n(toursUsed)} / ${fmtTotal(toursTotal)}`}
               sub={overage > 0 ? t("overage", fmtMoney(overage, "USD")) : t("noOverage")} warn={overage > 0} />
           </div>
