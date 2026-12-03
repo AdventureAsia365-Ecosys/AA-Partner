@@ -167,6 +167,9 @@ export interface QuoteView {
   pilotFree: boolean;
   /** AA-1370 launch pricing: the lines are reference prices, the agency pays 0 for its plans. */
   launchFree: boolean;
+  /** AA-1370 (S303 live check): the amount launch pricing waives (positive), so subtotal − discount − waived = total
+   *  reads on the bill ("Free at launch  − $409.50"); null when not launch-free or nothing is waived. */
+  launchWaived: string | null;
   total: string;
   annual: { months: number; total: string } | null;
 }
@@ -209,19 +212,31 @@ function quoteAnnual(q: BillingQuote, currency: string): QuoteView["annual"] {
   return { months, total: fmtMoney(total, currency) };
 }
 
+/** What launch pricing waives: the subtotal less the discount less the total CIS still charges (0 at launch), in cents
+ *  so "455 − 45.50" is exactly 409.50; null when nothing is waived. */
+function launchWaived(q: BillingQuote, subtotal: number, launchFree: boolean, currency: string): string | null {
+  if (!launchFree) return null;
+  const cents = (v: number) => Math.round(v * 100);
+  const waived = cents(subtotal) - cents(Math.abs(toNumber(q.discount) ?? 0)) - cents(toNumber(q.monthly_total) ?? 0);
+  return waived > 0 ? fmtMoney(waived / 100, currency) : null;
+}
+
 export function quoteView(b: BillingMoneyRecord | null | undefined): QuoteView | null {
   const q = b?.quote;
   const lines = q?.lines ?? [];
   if (!q || lines.length === 0) return null;
   const currency = (q.currency || billingCurrency(b)).toUpperCase();
   const sum = lines.reduce((acc, ln) => acc + (toNumber(ln.amount) ?? 0), 0);
+  const subtotal = toNumber(q.subtotal) ?? sum;
+  const launchFree = q.launch_free === true && q.pilot_free !== true;
   return {
     currency,
     rows: lines.map((ln, i) => quoteRow(ln, i, currency)),
-    subtotal: fmtMoney(toNumber(q.subtotal) ?? sum, currency),
+    subtotal: fmtMoney(subtotal, currency),
     discount: quoteDiscount(q, currency),
     pilotFree: q.pilot_free === true,
-    launchFree: q.launch_free === true && q.pilot_free !== true,
+    launchFree,
+    launchWaived: launchWaived(q, subtotal, launchFree, currency),
     total: fmtMoney(toNumber(q.monthly_total), currency),
     annual: quoteAnnual(q, currency),
   };

@@ -1,12 +1,16 @@
 // AA-1370 (contract tenant.entitlements.v1 1.13, launch pricing): while CIS serves the plan fees as reference prices
 // only, GET /v1/billing `quote` carries `launch_free: true` and a 0.00 total; the Billing card keeps every line at its
-// reference price, says "Free at launch" and shows a 0 total with no yearly price. Invented products and amounts only.
+// reference price, says "Free at launch" and shows a 0 total with no yearly price. S303 live check: the "Free at launch"
+// row shows the waived amount as a minus, so subtotal − discount − waived = total adds up. Invented products and
+// amounts only.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { dueSoFar, quoteView, type BillingMoneyRecord } from "@/lib/studio/billingMoney";
 
 const { comparePlansKey, planFeeKey, planFeeSubKey, QuoteCard, QuoteLines } = await import("@/app/(studio)/portal/_components/QuoteCard");
+const { I18nProvider } = await import("@/app/_kit");
+const { createLangStore } = await import("@/app/_kit/core/i18n");
 
 const plain = (s: string) => s.replace(/[  ]/g, " ");
 
@@ -77,6 +81,48 @@ describe("launch pricing on the bill", () => {
     expect(comparePlansKey(v)).toBe("comparePlansLaunch");
     expect(planFeeKey(null)).toBe("perMonth");
     expect(comparePlansKey(quoteView({ ...launch, quote: { ...launch.quote, launch_free: false } }))).toBe("comparePlans");
+  });
+
+  it("the launch row shows the waived amount as a minus, so the bill adds up to 0", () => {
+    // Invented combo: two products, 10 % off, everything left waived at launch.
+    const combo: BillingMoneyRecord = {
+      ...launch,
+      quote: {
+        ...launch.quote!,
+        lines: [
+          { kind: "subscription", product: "content", plan_key: "content.growth", name: "Content studio Growth", quantity: 1, unit_price: "349", amount: "349" },
+          { kind: "subscription", product: "crm", plan_key: "crm.starter", name: "CRM Starter", quantity: 1, unit_price: "106", amount: "106" },
+        ],
+        subtotal: "455",
+        discount: "45.50",
+        discount_kind: "combo",
+        discount_pct: "10",
+      },
+    };
+    const v = quoteView(combo)!;
+    expect([v.subtotal, v.discount?.amount, v.launchWaived, v.total]).toEqual(["$455", "$45.50", "$409.50", "$0"]);
+    for (const compact of [false, true]) {
+      const html = plain(renderToStaticMarkup(createElement(QuoteLines, { quote: v, compact })));
+      expect(html).toMatch(/data-testid="quote-launch"[^]*Free at launch[^]*− \$409\.50</);
+    }
+    expect(quoteView(launch)!.launchWaived).toBe("$349");
+  });
+
+  it("the waived amount reads the same in Vietnamese", () => {
+    // A server render reads the provider's initial language (useSyncExternalStore's server snapshot).
+    const store = createLangStore({ cookieName: "launch_bill_test_lang" });
+    const tree = createElement(I18nProvider, { store, initialLang: "vi" }, createElement(QuoteLines, { quote: quoteView(launch)! }));
+    const html = plain(renderToStaticMarkup(tree));
+    expect(html).toMatch(/data-testid="quote-launch"[^]*Miễn phí giai đoạn ra mắt[^]*− \$349</);
+  });
+
+  it("nothing waived or not launch-free: no amount on the row", () => {
+    const zero = { ...launch, quote: { ...launch.quote!, lines: [{ ...launch.quote!.lines![0], amount: "0" }], subtotal: "0" } };
+    expect(quoteView(zero)!.launchWaived).toBeNull();
+    const charged = { ...launch, quote: { ...launch.quote!, launch_free: false, monthly_total: "349" } };
+    expect(quoteView(charged)!.launchWaived).toBeNull();
+    const pilot = { ...launch, quote: { ...launch.quote!, pilot_free: true } };
+    expect(quoteView(pilot)!.launchWaived).toBeNull();
   });
 
   it("the amount due is only the overage CIS reports, as before", () => {
