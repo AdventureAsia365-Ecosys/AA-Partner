@@ -4,10 +4,8 @@
 // read-only: the agent only asks for things (quote, hold, confirm, release, re-quote); while Booking has not answered
 // the line reads "AA pending" (with the next try when Booking is down).
 
-export type AaAction = "hold" | "confirm" | "release" | "requote" | "accept_final" | "decline_final";
-export const AA_ACTIONS: readonly AaAction[] = ["hold", "confirm", "release", "requote", "accept_final", "decline_final"];
-/** AA-1359: the actions only an owner or agent takes (a confirm books with AA, a final price decision moves AA's cost). */
-const DECIDING: readonly AaAction[] = ["confirm", "accept_final", "decline_final"];
+export type AaAction = "hold" | "confirm" | "release" | "requote";
+export const AA_ACTIONS: readonly AaAction[] = ["hold", "confirm", "release", "requote"];
 export const AA_SUB_STATUSES = [
   "pending",
   "quoted",
@@ -36,7 +34,7 @@ export interface AaSupplier {
 
 export interface AaPending {
   aa_request_id: string;
-  kind: "quote" | "requote" | "hold" | "confirm" | "release" | "refresh" | "accept_final" | "decline_final";
+  kind: "quote" | "requote" | "hold" | "confirm" | "release" | "refresh";
   attempts: number;
   next_attempt_at: string;
   last_error_class: string | null;
@@ -66,11 +64,15 @@ export interface AaBlock {
   final?: AaFinal | null;
 }
 
-/** AA-1359 (contract booking.b2b.v1 1.18): every AA price is provisional until AA confirms. */
+/** AA-1359 (contract booking.b2b.v1 1.18): every AA price is provisional until AA confirms. AA's final price from its
+ * suppliers' confirmed nets applies at once, up or down (business owner decision D4b = C); the line shows it. */
 export interface AaFinal {
-  status: "applied" | "awaiting_acceptance" | "accepted" | "declined";
+  status: "applied";
+  direction?: "lower" | "higher" | "unchanged" | null;
   b2b_price?: string | null;
   b2b_provisional_price?: string | null;
+  /** Signed: final - provisional ("50.00", "-30.00"). */
+  b2b_change?: string | null;
   currency: string | null;
 }
 
@@ -107,7 +109,7 @@ export interface AaProduct {
  * API's aa_confirm refuses the assistant with 403). The other asks are open to every role. */
 export function allowedAaActions(actions: readonly AaAction[], role: string): AaAction[] {
   const confirms = role === "owner" || role === "agent";
-  return actions.filter((action) => !DECIDING.includes(action) || confirms);
+  return actions.filter((action) => action !== "confirm" || confirms);
 }
 
 /** The sub-status message key; a pending request shows "AA pending" whatever the line's last state was. */
@@ -125,20 +127,27 @@ export function aaSupplierKey(aa: AaBlock): string | null {
   return `aa.supplier.${state}`;
 }
 
-/** AA-1359: the i18n key of the line's final price note, or null when AA never priced the hold again (a final price
- * that was lower applied at once and needs no note once the line shows it). */
+/** AA-1359: the i18n key of the line's final price notice, or null when AA never priced the hold again: with the
+ * amounts ("AA updated the price after the supplier confirmed: +50.00 USD (first quote 500.00 USD, now 550.00 USD)"), or
+ * only the direction for a role that does not see AA's prices (the b2b_* amounts are stripped). */
 export function aaFinalKey(aa: AaBlock): string | null {
-  const status = aa.final?.status;
-  if (status === "awaiting_acceptance") return aa.final?.b2b_price ? "aa.final.awaitingPrice" : "aa.final.awaiting";
-  if (status === "accepted" || status === "applied" || status === "declined") return `aa.final.${status}`;
-  return null;
+  const final = aa.final;
+  if (!final || final.status !== "applied") return null;
+  if (final.b2b_change && final.b2b_price && final.b2b_provisional_price) return "aa.final.changed";
+  return `aa.final.${final.direction ?? "unchanged"}`;
+}
+
+/** AA-1359: the signed change with its currency ("+50.00 USD", "-30.00 USD", "0.00 USD"); "" when unknown (pure). */
+export function signedChange(change: string | null | undefined, currency: string | null | undefined): string {
+  if (!change) return "";
+  const sign = change.startsWith("-") || /^0+(\.0+)?$/.test(change) ? "" : "+";
+  return `${sign}${change} ${currency ?? ""}`.trim();
 }
 
 /** AA-1359 (D11): every AA price is provisional until AA confirms it with its suppliers. A quoted or held AA line says so
- * until AA's final price applied or the agency accepted it (a higher final price still waiting is provisional too). */
+ * until AA's final price (from the suppliers' confirmed nets) applied. */
 export function aaProvisional(aa: AaBlock): boolean {
-  const status = aa.final?.status;
-  return (aa.sub_status === "quoted" || aa.sub_status === "held") && status !== "applied" && status !== "accepted";
+  return (aa.sub_status === "quoted" || aa.sub_status === "held") && aa.final?.status !== "applied";
 }
 
 /** S262 (AA-957 live): the AA sub-status badge of a line, or null when it would only repeat (or contradict) the line's

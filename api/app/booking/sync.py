@@ -9,10 +9,9 @@ crm-014 line guard lets a job write AA lines; crm-017 ``crm.booking_line_aa_mone
 1. claim due pending rows with a lease (``FOR UPDATE SKIP LOCKED``; a run never sends a request another run holds);
 2. call Booking **outside** any transaction (:func:`perform`): quote / requote (and the "from" price of a trip plan),
    hold (a ``price_changed`` answer re-quotes once and the hold is tried again at the new price), confirm, release,
-   refresh (``GET /holds/{id}``), and (AA-1359) accept_final / decline_final (the agency's decision on AA's higher
-   final price; a decline releases the set like a release). Holds and confirms carry
-   ``Idempotency-Key: crm-<kind>:<request id>[:v<version>]``, the same on every retry, so Booking answers a retry with
-   the hold / booking it already made (card E: no duplicates);
+   refresh (``GET /holds/{id}``). Holds and confirms carry ``Idempotency-Key: crm-<kind>:<request id>[:v<version>]``,
+   the same on every retry, so Booking answers a retry with the hold / booking it already made (card E: no
+   duplicates);
 3. apply the answer in one transaction (:func:`apply`): the line (sub-status, quote, hold, booking, the money with the
    quote's FX lock), ``crm.trip_commitment`` (the delete block: held / confirmed / expired / released / declined), the
    request (done / failed with a code), ``waiting_on``. A transient failure (Booking down, a timeout, a 5xx, a 401)
@@ -41,7 +40,8 @@ refresh request; ``line.confirmed`` -> confirmed; ``line.declined`` -> cancelled
 urgent task for the trip owner; ``booking.cancelled`` -> cancelled; ``departure.incident`` /
 ``departure.incident_cleared`` -> ``crm.incident_flag`` (AA-961, :mod:`app.booking.incidents`); ``line.supplier_status``
 -> the line's supplier state (AA-1357, :mod:`app.booking.supplier_status`); ``hold.final_quote`` -> AA's final price
-of the hold (AA-1359, :mod:`app.booking.final_quote`: the lines refresh, a builder version follows);
+of the hold, applied at once (AA-1359, :mod:`app.booking.final_quote`: the lines refresh, a builder version follows, the
+bell rings);
 ``departure.guaranteed`` / ``departure.cancelled`` -> ``crm.aa_departure_state`` (AA-1070,
 :func:`app.travel_ops.departures.apply_event`); the other ``departure.*`` -> recorded ``informational``; an unknown
 type -> ``unknown_type``. A feed failure backs off like a request.
@@ -394,30 +394,6 @@ async def _refresh(client: BookingClient, tenant_id: uuid.UUID, w: Work) -> Outc
     return Outcome(hold=contract.hold(data, str(w.line_id)), code="refreshed")
 
 
-async def _accept_final(client: BookingClient, tenant_id: uuid.UUID, w: Work) -> Outcome:
-    """AA-1359 (1.18): accept AA's higher final price of the line's hold with the final quote's hash (Booking answers
-    the hold, now holding the final quote; a repeat answers it again)."""
-    final = _json(w.line.get("aa_final"))
-    if not w.line["bk_hold_id"] or not isinstance(final, dict) or not final.get("price_hash"):
-        return Outcome(code="final_quote_not_pending", failed=True)
-    try:
-        data = await client.accept_final(tenant_id, w.line["bk_hold_id"], final["price_hash"])
-    except BookingRefusal as exc:
-        return Outcome(code=exc.code, failed=True)
-    return Outcome(hold=contract.hold(data, str(w.line_id)), code="final_accepted")
-
-
-async def _decline_final(client: BookingClient, tenant_id: uuid.UUID, w: Work) -> Outcome:
-    """AA-1359 (1.18): decline AA's higher final price: Booking releases the hold at no charge."""
-    if not w.line["bk_hold_id"]:
-        return Outcome(code="final_quote_not_pending", failed=True)
-    try:
-        await client.decline_final(tenant_id, w.line["bk_hold_id"])
-    except BookingRefusal as exc:
-        return Outcome(code=exc.code, failed=True)
-    return Outcome(released=True, code="final_declined")
-
-
 async def _cancel(client: BookingClient, tenant_id: uuid.UUID, w: Work) -> Outcome:
     """AA-957 (C12): ``POST /bookings/{id}/cancel`` (not a dry run) with the trip's reason; ``Idempotency-Key
     crm-cancel:<request id>`` (Booking also answers a repeat with the stored cancellation)."""
@@ -451,10 +427,6 @@ async def perform(client: BookingClient, tenant_id: uuid.UUID, w: Work) -> Outco
             return await _release(client, tenant_id, w)
         if kind == "cancel":
             return await _cancel(client, tenant_id, w)
-        if kind == "accept_final":
-            return await _accept_final(client, tenant_id, w)
-        if kind == "decline_final":
-            return await _decline_final(client, tenant_id, w)
         return await _refresh(client, tenant_id, w)
     except BookingUnavailable as exc:
         return Outcome(retry=exc.error_class)
@@ -513,17 +485,10 @@ async def _apply_quote(ctx: SystemContext, w: Work, out: Outcome) -> None:
     await _money(ctx, w, q, sell)
 
 
-async def _final_price(
-    ctx: SystemContext, w: Work, cur: dict[str, Any], hold: contract.Hold, siblings: list[uuid.UUID], *, closed: bool
-) -> None:
-    """AA-1359 (1.18): the hold's final quote on the line, and the final price once it applied or was accepted; after
-    an accept the other lines of the set read the hold again (their price moved too)."""
-    if closed:
-        return
-    await final_quote.apply_hold(ctx, cur, hold)
-    if w.request["kind"] == "accept_final":
-        for other in siblings:
-            await ctx.conn.fetchval(REFRESH_SQL, cur["trip_id"], other, "refresh")
+async def _final_price(ctx: SystemContext, cur: dict[str, Any], hold: contract.Hold, *, closed: bool) -> None:
+    """AA-1359 (1.18): the hold's final quote on the line, and the final price (applied at once, D4b = C)."""
+    if not closed:
+        await final_quote.apply_hold(ctx, cur, hold)
 
 
 async def apply(ctx: SystemContext, w: Work, out: Outcome) -> str:
@@ -569,7 +534,7 @@ async def apply(ctx: SystemContext, w: Work, out: Outcome) -> str:
         return "again"
     # AA-952: a confirm or a release acts on the whole Booking hold: the other lines of its set follow.
     siblings: list[uuid.UUID] = []
-    if kind in ("confirm", "release", "accept_final", "decline_final") and cur["bk_hold_id"] and not line_closed:
+    if kind in ("confirm", "release") and cur["bk_hold_id"] and not line_closed:
         siblings = [r["booking_line_id"] for r in await ctx.conn.fetch(SET_LINES_SQL, trip_id, cur["bk_hold_id"],
                                                                           line_id)]  # fmt: skip
     if out.failed:
@@ -602,7 +567,7 @@ async def apply(ctx: SystemContext, w: Work, out: Outcome) -> str:
         elif line_sub != "confirmed" and not line_closed:
             await ctx.conn.execute(HOLD_STATE_SQL, line_id, line_sub, out.hold.expires_at)
         await ctx.conn.execute(COMMIT_SQL, trip_id, line_sub, out.hold.hold_id)
-        await _final_price(ctx, w, cur, out.hold, siblings, closed=orphan or line_closed)
+        await _final_price(ctx, cur, out.hold, closed=orphan or line_closed)
         if kind == "hold" and (orphan or trip_closing(cur)):
             # The line or the trip closed while the hold was on its way: give the seats back.
             await ctx.conn.fetchval(REFRESH_SQL, trip_id, line_id, "release")

@@ -15,7 +15,8 @@ from app.booking import contract
 
 @dataclass(frozen=True)
 class FinalQuote:
-    """1.18 (AA-1359): the hold's quote priced again from its suppliers' confirmed nets (``Hold.final_quote``)."""
+    """1.18 (AA-1359): the hold's quote priced again from its suppliers' confirmed nets (``Hold.final_quote``),
+    applied at once whichever way the price moved (business owner decision D4b = C)."""
 
     status: str
     price_hash: str
@@ -23,6 +24,9 @@ class FinalQuote:
     total: Decimal
     provisional_total: Decimal
     line_prices: dict[str, Decimal] = field(default_factory=dict)
+    quote_id: str | None = None
+    direction: str | None = None  # lower | higher | unchanged (None when absent or unknown)
+    provisional_line_prices: dict[str, Decimal] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -38,12 +42,15 @@ class HoldQuote:
     line_prices: dict[str, Decimal] = field(default_factory=dict)
 
 
-def _line_prices(lines: Any, currency: str) -> dict[str, Decimal]:
+DIRECTIONS = frozenset({"lower", "higher", "unchanged"})
+
+
+def _line_prices(lines: Any, currency: str, key: str = "b2b_price") -> dict[str, Decimal]:
     out: dict[str, Decimal] = {}
     for line in lines if isinstance(lines, list) else []:
-        if not isinstance(line, dict) or not isinstance(line.get("line_ref"), str) or "b2b_price" not in line:
+        if not isinstance(line, dict) or not isinstance(line.get("line_ref"), str) or line.get(key) is None:
             continue
-        amount, line_currency = contract.money(line.get("b2b_price"), "b2b_price")
+        amount, line_currency = contract.money(line.get(key), key)
         if line_currency == currency and amount >= 0:
             out[line["line_ref"]] = amount
     return out
@@ -78,6 +85,7 @@ def final_quote(value: Any) -> FinalQuote | None:
         provisional, provisional_currency = contract.money(value.get("provisional_total"), "provisional_total")
         if provisional_currency != currency:
             return None
+        direction = value.get("direction")
         return FinalQuote(
             status=value["status"],
             price_hash=contract._str(value, "price_hash", contract._HASH),
@@ -85,6 +93,9 @@ def final_quote(value: Any) -> FinalQuote | None:
             total=total,
             provisional_total=provisional,
             line_prices=_line_prices(value.get("lines"), currency),
+            quote_id=contract._str(value, "quote_id", contract._ID, optional=True),
+            direction=direction if direction in DIRECTIONS else None,
+            provisional_line_prices=_line_prices(value.get("lines"), currency, "provisional_b2b_price"),
         )
     except contract.ContractError:
         return None

@@ -9,8 +9,7 @@ stays read-only for members (card R): they never type its title, price or status
   line (title from the catalog cache) and the quote request in one call.
 - :func:`ask`: hold, confirm (trip booked or later: after the deposit), release, re-quote of one AA line; one live
   request per (line, kind) (409 ``aa_request_pending``). Confirm books with AA, so it needs ``aa_confirm`` (owner and
-  agent; the assistant gets 403 ``role_forbidden``). AA-1359: ``accept_final`` / ``decline_final`` answer AA's higher
-  final price of the line's hold (same permission; offered only while it waits).
+  agent; the assistant gets 403 ``role_forbidden``).
 - :func:`close_trip`: Lost or a cancelled trip releases its AA holds (queued after the stage Undo window; Undo cancels
   them, :func:`undo_close`) and holds the requests still waiting back by the same window (an Undo leaves them to run;
   otherwise the sync drops them).
@@ -36,9 +35,7 @@ from app.ledger import lines as ledger_lines
 from app.permissions import Action, require
 from app.tenancy import AnyContext, TenantContext
 
-ACTIONS = ("hold", "confirm", "release", "requote", "accept_final", "decline_final")
-# AA-1359: the agency's decision on AA's higher final price changes its AA cost (or lets the hold go): owner / agent.
-DECIDING = ("confirm", "accept_final", "decline_final")
+ACTIONS = ("hold", "confirm", "release", "requote")
 COMPONENT_KINDS = ("trip_plan", "hotel_room", "transfer", "guide", "activity", "entrance", "meal")
 OCCUPANCIES = ("single", "double", "twin", "triple", "family")
 _SOURCE_ID = re.compile(r"^[^\x00-\x1f]{1,128}$")
@@ -52,7 +49,7 @@ NUDGE_ATTEMPTS = 3
 REQUEST_SQL = "SELECT crm.aa_line_request($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12, $13)"
 LINE_SQL = """
 SELECT l.booking_line_id, l.trip_id, l.supplier_kind, l.status, l.aa_sub_status, l.bk_hold_id, l.bk_booking_id,
-       l.bk_quote_id, l.aa_supplier_state, l.aa_final, t.stage AS trip_stage,
+       l.bk_quote_id, l.aa_supplier_state, t.stage AS trip_stage,
        EXISTS (SELECT 1 FROM crm.aa_request r WHERE r.booking_line_id = l.booking_line_id AND r.status = 'pending'
                   AND r.deleted_at IS NULL) AS aa_pending
   FROM crm.booking_line l JOIN crm.trip t ON t.trip_id = l.trip_id AND t.deleted_at IS NULL
@@ -232,11 +229,6 @@ async def request_line(ctx: TenantContext, trip_id: uuid.UUID, body: dict[str, A
 def _not_allowed(action: str, row: Any) -> Conflict:
     """Why :func:`app.booking.views.actions` does not offer ``action`` for the line, worded as a 409."""
     held = action == "confirm" and row["aa_sub_status"] == "held"
-    if held and views.final_status(row) == views.FINAL_AWAITING:
-        # AA-1359: AA's higher final price waits for the agency's acceptance (Booking refuses the confirm).
-        return Conflict("final_quote_not_accepted", "accept or decline AA's final price for this line first")
-    if action in ("accept_final", "decline_final"):
-        return Conflict("final_quote_not_pending", "AA has no final price waiting for this line")
     if held and row.get("aa_supplier_state") not in views.SUPPLIER_OK:
         # AA-1358: AA confirms only once every supplier of the line confirmed (Booking refuses it otherwise).
         return Conflict("supplier_not_confirmed", "AA confirms once its suppliers confirmed this line",
@@ -253,7 +245,7 @@ async def ask(ctx: TenantContext, line_id: uuid.UUID, action: str, body: dict[st
     """One of :data:`ACTIONS` for an AA line; the rules of :func:`app.booking.views.actions`, worded as 409s."""
     if action not in ACTIONS:
         raise Invalid("invalid_action", ", ".join(ACTIONS))
-    if action in DECIDING:  # a confirm books with AA, a final price decision moves AA's cost: owner and agent only
+    if action == "confirm":  # a confirm creates a real AA booking: owner and agent only (403 for the assistant)
         require(ctx, Action.AA_CONFIRM, object_kind="booking_line", object_id=str(line_id))
     row = await ctx.conn.fetchrow(LINE_SQL, line_id)
     if row is None:

@@ -43,7 +43,7 @@ EVENT_TYPES = frozenset(
         "departure.incident_cleared",
         "departure.time_change",
         "line.supplier_status",
-        "hold.final_quote",  # 1.18 (AA-1359): the hold's final quote was made or decided
+        "hold.final_quote",  # 1.18 (AA-1359): AA priced the hold again and applied the final quote
     }
 )
 DECLINE_CODES = frozenset({"sold_out", "supplier_unavailable", "minimum_not_met", "other"})
@@ -51,8 +51,9 @@ DECLINE_CODES = frozenset({"sold_out", "supplier_unavailable", "minimum_not_met"
 INCIDENT_CODES = frozenset({"weather", "road", "health", "political", "supplier", "other"})
 # 1.15 supplier request state of an AA line (AA-1357): QuoteLine.supplier_request.state and line.supplier_status.
 SUPPLIER_STATES = frozenset({"waiting", "confirmed", "price_changed", "declined", "not_requested"})
-# 1.18 (AA-1359): the status of a hold's final quote (Hold.final_quote.status, hold.final_quote final_status).
-FINAL_STATUSES = frozenset({"applied", "awaiting_acceptance", "accepted", "declined"})
+# 1.18 (AA-1359): the status of a hold's final quote (Hold.final_quote.status, hold.final_quote final_status); applied
+# only: every final price applies at once (business owner decision D4b = C). An unknown status reads as no final quote.
+FINAL_STATUSES = frozenset({"applied"})
 COMPONENT_KINDS = frozenset({"trip_plan", "hotel_room", "transfer", "guide", "activity", "entrance", "meal"})
 
 

@@ -70,6 +70,8 @@ class FakeBooking:
     strict_version_set: bool = False
     lose_next_hold_answer: bool = False
     hold_meta: dict[str, tuple[str, str, Any]] = field(default_factory=dict)
+    # AA-1359: hold_id -> the provisional hash a final quote replaced (Booking still confirms with it, D4b = C).
+    replaced_hash: dict[str, str] = field(default_factory=dict)
     # AA-950 fix round 3: ``lose_next_release_answer``: the next ``DELETE /holds/{id}`` is done but its answer is lost;
     # ``fail_next_release``: the next one fails before Booking released anything (a 5xx). ``seat_capacity``: seats
     # per line_ref (a departure's capacity, simplified to one line): a quote answers ``sold_out`` when the seats asked
@@ -327,15 +329,6 @@ class FakeBooking:
                     return _resp(422, {"error": "invalid", "message": "confirmed"})
                 hold["status"] = "released"
                 return _resp(204)
-            if method == "POST" and parts[-2:] == ["final-quote", "accept"]:
-                return self._accept_final(hold, data or {})
-            if method == "POST" and parts[-2:] == ["final-quote", "decline"]:
-                final = hold.get("final_quote")
-                if not final or final["status"] not in ("awaiting_acceptance", "declined"):
-                    return _resp(409, {"error": "final_quote_not_pending", "message": "nothing waits"})
-                final["status"] = "declined"
-                hold["status"] = "released"
-                return _resp(200, hold)
             if method == "POST" and parts[-1] == "extend":
                 # AA-952 slice 4 (contract: once per hold; the same key returns the hold; expired / released 410).
                 self.extend_keys.append(key or "")
@@ -362,9 +355,8 @@ class FakeBooking:
                     )
                     if gone:
                         return _resp(410, {"error": "hold_expired", "message": "place a new hold"})
-                    if (hold.get("final_quote") or {}).get("status") == "awaiting_acceptance":  # AA-1359
-                        return _resp(409, {"error": "final_quote_not_accepted", "message": "accept it first"})
-                    if "price_hash" in hold and data.get("price_hash") != hold["price_hash"]:
+                    replaced = self.replaced_hash.get(hold["hold_id"])  # AA-1359: the provisional hash still books
+                    if "price_hash" in hold and data.get("price_hash") not in (hold["price_hash"], replaced):
                         return _resp(409, {"error": "price_changed", "message": "not the quote's hash"})
                     hold["status"] = "confirmed"
                     booking = {
@@ -426,39 +418,28 @@ class FakeBooking:
                 hold["status"] = "cancelled"
         return _resp(200, body)
 
-    def price_again(self, hold_id: str, price: str, *, status: str = "awaiting_acceptance") -> str:
-        """AA-1359 (1.18): Booking priced the hold again from its suppliers' confirmed nets (one-line holds): its
-        ``final_quote`` (a new hash) and, when it ``applied``, the hold now holds the final quote. Returns the hash."""
+    def price_again(self, hold_id: str, price: str) -> str:
+        """AA-1359 (1.18): Booking priced the hold again from its suppliers' confirmed nets (one-line holds) and applied
+        it at once (business owner decision D4b = C): its ``final_quote`` (a new hash, each line's final and
+        provisional price) and the hold now holds the final quote. Returns the final hash."""
         hold = self.holds[hold_id]
         line = hold["lines"][0]
         currency = line["b2b_price"]["currency"]
+        before = dict(line["b2b_price"])
+        direction = "higher" if Decimal(price) > Decimal(before["amount"]) else "lower"
         digest = f"{len(self.holds) + 7:x}".rjust(64, "f")
         hold["final_quote"] = {
-            "status": status, "direction": "higher", "provisional_quote_id": hold["quote_id"],
+            "status": "applied", "direction": direction, "provisional_quote_id": hold["quote_id"],
             "quote_id": f"fq-{hold_id}", "price_hash": digest,
-            "provisional_total": dict(line["b2b_price"]), "total_b2b_price": {"amount": price, "currency": currency},
-            "lines": [{"line_ref": line["line_ref"], "b2b_price": {"amount": price, "currency": currency}}],
+            "provisional_total": before, "total_b2b_price": {"amount": price, "currency": currency},
+            "lines": [{"line_ref": line["line_ref"], "b2b_price": {"amount": price, "currency": currency},
+                       "provisional_b2b_price": before}],
         }  # fmt: skip
-        if status == "applied":
-            self._hold_final(hold)
+        if hold.get("price_hash"):
+            self.replaced_hash[hold_id] = hold["price_hash"]
+        hold.update(quote_id=f"fq-{hold_id}", price_hash=digest)
+        line["b2b_price"] = {"amount": price, "currency": currency}
         return digest
-
-    def _hold_final(self, hold: dict[str, Any]) -> None:
-        final = hold["final_quote"]
-        hold.update(quote_id=final["quote_id"], price_hash=final["price_hash"])
-        for line, priced in zip(hold["lines"], final["lines"], strict=True):
-            line["b2b_price"] = dict(priced["b2b_price"])
-
-    def _accept_final(self, hold: dict[str, Any], data: dict[str, Any]) -> HttpResponse:
-        final = hold.get("final_quote")
-        if not final or final["status"] not in ("awaiting_acceptance", "accepted"):
-            return _resp(409, {"error": "final_quote_not_pending", "message": "nothing waits"})
-        if data.get("price_hash") != final["price_hash"]:
-            return _resp(409, {"error": "price_changed", "message": "not the final hash"})
-        if final["status"] == "awaiting_acceptance":
-            final["status"] = "accepted"
-            self._hold_final(hold)
-        return _resp(200, hold)
 
     def add_event(self, type_: str, **fields: Any) -> dict[str, Any]:
         event = {"event_id": f"e{len(self.events) + 1}", "cursor": str(len(self.events) + 1), "type": type_,

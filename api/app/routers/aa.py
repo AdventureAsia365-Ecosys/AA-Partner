@@ -15,7 +15,6 @@ Route                                          What                             
 ``GET  /aa/terms``                             the agency's booking conditions with AA (live)  every role
 ``GET  /proposals/{id}/aa-final-quote``        AA's final price of the version's hold (live)   every role (amounts:
                                                                                               owner, agent)
-``POST /proposals/{id}/aa-final-quote``        accept / decline AA's higher final price        owner, agent
 =============================================  =============================================  ======================
 
 Every ask is queued in ``crm.aa_request`` and sent by ``crm_booking_sync`` (:mod:`app.booking.sync`); the answer is
@@ -42,11 +41,10 @@ child and infant ages). Every role (no price, no margin: what any agency member 
 after the membership check, ``Cache-Control: no-store``.
 
 AA-1359 (booking.b2b.v1 1.18, :mod:`app.booking.final_quote`): every AA price is provisional until AA confirms. When
-AA's suppliers confirmed at a new net, Booking prices the hold again with the same margin; a higher final price waits
-for the agency. An AA line answers it with ``POST /lines/{id}/aa/accept_final`` or ``decline_final`` (queued like any
-ask); a builder version whose client choice AA holds with ``POST /proposals/{id}/aa-final-quote`` (``decision``
-accept | decline, owner and agent: Booking is called after the membership check, outside the transaction, then the
-version is updated in a second one). ``GET`` reads the amounts live (``b2b_*``: stripped for the assistant).
+AA's suppliers confirmed at a new net, Booking prices the hold again with the same margin and applies it at once,
+lower or higher (business owner decision D4b = C: nothing for the agency to decide). The AA line shows the final
+price (its ``aa.final``); ``GET /proposals/{id}/aa-final-quote`` reads a builder version's amounts live after the
+membership check, outside the transaction (``b2b_*``: stripped for the assistant).
 """
 
 from __future__ import annotations
@@ -176,7 +174,7 @@ async def post_aa_action(
     caller: CallerDep,
     tenant_id: TenantDep,
     line_id: uuid.UUID,
-    action: Literal["hold", "confirm", "release", "requote", "accept_final", "decline_final"],
+    action: Literal["hold", "confirm", "release", "requote"],
     body: AskIn | None = None,
 ) -> dict[str, Any]:
     pool = await request_pool(request)
@@ -184,10 +182,6 @@ async def post_aa_action(
         if body is not None and body.sell_amount is not None:
             require(ctx, Action.MONEY_FIELDS_EDIT, object_kind="booking_line", object_id=str(line_id))
         return await aa_lines.ask(ctx, line_id, action, body.model_dump() if body is not None else None)
-
-
-class FinalDecisionIn(_Body):
-    decision: Literal["accept", "decline"]
 
 
 def _booking_client(request: Request) -> Any:
@@ -201,7 +195,7 @@ def _booking_client(request: Request) -> Any:
 async def get_aa_final_quote(
     request: Request, response: Response, caller: CallerDep, tenant_id: TenantDep, proposal_id: uuid.UUID
 ) -> dict[str, Any]:
-    """AA-1359: AA's final price of the version's hold (status, both B2B totals, currency), read live."""
+    """AA-1359: AA's final price of the version's hold (status, direction, both B2B totals, the change), read live."""
     client = _booking_client(request)
     pool = await request_pool(request)
     async with tenant_tx(pool, caller, tenant_id, action=Action.TRIP_VIEW) as ctx:
@@ -211,26 +205,6 @@ async def get_aa_final_quote(
         return await final_quote.proposal_view(client, tenant_id, row)
     except (BookingRefusal, BookingUnavailable, contract.ContractError) as exc:
         raise aa_terms.booking_error(exc) from None
-
-
-@router.post("/proposals/{proposal_id}/aa-final-quote")
-async def post_aa_final_quote(
-    request: Request, caller: CallerDep, tenant_id: TenantDep, proposal_id: uuid.UUID, body: FinalDecisionIn
-) -> dict[str, Any]:
-    """AA-1359: the agency accepts AA's higher final price of the version's hold, or declines it (the hold goes)."""
-    client = _booking_client(request)
-    pool = await request_pool(request)
-    async with tenant_tx(pool, caller, tenant_id, action=Action.TRIP_EDIT) as ctx:
-        require(ctx, Action.AA_CONFIRM, object_kind="proposal", object_id=str(proposal_id))
-        row = await final_quote.proposal_row(ctx, proposal_id)
-    try:
-        hold, status = await final_quote.decide_proposal(client, tenant_id, row, body.decision)
-    except (BookingRefusal, BookingUnavailable, contract.ContractError) as exc:
-        raise aa_terms.booking_error(exc) from None
-    async with tenant_tx(pool, caller, tenant_id, action=Action.TRIP_EDIT) as ctx:
-        await final_quote.record_decision(ctx, row, hold, status)
-        ctx.audit("aa_final_quote", "allowed", "proposal", str(proposal_id), reason=status)
-    return {"status": status}
 
 
 def _tariff_reader(request: Request) -> aa_tariff.TariffReader:

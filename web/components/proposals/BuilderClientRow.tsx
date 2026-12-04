@@ -5,8 +5,8 @@
 // version took over the live link), "Re-issue link" for a sent one (the old link stops working on every device),
 // "viewed" and the AA hold, and the client's choices against the included options (R19). Test ids sit on wrappers: the
 // kit Button forwards no data-* attribute (lesson AA-949). AA-957 S262 round 3: on a cancelled trip the row only says
-// what the version was (no send, re-issue, client choices or AA hold "until": the cancel released it). AA-1359: a higher
-// AA final price of the version's hold waits for the owner / agent (BuilderAaFinal) before the client can accept.
+// what the version was (no send, re-issue, client choices or AA hold "until": the cancel released it). AA-1359: when AA
+// priced the version's hold again from its suppliers' confirmed nets (applied at once), the row says so (BuilderAaFinal).
 import { useState } from "react";
 import { Button, K } from "@/app/_kit";
 import { bffSend } from "@/lib/bffClient";
@@ -114,7 +114,7 @@ export function BuilderClientRow({
           {p.hold_expires_at && !closed ? ` · ${fmt(tr("builder.heldUntil"), { date: formatInstant(p.hold_expires_at, locale, timeZone) })}` : ""}
         </span>
       )}
-      <BuilderAaFinal p={p} canDecide={canSend} closed={closed} busy={off} tr={tr} locale={locale} onDone={onDone} onError={onError} />
+      <BuilderAaFinal p={p} closed={closed} tr={tr} locale={locale} />
       {p.status === "accepted" && p.accepted_total_amount && (
         <span data-testid="builder-accepted-total">{fmt(tr("builder.acceptedTotal"), { amount: formatAmount(p.accepted_total_amount, p.currency, locale) })}</span>
       )}

@@ -1,12 +1,13 @@
-// AA-1359 (Jira PR-33 rule R3): every AA price is provisional until AA confirms. An AA line whose final price (from
-// AA's suppliers' confirmed nets) is higher says so with both prices and offers "Accept AA's final price" and "Decline"
-// to the owner / agent only (never "Confirm with AA" meanwhile); EN and VI wording, never an issue id; the builder
-// row shows the decision to the owner / agent of a sent version. A quoted or held AA line and a priced AA option in the
-// builder say "Provisional until AA confirms" until AA's final price applied or was accepted.
+// AA-1359 (Jira PR-33 rule R3): every AA price is provisional until AA confirms. AA's final price (from its suppliers'
+// confirmed nets) applies at once, up or down (business owner decision D4b = C): an AA line says "AA updated the price
+// after the supplier confirmed: +50.00 USD (first quote 500.00 USD, now 550.00 USD)" (only the direction for a role
+// that does not see AA's prices), offers no accept / decline and keeps "Confirm with AA"; EN and VI wording, never an
+// issue id; the builder row tells a sent version's agency the same. A quoted or held AA line and a priced AA option in
+// the builder say "Provisional until AA confirms" until AA's final price applied.
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { aaFinalKey, aaProvisional, allowedAaActions, type AaBlock, type AaFinal } from "@/lib/aa";
+import { aaFinalKey, aaProvisional, signedChange, type AaBlock, type AaFinal } from "@/lib/aa";
 import type { BuilderOption } from "@/lib/builder";
 import { MESSAGES, type MessageKey } from "@/lib/i18n";
 import type { Line, TripLines } from "@/lib/ledger";
@@ -14,11 +15,20 @@ import type { Line, TripLines } from "@/lib/ledger";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 const { LinesPanel } = await import("@/components/ledger/LinesPanel");
 const { OptionTitle } = await import("@/components/proposals/OptionTitle");
+const { amounts, repriced } = await import("@/components/proposals/BuilderAaFinal");
 
 const ID = "00000000-0000-4000-8000-0000000013b9";
-const WAITING: AaFinal = { status: "awaiting_acceptance", b2b_price: "550.00", b2b_provisional_price: "500.00", currency: "USD" };
+const HIGHER: AaFinal = {
+  status: "applied",
+  direction: "higher",
+  b2b_price: "550.00",
+  b2b_provisional_price: "500.00",
+  b2b_change: "50.00",
+  currency: "USD",
+};
+const LOWER: AaFinal = { ...HIGHER, direction: "lower", b2b_price: "470.00", b2b_change: "-30.00" };
 
-function aa(final: AaFinal | null, actions: AaBlock["actions"] = ["accept_final", "decline_final", "release"]): AaBlock {
+function aa(final: AaFinal | null, actions: AaBlock["actions"] = ["confirm", "release"]): AaBlock {
   return {
     sub_status: "held",
     tour_source_id: "T-100",
@@ -67,26 +77,25 @@ function render(final: AaFinal | null, role = "agent", lang: "en" | "vi" = "en")
 }
 
 describe("AA final price on an AA line", () => {
-  it("names a key per status", () => {
-    expect(aaFinalKey(aa(WAITING))).toBe("aa.final.awaitingPrice");
-    expect(aaFinalKey(aa({ ...WAITING, b2b_price: undefined }))).toBe("aa.final.awaiting"); // the assistant: no amounts
-    expect(aaFinalKey(aa({ ...WAITING, status: "applied" }))).toBe("aa.final.applied");
-    expect(aaFinalKey(aa({ ...WAITING, status: "accepted" }))).toBe("aa.final.accepted");
-    expect(aaFinalKey(aa({ ...WAITING, status: "declined" }))).toBe("aa.final.declined");
+  it("names a key with the amounts, else the direction", () => {
+    expect(aaFinalKey(aa(HIGHER))).toBe("aa.final.changed");
+    const stripped = { ...HIGHER, b2b_price: undefined, b2b_provisional_price: undefined, b2b_change: undefined };
+    expect(aaFinalKey(aa(stripped))).toBe("aa.final.higher"); // the assistant: no amounts
+    expect(aaFinalKey(aa({ ...stripped, direction: "lower" }))).toBe("aa.final.lower");
+    expect(aaFinalKey(aa({ ...stripped, direction: null }))).toBe("aa.final.unchanged");
     expect(aaFinalKey(aa(null))).toBeNull();
   });
 
-  it("lets only the owner and the agent decide", () => {
-    const all: AaBlock["actions"] = ["accept_final", "decline_final", "release"];
-    expect(allowedAaActions(all, "agent")).toEqual(all);
-    expect(allowedAaActions(all, "assistant")).toEqual(["release"]);
+  it("signs the change", () => {
+    expect(signedChange("50.00", "USD")).toBe("+50.00 USD");
+    expect(signedChange("-30.00", "USD")).toBe("-30.00 USD");
+    expect(signedChange("0.00", "USD")).toBe("0.00 USD");
+    expect(signedChange(null, "USD")).toBe("");
   });
 
   it("has EN and VI wording, without issue ids", () => {
-    const keys = ["aa.final.awaiting", "aa.final.awaitingPrice", "aa.final.applied", "aa.final.accepted", "aa.final.declined",
-      "aa.action.accept_final", "aa.action.decline_final", "aa.result.final_quote_not_accepted", "aa.result.final_quote_not_pending",
-      "bell.event.aa_final_quote", "builder.aaFinal.awaiting", "builder.aaFinal.accept", "builder.aaFinal.decline",
-      "builder.aaFinal.accepted", "builder.aaFinal.declined", "aa.provisional"];
+    const keys = ["aa.final.changed", "aa.final.higher", "aa.final.lower", "aa.final.unchanged", "bell.event.aa_final_quote",
+      "bell.event.aa_final_price", "builder.aaFinal.changed", "builder.aaFinal.updated", "aa.provisional"];
     for (const key of keys) {
       for (const lang of ["en", "vi"] as const) {
         const text = MESSAGES[lang][key as MessageKey];
@@ -94,17 +103,33 @@ describe("AA final price on an AA line", () => {
         expect(text).not.toMatch(/AA-\d+/);
       }
     }
+    for (const gone of ["aa.action.accept_final", "aa.action.decline_final", "builder.aaFinal.accept"]) {
+      expect(MESSAGES.en[gone as MessageKey]).toBeUndefined(); // no acceptance step (D4b = C)
+    }
   });
 
-  it("shows both prices and the decision buttons on the Bookings tab", () => {
-    const html = render(WAITING);
+  it("tells the agency the change on the Bookings tab, with no decision to take", () => {
+    const html = render(HIGHER);
     expect(html).toContain('data-testid="aa-final"');
-    expect(html).toContain("AA&#x27;s final price is higher: 550.00 USD (first quote 500.00 USD)");
-    expect(html).toContain("Accept AA&#x27;s final price");
-    expect(html).toContain("Decline (no charge)");
-    expect(html).not.toContain("Confirm with AA");
-    expect(render(WAITING, "agent", "vi")).toContain("Giá cuối của AA cao hơn");
+    expect(html).toContain("AA updated the price after the supplier confirmed: +50.00 USD (first quote 500.00 USD, now 550.00 USD)");
+    expect(html).toContain("Confirm with AA");
+    expect(html).not.toMatch(/Accept AA|Decline/);
+    expect(render(LOWER)).toContain("-30.00 USD (first quote 500.00 USD, now 470.00 USD)");
+    expect(render(HIGHER, "agent", "vi")).toContain("AA cập nhật giá sau khi nhà cung cấp xác nhận: +50.00 USD");
     expect(render(null)).not.toContain('data-testid="aa-final"');
+  });
+
+  it("tells a sent builder version the change, formatted", () => {
+    const p = { status: "sent", hold_final_status: "applied" } as Parameters<typeof repriced>[0];
+    expect(repriced(p)).toBe(true);
+    expect(repriced({ ...p, status: "accepted" })).toBe(false);
+    expect(repriced({ ...p, hold_final_status: null })).toBe(false);
+    const view = { status: "applied" as const, direction: "higher" as const, b2b_total: "550.00", b2b_provisional_total: "500.00", b2b_change: "50.00", currency: "USD" };
+    const shown = amounts(view, "USD", "en-AU");
+    expect(shown?.change.startsWith("+")).toBe(true);
+    expect(shown?.price).toContain("550");
+    expect(amounts({ ...view, b2b_change: "-30.00" }, "USD", "en-AU")?.change.startsWith("+")).toBe(false);
+    expect(amounts({ ...view, b2b_total: null }, "USD", "en-AU")).toBeNull(); // the assistant: the sentence alone
   });
 
   it("never calls the price binding", () => {
@@ -113,18 +138,17 @@ describe("AA final price on an AA line", () => {
     }
   });
 
-  it("marks a quoted or held AA price provisional until the final price applied or was accepted", () => {
+  it("marks a quoted or held AA price provisional until the final price applied", () => {
     expect(aaProvisional(aa(null))).toBe(true);
     expect(aaProvisional({ ...aa(null), sub_status: "quoted" })).toBe(true);
-    expect(aaProvisional(aa(WAITING))).toBe(true); // a higher final price still waits for the agency
-    expect(aaProvisional(aa({ ...WAITING, status: "applied" }))).toBe(false);
-    expect(aaProvisional(aa({ ...WAITING, status: "accepted" }))).toBe(false);
+    expect(aaProvisional(aa(HIGHER))).toBe(false);
+    expect(aaProvisional(aa(LOWER))).toBe(false);
     expect(aaProvisional({ ...aa(null), sub_status: null })).toBe(false); // AA confirmed: the sync clears the sub-status
     expect(aaProvisional({ ...aa(null), sub_status: "released" })).toBe(false);
     expect(aaProvisional({ ...aa(null), sub_status: "pending" })).toBe(false);
     expect(render(null)).toContain("Provisional until AA confirms");
     expect(render(null, "agent", "vi")).toContain("Giá tạm tính cho đến khi AA xác nhận");
-    expect(render({ ...WAITING, status: "applied" })).not.toContain('data-testid="aa-provisional"');
+    expect(render(HIGHER)).not.toContain('data-testid="aa-provisional"');
   });
 
   it("marks a priced AA option in the builder provisional", () => {

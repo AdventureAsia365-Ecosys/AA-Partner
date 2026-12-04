@@ -15,19 +15,19 @@ The ``actions`` list is what a member may ask for now (the route checks again):
   no supplier was asked or its suppliers confirmed (``confirmed`` / ``price_changed``): AA refuses the confirm while
   a supplier line is open, so the button is not offered;
 - ``release``: any line Booking has not booked (a held one releases its seats; a quote is simply dropped);
-- ``requote``: a line without an active hold (a new price, an expired quote, a sold-out answer to try again);
-- ``accept_final`` / ``decline_final`` (AA-1359): a held line whose AA final price is higher than its first quote
-  (``final.status`` ``awaiting_acceptance``); ``confirm`` waits for that decision.
+- ``requote``: a line without an active hold (a new price, an expired quote, a sold-out answer to try again).
 
-``final`` (AA-1359, crm-094): AA's final price of the line from its suppliers' confirmed nets (``status``,
-``b2b_price``, ``b2b_provisional_price``, ``currency``); None when AA never priced the hold again. Until AA confirms,
-every AA price is provisional.
+``final`` (AA-1359, crm-094): AA's final price of the line from its suppliers' confirmed nets, applied at once whichever
+way it moved (business owner decision D4b = C; nothing for the agency to decide): ``status`` (applied), ``direction``,
+``b2b_price``, ``b2b_provisional_price``, ``b2b_change`` (signed), ``currency``; None when AA never priced the hold
+again. Until AA confirms, every AA price is provisional.
 """
 
 from __future__ import annotations
 
 import datetime as dt
 import json
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 OPEN_STAGES = frozenset({"inquiry", "qualifying", "proposal", "booked", "pre_departure", "travelling"})
@@ -35,7 +35,6 @@ CONFIRM_STAGES = frozenset({"booked", "pre_departure", "travelling"})
 HOLDABLE = frozenset({"quoted", "expired"})
 REQUOTABLE = frozenset({"quoted", "sold_out", "expired", "failed", "not_served"})
 SUPPLIER_OK = frozenset({None, "confirmed", "price_changed"})  # AA-1358: AA confirms only after its suppliers
-FINAL_AWAITING = "awaiting_acceptance"  # AA-1359: AA's higher final price waits for the agency
 DECLINE_TO_LOST = {"sold_out": "aa_sold_out"}
 
 
@@ -52,22 +51,26 @@ def _supplier(row: Any) -> dict[str, Any] | None:
     return None if state is None else {"state": state, "due_at": _iso(row.get("aa_supplier_due_at"))}
 
 
-def final_status(row: Any) -> str | None:
-    """AA-1359 (crm-094): the status of the final quote of the line's hold, or None."""
-    final = _json(row.get("aa_final"))
-    return final.get("status") if isinstance(final, dict) else None
+def _decimal(value: Any) -> Decimal | None:
+    try:
+        return Decimal(str(value)) if value is not None else None
+    except InvalidOperation:
+        return None
 
 
 def _final(row: Any) -> dict[str, Any] | None:
-    """AA-1359: AA's final price of the line (``b2b_*``: margin data, stripped for a role without view_margin); the
-    hash stays in the CRM."""
+    """AA-1359: AA's final price of the line (``b2b_*``: margin data, stripped for a role without view_margin) with
+    the signed change from the provisional price; the hash and quote id stay in the CRM."""
     final = _json(row.get("aa_final"))
     if not isinstance(final, dict) or final.get("status") is None:
         return None
+    price, provisional = _decimal(final.get("b2b_price")), _decimal(final.get("b2b_provisional_price"))
     return {
         "status": final["status"],
+        "direction": final.get("direction"),
         "b2b_price": final.get("b2b_price"),
         "b2b_provisional_price": final.get("b2b_provisional_price"),
+        "b2b_change": format(price - provisional, "f") if price is not None and provisional is not None else None,
         "currency": final.get("currency"),
     }
 
@@ -80,10 +83,7 @@ def actions(row: Any, trip_stage: str | None) -> list[str]:
     out: list[str] = []
     if open_trip and sub in HOLDABLE:
         out.append("hold")
-    awaiting = final_status(row) == FINAL_AWAITING
-    if sub == "held" and awaiting:
-        out += ["accept_final", "decline_final"]  # AA-1359: the agency decides on AA's higher final price first
-    if sub == "held" and trip_stage in CONFIRM_STAGES and row.get("aa_supplier_state") in SUPPLIER_OK and not awaiting:
+    if sub == "held" and trip_stage in CONFIRM_STAGES and row.get("aa_supplier_state") in SUPPLIER_OK:
         out.append("confirm")
     if row["bk_booking_id"] is None:
         out.append("release")

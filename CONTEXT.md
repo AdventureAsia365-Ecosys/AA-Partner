@@ -2647,27 +2647,27 @@ contract `booking.b2b.v1` 1.17). The CRM never offers an unconfirmed AA item as 
 
 Every AA price is **provisional** until AA confirms. When every supplier of an AA hold confirmed and one confirmed at
 a new net, Booking prices the hold again from the confirmed nets with the same margin (contract `booking.b2b.v1`
-1.18, Booking bk-083): a lower price applies at once, a higher one waits until the agency accepts it or declines it
-(the hold goes at no charge). Decisions in `docs/implementation-notes/AA-1359.md`; code `app/booking/final_quote.py`.
+1.18, Booking bk-083) and **applies it at once, whether it is lower or higher** (business owner meeting of
+04/12/2026, decision D4b = C: "apply it at once and report it to the agency, both when it rises and when it falls").
+There is no acceptance step; the CRM tells the agency. Decisions in `docs/implementation-notes/AA-1359.md`; code
+`app/booking/final_quote.py`.
 
-- **Read**: `contract.hold` reads the quote the hold holds (`HoldQuote`) and its `final_quote` (`FinalQuote`, both
-  tolerant); the feed event `hold.final_quote` (`final_status`, `quote_id` = the final quote).
-- **An AA line**: the event marks `crm.booking_line.aa_final.status` and queues a `refresh`; every hold answer
-  (refresh, hold, accept) stores the line's `aa_final` (status, the final hash, `b2b_price`, `b2b_provisional_price`,
-  currency) and, when the hold now holds another quote (applied or accepted), the line takes its quote id, hash and AA
-  cost (`crm.booking_line_aa_money`), so the confirm presents the right hash and the "Bookings with AA" mismatch flag
-  compares AA's invoice with AA's final price. While a higher price waits the line offers `accept_final` /
-  `decline_final` (owner and agent, `aa_confirm`; asks `crm.aa_request` sent by the sync: accept with the final hash,
-  decline releases the hold set like a release) and no `confirm` (409 `final_quote_not_accepted`). The Bookings tab
-  shows "AA's final price is higher: 550 USD (first quote 500 USD). Accept or decline it before AA confirms"
-  (`AaSupplierNote`, amounts only for owner / agent: `b2b_*` keys).
-- **A builder version's hold set** (the client's choice, AA-1358): the event sets `crm.proposal.hold_final_status`; a
-  waiting price puts the version's AA options back to `on_request` (the client cannot accept) and rings the owner's
-  bell (`proposal.aa_final_quote`); applied / accepted moves `hold_quote_id` to the final quote (later supplier events
-  name it). The builder row (`BuilderAaFinal`) reads the amounts live (`GET /crm/v1/proposals/{id}/aa-final-quote`)
-  and the owner / agent decides (`POST`, `{decision: accept | decline}`: Booking first, outside any transaction, then
-  the version: accepted → options bookable; declined → the version's hold is cleared, the client's next check holds
-  anew and AA asks its suppliers again).
+- **Read**: `contract.hold` reads the quote the hold holds (`HoldQuote`) and its `final_quote` (`FinalQuote`: status
+  applied, direction, final quote id, hash, both totals, each line's final and provisional price; both tolerant); the
+  feed event `hold.final_quote` (`final_status`, `quote_id` = the final quote).
+- **An AA line**: the event marks `crm.booking_line.aa_final` (status, final quote id), queues a `refresh` and rings
+  the trip owner's bell once per final quote (`booking.aa_final_price`; a repeated event rings none); every hold
+  answer stores the line's `aa_final` (status, quote id, hash, direction, `b2b_price`, `b2b_provisional_price`,
+  currency) and the line takes the final quote id, hash and AA cost (`crm.booking_line_aa_money`), so the confirm
+  presents the final hash and the "Bookings with AA" mismatch flag compares AA's invoice with AA's final price. The
+  Bookings tab shows "AA updated the price after the supplier confirmed: +50.00 USD (first quote 500.00 USD, now
+  550.00 USD)" (`AaSupplierNote`; the line view's `aa.final.b2b_change` is signed; amounts only for owner / agent:
+  `b2b_*` keys, the assistant reads the direction only). No accept / decline action, `confirm` stays offered.
+- **A builder version's hold set** (the client's choice, AA-1358): the event sets `crm.proposal.hold_final_status`
+  (applied) and moves `hold_quote_id` to the final quote (later supplier events name it), and rings the owner's bell
+  once per final quote (`proposal.aa_final_quote`); the options stay bookable. The builder row (`BuilderAaFinal`)
+  reads the amounts live (`GET /crm/v1/proposals/{id}/aa-final-quote`) and says "AA updated the price of the client's
+  AA items after the supplier confirmed: +X (first quote A, now B). Review your client price."
 
 ## CRM-21a proposal model + day-list builder (AA-949)
 
