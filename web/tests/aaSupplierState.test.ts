@@ -101,7 +101,7 @@ describe("AA line supplier state", () => {
     expect(render({ state: "declined", due_at: null })).toContain("Supplier declined");
     const priceChanged = render({ state: "price_changed", due_at: null });
     expect(priceChanged).toContain("Supplier confirmed at a new price");
-    expect(priceChanged).toContain("AA will update the quote"); // not "ask for a new quote": a requote reuses the request
+    expect(priceChanged).toContain("AA prices the final quote"); // AA-1359; not "ask for a new quote": a requote reuses the request
     expect(priceChanged).not.toContain("new quote");
     expect(render({ state: "not_requested", due_at: null })).not.toContain('data-testid="aa-supplier"');
     expect(render(null)).not.toContain('data-testid="aa-supplier"');

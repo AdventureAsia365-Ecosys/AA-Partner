@@ -2,6 +2,7 @@
   "actions": [
     "aa_cancel_case",
     "aa_confirm",
+    "aa_final_quote",
     "aa_lines_from_proposal",
     "aa_request",
     "aa_sync",
@@ -617,6 +618,7 @@
     "extended",
     "feature_not_allowed",
     "fill_forms",
+    "final_price_applied",
     "force_majeure",
     "global_search",
     "good",

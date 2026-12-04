@@ -1,5 +1,7 @@
 """Reading ``booking.b2b.v1`` answers (root contract, minor 1.1; 1.2 for :func:`held_set`; 1.4 for :func:`tariff`) into
 small typed values (AA-947, AA-952, AA-1030; :func:`fx_rates`, 1.0 ``GET /fx-rates``, for the S270 tariff currencies).
+1.18 (AA-1359): :func:`hold` also reads the quote the hold holds and its ``final_quote`` (both tolerant), and events
+carry ``final_status`` (``hold.final_quote``).
 
 A **tolerant reader**: the fields the CRM uses are checked (type, pattern, enum); fields it does not use are ignored,
 so an additive minor (contracts README rule 2) never breaks the CRM. A missing or malformed field the CRM needs raises
@@ -39,6 +41,7 @@ EVENT_TYPES = frozenset(
         "departure.incident_cleared",
         "departure.time_change",
         "line.supplier_status",
+        "hold.final_quote",  # 1.18 (AA-1359): the hold's final quote was made or decided
     }
 )
 DECLINE_CODES = frozenset({"sold_out", "supplier_unavailable", "minimum_not_met", "other"})
@@ -46,6 +49,8 @@ DECLINE_CODES = frozenset({"sold_out", "supplier_unavailable", "minimum_not_met"
 INCIDENT_CODES = frozenset({"weather", "road", "health", "political", "supplier", "other"})
 # 1.15 supplier request state of an AA line (AA-1357): QuoteLine.supplier_request.state and line.supplier_status.
 SUPPLIER_STATES = frozenset({"waiting", "confirmed", "price_changed", "declined", "not_requested"})
+# 1.18 (AA-1359): the status of a hold's final quote (Hold.final_quote.status, hold.final_quote final_status).
+FINAL_STATUSES = frozenset({"applied", "awaiting_acceptance", "accepted", "declined"})
 COMPONENT_KINDS = frozenset({"trip_plan", "hotel_room", "transfer", "guide", "activity", "entrance", "meal"})
 
 
@@ -168,6 +173,31 @@ def quote_line(data: Any, line_ref: str) -> QuoteLine:
 
 
 @dataclass(frozen=True)
+class FinalQuote:
+    """1.18 (AA-1359): the hold's quote priced again from its suppliers' confirmed nets (``Hold.final_quote``)."""
+
+    status: str
+    price_hash: str
+    currency: str
+    total: Decimal
+    provisional_total: Decimal
+    line_prices: dict[str, Decimal] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class HoldQuote:
+    """1.2 (AA-952): the quote a hold holds now (its hash and each line's ``b2b_price`` with the FX lock); after a
+    final quote applied or was accepted (1.18) it is the final quote."""
+
+    quote_id: str
+    price_hash: str
+    currency: str
+    rate_per_usd: Decimal
+    rate_date: dt.date
+    line_prices: dict[str, Decimal] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class Hold:
     hold_id: str
     status: str
@@ -176,6 +206,60 @@ class Hold:
     # AA-1358: how the hold holds each line (line_ref -> available | on_request), read tolerantly (unknown values left
     # out). A room the quote answered available can be held on request (its allotment was used up in between).
     line_statuses: dict[str, str] = field(default_factory=dict)
+    quote: HoldQuote | None = None  # 1.2, read tolerantly (None from an older or partial answer)
+    final: FinalQuote | None = None  # 1.18 (AA-1359), read tolerantly (None when absent or unreadable)
+
+
+def _line_prices(lines: Any, currency: str) -> dict[str, Decimal]:
+    out: dict[str, Decimal] = {}
+    for line in lines if isinstance(lines, list) else []:
+        if not isinstance(line, dict) or not isinstance(line.get("line_ref"), str) or "b2b_price" not in line:
+            continue
+        amount, line_currency = money(line.get("b2b_price"), "b2b_price")
+        if line_currency == currency and amount >= 0:
+            out[line["line_ref"]] = amount
+    return out
+
+
+def hold_quote(body: dict[str, Any]) -> HoldQuote | None:
+    """The quote a hold answer holds (1.2), or None when the answer does not carry it readably."""
+    try:
+        currency = _str(body, "currency", _CURRENCY)
+        fx = _obj(body.get("fx"), "fx")
+        rate = _decimal(fx.get("rate_per_usd"), _RATE, "fx.rate_per_usd")
+        if rate <= 0:
+            return None
+        return HoldQuote(
+            quote_id=_str(body, "quote_id", _ID),
+            price_hash=_str(body, "price_hash", _HASH),
+            currency=currency,
+            rate_per_usd=rate,
+            rate_date=_date(fx.get("rate_date"), "fx.rate_date"),
+            line_prices=_line_prices(body.get("lines"), currency),
+        )
+    except ContractError:
+        return None
+
+
+def final_quote(value: Any) -> FinalQuote | None:
+    """A 1.18 ``FinalQuote`` read tolerantly: None when absent, of an unknown status or unreadable."""
+    if not isinstance(value, dict) or value.get("status") not in FINAL_STATUSES:
+        return None
+    try:
+        total, currency = money(value.get("total_b2b_price"), "total_b2b_price")
+        provisional, provisional_currency = money(value.get("provisional_total"), "provisional_total")
+        if provisional_currency != currency:
+            return None
+        return FinalQuote(
+            status=value["status"],
+            price_hash=_str(value, "price_hash", _HASH),
+            currency=currency,
+            total=total,
+            provisional_total=provisional,
+            line_prices=_line_prices(value.get("lines"), currency),
+        )
+    except ContractError:
+        return None
 
 
 def hold(data: Any, line_ref: str | None = None) -> Hold:
@@ -194,6 +278,8 @@ def hold(data: Any, line_ref: str | None = None) -> Hold:
         expires_at=_datetime(body.get("expires_at"), "expires_at"),
         line_status=statuses.get(line_ref) if line_ref is not None else None,
         line_statuses=statuses,
+        quote=hold_quote(body),
+        final=final_quote(body.get("final_quote")),
     )
 
 
@@ -308,6 +394,7 @@ class Event:
     supplier_state: str | None = None
     supplier_due_at: dt.datetime | None = None
     quote_id: str | None = None  # 1.15: line.supplier_status, the Booking quote the state belongs to
+    final_status: str | None = None  # 1.18 (AA-1359): hold.final_quote (quote_id = the final quote)
 
 
 def _quote_id(value: Any) -> str | None:
@@ -349,6 +436,7 @@ def event(item: Any) -> Event:
         supplier_state=supplier_state,
         supplier_due_at=supplier_due_at,
         quote_id=_quote_id(body.get("quote_id")),
+        final_status=body.get("final_status") if body.get("final_status") in FINAL_STATUSES else None,
     )
 
 

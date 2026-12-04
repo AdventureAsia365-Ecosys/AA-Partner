@@ -5,13 +5,15 @@
 // version took over the live link), "Re-issue link" for a sent one (the old link stops working on every device),
 // "viewed" and the AA hold, and the client's choices against the included options (R19). Test ids sit on wrappers: the
 // kit Button forwards no data-* attribute (lesson AA-949). AA-957 S262 round 3: on a cancelled trip the row only says
-// what the version was (no send, re-issue, client choices or AA hold "until": the cancel released it).
+// what the version was (no send, re-issue, client choices or AA hold "until": the cancel released it). AA-1359: a higher
+// AA final price of the version's hold waits for the owner / agent (BuilderAaFinal) before the client can accept.
 import { useState } from "react";
 import { Button, K } from "@/app/_kit";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, formatInstant, type DateLocale } from "@/lib/dates";
 import { fmt } from "@/lib/i18n";
 import { formatAmount, type Proposal } from "@/lib/proposals";
+import { BuilderAaFinal } from "./BuilderAaFinal";
 
 type Choice = { day_no: number | null; block: string; default: string | null; chosen: string | null; sell_delta: string | null; choose_later: boolean };
 type Activity = { choices: Choice[]; totals?: { published: string; current: string; currency: string } };
@@ -111,6 +113,9 @@ export function BuilderClientRow({
           {p.view_count ? fmt(tr(p.view_count === 1 ? "builder.viewed.one" : "builder.viewed"), { n: p.view_count, date: p.last_viewed_at ? formatDate(p.last_viewed_at.slice(0, 10), locale) : "" }) : tr("builder.notViewed")}
           {p.hold_expires_at && !closed ? ` · ${fmt(tr("builder.heldUntil"), { date: formatInstant(p.hold_expires_at, locale, timeZone) })}` : ""}
         </span>
+      )}
+      {!closed && (p.status === "published" || p.status === "sent") && (
+        <BuilderAaFinal p={p} canDecide={canSend} busy={off} tr={tr} locale={locale} onDone={onDone} onError={onError} />
       )}
       {p.status === "accepted" && p.accepted_total_amount && (
         <span data-testid="builder-accepted-total">{fmt(tr("builder.acceptedTotal"), { amount: formatAmount(p.accepted_total_amount, p.currency, locale) })}</span>

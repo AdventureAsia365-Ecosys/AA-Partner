@@ -300,6 +300,15 @@ class BookingClient:
     async def release(self, tenant_id: uuid.UUID, hold_id: str) -> None:
         await self._call("DELETE", f"/holds/{_path_id(hold_id)}", HOLD, tenant_id)
 
+    async def accept_final(self, tenant_id: uuid.UUID, hold_id: str, price_hash: str) -> dict[str, Any]:
+        """1.18 (AA-1359): accept AA's higher final price of a hold (its hash); answers the hold (a repeat too)."""
+        path = f"/holds/{_path_id(hold_id)}/final-quote/accept"
+        return await self._call("POST", path, HOLD, tenant_id, body={"price_hash": price_hash})
+
+    async def decline_final(self, tenant_id: uuid.UUID, hold_id: str) -> dict[str, Any]:
+        """1.18 (AA-1359): decline AA's higher final price: Booking releases the hold at no charge (a repeat too)."""
+        return await self._call("POST", f"/holds/{_path_id(hold_id)}/final-quote/decline", HOLD, tenant_id)
+
     async def extend(self, tenant_id: uuid.UUID, hold_id: str, reason: str, *, idempotency_key: str) -> dict[str, Any]:
         """AA-952 (Fix A8): one extension of an active hold (Booking decides the length; a second is 409
         ``extend_limit``, a retry with the same key returns the hold). ``reason``: ``payment_claimed`` /

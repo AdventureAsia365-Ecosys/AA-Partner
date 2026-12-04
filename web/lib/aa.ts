@@ -4,8 +4,10 @@
 // read-only: the agent only asks for things (quote, hold, confirm, release, re-quote); while Booking has not answered
 // the line reads "AA pending" (with the next try when Booking is down).
 
-export type AaAction = "hold" | "confirm" | "release" | "requote";
-export const AA_ACTIONS: readonly AaAction[] = ["hold", "confirm", "release", "requote"];
+export type AaAction = "hold" | "confirm" | "release" | "requote" | "accept_final" | "decline_final";
+export const AA_ACTIONS: readonly AaAction[] = ["hold", "confirm", "release", "requote", "accept_final", "decline_final"];
+/** AA-1359: the actions only an owner or agent takes (a confirm books with AA, a final price decision moves AA's cost). */
+const DECIDING: readonly AaAction[] = ["confirm", "accept_final", "decline_final"];
 export const AA_SUB_STATUSES = [
   "pending",
   "quoted",
@@ -34,7 +36,7 @@ export interface AaSupplier {
 
 export interface AaPending {
   aa_request_id: string;
-  kind: "quote" | "requote" | "hold" | "confirm" | "release" | "refresh";
+  kind: "quote" | "requote" | "hold" | "confirm" | "release" | "refresh" | "accept_final" | "decline_final";
   attempts: number;
   next_attempt_at: string;
   last_error_class: string | null;
@@ -59,6 +61,17 @@ export interface AaBlock {
   actions: AaAction[];
   /** AA-1357: null (or absent from an older API) when no supplier was asked. */
   supplier?: AaSupplier | null;
+  /** AA-1359: AA's final price from its suppliers' confirmed nets; null (or absent) when never priced again. The b2b_*
+   * amounts are stripped for a role without view_margin. */
+  final?: AaFinal | null;
+}
+
+/** AA-1359 (contract booking.b2b.v1 1.18): every AA price is provisional until AA confirms. */
+export interface AaFinal {
+  status: "applied" | "awaiting_acceptance" | "accepted" | "declined";
+  b2b_price?: string | null;
+  b2b_provisional_price?: string | null;
+  currency: string | null;
 }
 
 export interface CatalogTour {
@@ -94,7 +107,7 @@ export interface AaProduct {
  * API's aa_confirm refuses the assistant with 403). The other asks are open to every role. */
 export function allowedAaActions(actions: readonly AaAction[], role: string): AaAction[] {
   const confirms = role === "owner" || role === "agent";
-  return actions.filter((action) => action !== "confirm" || confirms);
+  return actions.filter((action) => !DECIDING.includes(action) || confirms);
 }
 
 /** The sub-status message key; a pending request shows "AA pending" whatever the line's last state was. */
@@ -110,6 +123,15 @@ export function aaSupplierKey(aa: AaBlock): string | null {
   if (!state || state === "not_requested" || !(AA_SUPPLIER_STATES as readonly string[]).includes(state)) return null;
   if (state === "waiting") return aa.supplier?.due_at ? "aa.supplier.waitingDue" : "aa.supplier.waiting";
   return `aa.supplier.${state}`;
+}
+
+/** AA-1359: the i18n key of the line's final price note, or null when AA never priced the hold again (a final price
+ * that was lower applied at once and needs no note once the line shows it). */
+export function aaFinalKey(aa: AaBlock): string | null {
+  const status = aa.final?.status;
+  if (status === "awaiting_acceptance") return aa.final?.b2b_price ? "aa.final.awaitingPrice" : "aa.final.awaiting";
+  if (status === "accepted" || status === "applied" || status === "declined") return `aa.final.${status}`;
+  return null;
 }
 
 /** S262 (AA-957 live): the AA sub-status badge of a line, or null when it would only repeat (or contradict) the line's

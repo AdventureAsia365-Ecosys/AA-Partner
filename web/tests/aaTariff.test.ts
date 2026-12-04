@@ -137,7 +137,7 @@ describe("helpers", () => {
       expect(vi, k).toBeTruthy();
       expect(`${MESSAGES.en[k as keyof typeof MESSAGES.en]} ${vi}`).not.toMatch(/\bAA-\d+/);
     }
-    expect(MESSAGES.en["tariff.indicative"]).toBe("Indicative: a quote is the binding price.");
+    expect(MESSAGES.en["tariff.indicative"]).toBe("Indicative: every AA price is provisional until AA confirms it with its suppliers.");
   });
 });
 
@@ -167,7 +167,7 @@ describe("the AA prices page (layout fixture)", () => {
     ]);
     expect(TARIFF_TIMEOUT_MS).toBeGreaterThan(25_000);
     expect(html).toContain('data-testid="crm-aa-tariff"');
-    expect(html).toContain("Indicative: a quote is the binding price.");
+    expect(html).toContain("Indicative: every AA price is provisional until AA confirms it with its suppliers.");
     expect(html.match(/data-testid="tariff-row"/g)).toHaveLength(3);
     expect(html).toContain("388.00 USD"); // the fixture's default view is priced in USD
     expect(html).toContain("2–4 people");

@@ -2530,7 +2530,8 @@ hold / feed only, "from"-price warning, AA-aware Lost reasons, outage queue); mi
   joined, a finished answer kept 60 s as its bytes (24 MiB in all; the browser still gets `no-store`). `/me` answers
   `permissions.aa_tariff_view`, which hides the page's links
   (Settings, the builder's AA drawer) from the assistant. The page: table, currency select, Download CSV (BFF route
-  marked `download`: the API's file name passes on), Print (print CSS); prices are indicative, a quote is binding.
+  marked `download`: the API's file name passes on), Print (print CSS); prices are indicative: every AA price is
+  provisional until AA confirms it with its suppliers (AA-1359; the page never calls a quote binding).
   S270 (AA-1029): the select offers USD plus the quote currencies AA has an approved FX rate for today:
   `GET /crm/v1/aa/tariff/currencies` (same `aa_tariff_view` gate, no audit event: no price; a server-only web route)
   answers `{currencies, rate_date, checked}` from Booking `GET /fx-rates` (`BookingClient.fx_rates`,
@@ -2607,9 +2608,9 @@ contract `booking.b2b.v1` 1.15). Decisions in `docs/implementation-notes/AA-1357
   `supplier_status_incomplete` otherwise.
 - **Show.** The line view's `aa.supplier` (`app/booking/views.py`, null when no supplier was asked) drives
   `web/components/ledger/AaSupplierNote.tsx` under the AA status on the Bookings tab: "Waiting for supplier · due
-  <time>" in the agency timezone, then "Supplier confirmed", "Supplier confirmed at a new price: AA will update the
-  quote" (Booking does not reprice from the supplier's new net yet, so the agency is not sent to requote) or
-  "Supplier declined"; nothing for `not_requested`. The deadline and the reminder cadence are Booking
+  <time>" in the agency timezone, then "Supplier confirmed", "Supplier confirmed at a new price: AA prices the final
+  quote once every supplier confirmed" (AA-1359, below: the agency is not sent to requote) or "Supplier declined";
+  nothing for `not_requested`. The deadline and the reminder cadence are Booking
   settings (Pricing > Policy); the CRM only shows them.
 
 ### AA confirms before the client books (AA-1358; Jira PR-33 R2, pipeline step 3 to 4)
@@ -2641,6 +2642,32 @@ contract `booking.b2b.v1` 1.17). The CRM never offers an unconfirmed AA item as 
   was asked or every supplier confirmed (`aa_supplier_state` null, `confirmed`, `price_changed`); otherwise 409
   `supplier_not_confirmed`. A confirm Booking refuses with `supplier_not_confirmed` (a supplier withdrew later) marks
   the lines failed with that code and opens the urgent task, like any refused confirm.
+
+### AA's final price after its suppliers confirmed (AA-1359, crm-094; Jira PR-33 rule R3, step 3 to 4)
+
+Every AA price is **provisional** until AA confirms. When every supplier of an AA hold confirmed and one confirmed at
+a new net, Booking prices the hold again from the confirmed nets with the same margin (contract `booking.b2b.v1`
+1.18, Booking bk-083): a lower price applies at once, a higher one waits until the agency accepts it or declines it
+(the hold goes at no charge). Decisions in `docs/implementation-notes/AA-1359.md`; code `app/booking/final_quote.py`.
+
+- **Read**: `contract.hold` reads the quote the hold holds (`HoldQuote`) and its `final_quote` (`FinalQuote`, both
+  tolerant); the feed event `hold.final_quote` (`final_status`, `quote_id` = the final quote).
+- **An AA line**: the event marks `crm.booking_line.aa_final.status` and queues a `refresh`; every hold answer
+  (refresh, hold, accept) stores the line's `aa_final` (status, the final hash, `b2b_price`, `b2b_provisional_price`,
+  currency) and, when the hold now holds another quote (applied or accepted), the line takes its quote id, hash and AA
+  cost (`crm.booking_line_aa_money`), so the confirm presents the right hash and the "Bookings with AA" mismatch flag
+  compares AA's invoice with AA's final price. While a higher price waits the line offers `accept_final` /
+  `decline_final` (owner and agent, `aa_confirm`; asks `crm.aa_request` sent by the sync: accept with the final hash,
+  decline releases the hold set like a release) and no `confirm` (409 `final_quote_not_accepted`). The Bookings tab
+  shows "AA's final price is higher: 550 USD (first quote 500 USD). Accept or decline it before AA confirms"
+  (`AaSupplierNote`, amounts only for owner / agent: `b2b_*` keys).
+- **A builder version's hold set** (the client's choice, AA-1358): the event sets `crm.proposal.hold_final_status`; a
+  waiting price puts the version's AA options back to `on_request` (the client cannot accept) and rings the owner's
+  bell (`proposal.aa_final_quote`); applied / accepted moves `hold_quote_id` to the final quote (later supplier events
+  name it). The builder row (`BuilderAaFinal`) reads the amounts live (`GET /crm/v1/proposals/{id}/aa-final-quote`)
+  and the owner / agent decides (`POST`, `{decision: accept | decline}`: Booking first, outside any transaction, then
+  the version: accepted → options bookable; declined → the version's hold is cleared, the client's next check holds
+  anew and AA asks its suppliers again).
 
 ## CRM-21a proposal model + day-list builder (AA-949)
 
