@@ -47,7 +47,10 @@ def read(raw: Any) -> tuple[dict[str, str], ...]:
 
 def of_line(data: Any, line_ref: str) -> tuple[dict[str, str], ...]:
     """The warnings of the line ``line_ref`` of a ``Quote`` answer (none when the answer has no such line)."""
-    quote = data.get("quote") if isinstance(data, dict) else None
+    # Booking's POST /b2b/v1/quotes answers the Quote object itself (contract.quote_line reads it the same way);
+    # a {"quote": {...}} wrapper is still read for a caller that wraps it (S304: the wrapped-only read missed every
+    # live warning).
+    quote = data.get("quote", data) if isinstance(data, dict) else None
     lines = quote.get("lines") if isinstance(quote, dict) else None
     for line in lines if isinstance(lines, list) else []:
         if isinstance(line, dict) and line.get("line_ref") == line_ref:
