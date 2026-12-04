@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from pathlib import Path
 from typing import Any
 
 import asyncpg
@@ -21,6 +22,7 @@ from tests.integration.test_crm005_intake import _agency
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
+MIGRATION = Path(__file__).resolve().parents[2] / "migrations" / "094_crm_aa_final_quote.sql"
 SET_FINAL = "UPDATE crm.booking_line SET aa_final = $2::jsonb WHERE booking_line_id = $1"
 
 
@@ -64,6 +66,14 @@ async def _as(pool: asyncpg.Pool, s: dict[str, Any], sql: str, *args: Any, actor
 
 async def test_crm094_columns_kinds_and_registration(admin: asyncpg.Connection) -> None:
     assert await admin.fetchval("SELECT 1 FROM shared.schema_versions WHERE version = 'crm-094'") == 1
+    # Runs again as a no-op; it also puts aa_request_kind_chk back after test_crm035_schema re-ran crm-035.
+    await admin.execute("SET ROLE crm_owner")
+    try:
+        await admin.execute(MIGRATION.read_text(encoding="utf-8"))
+    finally:
+        await admin.execute("RESET ROLE")
+    assert await admin.fetchval("SELECT count(*) FROM shared.schema_versions WHERE version = 'crm-094'") == 1
+    assert not MIGRATION.read_text(encoding="utf-8").startswith("-- migrate: expand")  # contract: MIG-4 order
     cols = await admin.fetch(
         "SELECT table_name, column_name, data_type, is_nullable FROM information_schema.columns"
         " WHERE table_schema = 'crm' AND ((table_name = 'booking_line' AND column_name = 'aa_final')"
