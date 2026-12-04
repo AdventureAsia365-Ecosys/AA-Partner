@@ -134,6 +134,13 @@ export function aaFinalKey(aa: AaBlock): string | null {
   return null;
 }
 
+/** AA-1359 (D11): every AA price is provisional until AA confirms it with its suppliers. A quoted or held AA line says so
+ * until AA's final price applied or the agency accepted it (a higher final price still waiting is provisional too). */
+export function aaProvisional(aa: AaBlock): boolean {
+  const status = aa.final?.status;
+  return (aa.sub_status === "quoted" || aa.sub_status === "held") && status !== "applied" && status !== "accepted";
+}
+
 /** S262 (AA-957 live): the AA sub-status badge of a line, or null when it would only repeat (or contradict) the line's
  * own status: a cancelled line whose AA booking was cancelled has no sub-status left, and the badge then fell back to
  * "Confirmed by AA" next to "Cancelled". A released / declined / expired line keeps its badge (it says why). */

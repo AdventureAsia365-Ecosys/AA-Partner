@@ -5,10 +5,11 @@
 // "Supplier confirmed", "Supplier confirmed at a new price" or "Supplier declined". Nothing when no supplier was asked.
 // AA-1359: then AA's final price from its suppliers' confirmed nets: "AA's final price is higher: 550 USD (first
 // quote 500 USD). Accept or decline it before AA confirms" while it waits (the Accept / Decline buttons are the line's
-// actions), or "AA's final price applied" / "accepted" / "declined". Every AA price is provisional until AA confirms.
+// actions), or "AA's final price applied" / "accepted" / "declined". Every AA price is provisional until AA confirms: a
+// quoted or held line says "Provisional until AA confirms" until its final price applied or was accepted (lib/aa).
 
 import { K } from "@/app/_kit";
-import { aaFinalKey, aaSupplierKey, type AaBlock } from "@/lib/aa";
+import { aaFinalKey, aaProvisional, aaSupplierKey, type AaBlock } from "@/lib/aa";
 import { formatInstant, type DateLocale } from "@/lib/dates";
 import { fmt } from "@/lib/i18n";
 
@@ -56,6 +57,11 @@ export function AaSupplierNote({
         </span>
       )}
       <AaFinalNote aa={aa} tr={tr} />
+      {aaProvisional(aa) && (
+        <span style={{ color: K.muted, fontSize: 11.5 }} data-testid="aa-provisional">
+          {tr("aa.provisional")}
+        </span>
+      )}
     </>
   );
 }
