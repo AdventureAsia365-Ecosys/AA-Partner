@@ -2,9 +2,10 @@
 hold on the CRM side.
 
 - crm.booking_line.aa_final and crm.proposal.hold_final_status exist, nullable, writable by crm_app; crm-094 is
-  registered; aa_request takes the kinds accept_final and decline_final;
-- the Booking feed job writes a known final status on an AA line and clears it; an unknown status, a non-object or
-  any value on an agency line is refused (23514);
+  registered; the aa_request kinds stay crm-035's (no accept / decline ask: the business owner's decision D4b = C
+  applies every final price at once);
+- the Booking feed job writes the final status (applied) on an AA line and clears it; another status, a non-object or
+  any value on an agency line is refused (23514); a builder version takes applied only;
 - a member still cannot change aa_final on an AA line (crm-014 / crm-065 CRM24).
 """
 
@@ -66,7 +67,7 @@ async def _as(pool: asyncpg.Pool, s: dict[str, Any], sql: str, *args: Any, actor
 
 async def test_crm094_columns_kinds_and_registration(admin: asyncpg.Connection) -> None:
     assert await admin.fetchval("SELECT 1 FROM shared.schema_versions WHERE version = 'crm-094'") == 1
-    # Runs again as a no-op; it also puts aa_request_kind_chk back after test_crm035_schema re-ran crm-035.
+    # Runs again as a no-op.
     await admin.execute("SET ROLE crm_owner")
     try:
         await admin.execute(MIGRATION.read_text(encoding="utf-8"))
@@ -88,21 +89,25 @@ async def test_crm094_columns_kinds_and_registration(admin: asyncpg.Connection) 
     definition = await admin.fetchval(
         "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'aa_request_kind_chk'"
     )
-    assert "accept_final" in definition and "decline_final" in definition and "refresh" in definition
+    assert "refresh" in definition and "accept_final" not in definition and "decline_final" not in definition
+    proposal = await admin.fetchval(
+        "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'proposal_hold_final_chk'"
+    )
+    assert "applied" in proposal and "awaiting_acceptance" not in proposal
 
 
 async def test_the_feed_job_writes_and_clears_the_final_status(app_pool: asyncpg.Pool) -> None:
     s = await _world(app_pool)
-    for status in ("awaiting_acceptance", "accepted", "applied", "declined"):
-        final = {"status": status, "b2b_price": "550.00", "currency": "USD"}
-        assert await _as(app_pool, s, SET_FINAL, s["aa"], json.dumps(final)) == "UPDATE 1"
+    final = {"status": "applied", "quote_id": "q_invented", "direction": "higher", "b2b_price": "550.00",
+             "b2b_provisional_price": "500.00", "currency": "USD"}  # fmt: skip
+    assert await _as(app_pool, s, SET_FINAL, s["aa"], json.dumps(final)) == "UPDATE 1"
     assert await _as(app_pool, s, SET_FINAL, s["aa"], None) == "UPDATE 1"
 
 
 @pytest.mark.parametrize(
     ("target", "value"),
-    [("aa", '{"status": "maybe"}'), ("aa", '["applied"]'), ("aa", '{"b2b_price": "1.00"}'),
-     ("own", '{"status": "applied"}')],
+    [("aa", '{"status": "maybe"}'), ("aa", '{"status": "awaiting_acceptance"}'), ("aa", '["applied"]'),
+     ("aa", '{"b2b_price": "1.00"}'), ("own", '{"status": "applied"}')],
 )  # fmt: skip
 async def test_bad_values_are_refused(app_pool: asyncpg.Pool, target: str, value: str) -> None:
     s = await _world(app_pool)
@@ -114,5 +119,5 @@ async def test_bad_values_are_refused(app_pool: asyncpg.Pool, target: str, value
 async def test_a_member_cannot_set_the_final_price(app_pool: asyncpg.Pool) -> None:
     s = await _world(app_pool)
     with pytest.raises(asyncpg.PostgresError) as err:
-        await _as(app_pool, s, SET_FINAL, s["aa"], '{"status": "accepted"}', actor="member:test")
+        await _as(app_pool, s, SET_FINAL, s["aa"], '{"status": "applied"}', actor="member:test")
     assert err.value.sqlstate == "CRM24"
