@@ -513,6 +513,19 @@ async def _apply_quote(ctx: SystemContext, w: Work, out: Outcome) -> None:
     await _money(ctx, w, q, sell)
 
 
+async def _final_price(
+    ctx: SystemContext, w: Work, cur: dict[str, Any], hold: contract.Hold, siblings: list[uuid.UUID], *, closed: bool
+) -> None:
+    """AA-1359 (1.18): the hold's final quote on the line, and the final price once it applied or was accepted; after
+    an accept the other lines of the set read the hold again (their price moved too)."""
+    if closed:
+        return
+    await final_quote.apply_hold(ctx, cur, hold)
+    if w.request["kind"] == "accept_final":
+        for other in siblings:
+            await ctx.conn.fetchval(REFRESH_SQL, cur["trip_id"], other, "refresh")
+
+
 async def apply(ctx: SystemContext, w: Work, out: Outcome) -> str:
     """Store one answer; returns ``retry`` / ``again`` / the request's final status.
 
@@ -589,12 +602,7 @@ async def apply(ctx: SystemContext, w: Work, out: Outcome) -> str:
         elif line_sub != "confirmed" and not line_closed:
             await ctx.conn.execute(HOLD_STATE_SQL, line_id, line_sub, out.hold.expires_at)
         await ctx.conn.execute(COMMIT_SQL, trip_id, line_sub, out.hold.hold_id)
-        if not orphan and not line_closed:
-            # AA-1359 (1.18): the hold's final quote, and the final price once it applied or was accepted.
-            await final_quote.apply_hold(ctx, cur, out.hold)
-            if kind == "accept_final":
-                for other in siblings:  # the other lines of the set read the hold again (their price moved too)
-                    await ctx.conn.fetchval(REFRESH_SQL, trip_id, other, "refresh")
+        await _final_price(ctx, w, cur, out.hold, siblings, closed=orphan or line_closed)
         if kind == "hold" and (orphan or trip_closing(cur)):
             # The line or the trip closed while the hold was on its way: give the seats back.
             await ctx.conn.fetchval(REFRESH_SQL, trip_id, line_id, "release")

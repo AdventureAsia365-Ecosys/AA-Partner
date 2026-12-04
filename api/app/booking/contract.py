@@ -18,6 +18,8 @@ from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from app.booking.contract_final import FinalQuote, HoldQuote, final_quote, hold_quote
+
 _ID = re.compile(r"^[A-Za-z0-9:_.-]{1,64}$")
 _HASH = re.compile(r"^[a-f0-9]{64}$")
 _CURRENCY = re.compile(r"^[A-Z]{3}$")
@@ -173,31 +175,6 @@ def quote_line(data: Any, line_ref: str) -> QuoteLine:
 
 
 @dataclass(frozen=True)
-class FinalQuote:
-    """1.18 (AA-1359): the hold's quote priced again from its suppliers' confirmed nets (``Hold.final_quote``)."""
-
-    status: str
-    price_hash: str
-    currency: str
-    total: Decimal
-    provisional_total: Decimal
-    line_prices: dict[str, Decimal] = field(default_factory=dict)
-
-
-@dataclass(frozen=True)
-class HoldQuote:
-    """1.2 (AA-952): the quote a hold holds now (its hash and each line's ``b2b_price`` with the FX lock); after a
-    final quote applied or was accepted (1.18) it is the final quote."""
-
-    quote_id: str
-    price_hash: str
-    currency: str
-    rate_per_usd: Decimal
-    rate_date: dt.date
-    line_prices: dict[str, Decimal] = field(default_factory=dict)
-
-
-@dataclass(frozen=True)
 class Hold:
     hold_id: str
     status: str
@@ -208,58 +185,6 @@ class Hold:
     line_statuses: dict[str, str] = field(default_factory=dict)
     quote: HoldQuote | None = None  # 1.2, read tolerantly (None from an older or partial answer)
     final: FinalQuote | None = None  # 1.18 (AA-1359), read tolerantly (None when absent or unreadable)
-
-
-def _line_prices(lines: Any, currency: str) -> dict[str, Decimal]:
-    out: dict[str, Decimal] = {}
-    for line in lines if isinstance(lines, list) else []:
-        if not isinstance(line, dict) or not isinstance(line.get("line_ref"), str) or "b2b_price" not in line:
-            continue
-        amount, line_currency = money(line.get("b2b_price"), "b2b_price")
-        if line_currency == currency and amount >= 0:
-            out[line["line_ref"]] = amount
-    return out
-
-
-def hold_quote(body: dict[str, Any]) -> HoldQuote | None:
-    """The quote a hold answer holds (1.2), or None when the answer does not carry it readably."""
-    try:
-        currency = _str(body, "currency", _CURRENCY)
-        fx = _obj(body.get("fx"), "fx")
-        rate = _decimal(fx.get("rate_per_usd"), _RATE, "fx.rate_per_usd")
-        if rate <= 0:
-            return None
-        return HoldQuote(
-            quote_id=_str(body, "quote_id", _ID),
-            price_hash=_str(body, "price_hash", _HASH),
-            currency=currency,
-            rate_per_usd=rate,
-            rate_date=_date(fx.get("rate_date"), "fx.rate_date"),
-            line_prices=_line_prices(body.get("lines"), currency),
-        )
-    except ContractError:
-        return None
-
-
-def final_quote(value: Any) -> FinalQuote | None:
-    """A 1.18 ``FinalQuote`` read tolerantly: None when absent, of an unknown status or unreadable."""
-    if not isinstance(value, dict) or value.get("status") not in FINAL_STATUSES:
-        return None
-    try:
-        total, currency = money(value.get("total_b2b_price"), "total_b2b_price")
-        provisional, provisional_currency = money(value.get("provisional_total"), "provisional_total")
-        if provisional_currency != currency:
-            return None
-        return FinalQuote(
-            status=value["status"],
-            price_hash=_str(value, "price_hash", _HASH),
-            currency=currency,
-            total=total,
-            provisional_total=provisional,
-            line_prices=_line_prices(value.get("lines"), currency),
-        )
-    except ContractError:
-        return None
 
 
 def hold(data: Any, line_ref: str | None = None) -> Hold:

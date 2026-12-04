@@ -58,8 +58,7 @@ LIST_SQL = """
 SELECT proposal_id, version, status, kind, body_enc, currency, total_amount, deposit_amount, balance_due_on,
        terms_doc_id, price_hash, sent_at, accepted_at, published_at, created_at, updated_at, view_count,
        first_viewed_at, last_viewed_at, hold_expires_at, hold_count, accepted_total_amount, accepted_deposit_amount,
-       hold_final_status
-  FROM crm.proposal WHERE trip_id = $1 AND deleted_at IS NULL
+       hold_final_status FROM crm.proposal WHERE trip_id = $1 AND deleted_at IS NULL
  ORDER BY version DESC
  LIMIT 50
 """
@@ -279,8 +278,7 @@ async def _view(vault: Vault, row: Any) -> dict[str, Any]:
         "last_viewed_at": _iso(row.get("last_viewed_at")),
         "hold_expires_at": _iso(row.get("hold_expires_at")),
         "hold_count": row.get("hold_count", 0),
-        # AA-1359 (crm-094): AA's final price of the hold (awaiting_acceptance: the owner / agent decides first).
-        "hold_final_status": row.get("hold_final_status"),
+        "hold_final_status": row.get("hold_final_status"),  # AA-1359 (crm-094): AA's final price of the hold
         "accepted_total_amount": _money(row["accepted_total_amount"]) if row.get("accepted_total_amount") else None,
         "accepted_deposit_amount": _money(row["accepted_deposit_amount"])
         if row.get("accepted_deposit_amount")

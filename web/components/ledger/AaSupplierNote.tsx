@@ -14,6 +14,23 @@ import { fmt } from "@/lib/i18n";
 
 const TONE: Record<string, string> = { declined: K.danger, price_changed: K.amber };
 
+/** AA-1359: "AA's final price is higher: 550 USD (first quote 500 USD) ..." or applied / accepted / declined. */
+function AaFinalNote({ aa, tr }: { aa: AaBlock; tr: (key: string) => string }) {
+  const key = aaFinalKey(aa);
+  const final = aa.final;
+  if (!key || !final) return null;
+  const money = (amount?: string | null) => (amount ? `${amount} ${final.currency ?? ""}`.trim() : "");
+  return (
+    <span
+      style={{ color: final.status === "awaiting_acceptance" ? K.amber : K.muted, fontSize: 11.5 }}
+      data-testid="aa-final"
+      data-state={final.status}
+    >
+      {fmt(tr(key), { price: money(final.b2b_price), first: money(final.b2b_provisional_price) })}
+    </span>
+  );
+}
+
 export function AaSupplierNote({
   aa,
   tr,
@@ -27,32 +44,18 @@ export function AaSupplierNote({
   timeZone?: string;
 }) {
   const key = aaSupplierKey(aa);
-  const finalKey = aaFinalKey(aa);
-  const supplier =
-    key && aa.supplier ? (
-      <span
-        style={{ color: TONE[aa.supplier.state] ?? K.muted, fontSize: 11.5 }}
-        data-testid="aa-supplier"
-        data-state={aa.supplier.state}
-      >
-        {fmt(tr(key), { due: formatInstant(aa.supplier.due_at, locale, timeZone) })}
-      </span>
-    ) : null;
-  if (!finalKey || !aa.final) return supplier;
-  const vars = {
-    price: aa.final.b2b_price ? `${aa.final.b2b_price} ${aa.final.currency ?? ""}`.trim() : "",
-    first: aa.final.b2b_provisional_price ? `${aa.final.b2b_provisional_price} ${aa.final.currency ?? ""}`.trim() : "",
-  };
   return (
     <>
-      {supplier}
-      <span
-        style={{ color: aa.final.status === "awaiting_acceptance" ? K.amber : K.muted, fontSize: 11.5 }}
-        data-testid="aa-final"
-        data-state={aa.final.status}
-      >
-        {fmt(tr(finalKey), vars)}
-      </span>
+      {key && aa.supplier && (
+        <span
+          style={{ color: TONE[aa.supplier.state] ?? K.muted, fontSize: 11.5 }}
+          data-testid="aa-supplier"
+          data-state={aa.supplier.state}
+        >
+          {fmt(tr(key), { due: formatInstant(aa.supplier.due_at, locale, timeZone) })}
+        </span>
+      )}
+      <AaFinalNote aa={aa} tr={tr} />
     </>
   );
 }

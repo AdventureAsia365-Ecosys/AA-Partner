@@ -11,16 +11,31 @@ import { bffSend } from "@/lib/bffClient";
 import { fmt } from "@/lib/i18n";
 import { formatAmount, type Proposal } from "@/lib/proposals";
 
-type FinalView = {
+export type FinalView = {
   status: Proposal["hold_final_status"];
   b2b_total?: string | null;
   b2b_provisional_total?: string | null;
   currency: string | null;
 };
 
+/** A version still open to the client whose AA hold's final price waits for the agency (pure). */
+export function awaits(p: Proposal): boolean {
+  return (p.status === "published" || p.status === "sent") && p.hold_final_status === "awaiting_acceptance";
+}
+
+/** The final and first AA totals of the live read, formatted ("" while not read or for the assistant; pure). */
+export function amounts(view: FinalView | null, fallback: string, locale: string): { price: string; first: string } {
+  const currency = view?.currency ?? fallback;
+  return {
+    price: view?.b2b_total ? formatAmount(view.b2b_total, currency, locale) : "",
+    first: view?.b2b_provisional_total ? formatAmount(view.b2b_provisional_total, currency, locale) : "",
+  };
+}
+
 export function BuilderAaFinal({
   p,
-  canDecide,
+  canDecide: canSend,
+  closed,
   busy,
   tr,
   locale,
@@ -30,6 +45,8 @@ export function BuilderAaFinal({
   p: Proposal;
   /** Owner or agent (the decision moves the agency's AA cost). */
   canDecide: boolean;
+  /** The trip is cancelled or being cancelled: nothing to decide. */
+  closed: boolean;
   busy: boolean;
   tr: (key: string) => string;
   locale: Parameters<typeof formatAmount>[2];
@@ -39,7 +56,8 @@ export function BuilderAaFinal({
   const [view, setView] = useState<FinalView | null>(null);
   const [working, setWorking] = useState(false);
   const [decided, setDecided] = useState<string | null>(null);
-  const waiting = p.hold_final_status === "awaiting_acceptance" && decided === null;
+  const waiting = awaits(p) && decided === null;
+  const canDecide = canSend && !closed;
 
   useEffect(() => {
     if (!waiting || !canDecide) return;
@@ -66,13 +84,10 @@ export function BuilderAaFinal({
     onDone(tr(res.data.status === "accepted" ? "builder.aaFinal.accepted" : "builder.aaFinal.declined"));
   }
 
-  const currency = view?.currency ?? p.currency;
-  const price = view?.b2b_total ? formatAmount(view.b2b_total, currency, locale) : "";
-  const first = view?.b2b_provisional_total ? formatAmount(view.b2b_provisional_total, currency, locale) : "";
   const off = busy || working;
   return (
     <div data-testid="builder-aa-final" style={{ display: "grid", gap: 6, color: K.amber, fontSize: 12.5 }}>
-      <span>{fmt(tr("builder.aaFinal.awaiting"), { price, first })}</span>
+      <span>{fmt(tr("builder.aaFinal.awaiting"), amounts(view, p.currency, locale))}</span>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <span data-testid="builder-aa-final-accept">
           <Button size="sm" variant="primary" disabled={off} onClick={() => void decide("accept")}>
