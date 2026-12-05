@@ -452,6 +452,7 @@ export const auditLogEn = {
   "why.agency_default": "agency default",
   "why.agency_delete": "agency deleted",
   "why.agent": "by a team member",
+  "why.agent_created": "created by a team member",
   "why.agreements": "agreements",
   "why.already_claimed": "already used",
   "why.already_invited": "already invited",

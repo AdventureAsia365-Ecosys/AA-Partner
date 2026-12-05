@@ -53,6 +53,7 @@ import { helpEn, helpVi } from "./i18nHelp";
 import { auditLogEn } from "./i18nAuditLog";
 import { auditLogVi } from "./i18nAuditLogVi";
 import { loadErrorEn, loadErrorVi } from "./i18nLoadError";
+import { newTripEn, newTripVi } from "./i18nNewTrip";
 
 export type Lang = "en" | "vi";
 export const LOCALE_COOKIE = "aa_crm_locale";
@@ -118,6 +119,7 @@ const en = {
   ...helpEn, // AA-970 (CRM-37b): What's new, preview panel, help topics, public data pages (lib/i18nHelp.ts)
   ...auditLogEn, // AA-1129: the words of every audit code, so an access log line is a sentence (lib/i18nAuditLog.ts)
   ...loadErrorEn, // AA-1221: what a card names when its read failed (kit LoadError; lib/i18nLoadError.ts)
+  ...newTripEn, // AA-1262: the "New trip" drawer (lib/i18nNewTrip.ts)
   "app.name": "Adventure Asia Partner",
   "app.short": "AA Partner",
   "nav.home": "Home",
@@ -3013,6 +3015,7 @@ const vi: Record<MessageKey, string> = {
   ...helpVi,
   ...auditLogVi,
   ...loadErrorVi,
+  ...newTripVi,
   "app.name": "Adventure Asia Partner",
   "app.short": "AA Partner",
   "nav.home": "Trang chủ",

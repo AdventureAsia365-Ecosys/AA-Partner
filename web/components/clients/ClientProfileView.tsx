@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Badge, Button, K, serif, useToast } from "@/app/_kit";
 import { DocumentsPanel } from "@/components/clients/DocumentsPanel";
+import { NewTripDrawer } from "@/components/pipeline/NewTripDrawer";
 import { RelationsPanel } from "@/components/clients/RelationsPanel";
 import { RevealField } from "@/components/clients/RevealField";
 import { Panel } from "@/components/PageTitle";
@@ -342,6 +343,10 @@ export function ClientProfileView({ view, members, role, lang, locale }: { view:
         <RelationsPanel travelerId={id} relations={view.relations} lang={lang} />
 
         <Panel title={t(lang, "clients.tripsTitle")} testId="client-trips">
+          {/* AA-1262: a new trip for this client (the drawer is for this client only). */}
+          <div style={{ marginBottom: 10 }}>
+            <NewTripDrawer lang={lang} size="sm" variant="secondary" client={{ travelerId: id, name: traveler.display_name }} />
+          </div>
           {view.trips.length === 0 ? (
             <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{t(lang, "clients.noTrips")}</p>
           ) : (

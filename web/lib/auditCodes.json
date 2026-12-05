@@ -513,6 +513,7 @@
     "agency_export",
     "agency_withdrawn",
     "agent",
+    "agent_created",
     "agent_move",
     "agreements",
     "already_claimed",

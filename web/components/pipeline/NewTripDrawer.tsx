@@ -1,0 +1,333 @@
+"use client";
+// web/components/pipeline/NewTripDrawer.tsx — "New trip" (AA-1262, S300 audit journey T4 "a client phoned"): a button
+// that opens the kit Drawer with the inquiry fields an agent knows after a call, then POST trips (BFF allow-list,
+// API app/intake/member_trip.py). Two clicks for the commonest case: open, type the caller's name (and phone), Create.
+// The client is new (name, optional phone and e-mail) or found by search; started from a client profile, the drawer is
+// for that client. A new client whose e-mail or phone is already on file answers 409 duplicate_traveler with that
+// client's id: the drawer offers "Use that client" instead of creating a twin. The contact consent the member records
+// is ticked by default (the client asked for the trip) and saving without it is refused. On success the trip opens.
+// Kit components only (ADR 0016): Drawer, Field, Input, Select, Textarea, Checkbox, SegmentedControl, Button.
+import { useRouter } from "next/navigation";
+import { useRef, useState } from "react";
+import { Button, Checkbox, Drawer, Field, Input, K, SegmentedControl, Select, Textarea, useToast } from "@/app/_kit";
+import { bffSend } from "@/lib/bffClient";
+import { searchRelationCandidates, SEARCH_MAX, type RelationSearch } from "@/lib/clients";
+import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
+import {
+  MAX_ADULTS,
+  MAX_NAME,
+  MAX_NIGHTS,
+  MAX_NOTE,
+  TRIP_BUDGETS,
+  TRIP_DESTINATIONS,
+  TRIP_SOURCES,
+  duplicateClientId,
+  emptyNewTrip,
+  newTripBody,
+  newTripErrorKey,
+  newTripProblem,
+  type NewTripState,
+  type TripSource,
+} from "@/lib/newTrip";
+
+const note: React.CSSProperties = { margin: 0, fontSize: 13, color: K.muted, overflowWrap: "anywhere" };
+
+export function NewTripDrawer({
+  lang,
+  client,
+  size = "md",
+  variant = "primary",
+}: {
+  lang: Lang;
+  /** Started from a client profile: the trip is for this client (no client choice in the drawer). */
+  client?: { travelerId: string; name: string };
+  size?: "sm" | "md";
+  variant?: "primary" | "secondary";
+}) {
+  const router = useRouter();
+  const toast = useToast();
+  const tr = (key: MessageKey) => t(lang, key);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const [open, setOpen] = useState(false);
+  const [state, setState] = useState<NewTripState>(() => emptyNewTrip(client));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<MessageKey | null>(null);
+  const [duplicate, setDuplicate] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [search, setSearch] = useState<RelationSearch>({ state: "idle" });
+  const [searching, setSearching] = useState(false);
+
+  const set = (patch: Partial<NewTripState>) => setState((s) => ({ ...s, ...patch }));
+  const problem = newTripProblem(state);
+  const fixedClient = client !== undefined;
+
+  function start() {
+    setState(emptyNewTrip(client));
+    setError(null);
+    setDuplicate(null);
+    setQuery("");
+    setSearch({ state: "idle" });
+    setOpen(true);
+  }
+
+  async function find() {
+    setSearching(true);
+    const found = await searchRelationCandidates((method, path, body) => bffSend(method, path, body), query, "");
+    setSearching(false);
+    setSearch(found);
+    if (found.state === "found" && found.items.length === 1) {
+      set({ client: { kind: "existing", travelerId: found.items[0].traveler_id, name: found.items[0].display_name } });
+    }
+  }
+
+  async function save(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (problem) {
+      setError(problem);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setDuplicate(null);
+    const res = await bffSend<{ trip_id: string; title: string }>("POST", "trips", newTripBody(state));
+    setBusy(false);
+    if (res.ok) {
+      setOpen(false);
+      toast.success(fmt(tr("newTrip.created"), { title: res.data.title }));
+      router.push(`/pipeline/${res.data.trip_id}`);
+      return;
+    }
+    if (res.redirecting) return;
+    setError(newTripErrorKey(res.status, res.detail));
+    if (res.detail === "duplicate_traveler") setDuplicate(duplicateClientId(res.body));
+  }
+
+  function pickDuplicate() {
+    if (!duplicate || state.client.kind !== "new") return;
+    set({ client: { kind: "existing", travelerId: duplicate, name: state.client.name } });
+    setDuplicate(null);
+    setError(null);
+  }
+
+  const c = state.client;
+  return (
+    <>
+      <span data-testid="new-trip-open">
+        <Button size={size} variant={variant} onClick={start}>
+          + {tr("newTrip.open")}
+        </Button>
+      </span>
+      <Drawer
+        open={open}
+        onClose={() => setOpen(false)}
+        title={tr("newTrip.title")}
+        width={520}
+        testId="new-trip-drawer"
+        initialFocusRef={fixedClient ? undefined : nameRef}
+        footer={
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <Button type="submit" form="new-trip-form" variant="primary" disabled={busy} testId="new-trip-save">
+              {busy ? tr("newTrip.saving") : tr("newTrip.save")}
+            </Button>
+            <Button variant="ghost" onClick={() => setOpen(false)}>
+              {tr("newTrip.cancel")}
+            </Button>
+          </div>
+        }
+      >
+        <form id="new-trip-form" data-testid="new-trip-form" onSubmit={save} style={{ display: "grid", gap: 14, minWidth: 0 }}>
+          <p style={note}>{tr("newTrip.lead")}</p>
+
+          {fixedClient ? (
+            <p data-testid="new-trip-client" style={{ ...note, color: K.ink, fontWeight: 500 }}>
+              {fmt(tr("newTrip.client.chosen"), { name: client.name })}
+            </p>
+          ) : (
+            <section style={{ display: "grid", gap: 10, minWidth: 0 }}>
+              <SegmentedControl<"new" | "existing">
+                label={tr("newTrip.client")}
+                value={c.kind}
+                onChange={(kind) => {
+                  setDuplicate(null);
+                  setError(null);
+                  set({ client: kind === "new" ? { kind: "new", name: "", email: "", phone: "" } : { kind: "existing", travelerId: "", name: "" } });
+                }}
+                options={[
+                  { value: "new", label: tr("newTrip.client.new") },
+                  { value: "existing", label: tr("newTrip.client.existing") },
+                ]}
+                testId="new-trip-client-kind"
+              />
+              {c.kind === "new" ? (
+                <>
+                  <Field label={tr("newTrip.client.name")} required>
+                    <Input ref={nameRef} maxLength={MAX_NAME} value={c.name} autoComplete="off" data-testid="new-trip-name"
+                      onChange={(e) => set({ client: { ...c, name: e.target.value } })} />
+                  </Field>
+                  <Field label={tr("newTrip.client.phone")} hint={tr("newTrip.client.phoneHint")}>
+                    <Input type="tel" maxLength={40} value={c.phone} autoComplete="off" data-testid="new-trip-phone"
+                      onChange={(e) => set({ client: { ...c, phone: e.target.value } })} />
+                  </Field>
+                  <Field label={tr("newTrip.client.email")} hint={tr("newTrip.client.emailHint")}>
+                    <Input type="email" maxLength={254} value={c.email} autoComplete="off" data-testid="new-trip-email"
+                      onChange={(e) => set({ client: { ...c, email: e.target.value } })} />
+                  </Field>
+                </>
+              ) : c.travelerId ? (
+                <p data-testid="new-trip-client" style={{ ...note, color: K.ink, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                  <span style={{ fontWeight: 500 }}>{fmt(tr("newTrip.client.chosen"), { name: c.name })}</span>
+                  <Button size="sm" variant="ghost" onClick={() => set({ client: { kind: "existing", travelerId: "", name: "" } })}>
+                    {tr("newTrip.client.change")}
+                  </Button>
+                </p>
+              ) : (
+                <ClientSearch
+                  lang={lang}
+                  query={query}
+                  search={search}
+                  searching={searching}
+                  onQuery={(q) => {
+                    setQuery(q);
+                    setSearch({ state: "idle" });
+                  }}
+                  onFind={() => void find()}
+                  onPick={(id, name) => set({ client: { kind: "existing", travelerId: id, name } })}
+                />
+              )}
+            </section>
+          )}
+
+          <SegmentedControl<TripSource>
+            label={tr("newTrip.source")}
+            value={state.source}
+            onChange={(source) => set({ source })}
+            appearance="chips"
+            size="sm"
+            options={TRIP_SOURCES.map((s) => ({ value: s, label: tr(`newTrip.source.${s}` as MessageKey) }))}
+            testId="new-trip-source"
+          />
+
+          <Field as="div" label={tr("newTrip.destinations")} hint={tr("newTrip.destinationsHint")}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 14px" }}>
+              {TRIP_DESTINATIONS.map((d) => (
+                <Checkbox
+                  key={d}
+                  label={tr(`dest.${d}` as MessageKey)}
+                  checked={state.destinations.includes(d)}
+                  onChange={(e) =>
+                    set({ destinations: e.target.checked ? [...state.destinations, d] : state.destinations.filter((x) => x !== d) })
+                  }
+                />
+              ))}
+            </div>
+          </Field>
+
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: 12, minWidth: 0 }}>
+            <Field label={tr("newTrip.month")}>
+              <Input type="month" value={state.month} onChange={(e) => set({ month: e.target.value })} />
+            </Field>
+            <Field label={tr("newTrip.nights")}>
+              <Input type="number" inputMode="numeric" min={1} max={MAX_NIGHTS} value={state.nights} onChange={(e) => set({ nights: e.target.value })} />
+            </Field>
+            <Field label={tr("newTrip.adults")} required>
+              <Input type="number" inputMode="numeric" min={1} max={MAX_ADULTS} value={state.adults} onChange={(e) => set({ adults: e.target.value })} />
+            </Field>
+          </div>
+
+          <Field label={tr("newTrip.budget")}>
+            <Select
+              value={state.budget}
+              onChange={(e) => set({ budget: e.target.value })}
+              options={[
+                { value: "", label: tr("newTrip.budget.none") },
+                ...TRIP_BUDGETS.map((b) => ({ value: b, label: tr(`budget.${b}` as MessageKey) })),
+              ]}
+            />
+          </Field>
+
+          <Field label={tr("newTrip.note")} hint={tr("newTrip.noteHint")}>
+            <Textarea rows={4} maxLength={MAX_NOTE} value={state.note} onChange={(e) => set({ note: e.target.value })} />
+          </Field>
+
+          <div style={{ display: "grid", gap: 4, minWidth: 0 }}>
+            <Checkbox label={tr("newTrip.consent")} checked={state.consent} onChange={(e) => set({ consent: e.target.checked })} data-testid="new-trip-consent" />
+            <p style={{ ...note, fontSize: 12.5, paddingLeft: 24 }}>{tr("newTrip.consentHint")}</p>
+          </div>
+
+          {error && (
+            <p role="alert" data-testid="new-trip-error" style={{ ...note, color: K.danger }}>
+              {tr(error)}{" "}
+              {duplicate && state.client.kind === "new" && (
+                <Button size="sm" variant="secondary" onClick={pickDuplicate} testId="new-trip-use-existing">
+                  {tr("newTrip.error.useExisting")}
+                </Button>
+              )}
+            </p>
+          )}
+        </form>
+      </Drawer>
+    </>
+  );
+}
+
+function ClientSearch({
+  lang,
+  query,
+  search,
+  searching,
+  onQuery,
+  onFind,
+  onPick,
+}: {
+  lang: Lang;
+  query: string;
+  search: RelationSearch;
+  searching: boolean;
+  onQuery: (q: string) => void;
+  onFind: () => void;
+  onPick: (id: string, name: string) => void;
+}) {
+  const tr = (key: MessageKey) => t(lang, key);
+  return (
+    <div style={{ display: "grid", gap: 8, minWidth: 0 }}>
+      <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
+        <Field label={tr("newTrip.client.search")} style={{ flex: "1 1 220px" }}>
+          <Input
+            value={query}
+            maxLength={SEARCH_MAX}
+            data-testid="new-trip-search"
+            onChange={(e) => onQuery(e.target.value)}
+            onKeyDown={(e) => {
+              // Enter finds the client; it never submits the trip form.
+              if (e.key === "Enter") {
+                e.preventDefault();
+                if (query.trim() && !searching) onFind();
+              }
+            }}
+          />
+        </Field>
+        <Button variant="secondary" disabled={!query.trim() || searching} onClick={onFind} testId="new-trip-find">
+          {tr("newTrip.client.find")}
+        </Button>
+      </div>
+      {search.state === "none" && <p style={note}>{tr("newTrip.client.none")}</p>}
+      {search.state === "error" && (
+        <p role="alert" style={{ ...note, color: K.danger }}>
+          {tr(search.message)}
+        </p>
+      )}
+      {search.state === "found" && (
+        <Field label={tr("newTrip.client.pick")}>
+          <Select
+            value=""
+            onChange={(e) => {
+              const item = search.items.find((i) => i.traveler_id === e.target.value);
+              if (item) onPick(item.traveler_id, item.display_name);
+            }}
+            options={[{ value: "", label: tr("newTrip.client.pick") }, ...search.items.map((i) => ({ value: i.traveler_id, label: i.display_name }))]}
+          />
+        </Field>
+      )}
+    </div>
+  );
+}
