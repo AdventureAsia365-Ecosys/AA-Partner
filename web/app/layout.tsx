@@ -21,6 +21,8 @@ import { t } from "@/lib/i18n";
 import { NONCE_HEADER } from "@/lib/securityHeaders";
 import { themeStore } from "./_kit/local/theme";
 import { ThemeKeeper } from "./_kit/local/ThemeKeeper";
+import { WebVitalsReporter } from "./_kit/core/WebVitalsReporter";
+import { WEB_VITALS_PATH } from "@/lib/hosts";
 
 const SIDEBAR_RESTORE = `(function(){try{var s=localStorage.getItem('cis_sidebar');document.documentElement.setAttribute('data-sidebar',s==='collapsed'?'collapsed':'expanded');}catch(e){document.documentElement.setAttribute('data-sidebar','expanded');}})();`;
 
@@ -55,6 +57,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body>
         <ThemeKeeper />
         {children}
+        {/* AA-1201: Web Vitals of each page view (partner, client and academy hosts) to the CIS ingest through
+            app/web-vitals/route.ts; shown on the CIS admin page Platform › Web Vitals. */}
+        <WebVitalsReporter endpoint={WEB_VITALS_PATH} />
       </body>
     </html>
   );
