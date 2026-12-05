@@ -7,11 +7,10 @@
 // (business owner decision D4b = C; nothing to accept): "AA updated the price after the supplier confirmed: +50.00 USD
 // (first quote 500.00 USD, now 550.00 USD)", or only the direction for a role that does not see AA's prices. Every AA
 // price is provisional until AA confirms: a quoted or held line says "Provisional until AA confirms" until its final
-// price applied (lib/aa). The legal guard: when AA's price rose after the hold above Booking's policy value, the line
-// adds "AA's price rose 12% after your hold, above 8%: you may cancel this AA booking at no charge".
+// price applied (lib/aa). The agency decides what to do on that information (S305: no free-cancel right).
 
 import { K } from "@/app/_kit";
-import { aaFinalKey, aaFreeCancel, aaProvisional, aaSupplierKey, signedChange, type AaBlock } from "@/lib/aa";
+import { aaFinalKey, aaProvisional, aaSupplierKey, signedChange, type AaBlock } from "@/lib/aa";
 import { formatInstant, type DateLocale } from "@/lib/dates";
 import { fmt } from "@/lib/i18n";
 
@@ -34,17 +33,6 @@ function AaFinalNote({ aa, tr }: { aa: AaBlock; tr: (key: string) => string }) {
         first: money(final.b2b_provisional_price),
         price: money(final.b2b_price),
       })}
-    </span>
-  );
-}
-
-/** AA-1359 legal guard: the agency may cancel the AA booking at no charge (AA's price rose after the hold). */
-function AaFreeCancelNote({ aa, tr }: { aa: AaBlock; tr: (key: string) => string }) {
-  const notice = aaFreeCancel(aa);
-  if (!notice) return null;
-  return (
-    <span style={{ color: K.amber, fontSize: 11.5 }} data-testid="aa-free-cancel">
-      {fmt(tr(notice.key), notice.vars)}
     </span>
   );
 }
@@ -74,7 +62,6 @@ export function AaSupplierNote({
         </span>
       )}
       <AaFinalNote aa={aa} tr={tr} />
-      <AaFreeCancelNote aa={aa} tr={tr} />
       {aaProvisional(aa) && (
         <span style={{ color: K.muted, fontSize: 11.5 }} data-testid="aa-provisional">
           {tr("aa.provisional")}

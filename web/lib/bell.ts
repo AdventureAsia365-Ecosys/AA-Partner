@@ -19,7 +19,13 @@ export interface BellView {
   unseen: number;
 }
 
+/** Events no longer written whose older unseen rows still show, under the wording of the event that replaced them.
+ * S305: "booking.aa_free_cancel" (AA-1359 free-cancel right, removed: the agency is told and decides) reads as an AA
+ * price update. */
+export const RETIRED_EVENTS: Record<string, string> = { aa_free_cancel: "aa_final_price" };
+
 export function bellLine(item: BellItem): { key: string; vars: Record<string, string | number> } {
-  const event = item.name.includes(".") ? item.name.slice(item.name.indexOf(".") + 1) : item.name;
+  const raw = item.name.includes(".") ? item.name.slice(item.name.indexOf(".") + 1) : item.name;
+  const event = RETIRED_EVENTS[raw] ?? raw;
   return { key: `bell.event.${event}`, vars: { trip: item.trip_title, version: item.version ?? "", count: item.count } };
 }

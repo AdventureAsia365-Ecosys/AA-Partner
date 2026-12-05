@@ -418,11 +418,11 @@ class FakeBooking:
                 hold["status"] = "cancelled"
         return _resp(200, body)
 
-    def price_again(self, hold_id: str, price: str, *, free_cancel: bool = False) -> str:
-        """AA-1359 (1.18): Booking priced the hold again from its suppliers' confirmed nets (one-line holds) and applied
+    def price_again(self, hold_id: str, price: str) -> str:
+        """AA-1359 (1.19): Booking priced the hold again from its suppliers' confirmed nets (one-line holds) and applied
         it at once (business owner decision D4b = C): its ``final_quote`` (a new hash, each line's final and
-        provisional price) and the hold now holds the final quote. ``free_cancel``: the legal guard (bk-083) gave the
-        agency a free cancel (a rise after the hold above the policy's 8 %). Returns the final hash."""
+        provisional price, the total the agency held at and the change) and the hold now holds the final quote. No
+        free-cancel field (S305). Returns the final hash."""
         hold = self.holds[hold_id]
         line = hold["lines"][0]
         currency = line["b2b_price"]["currency"]
@@ -435,9 +435,8 @@ class FakeBooking:
             "provisional_total": before, "total_b2b_price": {"amount": price, "currency": currency},
             "lines": [{"line_ref": line["line_ref"], "b2b_price": {"amount": price, "currency": currency},
                        "provisional_b2b_price": before}],
-            "stage": "after_hold", "held_total": before, "free_cancel": free_cancel,
+            "stage": "after_hold", "held_total": before,
             "increase_pct": format(((Decimal(price) / Decimal(before["amount"]) - 1) * 100).normalize(), "f"),
-            "free_cancel_above_pct": "8" if Decimal(price) > Decimal(before["amount"]) else None,
         }  # fmt: skip
         if hold.get("price_hash"):
             self.replaced_hash[hold_id] = hold["price_hash"]

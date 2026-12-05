@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
-from app.booking import contract, quote_warnings
+from app.booking import contract, data_filter, quote_warnings
 from app.booking.client import BookingClient, BookingRefusal, BookingUnavailable
 from app.errors import Conflict, Invalid, Unavailable
 
@@ -52,7 +52,7 @@ def quote_body(plan: dict[str, Any]) -> dict[str, Any]:
     if plan.get("nights"):
         item["nights"] = int(plan["nights"])
     if pax.get("rooms"):
-        item["rooms"] = pax["rooms"]
+        item["rooms"] = data_filter.rooms_out(pax["rooms"])  # the room set-up only (B2B data filter policy)
     return {
         "proposal_ref": proposal_ref(plan["proposal_id"]),
         "proposal_version": int(plan["version"]),

@@ -3,12 +3,13 @@
 // after the supplier confirmed: +50.00 USD (first quote 500.00 USD, now 550.00 USD)" (only the direction for a role
 // that does not see AA's prices), offers no accept / decline and keeps "Confirm with AA"; EN and VI wording, never an
 // issue id; the builder row tells a sent version's agency the same. A quoted or held AA line and a priced AA option in
-// the builder say "Provisional until AA confirms" until AA's final price applied. The legal guard: a rise after the hold
-// above Booking's policy value adds "you may cancel this AA booking at no charge" on the line and the builder row.
+// the builder say "Provisional until AA confirms" until AA's final price applied. S305 (tech lead): no free-cancel right:
+// whatever a line stored before says, no "cancel at no charge" or percentage wording appears; the agency decides.
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { aaFinalKey, aaFreeCancel, aaProvisional, signedChange, type AaBlock, type AaFinal } from "@/lib/aa";
+import { aaFinalKey, aaProvisional, signedChange, type AaBlock, type AaFinal } from "@/lib/aa";
+import { bellLine } from "@/lib/bell";
 import type { BuilderOption } from "@/lib/builder";
 import { MESSAGES, type MessageKey } from "@/lib/i18n";
 import type { Line, TripLines } from "@/lib/ledger";
@@ -16,7 +17,7 @@ import type { Line, TripLines } from "@/lib/ledger";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 const { LinesPanel } = await import("@/components/ledger/LinesPanel");
 const { OptionTitle } = await import("@/components/proposals/OptionTitle");
-const { amounts, freeCancelText, repriced } = await import("@/components/proposals/BuilderAaFinal");
+const { amounts, repriced } = await import("@/components/proposals/BuilderAaFinal");
 
 const ID = "00000000-0000-4000-8000-0000000013b9";
 const HIGHER: AaFinal = {
@@ -28,7 +29,8 @@ const HIGHER: AaFinal = {
   currency: "USD",
 };
 const LOWER: AaFinal = { ...HIGHER, direction: "lower", b2b_price: "470.00", b2b_change: "-30.00" };
-const FREE: AaFinal = { ...HIGHER, free_cancel: true, b2b_increase_pct: "10", free_cancel_above_pct: "8" };
+// A line stored before S305 may still hold the removed free cancel keys (the API no longer returns them).
+const OLD_FREE = { ...HIGHER, free_cancel: true, b2b_increase_pct: "10", free_cancel_above_pct: "8" } as AaFinal;
 
 function aa(final: AaFinal | null, actions: AaBlock["actions"] = ["confirm", "release"]): AaBlock {
   return {
@@ -97,8 +99,7 @@ describe("AA final price on an AA line", () => {
 
   it("has EN and VI wording, without issue ids", () => {
     const keys = ["aa.final.changed", "aa.final.higher", "aa.final.lower", "aa.final.unchanged", "bell.event.aa_final_quote",
-      "bell.event.aa_final_price", "builder.aaFinal.changed", "builder.aaFinal.updated", "aa.provisional",
-      "aa.final.freeCancel", "aa.final.freeCancelPlain", "builder.aaFinal.freeCancel", "bell.event.aa_free_cancel"];
+      "bell.event.aa_final_price", "builder.aaFinal.changed", "builder.aaFinal.updated", "aa.provisional"];
     for (const key of keys) {
       for (const lang of ["en", "vi"] as const) {
         const text = MESSAGES[lang][key as MessageKey];
@@ -135,21 +136,20 @@ describe("AA final price on an AA line", () => {
     expect(amounts({ ...view, b2b_total: null }, "USD", "en-AU")).toBeNull(); // the assistant: the sentence alone
   });
 
-  it("tells the agency it may cancel at no charge after a rise above the policy", () => {
-    expect(aaFreeCancel(aa(HIGHER))).toBeNull();
-    expect(aaFreeCancel(aa({ ...FREE, free_cancel: false }))).toBeNull();
-    expect(aaFreeCancel(aa(FREE))).toEqual({ key: "aa.final.freeCancel", vars: { increase: "10%", limit: "8%" } });
-    expect(aaFreeCancel(aa({ ...FREE, b2b_increase_pct: undefined }))?.key).toBe("aa.final.freeCancelPlain"); // the assistant
-    const html = render(FREE);
-    expect(html).toContain('data-testid="aa-free-cancel"');
-    expect(html).toContain("price rose 10% after your hold, above 8%: you may cancel this AA booking at no charge");
-    expect(render(FREE, "agent", "vi")).toContain("bạn được huỷ booking AA này miễn phí");
-    expect(render(HIGHER)).not.toContain('data-testid="aa-free-cancel"');
-    const tr = (key: string) => MESSAGES.en[key as MessageKey] ?? key;
-    const view = { status: "applied" as const, currency: "USD", free_cancel: true, free_cancel_above_pct: "8" };
-    expect(freeCancelText(view, tr)).toBe("The rise after the hold is above 8%: you may cancel the AA booking at no charge.");
-    expect(freeCancelText({ ...view, free_cancel: false }, tr)).toBeNull();
-    expect(freeCancelText(null, tr)).toBeNull();
+  it("never offers a free cancel or names a percentage rule (S305)", () => {
+    for (const lang of ["en", "vi"] as const) {
+      for (const gone of ["aa.final.freeCancel", "aa.final.freeCancelPlain", "builder.aaFinal.freeCancel", "bell.event.aa_free_cancel"]) {
+        expect(MESSAGES[lang][gone as MessageKey], `${lang} ${gone}`).toBeUndefined();
+      }
+    }
+    const html = render(OLD_FREE);
+    expect(html).toContain("AA updated the price after the supplier confirmed: +50.00 USD (first quote 500.00 USD, now 550.00 USD)");
+    expect(html).not.toMatch(/no charge|free cancel|above 8|rose 10/i);
+    expect(render(OLD_FREE, "agent", "vi")).not.toMatch(/miễn phí/);
+    // An unseen bell line from before S305 reads as the AA price update.
+    const bell = bellLine({ trip_id: ID, trip_title: "Invented Delta Trip", proposal_id: null, version: null,
+      name: "booking.aa_free_cancel", count: 1, last_at: "2026-12-05T08:00:00Z", detail: {} });
+    expect(bell.key).toBe("bell.event.aa_final_price");
   });
 
   it("never calls the price binding", () => {

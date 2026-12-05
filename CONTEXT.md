@@ -2680,12 +2680,20 @@ There is no acceptance step; the CRM tells the agency. Decisions in `docs/implem
   once per final quote (`proposal.aa_final_quote`); the options stay bookable. The builder row (`BuilderAaFinal`)
   reads the amounts live (`GET /crm/v1/proposals/{id}/aa-final-quote`) and says "AA updated the price of the client's
   AA items after the supplier confirmed: +X (first quote A, now B). Review your client price."
-- **Legal guard** (Booking bk-083, Pricing > Policy `final_quote_free_cancel_increase_pct`, seeded 8 %): when AA's
-  price rose after the agency's hold above that value, `Hold.final_quote.free_cancel` gives the agency a right to
-  cancel the AA booking at no charge (Booking's cancel then charges no fee). `aa_final` keeps `free_cancel`,
-  `b2b_increase_pct` (margin data) and `free_cancel_above_pct`; the line says "AA's price rose 12% after your hold,
-  above 8%: you may cancel this AA booking at no charge", the builder row adds the same right, the owner's bell rings
-  once when it first appears (`booking.aa_free_cancel`), audit reason `free_cancel_reported`. No CRM setting.
+- **The agency decides; no free cancel** (tech lead decision S305, 05/12/2026, superseding the same day's "legal
+  guard"): the CRM tells the agency the first quote and the new price, up or down, and nothing more: no threshold, no
+  "cancel at no charge" sentence, no free-cancel bell. A cancellation afterwards follows AA's normal cancellation terms
+  and fees. The CRM ignores the deprecated contract 1.18 fields (`free_cancel`, `free_cancel_above_pct`) and keeps
+  neither them nor the rise in `aa_final` (an older line that still holds them never shows them). An unseen bell row
+  of the retired event `booking.aa_free_cancel` reads as the AA price update (`web/lib/bell.ts` `RETIRED_EVENTS`); the
+  audit reason `free_cancel_reported` is no longer written (its words stay in the append-only access log catalogue
+  for older lines).
+- **Data filter, both ways** (root `docs/architecture/data-standards/02-data-management.md`, "B2B data filter
+  policy"): what the CRM sends AA (quote, hold, confirm requests) carries party size, ages, dates, room set-up and
+  services, never a traveller's name, e-mail, phone, passport or address; what it reads from AA never carries a
+  supplier net, AA's margin, the supplier's contact, notes or answer reference (the root contract field policy guards
+  `booking.b2b.v1`; Booking's `tests/unit/test_b2b_data_filter.py` guards its answers). The service documents after AA
+  confirms (vouchers) name the provider and its confirmation number for the traveller.
 
 ## CRM-21a proposal model + day-list builder (AA-949)
 

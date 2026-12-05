@@ -1,4 +1,4 @@
-"""AA-1359 (Jira PR-33 rule R3, crm-094, contract booking.b2b.v1 1.18) end to end on PostgreSQL with the RDS role shape,
+"""AA-1359 (Jira PR-33 rule R3, crm-094, contract booking.b2b.v1 1.19) end to end on PostgreSQL with the RDS role shape,
 as crm_app, against the in-memory Booking (``tests/aa_fakes.py``):
 
 - a held AA line whose final price (from AA's suppliers' confirmed nets) is higher: it applies at once (business
@@ -7,8 +7,8 @@ as crm_app, against the in-memory Booking (``tests/aa_fakes.py``):
   assistant); confirm stays offered, no accept / decline;
 - a repeated event rings no second bell;
 - a lower final price applies the same way;
-- the legal guard: a rise after the hold above Booking's policy value gives the agency a free cancel, kept on the line
-  (the rise is ``b2b_*``), and the trip owner's bell rings once for it (``booking.aa_free_cancel``).
+- no free-cancel right (tech lead decision S305): a big rise (+20 %) is told exactly like a small one, one price bell,
+  nothing about a free cancel on the line, the bell or the access log.
 
 Sorts after ``test_aa_lines_api`` (CI shards keep path order) and runs only its own agency's sync step, with its own
 catalog row, like ``test_aa_supplier_state_api``.
@@ -92,14 +92,13 @@ async def test_a_higher_final_price_applies_at_once_and_the_agency_is_told(app_p
     applied = await _line(app_pool, s, line_id)
     assert applied["aa"]["final"] == {"status": "applied", "direction": "higher", "b2b_price": "1100.00",
                                       "b2b_provisional_price": "1000.00", "b2b_change": "100.00",
-                                      "currency": "USD", "free_cancel": False, "b2b_increase_pct": "10",
-                                      "free_cancel_above_pct": "8"}  # fmt: skip
+                                      "currency": "USD"}  # fmt: skip
     assert applied["money"]["cost"]["amount"] == "1100.00"  # it applied at once, nothing to decide
     assert await _price_hash(app_pool, s, line_id) == final_hash != first_hash
     assert not {"accept_final", "decline_final"} & set(applied["aa"]["actions"])
     # the amounts are B2B prices: the margin serializer strips them for the assistant (keys b2b_*)
     assert {k for k in applied["aa"]["final"] if is_margin_key(k)} == {
-        "b2b_price", "b2b_provisional_price", "b2b_change", "b2b_increase_pct"}  # fmt: skip
+        "b2b_price", "b2b_provisional_price", "b2b_change"}  # fmt: skip
     assert await _bells(app_pool, s) == ["booking.aa_final_price"]
 
     fake.add_event("hold.final_quote", hold_id=hold_id, quote_id=f"fq-{hold_id}", final_status="applied")
@@ -119,15 +118,13 @@ async def test_a_lower_final_price_applies_at_once(app_pool: asyncpg.Pool) -> No
     assert await _bells(app_pool, s) == ["booking.aa_final_price"]
 
 
-async def test_a_rise_above_the_policy_gives_a_free_cancel(app_pool: asyncpg.Pool) -> None:
+async def test_a_big_rise_is_told_like_any_other_with_no_free_cancel(app_pool: asyncpg.Pool) -> None:
     fake = FakeBooking()
     s, line_id, hold_id = await _held(app_pool, fake)
-    fake.price_again(hold_id, "1200.00", free_cancel=True)
+    fake.price_again(hold_id, "1200.00")  # +20 % after the hold
     await _final_event(app_pool, fake, s, hold_id, "applied")
     final = (await _line(app_pool, s, line_id))["aa"]["final"]
-    assert (final["free_cancel"], final["b2b_increase_pct"], final["free_cancel_above_pct"]) == (True, "20", "8")
-    assert await _bells(app_pool, s, "booking.aa_free_cancel") == ["booking.aa_free_cancel"]
-    fake.add_event("hold.final_quote", hold_id=hold_id, quote_id=f"fq-{hold_id}", final_status="applied")
-    await _sync(app_pool, fake, s["tenant"])
-    await _sync(app_pool, fake, s["tenant"])  # the same answer again: the right was already told
-    assert await _bells(app_pool, s, "booking.aa_free_cancel") == ["booking.aa_free_cancel"]
+    assert (final["direction"], final["b2b_change"], final["b2b_provisional_price"]) == ("higher", "200.00", "1000.00")
+    assert not {"free_cancel", "b2b_increase_pct", "free_cancel_above_pct"} & set(final)
+    assert await _bells(app_pool, s) == ["booking.aa_final_price"]
+    assert await _bells(app_pool, s, "booking.aa_free_cancel") == []

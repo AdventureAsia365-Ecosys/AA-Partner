@@ -4,9 +4,8 @@
 // applies it at once, up or down (business owner decision D4b = C: nothing for the agency to accept). This row tells
 // the agency: "AA updated the price of the client's AA items after the supplier confirmed: +50.00 USD (first quote
 // 500.00 USD, now 550.00 USD). Review your client price." The amounts are read live (GET /proposals/{id}/aa-final-quote:
-// B2B amounts, stripped for the assistant, who sees the sentence without them). The legal guard: when the rise after the
-// hold is above Booking's policy value, it adds "The rise after the hold is above 8%: you may cancel the AA booking at
-// no charge."
+// B2B amounts, stripped for the assistant, who sees the sentence without them). The agency decides what to do (S305: no
+// free-cancel right; a cancellation follows AA's normal terms).
 import { useEffect, useState } from "react";
 import { K } from "@/app/_kit";
 import { bffSend } from "@/lib/bffClient";
@@ -20,16 +19,7 @@ export type FinalView = {
   b2b_provisional_total?: string | null;
   b2b_change?: string | null;
   currency: string | null;
-  free_cancel?: boolean;
-  b2b_increase_pct?: string | null;
-  free_cancel_above_pct?: string | null;
 };
-
-/** The free cancellation sentence of the live read, or null when the agency has no such right (pure). */
-export function freeCancelText(view: FinalView | null, tr: (key: string) => string): string | null {
-  if (view?.free_cancel !== true) return null;
-  return fmt(tr("builder.aaFinal.freeCancel"), { limit: view.free_cancel_above_pct ? `${view.free_cancel_above_pct}%` : "" });
-}
 
 /** A version still open to the client whose AA hold AA priced again (pure). */
 export function repriced(p: Proposal): boolean {
@@ -82,11 +72,9 @@ export function BuilderAaFinal({
   if (!shown) return null;
   const money = amounts(view, p.currency, locale);
   const tone = view?.direction === "higher" ? K.amber : K.muted;
-  const free = freeCancelText(view, tr);
   return (
     <span data-testid="builder-aa-final" data-state={view?.direction ?? "applied"} style={{ color: tone, fontSize: 12.5 }}>
       {money ? fmt(tr("builder.aaFinal.changed"), money) : tr("builder.aaFinal.updated")}
-      {free && <span data-testid="builder-aa-free-cancel">{` ${free}`}</span>}
     </span>
   );
 }
