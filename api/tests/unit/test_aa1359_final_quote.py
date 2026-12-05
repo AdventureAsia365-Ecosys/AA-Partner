@@ -1,10 +1,10 @@
-"""AA-1359 (Jira PR-33 rule R3; contract booking.b2b.v1 1.18) in the CRM without a database: AA's final price of an
+"""AA-1359 (Jira PR-33 rule R3; contract booking.b2b.v1 1.19) in the CRM without a database: AA's final price of an
 AA hold is read tolerantly from the hold answer and the ``hold.final_quote`` event. It applies at once, lower or
 higher (business owner decision D4b = C): the AA line marks it, refreshes, takes the final price, shows the change and
 offers no accept / decline; the trip owner's bell rings once per final quote; a builder version holds the final quote
-and keeps its options bookable. The legal guard: a rise after the hold above Booking's policy value gives the agency a
-free cancel (``free_cancel``), kept on the line with the rise and the value, shown on the line and the builder row,
-audited, and the trip owner's bell rings once when it first appears. The SQL runs on PostgreSQL in
+and keeps its options bookable. No free-cancel right (tech lead decision S305): a 1.18 answer that still carries
+``free_cancel`` (or the guard figures) is read without them, nothing about a free cancel is kept, shown, audited or rung
+for, and the agency only reads the first quote and the new price. The SQL runs on PostgreSQL in
 ``tests/integration/test_aa_lines_final_quote_api.py``."""
 
 from __future__ import annotations
@@ -60,7 +60,7 @@ def hold_body(*, held_hash: str = FINAL_HASH, final: Any = True, price: str = "5
             "lines": [{"line_ref": str(LINE), "b2b_price": {"amount": price, "currency": "USD"},
                        "provisional_b2b_price": {"amount": "500.00", "currency": "USD"}}],
         }  # fmt: skip
-        if free:  # the legal guard (bk-083): +10 % after the hold, above the policy's 8 %
+        if free:  # a 1.18 answer from before S305 (the free-cancel guard, since removed)
             guard = {"stage": "after_hold", "held_total": {"amount": "500.00", "currency": "USD"},
                      "increase_pct": "10", "free_cancel": True, "free_cancel_above_pct": "8"}  # fmt: skip
             body["final_quote"] |= guard
@@ -166,40 +166,31 @@ async def test_a_final_price_moves_the_line_price_and_hash_up_or_down(price: str
     final = json.loads(conn.sql(flat(final_quote.LINE_FINAL_SQL))[0][1])
     assert (final["status"], final["direction"], final["b2b_price"], final["b2b_provisional_price"]) == (
         "applied", direction, price, "500.00")  # fmt: skip
-    assert (final["free_cancel"], final["b2b_increase_pct"], final["free_cancel_above_pct"]) == (False, None, None)
-    assert not [c for c in conn.calls if "INSERT INTO crm.metric_event" in c[0]]  # no free cancel: no bell
+    assert not {"free_cancel", "b2b_increase_pct", "free_cancel_above_pct"} & set(final)
+    assert not [c for c in conn.calls if "INSERT INTO crm.metric_event" in c[0]]  # the price sync rings no bell
 
 
-def test_the_free_cancel_is_read_tolerantly() -> None:
+def test_an_answer_still_carrying_a_free_cancel_is_read_without_it() -> None:
+    """A 1.18 answer from before S305 may still say free_cancel: the reader keeps only the prices."""
     final = contract.hold(hold_body(free=True), str(LINE)).final
-    assert final is not None and final.free_cancel is True
-    assert (final.held_total, final.increase_pct, final.free_cancel_above_pct) == (
-        Decimal("500.00"), Decimal("10"), Decimal("8"))  # fmt: skip
-    older = contract.hold(hold_body(), str(LINE)).final  # a 1.18 answer before the legal guard
-    assert older is not None and older.free_cancel is False and older.increase_pct is None
-    odd = hold_body(free=True)
-    odd["final_quote"] |= {"free_cancel": "yes", "increase_pct": "ten",
-                           "held_total": {"amount": "1", "currency": "EUR"}}  # fmt: skip
-    read = contract.hold(odd, str(LINE)).final
-    assert read is not None and (read.free_cancel, read.increase_pct, read.held_total) == (False, None, None)
+    assert final is not None and final.total == Decimal("550.00")
+    assert not {"free_cancel", "free_cancel_above_pct", "increase_pct", "held_total"} & set(vars(final))
 
 
 @pytest.mark.asyncio
-async def test_a_free_cancel_is_kept_shown_audited_and_rings_once() -> None:
+async def test_a_free_cancel_in_the_answer_is_never_kept_shown_audited_or_rung() -> None:
     conn = ScriptedConn()
     conn.on("FROM crm.trip", uuid.UUID("00000000-0000-4000-8000-0000000013bd"))  # the trip owner
     ctx = system_ctx(conn)
     line = {"booking_line_id": LINE, "trip_id": TRIP, "aa_price_hash": PROVISIONAL_HASH, "aa_final": None}
     await final_quote.apply_hold(ctx, line, contract.hold(hold_body(free=True), str(LINE)))
     stored = json.loads(conn.sql(flat(final_quote.LINE_FINAL_SQL))[0][1])
-    assert (stored["free_cancel"], stored["b2b_increase_pct"], stored["free_cancel_above_pct"]) == (True, "10", "8")
+    assert (stored["b2b_provisional_price"], stored["b2b_price"]) == ("500.00", "550.00")
+    assert "free_cancel" not in json.dumps(stored) and "b2b_increase_pct" not in stored
     assert len(json.dumps(stored, sort_keys=True).encode()) <= 1000  # crm-094 booking_line_aa_final_chk
-    bells = [c for c in conn.calls if "INSERT INTO crm.metric_event" in c[0]]
-    assert len(bells) == 1 and events.AA_FREE_CANCEL in bells[0][1]
-    again = ScriptedConn()
-    seen = {**line, "aa_price_hash": FINAL_HASH, "aa_final": json.dumps(stored)}
-    await final_quote.apply_hold(system_ctx(again), seen, contract.hold(hold_body(free=True), str(LINE)))
-    assert not [c for c in again.calls if "INSERT INTO crm.metric_event" in c[0]]  # the right was already told
+    assert not [c for c in conn.calls if "INSERT INTO crm.metric_event" in c[0]]
+    assert "free_cancel_reported" not in [e.reason for e in ctx.audit_events]
+    assert not hasattr(events, "AA_FREE_CANCEL") and "booking.aa_free_cancel" not in events.NAMES
 
 
 @pytest.mark.asyncio
@@ -232,12 +223,11 @@ def test_the_line_shows_the_change_and_offers_no_decision() -> None:
     assert block is not None and "confirm" in block["actions"]
     assert not {"accept_final", "decline_final"} & set(block["actions"])
     assert block["final"] == {"status": "applied", "direction": "higher", "b2b_price": "550.00",
-                              "b2b_provisional_price": "500.00", "b2b_change": "50.00", "currency": "USD",
-                              "free_cancel": False, "b2b_increase_pct": None,
-                              "free_cancel_above_pct": None}  # fmt: skip
-    free = views.aa_block(_row(aa_final={**applied, "free_cancel": True, "b2b_increase_pct": "10",
-                                         "free_cancel_above_pct": "8"}), "booked")  # fmt: skip
-    assert free["final"]["free_cancel"] is True and free["final"]["b2b_increase_pct"] == "10"  # type: ignore[index]
+                              "b2b_provisional_price": "500.00", "b2b_change": "50.00", "currency": "USD"}  # fmt: skip
+    # A line stored before S305 may still hold the free cancel keys: the view never shows them.
+    old = views.aa_block(_row(aa_final={**applied, "free_cancel": True, "b2b_increase_pct": "10",
+                                        "free_cancel_above_pct": "8"}), "booked")  # fmt: skip
+    assert old["final"] == block["final"]  # type: ignore[index]
     lower = views.aa_block(_row(aa_final={**applied, "direction": "lower", "b2b_price": "470.00"}), "booked")
     assert lower["final"]["b2b_change"] == "-30.00"  # type: ignore[index]
     unknown = views.aa_block(_row(aa_final={"status": "applied", "b2b_price": "x"}), "booked")
@@ -261,17 +251,15 @@ async def test_the_proposal_view_reads_the_amounts_and_the_change_live() -> None
     row = {"hold_id": HOLD, "hold_final_status": "applied"}
     view = await final_quote.proposal_view(Client(), TENANT, row)  # type: ignore[arg-type]
     assert view == {"status": "applied", "direction": "higher", "b2b_total": "550.00",
-                    "b2b_provisional_total": "500.00", "b2b_change": "50.00", "currency": "USD",
-                    "free_cancel": False, "b2b_increase_pct": None, "free_cancel_above_pct": None}  # fmt: skip
+                    "b2b_provisional_total": "500.00", "b2b_change": "50.00", "currency": "USD"}  # fmt: skip
 
     class FreeClient:
         async def get_hold(self, tenant_id: uuid.UUID, hold_id: str) -> dict:
             return hold_body(free=True)
 
-    free = await final_quote.proposal_view(FreeClient(), TENANT, row)  # type: ignore[arg-type]
-    assert (free["free_cancel"], free["b2b_increase_pct"], free["free_cancel_above_pct"]) == (True, "10", "8")
+    assert await final_quote.proposal_view(FreeClient(), TENANT, row) == view  # type: ignore[arg-type]
     empty = {"hold_id": None, "hold_final_status": None}
     none = await final_quote.proposal_view(Client(), TENANT, empty)  # type: ignore[arg-type]
     assert none["status"] is None and none["b2b_total"] is None and none["b2b_change"] is None
-    assert none["free_cancel"] is False
+    assert "free_cancel" not in none
     assert final_quote.change(None, Decimal("1")) is None

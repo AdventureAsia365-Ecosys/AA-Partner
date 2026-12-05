@@ -1,4 +1,4 @@
-"""AA's final price of an AA hold (AA-1359; Jira PR-33 rule R3; contract booking.b2b.v1 1.18, Booking bk-083).
+"""AA's final price of an AA hold (AA-1359; Jira PR-33 rule R3; contract booking.b2b.v1 1.19, Booking bk-083).
 
 Every AA price is **provisional** until AA confirms: AA asks its suppliers first (AA-1357), and once every supplier
 of a hold confirmed and one confirmed at a new net, Booking prices the hold again from the confirmed nets with the
@@ -15,11 +15,9 @@ change, and the trip owner's bell rings.
   final and provisional price); the hold now holds the final quote, so the line takes its quote id, hash and AA cost
   (the AA price on the line follows AA's final price; the "Bookings with AA" mismatch flag then compares AA's invoice
   with the final price).
-- **Legal guard** (Booking bk-083, tech lead meeting plan of 04/12/2026): a rise after the hold above Booking's
-  policy value (Pricing > Policy, seeded 8 %) over the price the agency held at gives the agency a **right to cancel
-  the AA booking at no charge** (``free_cancel``; Booking's cancel then charges no fee). ``aa_final`` keeps it with
-  the rise (``b2b_increase_pct``) and the value; the line shows it, and the trip owner's bell rings once when the right
-  first appears (``booking.aa_free_cancel``).
+- **The agency decides** (tech lead decision S305, superseding the same day's free-cancel "legal guard"): the CRM
+  tells the agency the first quote and the new price, up or down, and nothing more; there is no free-cancel right and
+  no threshold. A cancellation afterwards follows AA's normal cancellation terms and fees.
 - **A proposal's hold set** (the client's choice, before the client accepts, AA-1358): the event sets
   ``crm.proposal.hold_final_status`` and moves ``hold_quote_id`` to the final quote (later supplier events name it),
   and rings the trip owner's bell once per final quote (``proposal.aa_final_quote``). The builder shows the amounts
@@ -152,10 +150,6 @@ def line_final(hold: contract.Hold, line_ref: str, previous: Any = None) -> dict
         "currency": final.currency,
         "b2b_total": _money(final.total),
         "b2b_provisional_total": _money(final.provisional_total),
-        # The legal guard: the agency may cancel the AA booking at no charge (a rise after the hold above the policy).
-        "free_cancel": final.free_cancel,
-        "b2b_increase_pct": _money(final.increase_pct),
-        "free_cancel_above_pct": _money(final.free_cancel_above_pct),
     }
 
 
@@ -168,8 +162,6 @@ async def apply_hold(ctx: AnyContext, line: dict[str, Any], hold: contract.Hold)
     final = line_final(hold, ref, previous)
     if final is not None:
         await ctx.conn.execute(LINE_FINAL_SQL, line_id, json.dumps(final, sort_keys=True))
-        if final["free_cancel"] and not (isinstance(previous, dict) and previous.get("free_cancel") is True):
-            await _free_cancel_news(ctx, line)
     quote = hold.quote
     if quote is None or hold.status != "active" or quote.price_hash == line.get("aa_price_hash"):
         return False
@@ -180,14 +172,6 @@ async def apply_hold(ctx: AnyContext, line: dict[str, Any], hold: contract.Hold)
     await ctx.conn.fetchval(MONEY_SQL, line_id, "cost", price, quote.currency, quote.rate_per_usd, quote.rate_date)
     ctx.audit("aa_sync", "allowed", "booking_line", ref, reason="final_price_applied")
     return True
-
-
-async def _free_cancel_news(ctx: AnyContext, line: dict[str, Any]) -> None:
-    """The right to cancel at no charge first appears on the line: the trip owner hears of it once, audited."""
-    ref = str(line["booking_line_id"])
-    ctx.audit("aa_sync", "allowed", "booking_line", ref, reason="free_cancel_reported")
-    if line.get("trip_id") is not None:
-        await events.record(ctx, line["trip_id"], events.AA_FREE_CANCEL, bell=True, detail={"booking_line_id": ref})
 
 
 # ── A proposal's hold set: what the builder shows ────────────────────────────────────────────────
@@ -204,8 +188,7 @@ async def proposal_view(client: BookingClient, tenant_id: uuid.UUID, row: Any) -
     """AA's final price of the version's hold, read live (no transaction held): status, direction, both totals and
     the change (``b2b_*``: margin data), currency. ``status`` None when AA never priced the hold again."""
     empty = {"status": row["hold_final_status"], "direction": None, "b2b_total": None, "b2b_provisional_total": None,
-             "b2b_change": None, "currency": None, "free_cancel": False, "b2b_increase_pct": None,
-             "free_cancel_above_pct": None}  # fmt: skip
+             "b2b_change": None, "currency": None}  # fmt: skip
     if not row["hold_id"] or row["hold_final_status"] is None:
         return empty
     final = contract.hold(await client.get_hold(tenant_id, row["hold_id"])).final
@@ -218,7 +201,4 @@ async def proposal_view(client: BookingClient, tenant_id: uuid.UUID, row: Any) -
         "b2b_provisional_total": _money(final.provisional_total),
         "b2b_change": _money(change(final.total, final.provisional_total)),
         "currency": final.currency,
-        "free_cancel": final.free_cancel,
-        "b2b_increase_pct": _money(final.increase_pct),
-        "free_cancel_above_pct": _money(final.free_cancel_above_pct),
     }

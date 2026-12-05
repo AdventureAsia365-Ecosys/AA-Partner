@@ -67,7 +67,7 @@ import asyncpg
 
 from app import cancellation, stages, tenant_status
 from app.audit_export import registry
-from app.booking import contract, final_quote, proposal_checks, proposal_lines, rehold, supplier_status
+from app.booking import contract, data_filter, final_quote, proposal_checks, proposal_lines, rehold, supplier_status
 from app.booking.client import BookingClient, BookingRefusal, BookingUnavailable
 from app.booking.incidents import TASK_SQL, apply_incident
 from app.errors import Forbidden, NotFound
@@ -308,7 +308,7 @@ def quote_body(line: dict[str, Any], version: int) -> dict[str, Any]:
     if pax.get("nights"):
         item["nights"] = int(pax["nights"])
     if pax.get("rooms"):
-        item["rooms"] = pax["rooms"]
+        item["rooms"] = data_filter.rooms_out(pax["rooms"])  # the room set-up only (B2B data filter policy)
     return {
         "proposal_ref": proposal_ref(line["booking_line_id"]),
         "proposal_version": version,

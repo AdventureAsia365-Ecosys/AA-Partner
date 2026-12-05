@@ -108,7 +108,7 @@ async def test_a_cancelled_booking_closes_every_line_books_the_fee_and_finishes_
 
 
 @pytest.mark.asyncio
-async def test_a_free_cancel_books_no_fee_and_a_finished_request_is_left_alone(seams: dict[str, list[Any]]) -> None:
+async def test_a_zero_fee_cancel_books_no_fee_and_a_finished_request_is_left_alone(seams: dict[str, list[Any]]) -> None:
     conn = world(open_lines=OPEN_LINES[:1], status="cancelled", deleted=True)
     out = Outcome(cancellation=cancellation_result("0"), code="cancelled")
     assert await apply(system_ctx(conn), work(), out) == "done"
