@@ -51,7 +51,8 @@ async function read(b: string, key: string): Promise<string> {
 
 /**
  * Keys already in the mailbox: a code mail must be new. `prefix` defaults to inbound/ (the e2e-cognito rule); the
- * Dev-only CIS admin's codes land under inbound-admin/ (root ADR 0006a A10b), readable only by the MFA admin role.
+ * Dev-only CIS admin's codes land under inbound-admin/ (root ADR 0006a A10b), readable only by the admin profile (the MFA
+ * admin role or, since AA-1004, the Identity Center admin set: run with AWS_PROFILE=aa365-sso).
  */
 export async function baseline(prefix: string = PREFIX): Promise<Set<string>> {
   return new Set((await keys(await bucket(), prefix)).map((k) => k.key));

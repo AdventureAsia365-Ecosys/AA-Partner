@@ -214,7 +214,7 @@ export async function waitForHumanStaffSignIn(page: Page, admin: string): Promis
 
 /**
  * Staff mode "a10b": the Dev-only E2E CIS admin (root ADR 0006a A10b) signs in by e-mail code from the inbound-admin/
- * prefix (readable by the MFA admin role only: run with the orchestrator's aa365-admin profile). Same steps as AA-CIS-App
+ * prefix (readable by the admin only: run with the orchestrator's admin profile aa365-sso). Same steps as AA-CIS-App
  * tests/e2e/helpers/cognitoSignIn.ts. NOTE: that identity is read-only (403 e2e_read_only on every staff write outside
  * its allow-list), so the invitation call is refused until the allow-list names the two invitation routes.
  */

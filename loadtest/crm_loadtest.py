@@ -2,10 +2,11 @@
 """AA-969 (CRM-37a): the runner of the bounded load test of the AA-Partner API on Dev (loadtest/README.md).
 
 Standard library only, plus the ``aws`` CLI (read-only calls) and ``k6``. It never writes anything to AWS. Run by the
-orchestrating agent (or the tech lead) from a workstation with an MFA session of the Dev account.
+orchestrating agent (or the tech lead) from a workstation with a session of the Dev account (default profile: the
+``AA_AWS_PROFILE`` environment variable, else ``aa365-sso``, Identity Center; ``aa365-admin`` with MFA is the fallback).
 
     python3 loadtest/crm_loadtest.py precheck --base-url https://partner-dev.<zone> --tenants-file T --token-file F \\
-        --expect-account <acc2 id> [--profile aa365-admin]
+        --expect-account <acc2 id> [--profile aa365-sso]
     python3 loadtest/crm_loadtest.py run      (same arguments) [--duration-min 8] [--calm-rps 6] [--noisy-rps 12]
 
 ``precheck`` refuses (exit 2) unless every condition holds; ``run`` does the precheck, starts k6 and checks the
@@ -569,6 +570,11 @@ def _stop(proc: subprocess.Popen) -> None:
         pass
 
 
+def default_profile() -> str:
+    """AA-1004 (S305): AA_AWS_PROFILE, else the Identity Center profile aa365-sso."""
+    return os.environ.get("AA_AWS_PROFILE", "").strip() or "aa365-sso"
+
+
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     p = argparse.ArgumentParser(prog="crm_loadtest.py", description=__doc__.split("\n\n")[0])
     p.add_argument("command", choices=["precheck", "run"])
@@ -576,7 +582,7 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     p.add_argument("--tenants-file", required=True)
     p.add_argument("--token-file", required=True)
     p.add_argument("--expect-account", default="", help="the Dev account id (never written in this public repo)")
-    p.add_argument("--profile", default="aa365-admin")
+    p.add_argument("--profile", default=default_profile())
     p.add_argument("--duration-min", type=int, default=Limits.duration_min)
     p.add_argument("--calm-rps", type=int, default=Limits.calm_rps)
     p.add_argument("--noisy-rps", type=int, default=Limits.noisy_rps)
