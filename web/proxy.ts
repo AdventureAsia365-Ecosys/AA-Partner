@@ -376,6 +376,9 @@ function withCsp(request: NextRequest, res: NextResponse): NextResponse {
 // reach the API short. The BFF route repeats the host check for these paths (lib/bff.ts UNPROXIED_BFF_PREFIX); it
 // answers 401 itself without a session, as for every /bff/* path. Next reads this literal statically: keep it in step
 // with UNPROXIED_BFF_PREFIX (tests/mailImport.test.ts checks it).
+// AA-1201: /web-vitals (lib/hosts.ts WEB_VITALS_PATH, the kit Web Vitals reporter's route) is left out too: the root
+// layout reports from the partner, client and academy hosts alike, and the route checks the host itself (the web's
+// write guard against the public origin of the request's host) and answers 204 in every case (tests/webVitals.test.ts).
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|bff/mail/imports).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|bff/mail/imports|web-vitals).*)"],
 };

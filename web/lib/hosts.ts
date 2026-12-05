@@ -23,6 +23,11 @@ export type HostKind = "partner" | "client" | "academy" | "unknown";
  */
 export const SECURITY_TXT_PATH = "/.well-known/security.txt";
 
+/** AA-1201 (S304): the Web Vitals server route (app/web-vitals/route.ts). It answers on every host (the kit reporter of
+ *  the root layout runs on the partner, client and academy pages alike): proxy.ts's matcher leaves it out and the route
+ *  checks the host itself. */
+export const WEB_VITALS_PATH = "/web-vitals";
+
 /** Paths the client host serves. Everything else on it is 404. */
 export const CLIENT_PATH_PREFIXES = [
   "/c/",
