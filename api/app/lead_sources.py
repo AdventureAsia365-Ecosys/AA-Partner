@@ -17,12 +17,16 @@ on the web ("facebook_ads" -> "Facebook ads"), never the raw code.
 from __future__ import annotations
 
 LEAD_SOURCES: tuple[str, ...] = (
-    "agent_created",  # a client added by a member (POST /travelers without a code)
+    "agent_created",  # a client added by a member (POST /travelers without a code; POST /trips with the source other)
     "companion",  # a companion added to a trip by name
+    "email",  # AA-1262: a member's new trip for a client who wrote by e-mail
     "import",  # the CSV import
+    "phone",  # AA-1262: a member's new trip for a client who phoned
     "sales_partner",  # AA-1071: an inquiry sent through a sales partner's intake link
     "synthetic_seed",  # the Dev / demo seed's inquiry form
     "tripplanner",  # AA-1038: a trip request from the agency's TripPlanner site (its system form "Trip planner")
+    "walk_in",  # AA-1262: a member's new trip for a client who came into the office
     "web_booking",  # AA-1072: "Book now" on the public AA tour page
     "website_form",  # an inquiry form (the default code of a new form)
+    "whatsapp",  # AA-1262: a member's new trip for a client who wrote on WhatsApp
 )

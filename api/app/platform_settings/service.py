@@ -39,6 +39,7 @@ import datetime as dt
 import json
 import logging
 import uuid
+from collections.abc import Callable
 from typing import Any
 
 import asyncpg
@@ -429,8 +430,18 @@ def _actor(staff_sub: str) -> str:
     return f"platform:{staff_sub}"
 
 
+def _shape_checks() -> dict[str, Callable[[Any], str | None]]:
+    """The keys whose JSON value has a shape beyond the registry's types (imported here: the checkers read the
+    platform settings binding, which this module also imports)."""
+    from app.intake import trip_sources
+
+    return {ps.MEMBER_TRIP_SOURCES: trip_sources.problem}
+
+
 def check_value(d: Definition, value: Any) -> None:
     problem = ps.validate(d, value)
+    if problem is None and (shape := _shape_checks().get(d.key)) is not None:
+        problem = shape(value)  # AA-1262: e.g. the New trip sources (codes, channels, labels)
     if problem:
         raise _refused(422, "out_of_bounds", f"{d.label}: {problem}")
 

@@ -438,6 +438,7 @@ export const auditLogVi: Record<keyof typeof auditLogEn, string> = {
   "why.agency_default": "mặc định của đại lý",
   "why.agency_delete": "đại lý đã bị xoá",
   "why.agent": "do thành viên",
+  "why.agent_created": "do thành viên tạo",
   "why.agreements": "thoả thuận",
   "why.already_claimed": "đã được dùng",
   "why.already_invited": "đã được mời",

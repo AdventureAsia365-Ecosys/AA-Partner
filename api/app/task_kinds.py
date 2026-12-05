@@ -74,6 +74,7 @@ TASK_KIND_PREFIXES: tuple[str, ...] = ("custom_",)
 STAGE_REASONS: frozenset[str] = frozenset(
     {
         "aa_rebook",
+        "agent_created",  # AA-1262: a trip a member created (POST /trips)
         "agent_move",
         "bulk_move",
         "date_rule",

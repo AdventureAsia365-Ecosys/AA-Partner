@@ -16,7 +16,8 @@ import { formatDate } from "@/lib/dates";
 import { HomeTiles } from "@/components/reports/HomeTiles";
 import { AgendaTiles, readAgenda } from "@/components/finance/AgendaTiles";
 import { NeedsYou } from "@/components/home/NeedsYou";
-import { fmt, t, type MessageKey } from "@/lib/i18n";
+import { NewTripDrawer } from "@/components/pipeline/NewTripDrawer";
+import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { homeSteps, type OnboardingView } from "@/lib/onboarding";
 import { serverContext } from "@/lib/serverContext";
 
@@ -33,9 +34,11 @@ export default async function HomePage() {
   const agenda = session ? await readAgenda(ctx.cfg, session) : null;
   return (
     <div style={{ display: "grid", gap: 16 }} data-testid="crm-home">
-      <PageTitle
+      <HomeHeader
         title={`${t(lang, "home.title")} · ${ctx.me.display_name ?? ""}`}
         subtitle={`${formatDate(new Date(), locale)} · ${t(lang, "home.subtitle")}`}
+        lang={lang}
+        newTrip={Boolean(session)}
       />
       <AgendaTiles agenda={agenda} lang={lang} locale={locale} />
       {session && <HomeTiles cfg={ctx.cfg} session={session} lang={lang} locale={locale} />}
@@ -79,6 +82,16 @@ export default async function HomePage() {
           )}
         </Panel>
       </div>
+    </div>
+  );
+}
+
+/** AA-1262: the page title with "New trip" beside it (S300 audit T2: no "new" action anywhere on Home). */
+function HomeHeader({ title, subtitle, lang, newTrip }: { title: string; subtitle: string; lang: Lang; newTrip: boolean }) {
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "flex-start", justifyContent: "space-between" }}>
+      <PageTitle title={title} subtitle={subtitle} />
+      {newTrip && <NewTripDrawer lang={lang} variant="secondary" />}
     </div>
   );
 }

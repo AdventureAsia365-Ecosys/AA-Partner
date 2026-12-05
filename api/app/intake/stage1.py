@@ -405,11 +405,17 @@ DESTINATION_LABELS = {
 
 def trip_title(answers: Stage1Answers, locale: str) -> str:
     """``Vietnam + Laos, 10 nights`` / ``Việt Nam + Lào, 10 đêm``: the agency's language (its default locale)."""
+    return title_for(answers.destinations, answers.nights, locale)
+
+
+def title_for(destinations: tuple[str, ...] | list[str], nights: int | None, locale: str) -> str:
+    """The title from destination codes and nights (AA-1262: a member's new trip shares the form's wording); no
+    destination reads as the ``not_sure`` label ("Asia trip")."""
     lang = "vi" if locale.startswith("vi") else "en"
     labels = DESTINATION_LABELS[lang]
-    places = [labels[c] for c in answers.destinations if c != "not_sure"] or [labels["not_sure"]]
+    places = [labels[c] for c in destinations if c != "not_sure"] or [labels["not_sure"]]
     head = " + ".join(places[:3]) + (" …" if len(places) > 3 else "")
-    if answers.nights:
-        unit = "đêm" if lang == "vi" else ("night" if answers.nights == 1 else "nights")
-        return f"{head}, {answers.nights} {unit}"[:120]
+    if nights:
+        unit = "đêm" if lang == "vi" else ("night" if nights == 1 else "nights")
+        return f"{head}, {nights} {unit}"[:120]
     return (f"Chuyến đi {head}" if lang == "vi" else f"{head} trip")[:120]

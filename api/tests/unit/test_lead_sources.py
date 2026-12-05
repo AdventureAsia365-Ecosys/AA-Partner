@@ -4,7 +4,8 @@ code the API writes; this test reads app/ and keeps the list complete in both di
 
 What counts as "written": a ``lead_source=`` keyword literal (or a parameter default), a ``"lead_source": "..."`` dict
 literal, the fallback of ``.get("lead_source") or "..."``, and a literal in the ``lead_source`` column of an
-``INSERT INTO crm.trip`` / ``crm.traveler`` / ``crm.intake_form`` SQL text.
+``INSERT INTO crm.trip`` / ``crm.traveler`` / ``crm.intake_form`` SQL text. AA-1262: the codes of the seeded default of
+the setting ``crm.intake.member_trip_sources`` (the "New trip" drawer's choices, written as the trip's lead source).
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ import ast
 import re
 from pathlib import Path
 
+from app import platform_settings as ps
 from app.lead_sources import LEAD_SOURCES
 
 APP = Path(__file__).resolve().parents[2] / "app"
@@ -65,6 +67,8 @@ def written() -> dict[str, list[str]]:
                                         strict=True):  # fmt: skip
                     if arg.arg == "lead_source":
                         add(_literal(default), where)
+    for entry in ps.definition(ps.MEMBER_TRIP_SOURCES).default_value:
+        add(entry["code"], "setting crm.intake.member_trip_sources (default)")
     return found
 
 

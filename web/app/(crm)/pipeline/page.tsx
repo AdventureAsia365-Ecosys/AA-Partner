@@ -1,9 +1,10 @@
 // web/app/(crm)/pipeline/page.tsx — A-02 Pipeline, the board (AA-936, card CRM-08; design v3 WF-1, ui-mockups
-// "Pipeline"). The API decrypts the lead's display name only and writes one list_view audit event per load; cards
+// "Pipeline"). AA-1262: the header's "New trip" drawer creates a trip from a call, a visit or a message. The API decrypts the lead's display name only and writes one list_view audit event per load; cards
 // never show margin, e-mail or phone. Filters are links (?waiting_on=…&owner=me), so the page stays a server render.
 import Link from "next/link";
 import { EmptyState, ErrorState } from "@/app/_kit";
 import { BoardView } from "@/components/pipeline/BoardView";
+import { NewTripDrawer } from "@/components/pipeline/NewTripDrawer";
 import { CoveragePanel } from "@/components/tags/CoveragePanel";
 import { PageTitle } from "@/components/PageTitle";
 import { ReadSection } from "@/components/ReadSection";
@@ -35,7 +36,11 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
   const { lang } = ctx;
   return (
     <div data-testid="crm-pipeline" style={{ display: "grid", gap: 14, minWidth: 0 }}>
-      <PageTitle title={t(lang, "pipeline.title")} subtitle={t(lang, "pipeline.subtitle")} />
+      {/* AA-1262: "New trip" is the page's primary action (a phone or walk-in inquiry goes straight in). */}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "flex-start", justifyContent: "space-between" }}>
+        <PageTitle title={t(lang, "pipeline.title")} subtitle={t(lang, "pipeline.subtitle")} />
+        {session && <NewTripDrawer lang={lang} />}
+      </div>
       {!res || !res.ok ? (
         <ErrorState message={t(lang, "pipeline.error")} />
       ) : res.data.total === 0 && !filter.waiting_on && filter.owner === "anyone" && !filter.issue ? (

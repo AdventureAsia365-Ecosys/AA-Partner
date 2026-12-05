@@ -8,6 +8,8 @@ its work through :mod:`app.pipeline` / :mod:`app.intake.forms`. Personal data is
 Route                                      What                                                Who
 =========================================  ==================================================  ==================
 ``GET  /pipeline``                         board: open stages, cards, counts (one list_view)   every role
+``POST /trips``                            new trip for a client (phone, walk-in, AA-1262)     every role
+``GET  /trip-sources``                     the agency's "how the client reached you" choices   every role
 ``GET  /trips/{trip_id}``                  trip workspace (one view event)                     every role
 ``PATCH /trips/{trip_id}``                 waiting on, title, start / end date (AA-937)        every role
 ``POST /trips/{trip_id}/stage``            move along an edge, gates with an override reason   every role
@@ -51,12 +53,13 @@ from app.auth.identity_config import AGENCY
 from app.auth.route_guard import Caller, class_router, current_caller
 from app.db import request_pool
 from app.errors import NotFound
-from app.intake import completeness, stage2
+from app.intake import completeness, member_trip, stage1, stage2, trip_sources
 from app.intake import forms as intake_forms
 from app.intake import settings as pipeline_settings
 from app.ops_release import service as ops_release
 from app.permissions import Action, require
 from app.pipeline import (
+    MAX_NOTE,
     BoardFilter,
     add_note,
     assign,
@@ -90,6 +93,62 @@ class StageMove(_Body):
     lost_reason: str | None = Field(default=None, max_length=40)
     override_reason: str | None = Field(default=None, max_length=40)
     undo: bool = False
+
+
+class NewClientIn(_Body):
+    display_name: str = Field(min_length=1, max_length=stage1.MAX_NAME)
+    email: str | None = Field(default=None, max_length=254)
+    phone: str | None = Field(default=None, max_length=40)
+
+
+class NewTripIn(_Body):
+    """AA-1262: a trip a member creates (``app.intake.member_trip``): an existing client or a new one by name, the
+    source of the inquiry, the recorded contact consent and the Stage 1 fields known after the call."""
+
+    # One of the agency's choices (crm.intake.member_trip_sources, checked by the helper); None = the first.
+    source: str | None = Field(default=None, pattern=trip_sources.CODE.pattern)
+    contact_consent: bool = False
+    traveler_id: uuid.UUID | None = None
+    client: NewClientIn | None = None
+    title: str | None = Field(default=None, max_length=stage1.MAX_NAME)
+    destinations: list[Literal[stage1.DESTINATIONS]] = Field(  # type: ignore[valid-type]
+        default_factory=list, max_length=len(stage1.DESTINATIONS)
+    )
+    month: str | None = Field(default=None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+    start_date: dt.date | None = None
+    end_date: dt.date | None = None
+    date_flex_days: int = Field(default=0, ge=0, le=stage1.MAX_FLEX)
+    nights: int | None = Field(default=None, ge=1, le=stage1.MAX_NIGHTS)
+    adults: int = Field(default=1, ge=1, le=stage1.MAX_ADULTS)
+    child_ages: list[Annotated[int, Field(ge=0, le=17)]] = Field(default_factory=list, max_length=stage1.MAX_CHILDREN)
+    party_type: Literal[stage1.PARTY_TYPES] | None = None  # type: ignore[valid-type]
+    budget_band: Literal[stage1.BUDGET_BANDS] | None = None  # type: ignore[valid-type]
+    trip_style: Literal[stage1.TRIP_STYLES] | None = None  # type: ignore[valid-type]
+    note: str | None = Field(default=None, max_length=MAX_NOTE)
+
+    def as_new_trip(self) -> member_trip.NewTrip:
+        client = self.client
+        return member_trip.NewTrip(
+            source=self.source,
+            contact_consent=self.contact_consent,
+            traveler_id=self.traveler_id,
+            client_name=client.display_name if client else None,
+            client_email=(client.email or None) if client else None,
+            client_phone=(client.phone or None) if client else None,
+            title=self.title,
+            destinations=tuple(dict.fromkeys(self.destinations)),
+            month=self.month,
+            start_date=self.start_date,
+            end_date=self.end_date,
+            date_flex_days=self.date_flex_days,
+            nights=self.nights,
+            adults=self.adults,
+            child_ages=tuple(self.child_ages),
+            party_type=self.party_type,
+            budget_band=self.budget_band,
+            trip_style=self.trip_style,
+            note=self.note,
+        )
 
 
 class StageUndo(_Body):
@@ -205,6 +264,22 @@ async def get_pipeline(
     keys = require_keys(request.app.state.keys)
     async with tenant_tx(pool, caller, tenant_id, action=Action.PIPELINE_VIEW) as ctx:
         return await board(ctx, Vault(keys, ctx), BoardFilter(waiting_on=waiting_on, owner=owner, issue=issue))
+
+
+@router.post("/trips", status_code=201)
+async def post_trip(request: Request, caller: CallerDep, tenant_id: TenantDep, body: NewTripIn) -> dict[str, Any]:
+    pool = await request_pool(request)
+    keys = require_keys(request.app.state.keys)
+    async with tenant_tx(pool, caller, tenant_id, action=Action.TRIP_EDIT) as ctx:
+        return await member_trip.create_trip(ctx, Vault(keys, ctx), body.as_new_trip())
+
+
+@router.get("/trip-sources")
+async def get_trip_sources(request: Request, caller: CallerDep, tenant_id: TenantDep) -> dict[str, Any]:
+    """AA-1262: the choices of the New trip drawer, in order (the first is the default)."""
+    pool = await request_pool(request)
+    async with tenant_tx(pool, caller, tenant_id, action=Action.TRIP_EDIT) as ctx:
+        return {"sources": [s.out() for s in await trip_sources.for_agency(ctx.conn, ctx.tenant_id)]}
 
 
 @router.get("/trips/{trip_id}")
