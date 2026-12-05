@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """AA-969 (CRM-37a): sign the load-test identity in and write its access token to a file (mode 0600), for
-loadtest/crm_loadtest.py. Run from a workstation with an MFA session of the Dev account; needs boto3.
+loadtest/crm_loadtest.py. Run from a workstation with a session of the Dev account (default profile:
+``AA_AWS_PROFILE``, else ``aa365-sso``); needs boto3.
 
-    python3 loadtest/get_token.py --out <scratch>/lt-token [--profile aa365-admin] [--env dev]
+    python3 loadtest/get_token.py --out <scratch>/lt-token [--profile aa365-sso] [--env dev]
 
 Read-only AWS calls plus the sign-in itself: the identity's sign-in material from Secrets Manager
 ``crm/<env>/e2e-test-crm/lt-agent`` (written by AA-CIS-Infra ``tools/identity/crm_dev_identity.py e2e-users``), the
@@ -105,7 +106,8 @@ def write_private(path: Path, text: str) -> None:
 def main(argv: Sequence[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="get_token.py", description=__doc__.split("\n\n")[0])
     p.add_argument("--out", required=True)
-    p.add_argument("--profile", default="aa365-admin")
+    # AA-1004 (S305): AA_AWS_PROFILE, else the Identity Center profile aa365-sso (aa365-admin with MFA = fallback).
+    p.add_argument("--profile", default=os.environ.get("AA_AWS_PROFILE", "").strip() or "aa365-sso")
     p.add_argument("--env", default="dev", choices=["dev"])
     args = p.parse_args(sys.argv[1:] if argv is None else argv)
     import boto3  # noqa: PLC0415 — only this tool needs it

@@ -23,7 +23,7 @@ SLO** (`docs/operations/slo.md`). Only the orchestrating agent or the tech lead 
 - **Hard stops** (checked before the start and every 30 s): `shared.job` not idle, `booking.job` backlog, the CIS
   job-lag signal (`jobs_starved` and friends: the in-app checks that replaced the CloudWatch job-lag alarm in the S263
   alert diet), a CRM `crm.job` lag, any CIS / Booking / CRM CloudWatch alarm in ALARM, the CRM not ready, an AWS read
-  that fails or times out (an expired MFA session fails at once: stdin is closed), a sampler line that lacks its job
+  that fails or times out (an expired SSO or MFA session fails at once: stdin is closed), a sampler line that lacks its job
   fields or carries `jobs_error` / `ops_checks_error` (all fail closed), the calm agencies' error rate above 1 % (k6
   `abortOnFail`), and a wall clock of the duration + 2 minutes. If the runner itself fails mid-run, it stops k6
   before it exits (exit 3): k6 never keeps running unguarded.
@@ -44,7 +44,7 @@ SLO** (`docs/operations/slo.md`). Only the orchestrating agent or the tech lead 
 
 1. Merge and deploy the AA-Partner PR (the seeder's `--load-test` and the fair share) and apply the AA-CIS-Infra PR
    (SLO alarms, and the `lt` / `agent` e2e entry, which adds a recipient to the e2e mailbox rule).
-2. Create the load-test identity (AA-CIS-Infra, workstation, MFA; creates only the missing users):
+2. Create the load-test identity (AA-CIS-Infra, workstation, profile `aa365-sso`; creates only the missing users):
 
    ```
    python3 tools/identity/crm_dev_identity.py --pool partner e2e-users --apply --write-secrets

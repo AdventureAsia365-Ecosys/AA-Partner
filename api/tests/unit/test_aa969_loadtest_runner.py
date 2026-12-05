@@ -642,3 +642,19 @@ def test_token_file_is_written_owner_only(tmp_path: Path) -> None:
     path = tmp_path / "out"
     tok.write_private(path, "abc")
     assert path.read_text() == "abc" and (path.stat().st_mode & 0o777) == 0o600
+
+
+def test_profile_defaults_to_identity_center(monkeypatch: Any) -> None:
+    # AA-1004 (S305): AA_AWS_PROFILE, else the Identity Center profile aa365-sso; --profile still wins.
+    base = ["precheck", "--base-url", "https://partner-dev.example.test", "--tenants-file", "t", "--token-file", "f"]
+    monkeypatch.delenv("AA_AWS_PROFILE", raising=False)
+    assert lt.parse_args(base).profile == "aa365-sso"
+    monkeypatch.setenv("AA_AWS_PROFILE", "aa365-admin")
+    assert lt.parse_args(base).profile == "aa365-admin"
+    assert lt.parse_args([*base, "--profile", "x-profile"]).profile == "x-profile"
+
+
+def test_token_helper_profile_default() -> None:
+    text = (LOADTEST / "get_token.py").read_text(encoding="utf-8")
+    assert 'default=os.environ.get("AA_AWS_PROFILE", "").strip() or "aa365-sso"' in text
+    assert 'aa365-admin")' not in text

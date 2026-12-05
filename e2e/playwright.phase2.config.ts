@@ -1,6 +1,6 @@
 // e2e/playwright.phase2.config.ts — AA-979 P2b phase 2: the re-enrolment + agency-host studio run (e2e/phase2/), on
-// demand only (E2EP2=1; no workflow sets it). Run by the orchestrator on its own machine with the MFA admin profile
-// (the e2e mailbox), e.g.  AWS_PROFILE=aa365-admin E2EP2=1 ... npx playwright test -c playwright.phase2.config.ts
+// demand only (E2EP2=1; no workflow sets it). Run by the orchestrator on its own machine with the admin profile
+// (the e2e mailbox), e.g.  AWS_PROFILE=aa365-sso E2EP2=1 ... npx playwright test -c playwright.phase2.config.ts
 //
 // Environment (no underscores; no host of a real environment in this public repo):
 //   E2EP2PORTAL      the agency host origin (https://portal.<zone>)                                     required
