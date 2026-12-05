@@ -620,6 +620,7 @@
     "final_price_applied",
     "final_price_reported",
     "force_majeure",
+    "free_cancel_reported",
     "global_search",
     "good",
     "guardian_signs",

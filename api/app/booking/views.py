@@ -20,7 +20,9 @@ The ``actions`` list is what a member may ask for now (the route checks again):
 ``final`` (AA-1359, crm-094): AA's final price of the line from its suppliers' confirmed nets, applied at once whichever
 way it moved (business owner decision D4b = C; nothing for the agency to decide): ``status`` (applied), ``direction``,
 ``b2b_price``, ``b2b_provisional_price``, ``b2b_change`` (signed), ``currency``; None when AA never priced the hold
-again. Until AA confirms, every AA price is provisional.
+again. Until AA confirms, every AA price is provisional. The legal guard: ``free_cancel`` (the agency may cancel the AA
+booking at no charge: AA's price rose after the hold above Booking's policy value), ``b2b_increase_pct`` and
+``free_cancel_above_pct``.
 """
 
 from __future__ import annotations
@@ -72,6 +74,10 @@ def _final(row: Any) -> dict[str, Any] | None:
         "b2b_provisional_price": final.get("b2b_provisional_price"),
         "b2b_change": format(price - provisional, "f") if price is not None and provisional is not None else None,
         "currency": final.get("currency"),
+        # The legal guard: the agency may cancel the AA booking at no charge (the rise is b2b_*: margin data).
+        "free_cancel": final.get("free_cancel") is True,
+        "b2b_increase_pct": final.get("b2b_increase_pct"),
+        "free_cancel_above_pct": final.get("free_cancel_above_pct"),
     }
 
 

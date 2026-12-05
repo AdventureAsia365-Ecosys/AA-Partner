@@ -577,6 +577,7 @@ export const auditLogVi: Record<keyof typeof auditLogEn, string> = {
   "why.supplier_request": "yêu cầu nhà cung cấp",
   "why.final_price_applied": "đã áp dụng giá cuối của AA",
   "why.final_price_reported": "AA đã báo giá cuối",
+  "why.free_cancel_reported": "giá AA tăng sau khi giữ chỗ: được huỷ miễn phí",
   "why.synthetic_test_agency": "đại lý thử nghiệm",
   "why.taken": "đã có người nhận",
   "why.terms_reaccept_required": "cần chấp nhận lại điều khoản",

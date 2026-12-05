@@ -74,6 +74,11 @@ export interface AaFinal {
   /** Signed: final - provisional ("50.00", "-30.00"). */
   b2b_change?: string | null;
   currency: string | null;
+  /** The legal guard: AA's price rose after the hold above Booking's policy value, so the agency may cancel the AA
+   * booking at no charge. The rise (b2b_increase_pct, %) is stripped for a role without view_margin. */
+  free_cancel?: boolean;
+  b2b_increase_pct?: string | null;
+  free_cancel_above_pct?: string | null;
 }
 
 export interface CatalogTour {
@@ -142,6 +147,18 @@ export function signedChange(change: string | null | undefined, currency: string
   if (!change) return "";
   const sign = change.startsWith("-") || /^0+(\.0+)?$/.test(change) ? "" : "+";
   return `${sign}${change} ${currency ?? ""}`.trim();
+}
+
+/** AA-1359 legal guard: the free cancellation notice of the line ("AA's price rose 12% after your hold, above 8%: you
+ * may cancel this AA booking at no charge"), or null when the agency has no such right (pure). */
+export function aaFreeCancel(aa: AaBlock): { key: string; vars: { increase: string; limit: string } } | null {
+  const final = aa.final;
+  if (!final || final.status !== "applied" || final.free_cancel !== true) return null;
+  const limit = final.free_cancel_above_pct ? `${final.free_cancel_above_pct}%` : "";
+  if (final.b2b_increase_pct) {
+    return { key: "aa.final.freeCancel", vars: { increase: `${final.b2b_increase_pct}%`, limit } };
+  }
+  return { key: "aa.final.freeCancelPlain", vars: { increase: "", limit } };
 }
 
 /** AA-1359 (D11): every AA price is provisional until AA confirms it with its suppliers. A quoted or held AA line says so

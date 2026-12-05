@@ -6,6 +6,7 @@ final quote (:class:`FinalQuote`), both read tolerantly (None when absent or unr
 from __future__ import annotations
 
 import datetime as dt
+import re
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
@@ -27,6 +28,13 @@ class FinalQuote:
     quote_id: str | None = None
     direction: str | None = None  # lower | higher | unchanged (None when absent or unknown)
     provisional_line_prices: dict[str, Decimal] = field(default_factory=dict)
+    # The legal guard (Booking bk-083, Pricing > Policy final_quote_free_cancel_increase_pct): the total the agency
+    # held at, the rise over it after the hold (%), the policy value it was judged with, and the agency's right to
+    # cancel at no charge (True only when Booking says so; an older answer without it reads False).
+    held_total: Decimal | None = None
+    increase_pct: Decimal | None = None
+    free_cancel_above_pct: Decimal | None = None
+    free_cancel: bool = False
 
 
 @dataclass(frozen=True)
@@ -43,6 +51,20 @@ class HoldQuote:
 
 
 DIRECTIONS = frozenset({"lower", "higher", "unchanged"})
+_PCT = re.compile(r"^-?\d{1,9}(\.\d{1,4})?$")
+
+
+def _pct(value: Any) -> Decimal | None:
+    """A percentage of the hold answer read tolerantly (None when absent or not a plain number)."""
+    return Decimal(value) if isinstance(value, str) and _PCT.match(value) else None
+
+
+def _held(value: Any, currency: str) -> Decimal | None:
+    try:
+        amount, held_currency = contract.money(value, "held_total")
+    except contract.ContractError:
+        return None
+    return amount if held_currency == currency else None
 
 
 def _line_prices(lines: Any, currency: str, key: str = "b2b_price") -> dict[str, Decimal]:
@@ -96,6 +118,10 @@ def final_quote(value: Any) -> FinalQuote | None:
             quote_id=contract._str(value, "quote_id", contract._ID, optional=True),
             direction=direction if direction in DIRECTIONS else None,
             provisional_line_prices=_line_prices(value.get("lines"), currency, "provisional_b2b_price"),
+            held_total=_held(value.get("held_total"), currency) if value.get("held_total") is not None else None,
+            increase_pct=_pct(value.get("increase_pct")),
+            free_cancel_above_pct=_pct(value.get("free_cancel_above_pct")),
+            free_cancel=value.get("free_cancel") is True,
         )
     except contract.ContractError:
         return None
