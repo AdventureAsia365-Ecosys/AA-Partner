@@ -36,6 +36,12 @@ BOOKING_UNAVAILABLE = "proposal.booking_unavailable"
 ACCEPTED = "proposal.accepted"
 NUDGE_DUE = "proposal.nudge_due"
 TERMS_REACCEPTED = "proposal.terms_reaccepted"  # AA-955: the client accepted the agency's newer terms version
+# AA-1359: AA priced the version's hold again from its suppliers' confirmed nets and applied it at once (D4b = C);
+# AA_FINAL_PRICE: the same for the AA lines of a trip (after the client accepted, or an agent's AA line).
+AA_FINAL_QUOTE = "proposal.aa_final_quote"
+AA_FINAL_PRICE = "booking.aa_final_price"
+# AA-1359 legal guard: AA's price rose after the hold above Booking's policy value; the agency may cancel at no charge.
+AA_FREE_CANCEL = "booking.aa_free_cancel"
 # AA-952 slice 4 (C31, Fix A8, U8): the client says they paid; an invoice is overdue (agent first); the money of a late
 # payment re-held the AA items, or could not (paid_unfulfillable: a refund request waits).
 PAYMENT_CLAIMED = "invoice.payment_claimed"
@@ -49,7 +55,7 @@ MESSAGE_SENT = "message.sent"
 NAMES = (
     VIEWED, OPTION_CHOSEN, CHANGE_REQUESTED, HOLD_PLACED, REHOLD, RECHECK_REFUSED, OPTION_SOLD_OUT, HOLD_FAILED,
     BOOKING_UNAVAILABLE, ACCEPTED, NUDGE_DUE, TERMS_REACCEPTED, PAYMENT_CLAIMED, INVOICE_OVERDUE, INVOICE_REHELD,
-    INVOICE_UNFULFILLABLE, MESSAGE_RECEIVED, MESSAGE_SENT,
+    INVOICE_UNFULFILLABLE, MESSAGE_RECEIVED, MESSAGE_SENT, AA_FINAL_QUOTE, AA_FINAL_PRICE, AA_FREE_CANCEL,
 )  # fmt: skip
 NUDGE_AFTER_DAYS = 2
 MAX_BELL = 50

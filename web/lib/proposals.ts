@@ -45,6 +45,8 @@ export interface Proposal {
   hold_expires_at?: string | null;
   hold_count?: number;
   accepted_total_amount?: string | null;
+  /** AA-1359: "applied" when AA priced the version's hold again from its suppliers' confirmed nets (applied at once). */
+  hold_final_status?: "applied" | null;
 }
 
 export interface ScheduleRow {

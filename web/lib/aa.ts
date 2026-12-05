@@ -59,6 +59,26 @@ export interface AaBlock {
   actions: AaAction[];
   /** AA-1357: null (or absent from an older API) when no supplier was asked. */
   supplier?: AaSupplier | null;
+  /** AA-1359: AA's final price from its suppliers' confirmed nets; null (or absent) when never priced again. The b2b_*
+   * amounts are stripped for a role without view_margin. */
+  final?: AaFinal | null;
+}
+
+/** AA-1359 (contract booking.b2b.v1 1.18): every AA price is provisional until AA confirms. AA's final price from its
+ * suppliers' confirmed nets applies at once, up or down (business owner decision D4b = C); the line shows it. */
+export interface AaFinal {
+  status: "applied";
+  direction?: "lower" | "higher" | "unchanged" | null;
+  b2b_price?: string | null;
+  b2b_provisional_price?: string | null;
+  /** Signed: final - provisional ("50.00", "-30.00"). */
+  b2b_change?: string | null;
+  currency: string | null;
+  /** The legal guard: AA's price rose after the hold above Booking's policy value, so the agency may cancel the AA
+   * booking at no charge. The rise (b2b_increase_pct, %) is stripped for a role without view_margin. */
+  free_cancel?: boolean;
+  b2b_increase_pct?: string | null;
+  free_cancel_above_pct?: string | null;
 }
 
 export interface CatalogTour {
@@ -110,6 +130,41 @@ export function aaSupplierKey(aa: AaBlock): string | null {
   if (!state || state === "not_requested" || !(AA_SUPPLIER_STATES as readonly string[]).includes(state)) return null;
   if (state === "waiting") return aa.supplier?.due_at ? "aa.supplier.waitingDue" : "aa.supplier.waiting";
   return `aa.supplier.${state}`;
+}
+
+/** AA-1359: the i18n key of the line's final price notice, or null when AA never priced the hold again: with the
+ * amounts ("AA updated the price after the supplier confirmed: +50.00 USD (first quote 500.00 USD, now 550.00 USD)"), or
+ * only the direction for a role that does not see AA's prices (the b2b_* amounts are stripped). */
+export function aaFinalKey(aa: AaBlock): string | null {
+  const final = aa.final;
+  if (!final || final.status !== "applied") return null;
+  if (final.b2b_change && final.b2b_price && final.b2b_provisional_price) return "aa.final.changed";
+  return `aa.final.${final.direction ?? "unchanged"}`;
+}
+
+/** AA-1359: the signed change with its currency ("+50.00 USD", "-30.00 USD", "0.00 USD"); "" when unknown (pure). */
+export function signedChange(change: string | null | undefined, currency: string | null | undefined): string {
+  if (!change) return "";
+  const sign = change.startsWith("-") || /^0+(\.0+)?$/.test(change) ? "" : "+";
+  return `${sign}${change} ${currency ?? ""}`.trim();
+}
+
+/** AA-1359 legal guard: the free cancellation notice of the line ("AA's price rose 12% after your hold, above 8%: you
+ * may cancel this AA booking at no charge"), or null when the agency has no such right (pure). */
+export function aaFreeCancel(aa: AaBlock): { key: string; vars: { increase: string; limit: string } } | null {
+  const final = aa.final;
+  if (!final || final.status !== "applied" || final.free_cancel !== true) return null;
+  const limit = final.free_cancel_above_pct ? `${final.free_cancel_above_pct}%` : "";
+  if (final.b2b_increase_pct) {
+    return { key: "aa.final.freeCancel", vars: { increase: `${final.b2b_increase_pct}%`, limit } };
+  }
+  return { key: "aa.final.freeCancelPlain", vars: { increase: "", limit } };
+}
+
+/** AA-1359 (D11): every AA price is provisional until AA confirms it with its suppliers. A quoted or held AA line says so
+ * until AA's final price (from the suppliers' confirmed nets) applied. */
+export function aaProvisional(aa: AaBlock): boolean {
+  return (aa.sub_status === "quoted" || aa.sub_status === "held") && aa.final?.status !== "applied";
 }
 
 /** S262 (AA-957 live): the AA sub-status badge of a line, or null when it would only repeat (or contradict) the line's

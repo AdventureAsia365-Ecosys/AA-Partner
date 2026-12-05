@@ -2,7 +2,7 @@
 // AA-1030 — the agency's AA prices (its AA tariff): AA's B2B price for this agency per tour, season and pax band, with
 // its tier or contract discount, read live from AA (the CRM API's GET /crm/v1/aa/tariff, booking.b2b.v1 1.4). Owner
 // and agent only (the API's aa_tariff_view; /me `permissions` says so, the API refuses the assistant on its own). The
-// prices are indicative: a quote is the binding price. Pure helpers, unit-tested.
+// prices are indicative: every AA price is provisional until AA confirms (AA-1359). Pure helpers, unit-tested.
 
 import { currencyCode, normaliseCurrencies } from "@/app/_kit/core/currency";
 import type { Me } from "./crmApi";
