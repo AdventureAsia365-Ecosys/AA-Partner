@@ -93,6 +93,14 @@ export function newTripProblem(s: NewTripState): MessageKey | null {
   return null;
 }
 
+/** The client part of the body: the existing client's id, or a new client's name and the contact details typed. */
+function clientPart(c: ClientChoice): Record<string, unknown> {
+  if (c.kind === "existing") return { traveler_id: c.travelerId };
+  const email = c.email.trim();
+  const phone = c.phone.trim();
+  return { client: { display_name: c.name.trim().slice(0, MAX_NAME), ...(email ? { email } : {}), ...(phone ? { phone } : {}) } };
+}
+
 /** The POST /trips body (blank optional fields are left out; contact details only for a new client). */
 export function newTripBody(s: NewTripState): Record<string, unknown> {
   const body: Record<string, unknown> = {
@@ -101,13 +109,7 @@ export function newTripBody(s: NewTripState): Record<string, unknown> {
     adults: whole(s.adults, 1, MAX_ADULTS) ?? 1,
     destinations: TRIP_DESTINATIONS.filter((d) => s.destinations.includes(d)),
   };
-  if (s.client.kind === "existing") {
-    body.traveler_id = s.client.travelerId;
-  } else {
-    const email = s.client.email.trim();
-    const phone = s.client.phone.trim();
-    body.client = { display_name: s.client.name.trim().slice(0, MAX_NAME), ...(email ? { email } : {}), ...(phone ? { phone } : {}) };
-  }
+  Object.assign(body, clientPart(s.client));
   const nights = s.nights.trim() ? whole(s.nights, 1, MAX_NIGHTS) : null;
   if (nights !== null) body.nights = nights;
   if (/^\d{4}-(0[1-9]|1[0-2])$/.test(s.month)) body.month = s.month;
