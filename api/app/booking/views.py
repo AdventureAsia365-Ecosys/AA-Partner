@@ -16,12 +16,20 @@ The ``actions`` list is what a member may ask for now (the route checks again):
   a supplier line is open, so the button is not offered;
 - ``release``: any line Booking has not booked (a held one releases its seats; a quote is simply dropped);
 - ``requote``: a line without an active hold (a new price, an expired quote, a sold-out answer to try again).
+
+``final`` (AA-1359, crm-094): AA's final price of the line from its suppliers' confirmed nets, applied at once whichever
+way it moved (business owner decision D4b = C; nothing for the agency to decide): ``status`` (applied), ``direction``,
+``b2b_price``, ``b2b_provisional_price``, ``b2b_change`` (signed), ``currency``; None when AA never priced the hold
+again. Until AA confirms, every AA price is provisional. The legal guard: ``free_cancel`` (the agency may cancel the AA
+booking at no charge: AA's price rose after the hold above Booking's policy value), ``b2b_increase_pct`` and
+``free_cancel_above_pct``.
 """
 
 from __future__ import annotations
 
 import datetime as dt
 import json
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 OPEN_STAGES = frozenset({"inquiry", "qualifying", "proposal", "booked", "pre_departure", "travelling"})
@@ -43,6 +51,34 @@ def _json(value: Any) -> Any:
 def _supplier(row: Any) -> dict[str, Any] | None:
     state = row.get("aa_supplier_state")
     return None if state is None else {"state": state, "due_at": _iso(row.get("aa_supplier_due_at"))}
+
+
+def _decimal(value: Any) -> Decimal | None:
+    try:
+        return Decimal(str(value)) if value is not None else None
+    except InvalidOperation:
+        return None
+
+
+def _final(row: Any) -> dict[str, Any] | None:
+    """AA-1359: AA's final price of the line (``b2b_*``: margin data, stripped for a role without view_margin) with
+    the signed change from the provisional price; the hash and quote id stay in the CRM."""
+    final = _json(row.get("aa_final"))
+    if not isinstance(final, dict) or final.get("status") is None:
+        return None
+    price, provisional = _decimal(final.get("b2b_price")), _decimal(final.get("b2b_provisional_price"))
+    return {
+        "status": final["status"],
+        "direction": final.get("direction"),
+        "b2b_price": final.get("b2b_price"),
+        "b2b_provisional_price": final.get("b2b_provisional_price"),
+        "b2b_change": format(price - provisional, "f") if price is not None and provisional is not None else None,
+        "currency": final.get("currency"),
+        # The legal guard: the agency may cancel the AA booking at no charge (the rise is b2b_*: margin data).
+        "free_cancel": final.get("free_cancel") is True,
+        "b2b_increase_pct": final.get("b2b_increase_pct"),
+        "free_cancel_above_pct": final.get("free_cancel_above_pct"),
+    }
 
 
 def actions(row: Any, trip_stage: str | None) -> list[str]:
@@ -84,6 +120,8 @@ def aa_block(row: Any, trip_stage: str | None) -> dict[str, Any] | None:
         "result_code": row["aa_result_code"],
         # AA-1357 (crm-093): what AA's suppliers answered before the agency quotes; None = no supplier was asked.
         "supplier": _supplier(row),
+        # AA-1359 (crm-094): AA's final price from its suppliers' confirmed nets; None = never priced again.
+        "final": _final(row),
         "no_longer_offered": row.get("aa_catalog_state") == "retired",
         # "AA pending": a request waits for Booking (kind, attempts, the next try, the last transient error).
         "pending": pending,

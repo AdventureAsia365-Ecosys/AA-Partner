@@ -13,6 +13,8 @@ Route                                          What                             
 ``GET  /aa/tariff``                            the agency's AA tariff (JSON or Booking's CSV)  owner, agent
 ``GET  /aa/tariff/currencies``                 the currencies AA prices the tariff in today    owner, agent
 ``GET  /aa/terms``                             the agency's booking conditions with AA (live)  every role
+``GET  /proposals/{id}/aa-final-quote``        AA's final price of the version's hold (live)   every role (amounts:
+                                                                                              owner, agent)
 =============================================  =============================================  ======================
 
 Every ask is queued in ``crm.aa_request`` and sent by ``crm_booking_sync`` (:mod:`app.booking.sync`); the answer is
@@ -37,6 +39,12 @@ AA-1188: ``GET /aa/terms`` (booking.b2b.v1 ``GET /terms``, :mod:`app.booking.aa_
 default cancellation fee tiers, AA's approved clauses and quote rules (quote validity, group size quoted on request,
 child and infant ages). Every role (no price, no margin: what any agency member needs before quoting AA), read live
 after the membership check, ``Cache-Control: no-store``.
+
+AA-1359 (booking.b2b.v1 1.18, :mod:`app.booking.final_quote`): every AA price is provisional until AA confirms. When
+AA's suppliers confirmed at a new net, Booking prices the hold again with the same margin and applies it at once,
+lower or higher (business owner decision D4b = C: nothing for the agency to decide). The AA line shows the final
+price (its ``aa.final``); ``GET /proposals/{id}/aa-final-quote`` reads a builder version's amounts live after the
+membership check, outside the transaction (``b2b_*``: stripped for the assistant).
 """
 
 from __future__ import annotations
@@ -52,9 +60,10 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth.identity_config import AGENCY
 from app.auth.route_guard import Caller, class_router, current_caller
-from app.booking import aa_lines, aa_terms, products
+from app.booking import aa_lines, aa_terms, contract, final_quote, products
 from app.booking import tariff as aa_tariff
 from app.booking.assortment import member_offer
+from app.booking.client import BookingRefusal, BookingUnavailable
 from app.catalog import currencies
 from app.catalog import store as catalog
 from app.db import request_pool
@@ -173,6 +182,29 @@ async def post_aa_action(
         if body is not None and body.sell_amount is not None:
             require(ctx, Action.MONEY_FIELDS_EDIT, object_kind="booking_line", object_id=str(line_id))
         return await aa_lines.ask(ctx, line_id, action, body.model_dump() if body is not None else None)
+
+
+def _booking_client(request: Request) -> Any:
+    client = getattr(request.app.state, "booking_client", None)
+    if client is None:
+        raise Unavailable("booking_not_configured", "AA products are not connected on this environment")
+    return client
+
+
+@router.get("/proposals/{proposal_id}/aa-final-quote")
+async def get_aa_final_quote(
+    request: Request, response: Response, caller: CallerDep, tenant_id: TenantDep, proposal_id: uuid.UUID
+) -> dict[str, Any]:
+    """AA-1359: AA's final price of the version's hold (status, direction, both B2B totals, the change), read live."""
+    client = _booking_client(request)
+    pool = await request_pool(request)
+    async with tenant_tx(pool, caller, tenant_id, action=Action.TRIP_VIEW) as ctx:
+        row = await final_quote.proposal_row(ctx, proposal_id)
+    response.headers["Cache-Control"] = NO_STORE
+    try:
+        return await final_quote.proposal_view(client, tenant_id, row)
+    except (BookingRefusal, BookingUnavailable, contract.ContractError) as exc:
+        raise aa_terms.booking_error(exc) from None
 
 
 def _tariff_reader(request: Request) -> aa_tariff.TariffReader:

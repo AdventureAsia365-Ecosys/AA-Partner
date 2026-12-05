@@ -70,6 +70,8 @@ class FakeBooking:
     strict_version_set: bool = False
     lose_next_hold_answer: bool = False
     hold_meta: dict[str, tuple[str, str, Any]] = field(default_factory=dict)
+    # AA-1359: hold_id -> the provisional hash a final quote replaced (Booking still confirms with it, D4b = C).
+    replaced_hash: dict[str, str] = field(default_factory=dict)
     # AA-950 fix round 3: ``lose_next_release_answer``: the next ``DELETE /holds/{id}`` is done but its answer is lost;
     # ``fail_next_release``: the next one fails before Booking released anything (a 5xx). ``seat_capacity``: seats
     # per line_ref (a departure's capacity, simplified to one line): a quote answers ``sold_out`` when the seats asked
@@ -353,7 +355,8 @@ class FakeBooking:
                     )
                     if gone:
                         return _resp(410, {"error": "hold_expired", "message": "place a new hold"})
-                    if "price_hash" in hold and data.get("price_hash") != hold["price_hash"]:
+                    replaced = self.replaced_hash.get(hold["hold_id"])  # AA-1359: the provisional hash still books
+                    if "price_hash" in hold and data.get("price_hash") not in (hold["price_hash"], replaced):
                         return _resp(409, {"error": "price_changed", "message": "not the quote's hash"})
                     hold["status"] = "confirmed"
                     booking = {
@@ -414,6 +417,33 @@ class FakeBooking:
             if hold:
                 hold["status"] = "cancelled"
         return _resp(200, body)
+
+    def price_again(self, hold_id: str, price: str, *, free_cancel: bool = False) -> str:
+        """AA-1359 (1.18): Booking priced the hold again from its suppliers' confirmed nets (one-line holds) and applied
+        it at once (business owner decision D4b = C): its ``final_quote`` (a new hash, each line's final and
+        provisional price) and the hold now holds the final quote. ``free_cancel``: the legal guard (bk-083) gave the
+        agency a free cancel (a rise after the hold above the policy's 8 %). Returns the final hash."""
+        hold = self.holds[hold_id]
+        line = hold["lines"][0]
+        currency = line["b2b_price"]["currency"]
+        before = dict(line["b2b_price"])
+        direction = "higher" if Decimal(price) > Decimal(before["amount"]) else "lower"
+        digest = f"{len(self.holds) + 7:x}".rjust(64, "f")
+        hold["final_quote"] = {
+            "status": "applied", "direction": direction, "provisional_quote_id": hold["quote_id"],
+            "quote_id": f"fq-{hold_id}", "price_hash": digest,
+            "provisional_total": before, "total_b2b_price": {"amount": price, "currency": currency},
+            "lines": [{"line_ref": line["line_ref"], "b2b_price": {"amount": price, "currency": currency},
+                       "provisional_b2b_price": before}],
+            "stage": "after_hold", "held_total": before, "free_cancel": free_cancel,
+            "increase_pct": format(((Decimal(price) / Decimal(before["amount"]) - 1) * 100).normalize(), "f"),
+            "free_cancel_above_pct": "8" if Decimal(price) > Decimal(before["amount"]) else None,
+        }  # fmt: skip
+        if hold.get("price_hash"):
+            self.replaced_hash[hold_id] = hold["price_hash"]
+        hold.update(quote_id=f"fq-{hold_id}", price_hash=digest)
+        line["b2b_price"] = {"amount": price, "currency": currency}
+        return digest
 
     def add_event(self, type_: str, **fields: Any) -> dict[str, Any]:
         event = {"event_id": f"e{len(self.events) + 1}", "cursor": str(len(self.events) + 1), "type": type_,

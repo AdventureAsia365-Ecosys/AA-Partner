@@ -1,5 +1,7 @@
 """Reading ``booking.b2b.v1`` answers (root contract, minor 1.1; 1.2 for :func:`held_set`; 1.4 for :func:`tariff`) into
 small typed values (AA-947, AA-952, AA-1030; :func:`fx_rates`, 1.0 ``GET /fx-rates``, for the S270 tariff currencies).
+1.18 (AA-1359): :func:`hold` also reads the quote the hold holds and its ``final_quote`` (both tolerant), and events
+carry ``final_status`` (``hold.final_quote``).
 
 A **tolerant reader**: the fields the CRM uses are checked (type, pattern, enum); fields it does not use are ignored,
 so an additive minor (contracts README rule 2) never breaks the CRM. A missing or malformed field the CRM needs raises
@@ -15,6 +17,8 @@ import re
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from typing import Any
+
+from app.booking.contract_final import FinalQuote, HoldQuote, final_quote, hold_quote
 
 _ID = re.compile(r"^[A-Za-z0-9:_.-]{1,64}$")
 _HASH = re.compile(r"^[a-f0-9]{64}$")
@@ -39,6 +43,7 @@ EVENT_TYPES = frozenset(
         "departure.incident_cleared",
         "departure.time_change",
         "line.supplier_status",
+        "hold.final_quote",  # 1.18 (AA-1359): AA priced the hold again and applied the final quote
     }
 )
 DECLINE_CODES = frozenset({"sold_out", "supplier_unavailable", "minimum_not_met", "other"})
@@ -46,6 +51,9 @@ DECLINE_CODES = frozenset({"sold_out", "supplier_unavailable", "minimum_not_met"
 INCIDENT_CODES = frozenset({"weather", "road", "health", "political", "supplier", "other"})
 # 1.15 supplier request state of an AA line (AA-1357): QuoteLine.supplier_request.state and line.supplier_status.
 SUPPLIER_STATES = frozenset({"waiting", "confirmed", "price_changed", "declined", "not_requested"})
+# 1.18 (AA-1359): the status of a hold's final quote (Hold.final_quote.status, hold.final_quote final_status); applied
+# only: every final price applies at once (business owner decision D4b = C). An unknown status reads as no final quote.
+FINAL_STATUSES = frozenset({"applied"})
 COMPONENT_KINDS = frozenset({"trip_plan", "hotel_room", "transfer", "guide", "activity", "entrance", "meal"})
 
 
@@ -176,6 +184,8 @@ class Hold:
     # AA-1358: how the hold holds each line (line_ref -> available | on_request), read tolerantly (unknown values left
     # out). A room the quote answered available can be held on request (its allotment was used up in between).
     line_statuses: dict[str, str] = field(default_factory=dict)
+    quote: HoldQuote | None = None  # 1.2, read tolerantly (None from an older or partial answer)
+    final: FinalQuote | None = None  # 1.18 (AA-1359), read tolerantly (None when absent or unreadable)
 
 
 def hold(data: Any, line_ref: str | None = None) -> Hold:
@@ -194,6 +204,8 @@ def hold(data: Any, line_ref: str | None = None) -> Hold:
         expires_at=_datetime(body.get("expires_at"), "expires_at"),
         line_status=statuses.get(line_ref) if line_ref is not None else None,
         line_statuses=statuses,
+        quote=hold_quote(body),
+        final=final_quote(body.get("final_quote")),
     )
 
 
@@ -308,6 +320,7 @@ class Event:
     supplier_state: str | None = None
     supplier_due_at: dt.datetime | None = None
     quote_id: str | None = None  # 1.15: line.supplier_status, the Booking quote the state belongs to
+    final_status: str | None = None  # 1.18 (AA-1359): hold.final_quote (quote_id = the final quote)
 
 
 def _quote_id(value: Any) -> str | None:
@@ -349,6 +362,7 @@ def event(item: Any) -> Event:
         supplier_state=supplier_state,
         supplier_due_at=supplier_due_at,
         quote_id=_quote_id(body.get("quote_id")),
+        final_status=body.get("final_status") if body.get("final_status") in FINAL_STATUSES else None,
     )
 
 

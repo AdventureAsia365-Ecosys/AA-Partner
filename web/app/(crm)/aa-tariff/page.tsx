@@ -1,7 +1,8 @@
 // web/app/(crm)/aa-tariff/page.tsx — AA-1030: AA prices, the agency's own AA tariff (AA's B2B price for this agency per
 // tour, season and number of travellers, with its tier or contract discount; GET /crm/v1/aa/tariff, live from AA). Owner and
 // agent (/me permissions.aa_tariff_view; the API refuses the assistant too). Currency select, Download CSV (AA's file,
-// through the BFF) and Print (app/globals.css print rules). Indicative: a quote is the binding price.
+// through the BFF) and Print (app/globals.css print rules). Indicative: every AA price is provisional until AA confirms
+// it with its suppliers (AA-1359).
 // S270: the currency select offers USD plus the currencies AA has an approved FX rate for today (GET
 // /crm/v1/aa/tariff/currencies, read first: the API caches it); a ?currency= that is not offered shows USD with a
 // role=status notice, and a 422 aa_tariff_invalid says "pick another currency", never "AA cannot be reached".

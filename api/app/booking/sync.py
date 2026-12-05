@@ -39,10 +39,12 @@ cursor moves only from the value this run read (compare and set). ``hold.expired
 refresh request; ``line.confirmed`` -> confirmed; ``line.declined`` -> cancelled / declined (the Lost hint) and an
 urgent task for the trip owner; ``booking.cancelled`` -> cancelled; ``departure.incident`` /
 ``departure.incident_cleared`` -> ``crm.incident_flag`` (AA-961, :mod:`app.booking.incidents`); ``line.supplier_status``
--> the line's supplier state (AA-1357, :mod:`app.booking.supplier_status`); ``departure.guaranteed`` /
-``departure.cancelled`` -> ``crm.aa_departure_state`` (AA-1070, :func:`app.travel_ops.departures.apply_event`); the
-other ``departure.*`` -> recorded ``informational``; an unknown type -> ``unknown_type``. A feed failure backs off like
-a request.
+-> the line's supplier state (AA-1357, :mod:`app.booking.supplier_status`); ``hold.final_quote`` -> AA's final price
+of the hold, applied at once (AA-1359, :mod:`app.booking.final_quote`: the lines refresh, a builder version follows, the
+bell rings);
+``departure.guaranteed`` / ``departure.cancelled`` -> ``crm.aa_departure_state`` (AA-1070,
+:func:`app.travel_ops.departures.apply_event`); the other ``departure.*`` -> recorded ``informational``; an unknown
+type -> ``unknown_type``. A feed failure backs off like a request.
 
 AA-956: a confirm / release answer and the line events ``line.confirmed`` / ``line.declined`` / ``booking.cancelled``
 queue one ``crm_ops_release_sync`` nudge for the trip (:func:`app.ops_release.service.nudge`, ids only), so the
@@ -65,7 +67,7 @@ import asyncpg
 
 from app import cancellation, stages, tenant_status
 from app.audit_export import registry
-from app.booking import contract, proposal_checks, proposal_lines, rehold, supplier_status
+from app.booking import contract, final_quote, proposal_checks, proposal_lines, rehold, supplier_status
 from app.booking.client import BookingClient, BookingRefusal, BookingUnavailable
 from app.booking.incidents import TASK_SQL, apply_incident
 from app.errors import Forbidden, NotFound
@@ -113,7 +115,7 @@ RETURNING r.aa_request_id, r.booking_line_id, r.kind, r.attempts, r.sell_amount,
 LINE_SQL = """
 SELECT l.booking_line_id, l.trip_id, l.status, l.aa_sub_status, l.aa_tour_source_id, l.aa_component_id,
        l.aa_component_kind, l.aa_currency, l.aa_pax, l.departure_id, l.service_from, l.bk_quote_id, l.aa_price_hash,
-       l.aa_quote_version, l.bk_hold_id, l.bk_booking_id, l.from_price, t.stage AS trip_stage,
+       l.aa_quote_version, l.bk_hold_id, l.bk_booking_id, l.from_price, l.aa_final, t.stage AS trip_stage,
        t.deleted_at AS trip_deleted_at,
        (SELECT m.amount FROM crm.v_booking_line_money_current m
          WHERE m.booking_line_id = l.booking_line_id AND m.kind = 'sell' AND m.currency = l.aa_currency) AS sell_amount,
@@ -483,6 +485,12 @@ async def _apply_quote(ctx: SystemContext, w: Work, out: Outcome) -> None:
     await _money(ctx, w, q, sell)
 
 
+async def _final_price(ctx: SystemContext, cur: dict[str, Any], hold: contract.Hold, *, closed: bool) -> None:
+    """AA-1359 (1.18): the hold's final quote on the line, and the final price (applied at once, D4b = C)."""
+    if not closed:
+        await final_quote.apply_hold(ctx, cur, hold)
+
+
 async def apply(ctx: SystemContext, w: Work, out: Outcome) -> str:
     """Store one answer; returns ``retry`` / ``again`` / the request's final status.
 
@@ -559,6 +567,7 @@ async def apply(ctx: SystemContext, w: Work, out: Outcome) -> str:
         elif line_sub != "confirmed" and not line_closed:
             await ctx.conn.execute(HOLD_STATE_SQL, line_id, line_sub, out.hold.expires_at)
         await ctx.conn.execute(COMMIT_SQL, trip_id, line_sub, out.hold.hold_id)
+        await _final_price(ctx, cur, out.hold, closed=orphan or line_closed)
         if kind == "hold" and (orphan or trip_closing(cur)):
             # The line or the trip closed while the hold was on its way: give the seats back.
             await ctx.conn.fetchval(REFRESH_SQL, trip_id, line_id, "release")
@@ -708,6 +717,7 @@ OWN_HANDLERS = {
     "departure.incident": apply_incident,
     "departure.incident_cleared": apply_incident,
     "line.supplier_status": supplier_status.apply_event,
+    "hold.final_quote": final_quote.apply_event,  # 1.18 (AA-1359)
 }
 
 
