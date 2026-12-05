@@ -26,6 +26,7 @@ import {
   newTripBody,
   newTripErrorKey,
   newTripProblem,
+  type ClientChoice,
   type NewTripState,
   type TripSource,
 } from "@/lib/newTrip";
@@ -143,44 +144,16 @@ export function NewTripDrawer({
               {fmt(tr("newTrip.client.chosen"), { name: client.name })}
             </p>
           ) : (
-            <section style={{ display: "grid", gap: 10, minWidth: 0 }}>
-              <SegmentedControl<"new" | "existing">
-                label={tr("newTrip.client")}
-                value={c.kind}
-                onChange={(kind) => {
-                  setDuplicate(null);
-                  setError(null);
-                  set({ client: kind === "new" ? { kind: "new", name: "", email: "", phone: "" } : { kind: "existing", travelerId: "", name: "" } });
-                }}
-                options={[
-                  { value: "new", label: tr("newTrip.client.new") },
-                  { value: "existing", label: tr("newTrip.client.existing") },
-                ]}
-                testId="new-trip-client-kind"
-              />
-              {c.kind === "new" ? (
-                <>
-                  <Field label={tr("newTrip.client.name")} required>
-                    <Input ref={nameRef} maxLength={MAX_NAME} value={c.name} autoComplete="off" data-testid="new-trip-name"
-                      onChange={(e) => set({ client: { ...c, name: e.target.value } })} />
-                  </Field>
-                  <Field label={tr("newTrip.client.phone")} hint={tr("newTrip.client.phoneHint")}>
-                    <Input type="tel" maxLength={40} value={c.phone} autoComplete="off" data-testid="new-trip-phone"
-                      onChange={(e) => set({ client: { ...c, phone: e.target.value } })} />
-                  </Field>
-                  <Field label={tr("newTrip.client.email")} hint={tr("newTrip.client.emailHint")}>
-                    <Input type="email" maxLength={254} value={c.email} autoComplete="off" data-testid="new-trip-email"
-                      onChange={(e) => set({ client: { ...c, email: e.target.value } })} />
-                  </Field>
-                </>
-              ) : c.travelerId ? (
-                <p data-testid="new-trip-client" style={{ ...note, color: K.ink, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                  <span style={{ fontWeight: 500 }}>{fmt(tr("newTrip.client.chosen"), { name: c.name })}</span>
-                  <Button size="sm" variant="ghost" onClick={() => set({ client: { kind: "existing", travelerId: "", name: "" } })}>
-                    {tr("newTrip.client.change")}
-                  </Button>
-                </p>
-              ) : (
+            <ClientPicker
+              lang={lang}
+              client={c}
+              nameRef={nameRef}
+              onClient={(next) => {
+                setDuplicate(null);
+                setError(null);
+                set({ client: next });
+              }}
+              search={
                 <ClientSearch
                   lang={lang}
                   query={query}
@@ -193,8 +166,8 @@ export function NewTripDrawer({
                   onFind={() => void find()}
                   onPick={(id, name) => set({ client: { kind: "existing", travelerId: id, name } })}
                 />
-              )}
-            </section>
+              }
+            />
           )}
 
           <SegmentedControl<TripSource>
@@ -267,6 +240,63 @@ export function NewTripDrawer({
         </form>
       </Drawer>
     </>
+  );
+}
+
+/** The client of the trip: a new one by name (phone and e-mail optional), or one found by search. */
+function ClientPicker({
+  lang,
+  client: c,
+  nameRef,
+  onClient,
+  search,
+}: {
+  lang: Lang;
+  client: ClientChoice;
+  nameRef: React.RefObject<HTMLInputElement | null>;
+  onClient: (next: ClientChoice) => void;
+  /** The search box, shown while no existing client is chosen. */
+  search: React.ReactNode;
+}) {
+  const tr = (key: MessageKey) => t(lang, key);
+  return (
+    <section style={{ display: "grid", gap: 10, minWidth: 0 }}>
+      <SegmentedControl<"new" | "existing">
+        label={tr("newTrip.client")}
+        value={c.kind}
+        onChange={(kind) => onClient(kind === "new" ? { kind: "new", name: "", email: "", phone: "" } : { kind: "existing", travelerId: "", name: "" })}
+        options={[
+          { value: "new", label: tr("newTrip.client.new") },
+          { value: "existing", label: tr("newTrip.client.existing") },
+        ]}
+        testId="new-trip-client-kind"
+      />
+      {c.kind === "new" ? (
+        <>
+          <Field label={tr("newTrip.client.name")} required>
+            <Input ref={nameRef} maxLength={MAX_NAME} value={c.name} autoComplete="off" data-testid="new-trip-name"
+              onChange={(e) => onClient({ ...c, name: e.target.value })} />
+          </Field>
+          <Field label={tr("newTrip.client.phone")} hint={tr("newTrip.client.phoneHint")}>
+            <Input type="tel" maxLength={40} value={c.phone} autoComplete="off" data-testid="new-trip-phone"
+              onChange={(e) => onClient({ ...c, phone: e.target.value })} />
+          </Field>
+          <Field label={tr("newTrip.client.email")} hint={tr("newTrip.client.emailHint")}>
+            <Input type="email" maxLength={254} value={c.email} autoComplete="off" data-testid="new-trip-email"
+              onChange={(e) => onClient({ ...c, email: e.target.value })} />
+          </Field>
+        </>
+      ) : c.travelerId ? (
+        <p data-testid="new-trip-client" style={{ ...note, color: K.ink, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <span style={{ fontWeight: 500 }}>{fmt(tr("newTrip.client.chosen"), { name: c.name })}</span>
+          <Button size="sm" variant="ghost" onClick={() => onClient({ kind: "existing", travelerId: "", name: "" })}>
+            {tr("newTrip.client.change")}
+          </Button>
+        </p>
+      ) : (
+        search
+      )}
+    </section>
   );
 }
 

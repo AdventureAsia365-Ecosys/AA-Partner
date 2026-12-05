@@ -17,7 +17,7 @@ import { HomeTiles } from "@/components/reports/HomeTiles";
 import { AgendaTiles, readAgenda } from "@/components/finance/AgendaTiles";
 import { NeedsYou } from "@/components/home/NeedsYou";
 import { NewTripDrawer } from "@/components/pipeline/NewTripDrawer";
-import { fmt, t, type MessageKey } from "@/lib/i18n";
+import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { homeSteps, type OnboardingView } from "@/lib/onboarding";
 import { serverContext } from "@/lib/serverContext";
 
@@ -34,14 +34,12 @@ export default async function HomePage() {
   const agenda = session ? await readAgenda(ctx.cfg, session) : null;
   return (
     <div style={{ display: "grid", gap: 16 }} data-testid="crm-home">
-      {/* AA-1262: "New trip" from Home too (S300 audit T2: no "new" action anywhere on Home). */}
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "flex-start", justifyContent: "space-between" }}>
-        <PageTitle
-          title={`${t(lang, "home.title")} · ${ctx.me.display_name ?? ""}`}
-          subtitle={`${formatDate(new Date(), locale)} · ${t(lang, "home.subtitle")}`}
-        />
-        {session && <NewTripDrawer lang={lang} variant="secondary" />}
-      </div>
+      <HomeHeader
+        title={`${t(lang, "home.title")} · ${ctx.me.display_name ?? ""}`}
+        subtitle={`${formatDate(new Date(), locale)} · ${t(lang, "home.subtitle")}`}
+        lang={lang}
+        newTrip={Boolean(session)}
+      />
       <AgendaTiles agenda={agenda} lang={lang} locale={locale} />
       {session && <HomeTiles cfg={ctx.cfg} session={session} lang={lang} locale={locale} />}
       <div style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))" }}>
@@ -84,6 +82,16 @@ export default async function HomePage() {
           )}
         </Panel>
       </div>
+    </div>
+  );
+}
+
+/** AA-1262: the page title with "New trip" beside it (S300 audit T2: no "new" action anywhere on Home). */
+function HomeHeader({ title, subtitle, lang, newTrip }: { title: string; subtitle: string; lang: Lang; newTrip: boolean }) {
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "flex-start", justifyContent: "space-between" }}>
+      <PageTitle title={title} subtitle={subtitle} />
+      {newTrip && <NewTripDrawer lang={lang} variant="secondary" />}
     </div>
   );
 }

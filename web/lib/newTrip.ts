@@ -92,26 +92,22 @@ export function newTripBody(s: NewTripState): Record<string, unknown> {
   return body;
 }
 
+/** The message of each refusal code the drawer can meet (the API's detail). */
+const ERROR_KEYS: Record<string, MessageKey> = {
+  duplicate_traveler: "newTrip.error.duplicate",
+  consent_required: "newTrip.problem.consent",
+  invalid_dates: "newTrip.error.dates",
+  invalid_client_name: "newTrip.error.contact",
+  invalid_email: "newTrip.error.contact",
+  invalid_phone: "newTrip.error.contact",
+  traveler_not_found: "newTrip.error.clientGone",
+  role_forbidden: "newTrip.error.forbidden",
+};
+
 /** The message for a refused save (the API's detail code first, then the status). */
 export function newTripErrorKey(status: number, detail: string): MessageKey {
-  switch (detail) {
-    case "duplicate_traveler":
-      return "newTrip.error.duplicate";
-    case "consent_required":
-      return "newTrip.problem.consent";
-    case "invalid_dates":
-      return "newTrip.error.dates";
-    case "invalid_client_name":
-    case "invalid_email":
-    case "invalid_phone":
-      return "newTrip.error.contact";
-    case "traveler_not_found":
-      return "newTrip.error.clientGone";
-    case "role_forbidden":
-      return "newTrip.error.forbidden";
-    default:
-      break;
-  }
+  const known = Object.hasOwn(ERROR_KEYS, detail) ? ERROR_KEYS[detail] : undefined;
+  if (known) return known;
   if (status === 429) return "newTrip.error.busy";
   if (status === 422) return "newTrip.error.contact";
   return "newTrip.error.save";

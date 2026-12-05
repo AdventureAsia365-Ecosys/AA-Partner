@@ -39,8 +39,15 @@ async def test_an_assistant_puts_a_phone_inquiry_in_the_pipeline(
         out = await member_trip.create_trip(
             ctx,
             Vault(keys, ctx),
-            NewTrip(source="phone", contact_consent=True, client_name="Odile Brandt", client_phone="+61400111222",
-                    destinations=("nepal", "bhutan"), nights=12, adults=2),  # fmt: skip
+            NewTrip(
+                source="phone",
+                contact_consent=True,
+                client_name="Odile Brandt",
+                client_phone="+61400111222",
+                destinations=("nepal", "bhutan"),
+                nights=12,
+                adults=2,
+            ),  # fmt: skip
         )
     trip_id, traveler_id = uuid.UUID(out["trip_id"]), uuid.UUID(out["traveler_id"])
     assert out["title"] == "Nepal + Bhutan, 12 nights"
