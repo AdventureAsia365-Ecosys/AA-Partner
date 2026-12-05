@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.19.0](https://github.com/AdventureAsia365-Ecosys/AA-Partner/compare/v0.18.0...v0.19.0) (2026-12-05)
+
+
+### Features
+
+* AA final price in the CRM, applied at once and the agency is told ([#474](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/474)) ([ec8b17b](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/ec8b17bd6c1d8552ab77542482e1e29d8cb3b62b))
+* crm-094 AA final quote columns (line final price, proposal final status) ([#473](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/473)) ([63605b6](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/63605b6d0dc69285d3e91599fafb64ddb222bc5d))
+* members create trips from a New trip drawer (POST /trips) ([#477](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/477)) ([3238bbe](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/3238bbe61f8c7841ec5c8232e16b3ff4f65658e5))
+* report Web Vitals of the partner web to the CIS ingest through its own server route ([#479](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/479)) ([4d7a922](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/4d7a922a3eddfaa3b5a33077ac90286ddc41f392))
+
+
+### Bug Fixes
+
+* AA price updates tell the agency and leave the decision to it, no free cancel; filter room set-up sent to AA ([#480](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/480)) ([5cf193c](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/5cf193c8dc3f55c226b345cebd4e5ff50eae5f33))
+* CRM reads quote line warnings from the unwrapped Booking quote answer ([#471](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/471)) ([5d625fa](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/5d625fa73efa7b7aec4f2f21b687061d8502d51f))
+
 ## [0.18.0](https://github.com/AdventureAsia365-Ecosys/AA-Partner/compare/v0.17.0...v0.18.0) (2026-12-03)
 
 
