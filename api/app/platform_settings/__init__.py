@@ -143,6 +143,9 @@ CALENDAR_PUSH_MAX_ATTEMPTS = "crm.calendar_push.max_attempts"
 # banner and the "plan ended" page show; read by app/plan_lapse.py.
 PLAN_LAPSE_GRACE_DAYS = "crm.plan.lapse_grace_days"
 PLAN_RENEW_MESSAGE = "crm.plan.renew_message"
+# AA-1262 (crm-095): how a client reached the agency, the choices of the "New trip" drawer (lead source code, the
+# preferred channel it gives a new client, an optional {en, vi} label); read by app/intake/trip_sources.py.
+MEMBER_TRIP_SOURCES = "crm.intake.member_trip_sources"
 
 # The platform ranges of the agency-owner settings: (new-agency default, lowest an owner may pick, highest). The
 # registry service refuses a change that would break min <= default <= max (422 range_inconsistent);

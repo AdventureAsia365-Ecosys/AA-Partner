@@ -17,8 +17,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.errors import Conflict, Invalid, NotFound
-from app.intake import member_trip
+from app.intake import member_trip, trip_sources
 from app.intake.member_trip import NewTrip
+from app.intake.trip_sources import Source
 from app.main import create_app
 from app.routers import pipeline as pipeline_router
 from tests.tokens import LocalPools
@@ -29,6 +30,18 @@ KNOWN = uuid.UUID("00000000-0000-4000-8000-0000000012a1")
 HISTORY = uuid.UUID("00000000-0000-4000-8000-0000000012a2")
 PARTY = uuid.UUID("00000000-0000-4000-8000-0000000012a3")
 TODAY = dt.date(2027, 1, 10)
+SOURCES = trip_sources.default()  # the seeded default (crm-095)
+
+
+@pytest.fixture(autouse=True)
+def _default_sources(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The agency's choices are the seeded default unless a test gives its own (app.intake.trip_sources has its own
+    tests: tests/unit/test_aa1262_trip_sources.py)."""
+
+    async def for_agency(conn: Any, tenant_id: Any) -> list[Source]:
+        return SOURCES
+
+    monkeypatch.setattr(member_trip.trip_sources, "for_agency", for_agency)
 
 
 @pytest.fixture
@@ -147,7 +160,7 @@ async def test_the_title_follows_the_agency_language_and_other_is_agent_created(
     await member_trip.create_trip(
         tenant_ctx(conn),
         FakeVault(),
-        _new(client_name=None, client_phone=None, traveler_id=KNOWN, source="other"),
+        _new(client_name=None, client_phone=None, traveler_id=KNOWN, source="agent_created"),
         today=TODAY,
     )
     trip = conn.sql("INSERT INTO crm.trip (")[0]
@@ -192,13 +205,47 @@ async def test_a_gone_client_is_not_found(effects: list[Any]) -> None:
 )
 def test_the_rules_refuse(over: dict[str, Any], code: str) -> None:
     with pytest.raises(Invalid) as err:
-        member_trip.check(_new(**over), today=TODAY)
+        member_trip.check(_new(**over), SOURCES, today=TODAY)
     assert err.value.code == code
 
 
 def test_the_rules_accept_yesterday_and_an_email_source_without_email() -> None:
-    member_trip.check(_new(start_date=TODAY - dt.timedelta(days=1), source="email"), today=TODAY)
-    member_trip.check(_new(month="2027-01"), today=TODAY)
+    assert member_trip.check(_new(start_date=TODAY - dt.timedelta(days=1), source="email"), SOURCES, today=TODAY).code \
+        == "email"  # fmt: skip
+    member_trip.check(_new(month="2027-01"), SOURCES, today=TODAY)
+
+
+def test_no_source_is_the_first_of_the_agency_list() -> None:
+    assert member_trip.check(_new(source=None), SOURCES, today=TODAY) == SOURCES[0]
+    own = [Source(code="trade_fair"), Source(code="phone", channel="phone")]
+    assert member_trip.check(_new(source=None), own, today=TODAY).code == "trade_fair"
+    with pytest.raises(Invalid) as err:  # a default code the agency removed from its list
+        member_trip.check(_new(source="whatsapp"), own, today=TODAY)
+    assert err.value.code == "invalid_source"
+
+
+@pytest.mark.asyncio
+async def test_an_agency_own_source_is_the_lead_source_and_its_channel(
+    monkeypatch: pytest.MonkeyPatch, effects: list[Any]
+) -> None:
+    """An administrator gave the agency a channel of its own (crm.intake.member_trip_sources): the trip and the new
+    client carry its code, and its channel needs the phone."""
+
+    async def for_agency(conn: Any, tenant_id: Any) -> list[Source]:
+        return [Source(code="zalo", channel="phone", label={"en": "Zalo"}), *SOURCES]
+
+    created: list[dict[str, Any]] = []
+
+    async def create_traveler(ctx: Any, vault: Any, data: dict[str, Any]) -> dict[str, Any]:
+        created.append(data)
+        return {"traveler_id": str(KNOWN), "display_name": "x"}
+
+    monkeypatch.setattr(member_trip.trip_sources, "for_agency", for_agency)
+    monkeypatch.setattr(member_trip.travellers, "create_traveler", create_traveler)
+    conn = _conn()
+    await member_trip.create_trip(tenant_ctx(conn), FakeVault(), _new(source="zalo"), today=TODAY)
+    assert conn.sql("INSERT INTO crm.trip (")[0][14] == "zalo"
+    assert (created[0]["lead_source"], created[0]["preferred_channel"]) == ("zalo", "phone")
 
 
 @pytest.mark.asyncio
@@ -211,11 +258,12 @@ async def test_the_channel_needs_the_matching_contact(monkeypatch: pytest.Monkey
 
     monkeypatch.setattr(member_trip.travellers, "create_traveler", create_traveler)
     for source, phone, email in (("email", "+61400111222", None), ("email", None, "mira@example.test"),
-                                 ("walk_in", "+61400111222", None)):  # fmt: skip
+                                 ("walk_in", "+61400111222", None), ("whatsapp", "+61400111222", None),
+                                 ("whatsapp", None, "mira@example.test")):  # fmt: skip
         await member_trip.create_trip(
             tenant_ctx(_conn()), FakeVault(), _new(source=source, client_phone=phone, client_email=email), today=TODAY
         )
-    assert seen == [None, "email", None]
+    assert seen == [None, "email", None, "whatsapp", None]
 
 
 # ── the route ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -264,7 +312,7 @@ def test_the_route_reaches_the_helper_with_the_validated_body(
     res = client.post("/crm/v1/trips", json=body, headers=_headers(pools.partner_web()))
     assert res.status_code == 201, res.text
     data = seen[0]
-    assert data.source == "phone"  # the default: the commonest case
+    assert data.source is None  # none picked: the helper takes the first of the agency's list
     assert data.client_name == "Mira Holt" and data.client_email is None and data.client_phone == "+61400111222"
     assert data.destinations == ("laos", "vietnam") and data.child_ages == (4, 9) and data.adults == 1
 
@@ -273,7 +321,7 @@ def test_the_route_reaches_the_helper_with_the_validated_body(
     "body",
     [
         {"contact_consent": True, "traveler_id": str(KNOWN), "destinations": ["atlantis"]},
-        {"contact_consent": True, "traveler_id": str(KNOWN), "source": "fax"},
+        {"contact_consent": True, "traveler_id": str(KNOWN), "source": "Fax!"},
         {"contact_consent": True, "traveler_id": str(KNOWN), "month": "2027-13"},
         {"contact_consent": True, "traveler_id": str(KNOWN), "adults": 0},
         {"contact_consent": True, "traveler_id": str(KNOWN), "child_ages": [18]},
@@ -290,3 +338,12 @@ def test_the_route_refuses_a_foreign_token(client: TestClient, pools: LocalPools
     headers = {"Authorization": f"Bearer {pools.cis_admin()}", "X-AA-Tenant-Id": str(TENANT)}
     res = client.post("/crm/v1/trips", json={"contact_consent": True, "traveler_id": str(KNOWN)}, headers=headers)
     assert res.status_code in (401, 403)
+
+
+def test_the_sources_route_lists_the_agency_choices(client: TestClient, pools: LocalPools) -> None:
+    res = client.get("/crm/v1/trip-sources", headers=_headers(pools.partner_web()))
+    assert res.status_code == 200, res.text
+    sources = res.json()["sources"]
+    assert [s["code"] for s in sources] == ["phone", "walk_in", "email", "whatsapp", "agent_created"]
+    assert sources[0] == {"code": "phone", "channel": "phone", "label": None}
+    assert sources[-1]["label"] == {"en": "Other", "vi": "Khác"}

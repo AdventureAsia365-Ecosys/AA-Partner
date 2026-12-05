@@ -1056,6 +1056,22 @@
     "when": "Đổi khi người liên hệ gia hạn thay đổi, hoặc cho một đại lý câu riêng (ví dụ tên người phụ trách tài khoản).",
     "example": "Câu tiếng Anh mặc định là \"Contact Adventure Asia to renew the CRM. The agency owner can ask for it and export the agency's data from this page.\""
    }
+  },
+  "crm.intake.member_trip_sources": {
+   "en": {
+    "what": "The choices a team member picks from in the \"New trip\" drawer to say how the client reached the agency (phone, walk-in, e-mail, WhatsApp, other). Each choice is the lead source written on the trip, so the lead-source report counts them.",
+    "raise": "Not a number: add a choice when an agency takes inquiries through another channel (for example Zalo, Facebook Messenger, a referral or a trade fair). A new code needs an English label.",
+    "lower": "Not a number: remove a choice an agency never uses; trips already filed under it keep their code in reports.",
+    "when": "Change it when an agency asks for its own channels, or for every agency when a channel becomes common.",
+    "example": "The default list is phone, walk-in, e-mail, WhatsApp and other. Adding {\"code\": \"zalo\", \"channel\": \"phone\", \"label\": {\"en\": \"Zalo\", \"vi\": \"Zalo\"}} to one agency's list stops its Zalo inquiries counting as \"Other\"."
+   },
+   "vi": {
+    "what": "Các lựa chọn nhân viên dùng trong ngăn \"Chuyến mới\" để ghi khách liên hệ đại lý qua kênh nào (gọi điện, đến văn phòng, e-mail, WhatsApp, khác). Mỗi lựa chọn là nguồn khách ghi trên chuyến, nên báo cáo nguồn khách đếm theo đó.",
+    "raise": "Không phải con số: thêm lựa chọn khi đại lý nhận yêu cầu qua kênh khác (ví dụ Zalo, Facebook Messenger, người giới thiệu hay hội chợ). Mã mới cần nhãn tiếng Anh.",
+    "lower": "Không phải con số: bỏ lựa chọn đại lý không dùng; các chuyến đã ghi theo mã đó vẫn giữ mã trong báo cáo.",
+    "when": "Đổi khi một đại lý muốn kênh riêng, hoặc cho mọi đại lý khi một kênh trở nên phổ biến.",
+    "example": "Danh sách mặc định là gọi điện, đến văn phòng, e-mail, WhatsApp và khác. Thêm {\"code\": \"zalo\", \"channel\": \"phone\", \"label\": {\"en\": \"Zalo\", \"vi\": \"Zalo\"}} vào danh sách của một đại lý để yêu cầu qua Zalo không còn bị đếm là \"Khác\"."
+   }
   }
  }
 }

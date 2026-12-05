@@ -8,10 +8,11 @@ e-mail and their consent tick. ``POST /crm/v1/trips`` (:func:`create_trip`) is t
   inquiry) or a new one by name, with an optional e-mail and phone. A new client goes through
   :func:`app.travellers.service.create_traveler`, so an e-mail or phone already on file answers 409
   ``duplicate_traveler`` with that client's id (R6), exactly like "New client"; the web then offers that client.
-- **Source** (how the client reached the agency): ``phone``, ``walk_in``, ``email``, ``whatsapp`` or ``other``. It is
-  the lead source of the trip and of a new client (:data:`SOURCES`; ``other`` is the existing ``agent_created``), so
-  lead-source reports no longer file a phone call under "website form". A new client's preferred channel follows the
-  source when the matching contact detail was given.
+- **Source** (how the client reached the agency): one of the agency's choices, the admin-editable setting
+  ``crm.intake.member_trip_sources`` (:mod:`app.intake.trip_sources`; default ``phone``, ``walk_in``, ``email``,
+  ``whatsapp`` and ``agent_created`` for "other"; none given = the first). Its code is the lead source of the trip and
+  of a new client, so lead-source reports no longer file a phone call under "website form". A new client's preferred
+  channel follows the source's channel when the matching contact detail was given.
 - **Consent**: the member records that the client agreed to be contacted about the trip (``contact_consent``); it is
   stored as one ``crm.consent`` row (purpose ``contact``, source ``agent_recorded``: the database stamps the member as
   ``created_by`` and the time as ``at``). Without it nothing is stored (422 ``consent_required``). Marketing consent
@@ -36,7 +37,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.errors import Invalid, NotFound
-from app.intake import completeness, stage1
+from app.intake import completeness, stage1, trip_sources
+from app.intake.trip_sources import CHANNEL_NEEDS, Source
 from app.pipeline import add_note
 from app.stages import touch
 from app.tenancy import TenantContext
@@ -47,24 +49,6 @@ from app.workflows import triggers
 
 REASON = "agent_created"
 
-
-@dataclass(frozen=True)
-class Source:
-    """How the client reached the agency: the lead source code written on the trip (and a new client), and the
-    preferred channel a new client gets when the matching contact detail was given."""
-
-    lead_source: str
-    channel: str | None = None
-
-
-# The keyword literals keep tests/unit/test_lead_sources.py able to read every code written here.
-SOURCES: dict[str, Source] = {
-    "phone": Source(lead_source="phone", channel="phone"),
-    "walk_in": Source(lead_source="walk_in"),
-    "email": Source(lead_source="email", channel="email"),
-    "whatsapp": Source(lead_source="whatsapp", channel="whatsapp"),
-    "other": Source(lead_source="agent_created"),
-}
 
 TRAVELER_SQL = """
 SELECT traveler_id, profile_token_enc, dob_enc, archived_at FROM crm.traveler
@@ -102,7 +86,7 @@ class NewTrip:
     """The validated body (the router's pydantic model checks shapes and codes; :func:`create_trip` the rules that
     need more than one field or today's date)."""
 
-    source: str
+    source: str | None
     contact_consent: bool
     traveler_id: uuid.UUID | None = None
     client_name: str | None = None
@@ -123,11 +107,21 @@ class NewTrip:
     note: str | None = None
 
 
-def check(data: NewTrip, today: dt.date | None = None) -> None:
-    """The cross-field rules: one client (existing or new), the consent, the source, and dates that make sense (no
-    start date or month before yesterday in UTC, the form's own rule; an end date not before the start)."""
-    if data.source not in SOURCES:
-        raise Invalid("invalid_source", ", ".join(SOURCES))
+def pick_source(data: NewTrip, sources: list[Source]) -> Source:
+    """The agency's source the member picked (none = the first of its list); 422 ``invalid_source`` otherwise."""
+    if data.source is None:
+        return sources[0]
+    found = next((s for s in sources if s.code == data.source), None)
+    if found is None:
+        raise Invalid("invalid_source", ", ".join(s.code for s in sources))
+    return found
+
+
+def check(data: NewTrip, sources: list[Source], today: dt.date | None = None) -> Source:
+    """The cross-field rules: one client (existing or new), the consent, the source (one of the agency's), and dates
+    that make sense (no start date or month before yesterday in UTC, the form's own rule; an end date not before the
+    start). Returns the picked source."""
+    source = pick_source(data, sources)
     if not data.contact_consent:
         raise Invalid("consent_required", "record that the client agreed to be contacted about this trip")
     if (data.traveler_id is None) == (data.client_name is None):
@@ -146,11 +140,11 @@ def check(data: NewTrip, today: dt.date | None = None) -> None:
         bad.append("end_date")
     if bad:
         raise Invalid("invalid_dates", "dates in the past or an end before the start", fields=sorted(bad))
+    return source
 
 
 async def create_trip(ctx: TenantContext, vault: Vault, data: NewTrip, today: dt.date | None = None) -> dict[str, Any]:
-    check(data, today)
-    source = SOURCES[data.source]
+    source = check(data, await trip_sources.for_agency(ctx.conn, ctx.tenant_id), today)
     traveler_id = data.traveler_id if data.traveler_id is not None else await _new_client(ctx, vault, data, source)
     client = await ctx.conn.fetchrow(TRAVELER_SQL, traveler_id)
     if client is None:
@@ -180,7 +174,7 @@ async def create_trip(ctx: TenantContext, vault: Vault, data: NewTrip, today: dt
         data.budget_band,
         data.trip_style,
         ctx.member_id,
-        source.lead_source,
+        source.code,
     )
     history_id = await ctx.conn.fetchval(INSERT_HISTORY_SQL, trip_id)
     token = await _profile_token(ctx, vault, traveler_id, client["profile_token_enc"])
@@ -200,8 +194,8 @@ async def create_trip(ctx: TenantContext, vault: Vault, data: NewTrip, today: dt
 
 
 async def _new_client(ctx: TenantContext, vault: Vault, data: NewTrip, source: Source) -> uuid.UUID:
-    has = {"phone": data.client_phone, "whatsapp": data.client_phone, "email": data.client_email}
-    channel = source.channel if source.channel and has.get(source.channel) else None
+    has = {"phone": data.client_phone, "email": data.client_email}
+    channel = source.channel if source.channel and has.get(CHANNEL_NEEDS[source.channel]) else None
     created = await travellers.create_traveler(
         ctx,
         vault,
@@ -210,7 +204,7 @@ async def _new_client(ctx: TenantContext, vault: Vault, data: NewTrip, source: S
             "email": data.client_email,
             "phone": data.client_phone,
             "preferred_channel": channel,
-            "lead_source": source.lead_source,
+            "lead_source": source.code,
         },
     )
     return uuid.UUID(created["traveler_id"])

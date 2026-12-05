@@ -1099,9 +1099,11 @@ original CIS commit). P2a moves the code only:
 - **New trip by a member** (AA-1262, S300 audit journey T4): `POST /crm/v1/trips` (`app/intake/member_trip.py`,
   action `trip_edit`, every role) for an existing client (`traveler_id`, an archived one is unarchived) or a new one by
   name (e-mail and phone optional; a known e-mail or phone is 409 `duplicate_traveler` with that client's id, R6).
-  `source` in `phone` / `walk_in` / `email` / `whatsapp` / `other` is the lead source of the trip and of a new client
-  (`other` = `agent_created`). The member records the client's contact consent (`contact_consent`, else 422
-  `consent_required`): one `crm.consent` row `contact` / `agent_recorded`, `created_by` the member. The trip starts at
+  `source` is one of the agency's choices, the admin-editable setting `crm.intake.member_trip_sources` (crm-095,
+  platform + agency, `app/intake/trip_sources.py`, `GET /crm/v1/trip-sources`; default `phone` / `walk_in` / `email` /
+  `whatsapp` / `agent_created` for "other"; none = the first): its code is the lead source of the trip and of a new
+  client. The member records the client's contact consent (`contact_consent`, else 422 `consent_required`; the drawer's
+  box starts unticked): one `crm.consent` row `contact` / `agent_recorded`, `created_by` the member. The trip starts at
   Inquiry, owned by its creator, stage history reason `agent_created`, no reply task; completeness and new-inquiry
   workflows run as for a form inquiry. Web: the kit Drawer `components/pipeline/NewTripDrawer.tsx` on the Pipeline
   header, Home and the client profile's Trips panel.

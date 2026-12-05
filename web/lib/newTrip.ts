@@ -3,11 +3,35 @@
 // POST /crm/v1/trips (api/app/intake/member_trip.py, api/app/routers/pipeline.py NewTripIn), the body built from the
 // drawer's state, whether it can be saved, and the message for each refusal. Pure functions, unit-tested in
 // tests/newTrip.test.ts; the drawer is components/pipeline/NewTripDrawer.tsx.
-import type { MessageKey } from "@/lib/i18n";
+// How the client reached the agency is not a list here: it is the agency's choices, the admin-editable setting
+// crm.intake.member_trip_sources (api/app/intake/trip_sources.py), read from GET /crm/v1/trip-sources.
+import { leadSourceLabel } from "@/lib/clients";
+import type { Lang, MessageKey } from "@/lib/i18n";
 
-/** How the client reached the agency (the trip's lead source); phone first: the commonest case. */
-export const TRIP_SOURCES = ["phone", "walk_in", "email", "whatsapp", "other"] as const;
-export type TripSource = (typeof TRIP_SOURCES)[number];
+/** One of the agency's "how the client reached you" choices (GET trip-sources), in the drawer's order. */
+export interface TripSourceOption {
+  code: string;
+  channel: string | null;
+  label: { en?: string; vi?: string } | null;
+}
+
+/** The words of a choice: its stored label (the language's, else English), else the lead-source wording of the code. */
+export function tripSourceLabel(lang: Lang, option: TripSourceOption): string {
+  const stored = option.label?.[lang] || option.label?.en;
+  return stored ? stored : leadSourceLabel(lang, option.code);
+}
+
+/** The choices from the API's answer (malformed entries dropped). */
+export function tripSourceOptions(data: unknown): TripSourceOption[] {
+  const list = (data as { sources?: unknown } | undefined)?.sources;
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((raw) => {
+    const o = raw as Partial<TripSourceOption> | null;
+    if (!o || typeof o.code !== "string" || !/^[a-z][a-z0-9_]{0,39}$/.test(o.code)) return [];
+    const label = o.label && typeof o.label === "object" ? o.label : null;
+    return [{ code: o.code, channel: typeof o.channel === "string" ? o.channel : null, label }];
+  });
+}
 
 /** The destinations of the Stage 1 form (api/app/intake/stage1.py DESTINATIONS, without "not sure": none picked is
  *  the same answer). */
@@ -26,7 +50,8 @@ export type ClientChoice =
 
 export interface NewTripState {
   client: ClientChoice;
-  source: TripSource;
+  /** A code of the agency's choices; "" = none picked, the API takes the first of the agency's list. */
+  source: string;
   destinations: string[];
   month: string; // "2027-03" or ""
   nights: string; // typed digits or ""
@@ -39,16 +64,16 @@ export interface NewTripState {
 export function emptyNewTrip(client?: { travelerId: string; name: string }): NewTripState {
   return {
     client: client ? { kind: "existing", ...client } : { kind: "new", name: "", email: "", phone: "" },
-    source: "phone",
+    source: "",
     destinations: [],
     month: "",
     nights: "",
     adults: "1",
     budget: "",
     note: "",
-    // The member records the client's consent; ticked by default because the client asked for the trip themselves
-    // (the member can untick it, and the drawer then refuses to save).
-    consent: true,
+    // The member records the client's consent: never pre-ticked (the agency is the data controller; a pre-ticked
+    // consent box is not consent). The member ticks it after asking, and the drawer refuses to save without it.
+    consent: false,
   };
 }
 
@@ -71,7 +96,7 @@ export function newTripProblem(s: NewTripState): MessageKey | null {
 /** The POST /trips body (blank optional fields are left out; contact details only for a new client). */
 export function newTripBody(s: NewTripState): Record<string, unknown> {
   const body: Record<string, unknown> = {
-    source: s.source,
+    ...(s.source ? { source: s.source } : {}),
     contact_consent: s.consent,
     adults: whole(s.adults, 1, MAX_ADULTS) ?? 1,
     destinations: TRIP_DESTINATIONS.filter((d) => s.destinations.includes(d)),
@@ -97,6 +122,7 @@ const ERROR_KEYS: Record<string, MessageKey> = {
   duplicate_traveler: "newTrip.error.duplicate",
   consent_required: "newTrip.problem.consent",
   invalid_dates: "newTrip.error.dates",
+  invalid_source: "newTrip.error.source",
   invalid_client_name: "newTrip.error.contact",
   invalid_email: "newTrip.error.contact",
   invalid_phone: "newTrip.error.contact",

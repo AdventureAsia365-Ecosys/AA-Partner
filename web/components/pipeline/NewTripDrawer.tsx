@@ -4,8 +4,10 @@
 // API app/intake/member_trip.py). Two clicks for the commonest case: open, type the caller's name (and phone), Create.
 // The client is new (name, optional phone and e-mail) or found by search; started from a client profile, the drawer is
 // for that client. A new client whose e-mail or phone is already on file answers 409 duplicate_traveler with that
-// client's id: the drawer offers "Use that client" instead of creating a twin. The contact consent the member records
-// is ticked by default (the client asked for the trip) and saving without it is refused. On success the trip opens.
+// client's id: the drawer offers "Use that client" instead of creating a twin. How the client reached the agency is
+// the agency's own list (GET trip-sources: the admin-editable setting crm.intake.member_trip_sources), read when the
+// drawer opens; none picked (or the list not loaded) lets the API take the first. The contact consent the member
+// records starts unticked and saving without it is refused. On success the trip opens.
 // Kit components only (ADR 0016): Drawer, Field, Input, Select, Textarea, Checkbox, SegmentedControl, Button.
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -20,15 +22,16 @@ import {
   MAX_NOTE,
   TRIP_BUDGETS,
   TRIP_DESTINATIONS,
-  TRIP_SOURCES,
   duplicateClientId,
   emptyNewTrip,
   newTripBody,
   newTripErrorKey,
   newTripProblem,
+  tripSourceLabel,
+  tripSourceOptions,
   type ClientChoice,
   type NewTripState,
-  type TripSource,
+  type TripSourceOption,
 } from "@/lib/newTrip";
 
 const note: React.CSSProperties = { margin: 0, fontSize: 13, color: K.muted, overflowWrap: "anywhere" };
@@ -57,6 +60,7 @@ export function NewTripDrawer({
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState<RelationSearch>({ state: "idle" });
   const [searching, setSearching] = useState(false);
+  const [sources, setSources] = useState<TripSourceOption[]>([]);
 
   const set = (patch: Partial<NewTripState>) => setState((s) => ({ ...s, ...patch }));
   const problem = newTripProblem(state);
@@ -69,6 +73,15 @@ export function NewTripDrawer({
     setQuery("");
     setSearch({ state: "idle" });
     setOpen(true);
+    void loadSources();
+  }
+
+  async function loadSources() {
+    const res = await bffSend<unknown>("GET", "trip-sources");
+    if (!res.ok) return; // the choice stays hidden; the API takes the agency's first source
+    const options = tripSourceOptions(res.data);
+    setSources(options);
+    setState((s) => (s.source || !options.length ? s : { ...s, source: options[0].code }));
   }
 
   async function find() {
@@ -170,15 +183,17 @@ export function NewTripDrawer({
             />
           )}
 
-          <SegmentedControl<TripSource>
-            label={tr("newTrip.source")}
-            value={state.source}
-            onChange={(source) => set({ source })}
-            appearance="chips"
-            size="sm"
-            options={TRIP_SOURCES.map((s) => ({ value: s, label: tr(`newTrip.source.${s}` as MessageKey) }))}
-            testId="new-trip-source"
-          />
+          {sources.length > 0 && (
+            <SegmentedControl<string>
+              label={tr("newTrip.source")}
+              value={state.source}
+              onChange={(source) => set({ source })}
+              appearance="chips"
+              size="sm"
+              options={sources.map((s) => ({ value: s.code, label: tripSourceLabel(lang, s) }))}
+              testId="new-trip-source"
+            />
+          )}
 
           <Field as="div" label={tr("newTrip.destinations")} hint={tr("newTrip.destinationsHint")}>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 14px" }}>

@@ -9,6 +9,7 @@ Route                                      What                                 
 =========================================  ==================================================  ==================
 ``GET  /pipeline``                         board: open stages, cards, counts (one list_view)   every role
 ``POST /trips``                            new trip for a client (phone, walk-in, AA-1262)     every role
+``GET  /trip-sources``                     the agency's "how the client reached you" choices   every role
 ``GET  /trips/{trip_id}``                  trip workspace (one view event)                     every role
 ``PATCH /trips/{trip_id}``                 waiting on, title, start / end date (AA-937)        every role
 ``POST /trips/{trip_id}/stage``            move along an edge, gates with an override reason   every role
@@ -52,7 +53,7 @@ from app.auth.identity_config import AGENCY
 from app.auth.route_guard import Caller, class_router, current_caller
 from app.db import request_pool
 from app.errors import NotFound
-from app.intake import completeness, member_trip, stage1, stage2
+from app.intake import completeness, member_trip, stage1, stage2, trip_sources
 from app.intake import forms as intake_forms
 from app.intake import settings as pipeline_settings
 from app.ops_release import service as ops_release
@@ -104,7 +105,8 @@ class NewTripIn(_Body):
     """AA-1262: a trip a member creates (``app.intake.member_trip``): an existing client or a new one by name, the
     source of the inquiry, the recorded contact consent and the Stage 1 fields known after the call."""
 
-    source: Literal[tuple(member_trip.SOURCES)] = "phone"  # type: ignore[valid-type]
+    # One of the agency's choices (crm.intake.member_trip_sources, checked by the helper); None = the first.
+    source: str | None = Field(default=None, pattern=trip_sources.CODE.pattern)
     contact_consent: bool = False
     traveler_id: uuid.UUID | None = None
     client: NewClientIn | None = None
@@ -270,6 +272,14 @@ async def post_trip(request: Request, caller: CallerDep, tenant_id: TenantDep, b
     keys = require_keys(request.app.state.keys)
     async with tenant_tx(pool, caller, tenant_id, action=Action.TRIP_EDIT) as ctx:
         return await member_trip.create_trip(ctx, Vault(keys, ctx), body.as_new_trip())
+
+
+@router.get("/trip-sources")
+async def get_trip_sources(request: Request, caller: CallerDep, tenant_id: TenantDep) -> dict[str, Any]:
+    """AA-1262: the choices of the New trip drawer, in order (the first is the default)."""
+    pool = await request_pool(request)
+    async with tenant_tx(pool, caller, tenant_id, action=Action.TRIP_EDIT) as ctx:
+        return {"sources": [s.out() for s in await trip_sources.for_agency(ctx.conn, ctx.tenant_id)]}
 
 
 @router.get("/trips/{trip_id}")

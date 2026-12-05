@@ -6,6 +6,9 @@
 - A known phone answers 409 ``duplicate_traveler`` with that client, and nothing is stored.
 - An existing (archived) client gets a second trip: unarchived, an internal note, the client's own profile token.
 - Another agency's client is not found (RLS).
+- Fix pass (crm-095): an administrator gives one agency its own source list through the settings registry
+  (``crm.intake.member_trip_sources``): that agency's trip takes its code, a code it removed is refused, a broken list
+  is refused by the registry, and another agency keeps the seeded default.
 
 Invented names only.
 """
@@ -18,10 +21,12 @@ import uuid
 import asyncpg
 import pytest
 
-from app.errors import Conflict, NotFound
-from app.intake import member_trip
+from app import platform_settings as ps
+from app.errors import Conflict, Invalid, NotFound, ServiceError
+from app.intake import member_trip, trip_sources
 from app.intake.member_trip import NewTrip
 from app.pipeline import BoardFilter, board
+from app.platform_settings import service as registry
 from app.tenancy import tenant_tx
 from app.travellers import service
 from app.vault import Vault
@@ -137,3 +142,42 @@ async def test_an_archived_client_gets_a_second_trip_and_another_agency_cannot(
                 ctx, Vault(keys, ctx), NewTrip(source="phone", contact_consent=True, traveler_id=traveler_id)
             )
     assert not await _owner_fetch(admin, other_tenant, "SELECT 1 AS ok FROM crm.trip")
+
+
+async def test_an_agency_own_source_list_from_the_settings_registry(
+    app_pool: asyncpg.Pool, admin: asyncpg.Connection
+) -> None:
+    keys = _keys()
+    tenant_id, [(owner, _)] = await _agency(app_pool, "owner")
+    other_tenant, [(other, _)] = await _agency(app_pool, "owner")
+    own = [
+        {"code": "trade_fair", "label": {"en": "Trade fair", "vi": "Hội chợ"}},
+        {"code": "phone", "channel": "phone"},
+    ]
+    reason = "zz an agency source list written by the integration test"
+    sub = "00000000-0000-4000-8000-0000000012c1"
+    ps.invalidate()
+    with pytest.raises(ServiceError) as err:  # the registry refuses a list that breaks the shape
+        await registry.propose(app_pool, ps.MEMBER_TRIP_SOURCES, value=[{"code": "website_form"}], reason=reason,
+                               staff_sub=sub, base_version=0, tenant_id=tenant_id, apply=True)  # fmt: skip
+    assert err.value.code == "out_of_bounds"
+    await registry.propose(app_pool, ps.MEMBER_TRIP_SOURCES, value=own, reason=reason, staff_sub=sub, base_version=0,
+                           tenant_id=tenant_id, apply=True)  # fmt: skip
+    ps.invalidate()
+    async with tenant_tx(app_pool, owner, tenant_id) as ctx:
+        assert [s.code for s in await trip_sources.for_agency(ctx.conn, tenant_id)] == ["trade_fair", "phone"]
+        out = await member_trip.create_trip(
+            ctx, Vault(keys, ctx), NewTrip(source=None, contact_consent=True, client_name="Ines Varga")
+        )
+    [trip] = await _owner_fetch(admin, tenant_id, "SELECT lead_source FROM crm.trip WHERE trip_id = $1",
+                                uuid.UUID(out["trip_id"]))  # fmt: skip
+    assert trip["lead_source"] == "trade_fair"  # none picked: the agency's first
+    with pytest.raises(Invalid) as refused:
+        async with tenant_tx(app_pool, owner, tenant_id) as ctx:
+            await member_trip.create_trip(
+                ctx, Vault(keys, ctx), NewTrip(source="whatsapp", contact_consent=True, client_name="Ines Varga")
+            )
+    assert refused.value.code == "invalid_source"
+    async with tenant_tx(app_pool, other, other_tenant) as ctx:  # another agency: the seeded default
+        assert await trip_sources.for_agency(ctx.conn, other_tenant) == trip_sources.default()
+    ps.invalidate()
