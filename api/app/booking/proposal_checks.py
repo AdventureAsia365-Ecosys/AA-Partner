@@ -1,13 +1,15 @@
 """When the Booking sync checks an agency's accepted proposals (S291, AA-838, C4.3 W48 finding 4).
 
 :meth:`app.booking.sync.BookingSync.proposal_sets` reads the agency's accepted builder versions that still need their
-AA lines (``proposal_lines.DUE_SQL``) and the confirms a paid deposit made due (``CONFIRM_DUE_SQL``). It ran for every
+AA lines (``proposal_lines.DUE_SQL``) and the confirms a paid deposit made due (``CONFIRM_DUE_SQL``), then (AA-1383)
+the version holds of closed trips and unanswered withdraws to release (``BookingSync.version_holds``). It ran for every
 agency on every minute run: about one ``DUE_SQL`` call a second on Dev, nearly always finding nothing.
 
 The step is event driven now:
 
 - a **nudge run** (payload ``tenant_id``: an accept, a paid deposit, a claim extension, a re-hold queue one,
-  :func:`app.booking.proposal_lines.nudge`) always checks;
+  :func:`app.booking.proposal_lines.nudge`; a Lost or cancel of a trip whose sent version holds queues one after the
+  Undo window, :func:`app.booking.aa_lines.close_trip`) always checks;
 - the **minute run** of every agency checks an agency only when its last check left work (a set was due, a confirm
   was queued or failed, Booking gave no answer, the check raised) or ``crm.jobs.booking_proposal_check_every_s``
   seconds (default 300) have passed since its last clean check: the backstop for a nudge that never ran.
@@ -30,13 +32,14 @@ import asyncpg
 from app import platform_settings as ps
 
 # The counters of the step that mean "work was due or is left": every due set moves one proposal_lines_* counter
-# (written, retry, refused, error), and a confirm queued or failed has requests to follow.
-WORK_PREFIX = "proposal_lines_"
+# (written, retry, refused, error), a confirm queued or failed has requests to follow, and a version hold released,
+# retried or failed (AA-1383, ``BookingSync.version_holds``) may have more behind it.
+WORK_PREFIXES = ("proposal_lines_", "version_hold_")
 WORK_KEYS = ("confirms_queued", "confirms_error")
 
 
 def work_done(counts: Counter[str]) -> int:
-    return sum(v for k, v in counts.items() if k.startswith(WORK_PREFIX) or k in WORK_KEYS)
+    return sum(v for k, v in counts.items() if k.startswith(WORK_PREFIXES) or k in WORK_KEYS)
 
 
 @dataclass

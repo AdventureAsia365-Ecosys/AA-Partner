@@ -12,7 +12,8 @@ stays read-only for members (card R): they never type its title, price or status
   agent; the assistant gets 403 ``role_forbidden``).
 - :func:`close_trip`: Lost or a cancelled trip releases its AA holds (queued after the stage Undo window; Undo cancels
   them, :func:`undo_close`) and holds the requests still waiting back by the same window (an Undo leaves them to run;
-  otherwise the sync drops them).
+  otherwise the sync drops them). AA-1383: the hold of its sent version goes back the same way (the Booking sync
+  releases it once the trip is still closed past the window; an Undo leaves it).
 """
 
 from __future__ import annotations
@@ -80,6 +81,13 @@ SELECT count(*) FILTER (WHERE l.aa_sub_status = 'held') AS held,
        count(*) FILTER (WHERE l.bk_booking_id IS NOT NULL AND l.status <> 'cancelled') AS booked
   FROM crm.booking_line l
  WHERE l.trip_id = $1 AND l.supplier_kind = 'aa' AND l.deleted_at IS NULL
+"""
+# AA-1383: the trip's sent version still holds at Booking (its hold is released by the Booking sync once the trip is
+# past the Undo window, app.booking.sync.BookingSync.version_holds); the time the trip entered its stage keys the nudge.
+VERSION_HOLD_SQL = """
+SELECT extract(epoch FROM t.stage_entered_at)::bigint FROM crm.trip t
+ WHERE t.trip_id = $1 AND EXISTS (SELECT 1 FROM crm.proposal p WHERE p.trip_id = t.trip_id AND p.status = 'sent'
+                                     AND p.hold_id IS NOT NULL AND p.deleted_at IS NULL)
 """
 UNDO_CLOSE_SQL = """
 UPDATE crm.aa_request SET status = 'cancelled', finished_at = now(), result_code = 'undone'
@@ -284,7 +292,9 @@ async def close_effects(ctx: AnyContext, trip_id: uuid.UUID) -> dict[str, int]:
 async def close_trip(ctx: AnyContext, trip_id: uuid.UUID) -> int:
     """Lost or cancelled: hold the waiting requests back and queue one release per line Booking has not booked, all
     sent after :data:`RELEASE_DELAY_S` (so a stage Undo cancels the releases first and the other requests then run as
-    asked; without an Undo the sync drops them, ``trip_closed``). Returns the releases queued."""
+    asked; without an Undo the sync drops them, ``trip_closed``). AA-1383: a sent version that still holds gets a
+    Booking sync run after the same delay, which releases its hold only if the trip is still closed (an Undo leaves
+    it). Returns the line releases queued."""
     await ctx.conn.execute(CLOSE_DEFER_SQL, trip_id, RELEASE_DELAY_S)
     queued = 0
     for row in await ctx.conn.fetch(CLOSE_LINES_SQL, trip_id):
@@ -292,6 +302,17 @@ async def close_trip(ctx: AnyContext, trip_id: uuid.UUID) -> int:
         if request_id is not None:
             queued += 1
             await nudge(ctx, request_id, delay_s=RELEASE_DELAY_S + 1)
+    entered = await ctx.conn.fetchval(VERSION_HOLD_SQL, trip_id)
+    if entered is not None:  # AA-1383: the sent version's hold goes back after the window too (an Undo keeps it)
+        await queue.enqueue(
+            ctx.conn,
+            BOOKING_SYNC,
+            {"tenant_id": str(ctx.tenant_id)},
+            idempotency_key=f"{BOOKING_SYNC}:version-hold:{trip_id}:{entered}",
+            delay_seconds=RELEASE_DELAY_S + 1,
+            max_attempts=NUDGE_ATTEMPTS,
+            created_by=getattr(ctx, "actor", None) or f"member:{getattr(ctx, 'member_id', '')}",
+        )
     return queued
 
 
