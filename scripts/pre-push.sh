@@ -499,7 +499,13 @@ kit_check() {
   base_file="$(mktemp)"; base_list="$(mktemp)"
   if git -C "$REPO_ROOT" show "$BASE:$app/eslint-suppressions.json" >"$base_file" 2>/dev/null \
     && git -C "$REPO_ROOT" ls-tree -r --name-only "$BASE" -- "$app/" | sed "s#^$app/##" >"$base_list"; then
-    cmds+=("node app/_kit/core/check-kit-copy.mjs --suppressions $base_file eslint-suppressions.json --base-files $base_list")
+    # AA-1201: like CI, a rule this change switches on (scripts/kit-new-rules.mjs, needs node_modules) may freeze its
+    # existing violations once; without node_modules or on its failure every rule must shrink (fails closed, as CI).
+    local new_rules=""
+    if [[ -d "$REPO_ROOT/$app/node_modules/eslint" && -f "$REPO_ROOT/$app/scripts/kit-new-rules.mjs" ]]; then
+      new_rules="$(cd "$REPO_ROOT/$app" && node scripts/kit-new-rules.mjs "$BASE" 2>/dev/null)" || new_rules=""
+    fi
+    cmds+=("node app/_kit/core/check-kit-copy.mjs --suppressions $base_file eslint-suppressions.json --base-files $base_list${new_rules:+ --new-rules $new_rules}")
   fi
   local joined; joined="$(printf '%s && ' "${cmds[@]}")"; joined="${joined% && }"
   run_step "$id" "$app" "ci.yml / $job / Kit core integrity + Suppressions do not grow + No inline disable" \
