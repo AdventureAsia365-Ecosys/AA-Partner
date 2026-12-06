@@ -29,6 +29,8 @@ Slice of AA-1201 (S300 UI/UX audit M1 / M15). The kit core (tokens, the two scal
 - `web/eslint.config.mjs`, `web/eslint-suppressions.json`, `web/scripts/kit-new-rules.mjs` (new),
   `web/tests/aa1201ScaleRules.test.ts` (new: the config, a bad and a good page, `newRules`).
 - `e2e/visual/axe.ts` (new), `e2e/visual/visual.spec.ts`, `e2e/visual/axe-baseline.json` (new), `e2e/package.json`.
+- `scripts/pre-push.sh` (`kit_check`): passes the same `--new-rules` as CI, so the hook does not block what CI accepts
+  (no node_modules or a failure = no allowance, fails closed).
 - `.github/workflows/ci.yml` (`--new-rules`, the shrink step in Lint), `.github/workflows/visual.yml` (the gate step in
   both jobs, the axe records in both artifacts).
 
