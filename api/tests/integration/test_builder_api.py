@@ -439,6 +439,22 @@ async def test_a_sold_out_aa_alternative_with_an_expired_quote_never_blocks_publ
     assert out["status"] == "published"
 
 
+async def test_the_builder_read_says_when_aa_priced_the_versions_hold_again(app_pool: asyncpg.Pool) -> None:
+    """AA-1362 (S306 rehearsal, check notice-builder): the builder page of a sent version showed its first quote with
+    no notice. The builder read now carries ``hold_final_status`` (crm-094), which the header's notice reads; the
+    final quote event sets it (app.booking.final_quote.MARK_PROPOSAL_SQL), here set the same way."""
+    s = await _setup(app_pool)
+    v = await _publishable(app_pool, s)
+    assert v["hold_final_status"] is None
+    out = await _as(app_pool, s, "agent", builder.publish, _pid(v), v["edit_seq"], acknowledge_selection_seq=None)
+    assert out["status"] == "published" and out["hold_final_status"] is None
+    async with tenant_tx(app_pool, s["who"]["agent"], s["tenant"]) as ctx:
+        await ctx.conn.execute("UPDATE crm.proposal SET hold_final_status = 'applied' WHERE proposal_id = $1", _pid(v))
+    for role in ("agent", "assistant"):  # a status only: no amount, so the assistant reads it too
+        seen = await _as(app_pool, s, role, builder.view, _pid(v))
+        assert seen["status"] == "published" and seen["hold_final_status"] == "applied"
+
+
 async def test_a_full_deposit_with_a_balance_date_is_a_check_not_a_500(app_pool: asyncpg.Pool) -> None:
     s = await _setup(app_pool)
     v = await _publishable(app_pool, s)  # has a balance date

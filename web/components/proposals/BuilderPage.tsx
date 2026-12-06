@@ -14,6 +14,7 @@ import { Badge, Button, K, useHydrated, LinkButton, Pressable } from "@/app/_kit
 import { DateInput } from "@/components/DateInput";
 import { Panel } from "@/components/PageTitle";
 import { BeforeYouGoPanel } from "@/components/proposals/BeforeYouGoPanel";
+import { BuilderAaFinal } from "@/components/proposals/BuilderAaFinal";
 import { InclusionsPanel } from "@/components/proposals/InclusionsPanel";
 import { BuilderAaDrawer, type Supplier } from "@/components/proposals/BuilderAaDrawer";
 import { BuilderMap } from "@/components/proposals/BuilderMap";
@@ -420,6 +421,14 @@ export function BuilderPage({
           <span>{fmt(tr("builder.totals.payOnArrival"), { amount: money(view.totals.pay_on_arrival_total) })}</span>
           <span>{fmt(tr("builder.totals.deposit"), { amount: money(view.totals.deposit) })}</span>
           <span style={{ color: K.muted }}>{view.currency}</span>
+          {/* AA-1362 (S306 rehearsal): a sent version whose AA hold AA priced again says so here too, not only on the
+              trip's builder row: the net and margin above are the version's first quote. */}
+          <BuilderAaFinal
+            p={{ proposal_id: view.proposal_id, status: view.status, hold_final_status: view.hold_final_status ?? null, currency: view.currency }}
+            closed={view.trip_stage === "cancelled"}
+            tr={tr}
+            locale={locale}
+          />
         </p>
         {(view.checks.blocking.length > 0 || view.checks.warnings.length > 0) && (
           <ul style={{ margin: "8px 0 0", padding: 0, listStyle: "none", display: "flex", gap: 6, flexWrap: "wrap" }} data-testid="builder-checks">

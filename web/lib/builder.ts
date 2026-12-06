@@ -119,6 +119,8 @@ export interface BuilderView {
   intro: string;
   price_hash: string | null;
   published_at: string | null;
+  /** AA-1359 / AA-1362: "applied" when AA priced this version's hold again from its suppliers' confirmed nets. */
+  hold_final_status?: "applied" | null;
   based_on: { proposal_id: string; version: number; status: string; client_picks_since_copy: number; selection_seq: number } | null;
   days: BuilderDay[];
   rules: { option_rule_id: string; kind: "requires" | "excludes"; option_id: string; target_option_id: string }[];

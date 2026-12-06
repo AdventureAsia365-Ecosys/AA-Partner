@@ -5,7 +5,8 @@
 // the agency: "AA updated the price of the client's AA items after the supplier confirmed: +50.00 USD (first quote
 // 500.00 USD, now 550.00 USD). Review your client price." The amounts are read live (GET /proposals/{id}/aa-final-quote:
 // B2B amounts, stripped for the assistant, who sees the sentence without them). The agency decides what to do (S305: no
-// free-cancel right; a cancellation follows AA's normal terms).
+// free-cancel right; a cancellation follows AA's normal terms). AA-1362 (S306 rehearsal): the builder page's header shows
+// the same notice (BuilderPage), so the agent reviewing the client price in the builder sees it too.
 import { useEffect, useState } from "react";
 import { K } from "@/app/_kit";
 import { bffSend } from "@/lib/bffClient";
@@ -21,8 +22,11 @@ export type FinalView = {
   currency: string | null;
 };
 
+/** What the notice reads of a version: the trip's Proposal tab row passes its Proposal, the builder header its view. */
+export type RepricedVersion = Pick<Proposal, "proposal_id" | "status" | "hold_final_status" | "currency">;
+
 /** A version still open to the client whose AA hold AA priced again (pure). */
-export function repriced(p: Proposal): boolean {
+export function repriced(p: Pick<RepricedVersion, "status" | "hold_final_status">): boolean {
   return (p.status === "published" || p.status === "sent") && p.hold_final_status === "applied";
 }
 
@@ -49,7 +53,7 @@ export function BuilderAaFinal({
   tr,
   locale,
 }: {
-  p: Proposal;
+  p: RepricedVersion;
   /** The trip is cancelled or being cancelled: nothing to tell. */
   closed: boolean;
   tr: (key: string) => string;
@@ -73,7 +77,7 @@ export function BuilderAaFinal({
   const money = amounts(view, p.currency, locale);
   const tone = view?.direction === "higher" ? K.amber : K.muted;
   return (
-    <span data-testid="builder-aa-final" data-state={view?.direction ?? "applied"} style={{ color: tone, fontSize: 12.5 }}>
+    <span data-testid="builder-aa-final" data-state={view?.direction ?? "applied"} style={{ color: tone, fontSize: 12.5, flexBasis: "100%" }}>
       {money ? fmt(tr("builder.aaFinal.changed"), money) : tr("builder.aaFinal.updated")}
     </span>
   );

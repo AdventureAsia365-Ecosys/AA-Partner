@@ -97,7 +97,8 @@ PROPOSAL_SQL = """
 SELECT p.proposal_id, p.trip_id, p.version, p.status, p.kind, p.body_enc, p.currency, p.total_amount,
        p.deposit_amount, p.balance_due_on, p.terms_doc_id, p.price_hash, p.price_visibility, p.room_config,
        p.deposit_pct, p.starts_on, p.edit_seq, p.selection_seq, p.based_on_proposal_id, p.based_on_selection_seq,
-       p.published_at, p.sent_at, p.created_at, p.updated_at, p.cancellation_policy_id, t.stage AS trip_stage,
+       p.published_at, p.sent_at, p.created_at, p.updated_at, p.cancellation_policy_id, p.hold_final_status,
+       t.stage AS trip_stage,
        t.party_adults,
        t.party_child_ages, t.party_type, t.destinations, d.status AS terms_status
   FROM crm.proposal p JOIN crm.trip t ON t.trip_id = p.trip_id AND t.deleted_at IS NULL
@@ -604,6 +605,9 @@ async def view(ctx: TenantContext, vault: Vault, proposal_id: uuid.UUID, *, audi
         "intro": body,
         "price_hash": bytes(row["price_hash"]).hex() if row["price_hash"] else None,
         "published_at": _iso(row["published_at"]),
+        # AA-1362 (S306 rehearsal): AA priced this version's hold again from its suppliers' confirmed nets (crm-094);
+        # the builder header tells the agency, as the trip's builder row does (the amounts are read live).
+        "hold_final_status": row.get("hold_final_status"),
         "based_on": base,
         "days": await day_map_points(ctx, proposal_id, days),  # AA-948: each day's map points (CRM-20)
         "rules": [
