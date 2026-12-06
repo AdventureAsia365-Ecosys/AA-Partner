@@ -15,6 +15,7 @@ import pytest
 
 from app.booking import contract, proposal_lines, sync
 from app.booking.sync import BookingSync
+from app.proposals import holds
 from tests.aa_fakes import FakeBooking, booking_client
 from tests.unit.slice_fakes import TENANT, fake_tx, system_ctx
 
@@ -166,6 +167,10 @@ async def test_one_broken_proposal_does_not_stop_the_agency(monkeypatch: pytest.
     async def invoice_holds(*_a: Any, **_k: Any) -> None:
         reached.append("invoices")
 
+    async def no_version_holds(*_a: Any) -> list[Any]:
+        return []  # AA-1383: the version holds step (tests/unit/test_aa1383_withdraw_release.py) finds none here
+
+    monkeypatch.setattr(holds, "parked_due", no_version_holds)
     monkeypatch.setattr(ctx.conn, "fetch", no_requests, raising=False)
     monkeypatch.setattr(BookingSync, "pull_feed", feed)
     monkeypatch.setattr(BookingSync, "invoice_holds", invoice_holds)

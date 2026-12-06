@@ -27,6 +27,12 @@ act on the whole Booking hold, so :func:`apply` writes them on **every** line of
 id in the trip), not only on the line the request names; a refused confirm reads ``failed`` (or ``expired`` /
 ``sold_out`` / ``not_served``) with Booking's code and opens an urgent task; the trip's stage never moves back.
 
+**Version holds** (AA-1383, :meth:`BookingSync.version_holds`, at the end of the same step): the Booking hold of a sent
+version whose trip ended (Lost or cancelled past the stage Undo window, or with a cancellation) is parked and released,
+and so is a withdrawn version's hold whose release got no answer; Booking then withdraws the supplier requests only that
+hold needed (no reminders to the DMC for a dead hold). An Undo inside the window leaves the trip open: nothing is
+released.
+
 A quote / requote / hold / refresh whose trip is Lost or cancelled, or has a pending cancellation (AA-957), is dropped
 (``trip_closed``) without calling Booking (the Lost move held it back by the Undo window first, so an Undo leaves it
 to run); a hold that lands for such a trip is given back at once. When Booking gives no answer at all
@@ -68,6 +74,7 @@ import asyncpg
 from app import cancellation, stages, tenant_status
 from app.audit_export import registry
 from app.booking import contract, data_filter, final_quote, proposal_checks, proposal_lines, rehold, supplier_status
+from app.booking.aa_lines import RELEASE_DELAY_S
 from app.booking.client import BookingClient, BookingRefusal, BookingUnavailable
 from app.booking.incidents import TASK_SQL, apply_incident
 from app.errors import Forbidden, NotFound
@@ -75,6 +82,7 @@ from app.jobs.queue import Job
 from app.ledger import fx
 from app.ops_release import service as ops_release
 from app.payments import claims
+from app.proposals import holds
 from app.tenancy import SystemContext, system_tx
 from app.travel_ops import departures
 
@@ -831,6 +839,38 @@ class BookingSync:
         except Exception as exc:  # noqa: BLE001 — the hand-asked requests and the feed still run
             counts["confirms_error"] += 1
             log.error("crm_proposal_confirms_failed tenant_id=%s error_class=%s", tenant_id, type(exc).__name__)
+        return await self.version_holds(pool, tenant_id, counts)
+
+    async def version_holds(self, pool: asyncpg.Pool, tenant_id: uuid.UUID, counts: Counter[str]) -> str | None:
+        """AA-1383 (fix round): the Booking holds of sent versions whose trip ended (Lost or cancelled past the stage
+        Undo window, :data:`RELEASE_DELAY_S`) and of withdrawn versions whose release got no
+        answer are released (``DELETE /holds/{id}`` outside any transaction), so Booking withdraws the supplier
+        requests only those holds needed and the DMC is not reminded for a dead hold. A refusal (gone, expired,
+        confirmed) counts as released. Returns an outage class when Booking gave no answer (the run stops asking)."""
+        client = self.client
+        assert client is not None  # noqa: S101 — __call__ returns early without a client
+        try:
+            async with system_tx(pool, tenant_id, actor=ACTOR) as ctx:
+                due = await holds.parked_due(ctx, RELEASE_DELAY_S, MAX_REQUESTS)
+        except (Forbidden, NotFound):
+            raise
+        except Exception as exc:  # noqa: BLE001 — the hand-asked requests and the feed still run
+            counts["version_hold_error"] += 1
+            log.error("crm_version_holds_failed tenant_id=%s error_class=%s", tenant_id, type(exc).__name__)
+            return None
+        for proposal_id, hold_id in due:
+            try:
+                await client.release(tenant_id, hold_id)
+            except BookingRefusal:
+                pass  # gone, expired or confirmed: nothing left to release
+            except BookingUnavailable as exc:
+                counts["version_hold_retry"] += 1
+                if exc.error_class in OUTAGE_CLASSES:
+                    return exc.error_class
+                continue
+            async with system_tx(pool, tenant_id, actor=ACTOR) as ctx:
+                await ctx.conn.execute(holds.RELEASED_SQL, proposal_id, hold_id)
+            counts["version_hold_released"] += 1
         return None
 
     async def invoice_holds(self, pool: asyncpg.Pool, tenant_id: uuid.UUID, counts: Counter[str]) -> str | None:

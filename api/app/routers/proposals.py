@@ -8,7 +8,8 @@ Route                                           What                            
 ``POST /trips/{id}/proposals``                  draft a new version (text + sell amounts)        every role
 ``PATCH /proposals/{id}``                       edit a draft                                     every role
 ``POST /proposals/{id}/send``                   send (price hash, signed link once)              owner, agent
-``POST /proposals/{id}/withdraw``               withdraw a draft or a sent version               owner, agent
+``POST /proposals/{id}/withdraw``               withdraw a draft or a sent version (AA-1383:     owner, agent
+                                                then its Booking hold is released)
 ``POST /proposals/{id}/reissue-link``           AA-950: revoke the client's link, send a new one owner, agent
 ``GET  /proposals/{id}/client-activity``        AA-950: viewed, hold, choices (R19), events      every role
 ``GET  /bell``                                  AA-950: my unseen events, bundled                every role
@@ -46,7 +47,7 @@ from app.db import request_pool
 from app.permissions import Action, require
 from app.pipeline import trip_owner
 from app.portal import access
-from app.proposals import agreements, events, service
+from app.proposals import agreements, events, holds, service
 from app.routers.agency import tenant_header
 from app.tenancy import tenant_tx
 from app.vault import Vault
@@ -204,7 +205,14 @@ async def post_proposal_withdraw(
 ) -> dict[str, Any]:
     pool = await request_pool(request)
     async with tenant_tx(pool, caller, tenant_id, action=Action.PROPOSAL_PUBLISH) as ctx:
-        return await service.withdraw(ctx, proposal_id)
+        out = await service.withdraw(ctx, proposal_id)
+    # AA-1383: the version's Booking hold is released after the commit (best effort; else it runs out at Booking).
+    hold_id = out.pop(service.RELEASE_KEY, None)
+    booking = getattr(request.app.state, "booking_client", None)
+    if hold_id and await holds.release_withdrawn(booking, tenant_id, hold_id):
+        async with tenant_tx(pool, caller, tenant_id, action=Action.PROPOSAL_PUBLISH) as ctx:
+            await ctx.conn.execute(holds.RELEASED_SQL, proposal_id, hold_id)
+    return out
 
 
 @router.post("/schedule/{schedule_id}/mark-paid")

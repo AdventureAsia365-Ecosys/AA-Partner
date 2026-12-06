@@ -98,6 +98,44 @@ UPDATE crm.proposal SET hold_release_id = hold_id, hold_id = NULL, hold_quote_id
  WHERE proposal_id = $1 AND hold_id = $2
 """
 RELEASED_SQL = "UPDATE crm.proposal SET hold_release_id = NULL WHERE proposal_id = $1 AND hold_release_id = $2"
+# AA-1383: a withdrawn version parks its hold (as PARK_SQL) for :func:`release_withdrawn` after the commit; returns it.
+WITHDRAW_SQL = """
+UPDATE crm.proposal SET status = 'withdrawn', hold_release_id = coalesce(hold_id, hold_release_id), hold_id = NULL,
+       hold_quote_id = NULL, hold_expires_at = NULL, hold_selection_sha256 = NULL, hold_placed_at = NULL
+ WHERE proposal_id = $1
+RETURNING hold_release_id
+"""
+# AA-1383 (fix round): a trip that ended (Lost or cancelled more than $1 seconds ago, so past the stage Undo window,
+# or with a cancellation) gives its sent version's hold back too, not only its AA lines' holds: the Booking sync parks
+# it here (as PARK_SQL), then releases it (:func:`parked_due`, ``BookingSync.version_holds``). An Undo inside the
+# window leaves the trip open, so nothing is parked. ``$2`` = at most this many a run. Only a sent version holds
+# (REMEMBER_SQL).
+PARK_CLOSED_SQL = """
+UPDATE crm.proposal p SET hold_release_id = p.hold_id, hold_id = NULL, hold_quote_id = NULL, hold_expires_at = NULL,
+       hold_selection_sha256 = NULL, hold_placed_at = NULL
+ WHERE p.proposal_id IN (
+        SELECT q.proposal_id FROM crm.proposal q JOIN crm.trip t ON t.trip_id = q.trip_id
+         WHERE q.status = 'sent' AND q.hold_id IS NOT NULL AND q.deleted_at IS NULL
+           AND ((t.stage IN ('lost', 'cancelled') AND t.stage_entered_at <= now() - make_interval(secs => $1))
+                OR EXISTS (SELECT 1 FROM crm.trip_cancellation x WHERE x.trip_id = t.trip_id))
+         ORDER BY q.proposal_id
+         LIMIT $2
+           FOR UPDATE OF q SKIP LOCKED)
+RETURNING p.proposal_id
+"""
+# The parked holds the sync releases: a withdrawn version's (its release got no answer) and a closed trip's version's
+# (the same closed rule as above; a sent version of an open trip is left to its client page, which releases it first).
+PARKED_DUE_SQL = """
+SELECT p.proposal_id, p.hold_release_id
+  FROM crm.proposal p JOIN crm.trip t ON t.trip_id = p.trip_id
+ WHERE p.hold_release_id IS NOT NULL AND p.deleted_at IS NULL
+   AND (p.status = 'withdrawn'
+        OR (p.status = 'sent'
+            AND ((t.stage IN ('lost', 'cancelled') AND t.stage_entered_at <= now() - make_interval(secs => $1))
+                 OR EXISTS (SELECT 1 FROM crm.trip_cancellation x WHERE x.trip_id = t.trip_id))))
+ ORDER BY p.proposal_id
+ LIMIT $2
+"""
 SOLD_OUT_SQL = """
 UPDATE crm.option SET availability = 'sold_out', availability_checked_at = now()
  WHERE option_id = ANY($1::uuid[]) AND availability <> 'sold_out'
@@ -331,6 +369,33 @@ async def place(client: BookingClient, tenant_id: uuid.UUID, p: Plan, remember: 
     placed = await _post(client, tenant_id, body, p.idempotency_key, released, first.quote_id)
     placed.availability = answers(lines, placed.hold)
     return placed
+
+
+async def release_withdrawn(client: BookingClient | None, tenant_id: uuid.UUID, hold_id: str) -> bool:
+    """AA-1383: release the Booking hold of a version the agency withdrew (after the withdraw committed, no connection
+    held while Booking answers), so Booking withdraws the supplier requests only that hold needed and the DMC is not
+    reminded for it. True when Booking no longer holds it (released now, or already gone, expired or confirmed): the
+    caller then clears ``hold_release_id`` (:data:`RELEASED_SQL`). False without a Booking client or an answer: the
+    hold stays parked and runs out at Booking (whose expiry ends the requests the same way)."""
+    if client is None:
+        return False
+    try:
+        await client.release(tenant_id, hold_id)
+    except BookingRefusal:
+        return True  # gone, expired or confirmed: nothing to release
+    except BookingUnavailable:
+        return False
+    return True
+
+
+async def parked_due(ctx: AnyContext, closed_after_s: int, limit: int) -> list[tuple[uuid.UUID, str]]:
+    """AA-1383 (fix round): park the holds of the sent versions of the agency's closed trips (:data:`PARK_CLOSED_SQL`),
+    then the parked holds the Booking sync releases now (:data:`PARKED_DUE_SQL`): ``(proposal_id, hold_id)``. The
+    caller releases each with no connection held and clears it (:data:`RELEASED_SQL`) once Booking no longer holds it;
+    one without an answer stays parked for the next run."""
+    await ctx.conn.fetch(PARK_CLOSED_SQL, closed_after_s, limit)
+    rows = await ctx.conn.fetch(PARKED_DUE_SQL, closed_after_s, limit)
+    return [(r["proposal_id"], r["hold_release_id"]) for r in rows]
 
 
 def aa_answer(line: contract.QuoteLine, held_as: str | None) -> str | None:

@@ -8,7 +8,7 @@ M7 manual, F6; A-05 / A-10 thin). Routes in :mod:`app.routers.proposals`; the cl
 - **Send** (``PROPOSAL_PUBLISH``, owner / agent): the trip must be at Proposal (409 ``trip_not_in_proposal``); the
   terms version must be published; ``price_hash`` is fixed; an earlier sent version is superseded (its link revoked);
   a signed link (purpose ``proposal``, 14 days) for the lead goes through the dispatcher and its path is returned once
-  ("Copy link"). **Withdraw** a draft or a sent version.
+  ("Copy link"). **Withdraw** a draft or a sent version (AA-1383: then its Booking hold is released).
 - **Mark paid** (``PAYMENT_MARK_RECEIVED``, owner / agent): one ``crm.payment`` row, the schedule row paid, a
   ``trip_commitment`` (kind ``payment``, succeeded: the delete block). A paid deposit of the accepted proposal moves a
   trip at Proposal to Booked (reason ``deposit_paid``) and invites every traveller to the portal (F6.6).
@@ -40,6 +40,7 @@ from app.dispatch import queue as dispatch
 from app.errors import Conflict, Invalid, NotFound
 from app.esign import terms as esign_terms
 from app.portal import access, progress
+from app.proposals import holds
 from app.tenancy import AnyContext, TenantContext
 from app.vault import Vault
 
@@ -106,9 +107,9 @@ SEND_SQL = """
 UPDATE crm.proposal SET status = 'sent', price_hash = $2, sent_at = now(), link_id = $3 WHERE proposal_id = $1
 RETURNING sent_at
 """
-WITHDRAW_SQL = "UPDATE crm.proposal SET status = 'withdrawn' WHERE proposal_id = $1"
 # AA-950 (CRM-21b)
 REUSE_MIN_DAYS = 3
+RELEASE_KEY = "release_hold_id"  # AA-1383: internal, the router pops it and releases the hold after the commit
 LINK_SQL = "SELECT link_id, traveler_id, status, expires_at FROM crm.client_link WHERE link_id = $1"
 SEND_BUILDER_SQL = """
 UPDATE crm.proposal SET status = 'sent', sent_at = now(), link_id = $2 WHERE proposal_id = $1 RETURNING sent_at
@@ -657,11 +658,11 @@ async def withdraw(ctx: TenantContext, proposal_id: uuid.UUID) -> dict[str, Any]
         raise NotFound("proposal_not_found")
     if row["status"] not in ("draft", "published", "sent"):
         raise Conflict("proposal_not_open", "an accepted, superseded or withdrawn version stays as it is")
-    await ctx.conn.execute(WITHDRAW_SQL, proposal_id)
+    release = await ctx.conn.fetchval(holds.WITHDRAW_SQL, proposal_id)  # AA-1383: the hold to release, if any
     if row["link_id"] is not None:
         await ctx.conn.execute(REVOKE_LINK_SQL, row["link_id"])
     ctx.audit("proposal_withdraw", "allowed", "proposal", str(proposal_id))
-    return {"proposal_id": str(proposal_id), "status": "withdrawn"}
+    return {"proposal_id": str(proposal_id), "status": "withdrawn", **({RELEASE_KEY: release} if release else {})}
 
 
 async def mark_paid(
