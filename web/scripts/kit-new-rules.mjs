@@ -30,17 +30,28 @@ const on = (entry) => {
   return sev === 2 || sev === 1 || sev === "error" || sev === "warn";
 };
 
-/** Rules switched on at the head and off at the base for every file that lists them in `supp` ({file: {rule: …}}). */
-export async function newRules(supp, headCfg, baseCfg) {
+/** The files that list each rule in `supp` ({file: {rule: …}}). */
+function filesByRule(supp) {
   const byRule = {};
   for (const [file, rules] of Object.entries(supp)) for (const rule of Object.keys(rules)) (byRule[rule] ??= []).push(file);
+  return byRule;
+}
+
+/** Is `rule` on at the head and off at the base for `file`? */
+async function switchedOn(rule, file, headCfg, baseCfg) {
+  const head = (await headCfg(file))?.rules?.[rule];
+  const base = (await baseCfg(file))?.rules?.[rule];
+  return Boolean(head) && on(head) && !(base && on(base));
+}
+
+/** Rules switched on at the head and off at the base for every file that lists them in `supp` ({file: {rule: …}}).
+ *  (Split in three small functions for the code-health complexity limit; same result as the CIS original.) */
+export async function newRules(supp, headCfg, baseCfg) {
   const out = [];
-  for (const [rule, files] of Object.entries(byRule)) {
+  for (const [rule, files] of Object.entries(filesByRule(supp))) {
     let fresh = true;
     for (const file of files) {
-      const head = (await headCfg(file))?.rules?.[rule];
-      const base = (await baseCfg(file))?.rules?.[rule];
-      if (!head || !on(head) || (base && on(base))) { fresh = false; break; }
+      if (!(await switchedOn(rule, file, headCfg, baseCfg))) { fresh = false; break; }
     }
     if (fresh) out.push(rule);
   }
