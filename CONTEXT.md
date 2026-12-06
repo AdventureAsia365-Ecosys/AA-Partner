@@ -2783,6 +2783,13 @@ activity), routes in `app/routers/client_pages.py` and `app/routers/proposals.py
   answers sold out -> marked sold out, the pick dropped, 409 `option_sold_out` with the fresh page (card E); a choice
   that then breaks an agency rule is neither held nor accepted (409 `option_conflict`). Booking down -> 503, one bell
   an hour.
+- **Withdraw releases the hold** (AA-1383, the B2B pipeline rehearsal of 06/12/2026): `POST /proposals/{id}/withdraw`
+  moves the version's hold to `hold_release_id` in the same update, then, after the commit (no connection held while
+  Booking answers), `DELETE /holds/{id}` at Booking and `hold_release_id` cleared once Booking no longer holds it
+  (released, or already gone / expired / confirmed). Booking then withdraws the supplier requests only that hold needed
+  (no more reminders to the DMC). No answer or no Booking client: the hold stays parked and runs out at Booking, whose
+  expiry ends the requests the same way. A trip marked Lost releases its AA lines' holds (below), not a sent version's
+  hold: withdraw the version first, or its hold runs out.
 - **Accept**: price hash, terms, rooms confirmed (Fix B10), `selection_hash` (409 `choice_changed`), the agency's rules
   (409 `option_conflict`), no hold request of the version in flight (409 `hold_in_progress`: another screen may be
   releasing the hold this page shows; `hold_required` when that request lost its answer), a live hold over

@@ -98,6 +98,13 @@ UPDATE crm.proposal SET hold_release_id = hold_id, hold_id = NULL, hold_quote_id
  WHERE proposal_id = $1 AND hold_id = $2
 """
 RELEASED_SQL = "UPDATE crm.proposal SET hold_release_id = NULL WHERE proposal_id = $1 AND hold_release_id = $2"
+# AA-1383: a withdrawn version parks its hold (as PARK_SQL) for :func:`release_withdrawn` after the commit; returns it.
+WITHDRAW_SQL = """
+UPDATE crm.proposal SET status = 'withdrawn', hold_release_id = coalesce(hold_id, hold_release_id), hold_id = NULL,
+       hold_quote_id = NULL, hold_expires_at = NULL, hold_selection_sha256 = NULL, hold_placed_at = NULL
+ WHERE proposal_id = $1
+RETURNING hold_release_id
+"""
 SOLD_OUT_SQL = """
 UPDATE crm.option SET availability = 'sold_out', availability_checked_at = now()
  WHERE option_id = ANY($1::uuid[]) AND availability <> 'sold_out'
@@ -331,6 +338,23 @@ async def place(client: BookingClient, tenant_id: uuid.UUID, p: Plan, remember: 
     placed = await _post(client, tenant_id, body, p.idempotency_key, released, first.quote_id)
     placed.availability = answers(lines, placed.hold)
     return placed
+
+
+async def release_withdrawn(client: BookingClient | None, tenant_id: uuid.UUID, hold_id: str) -> bool:
+    """AA-1383: release the Booking hold of a version the agency withdrew (after the withdraw committed, no connection
+    held while Booking answers), so Booking withdraws the supplier requests only that hold needed and the DMC is not
+    reminded for it. True when Booking no longer holds it (released now, or already gone, expired or confirmed): the
+    caller then clears ``hold_release_id`` (:data:`RELEASED_SQL`). False without a Booking client or an answer: the
+    hold stays parked and runs out at Booking (whose expiry ends the requests the same way)."""
+    if client is None:
+        return False
+    try:
+        await client.release(tenant_id, hold_id)
+    except BookingRefusal:
+        return True  # gone, expired or confirmed: nothing to release
+    except BookingUnavailable:
+        return False
+    return True
 
 
 def aa_answer(line: contract.QuoteLine, held_as: str | None) -> str | None:
