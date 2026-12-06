@@ -123,7 +123,10 @@ def _row(conn: str, outcome: str, code: str | None = None) -> dict:
 
 def test_verdicts() -> None:
     assert fd.verdict(STEP0, [_row("conn_north", "ok")]) == ("pass", "conn_north")
-    assert fd.verdict(STEP0, [_row("conn_north", "refused", "access_denied"), _row(OWN, "ok")]) == ("moved", OWN)
+    # the expected hop refused at account level and the next hop answered in the same probe: the failover worked
+    assert fd.verdict(STEP0, [_row("conn_north", "refused", "access_denied"), _row(OWN, "ok")]) == ("refused", OWN)
+    assert fd.verdict(STEP0, [_row("conn_north", "error", None), _row(OWN, "ok")]) == ("moved", OWN)
+    assert fd.verdict(STEP0, [_row(OWN, "ok")]) == ("moved", OWN)
     assert fd.verdict(STEP0, [_row("conn_north", "refused", "access_denied")]) == ("refused", None)
     assert fd.verdict(STEP0, [_row("conn_north", "error", None)]) == ("fail", None)
     assert fd.verdict(STEP0, [_row("conn_north", "refused", "throttled")]) == ("fail", None)
@@ -165,10 +168,11 @@ def test_blockers() -> None:
         "steps": [STEP0, STEP1],
     }
     assert fd.blockers(ready) == []
-    worst = {**ready, "agency_ai_enabled": False, "provider": "stub", "agency_month_spent_usd": 5.0, "steps": [STEP0]}
+    assert fd.blockers({**ready, "steps": [STEP1]}) == []  # one reachable hop is drilled alone
+    worst = {**ready, "agency_ai_enabled": False, "provider": "stub", "agency_month_spent_usd": 5.0, "steps": []}
     found = " | ".join(fd.blockers(worst))
     assert "AI switch is off" in found and "stub" in found and "budget is used up" in found
-    assert "1 reachable hop(s)" in found
+    assert "no reachable hop" in found
 
 
 # ── the paid loop on fakes ──────────────────────────────────────────────────────────────────────────────────────
@@ -259,9 +263,20 @@ async def test_every_step_answers_from_its_hop(capsys) -> None:
 async def test_the_crm_answers_when_the_first_connection_refuses() -> None:
     runtime, _ = _runtime(refusing={"conn_north"})
     out = await fd.apply(runtime, [STEP0, STEP1], 1, 0.05, BOUNDS)
-    assert [r["verdict"] for r in out["results"]] == ["moved", "pass"]
+    # step 0: the first connection refuses at account level and the route answers from the next one in the same probe
+    # (refused: the failover the route exists for); step 1 drills past it (pass). The CRM answered: ok.
+    assert [r["verdict"] for r in out["results"]] == ["refused", "pass"]
     assert out["results"][0]["attempts"] == ["vendor.model-alpha@conn_north:refused", "vendor.model-beta@own_conn:ok"]
-    assert not out["ok"]  # a move is a finding: the first hop did not answer
+    assert out["ok"]
+
+
+def test_a_first_hop_that_fails_another_way_is_a_move_and_a_finding() -> None:
+    rows = [
+        {"connection_key": "conn_north", "outcome": "error", "refusal_code": None},
+        {"connection_key": OWN, "outcome": "ok"},
+    ]
+    assert fd.verdict(STEP0, rows) == ("moved", OWN)
+    assert not fd.overall([{"step": 0, "verdict": "moved"}, {"step": 1, "verdict": "pass"}])
 
 
 @pytest.mark.asyncio
@@ -396,10 +411,10 @@ async def test_the_dry_run_calls_nothing(monkeypatch, capsys) -> None:
 async def test_a_paid_run_reports_and_refuses_over_its_budget(monkeypatch, capsys) -> None:
     runtime, gateway = _ready_runtime(monkeypatch, refusing={"conn_north"})
     assert await fd.drill(runtime, _args(apply=True, stop_usd=0.0000001)) == 2 and gateway.calls == []
-    assert await fd.drill(runtime, _args(apply=True, stop_usd=0.05)) == 1  # step 0 moved: a finding
+    assert await fd.drill(runtime, _args(apply=True, stop_usd=0.05)) == 0  # refused, then pass: the CRM answered
     out = capsys.readouterr().out
     assert "=== REPORT BEGIN ===" in out and "| 1 | conn_north | vendor.model-beta@own_conn | own_conn | pass |" in out
-    assert "NOT ok" in out
+    assert "NOT ok" not in out
 
 
 @pytest.mark.asyncio

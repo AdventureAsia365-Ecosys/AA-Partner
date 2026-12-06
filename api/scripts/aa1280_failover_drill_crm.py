@@ -26,8 +26,11 @@ Each flag also reads an environment variable, for tools/ecs/ecsx.sh on aa-crm-de
 DRILL_APPLY=1, DRILL_STOP_USD=0.02, DRILL_CALLS=1, DRILL_AGENCY=<seed key>. ``--stop-usd`` has no default: before each
 probe the run stops when the ledger sum of the run's rows plus the probe's worst case would pass it.
 
-Verdict per probe: ``pass`` the expected hop answered; ``moved`` another hop answered; ``refused`` the expected hop
-refused (an access / quota refusal: the hop the next step drills past); ``fail`` anything else. A gateway refusal
+Verdict per probe: ``pass`` the expected hop answered; ``refused`` every attempt on the expected hop was an
+account-level refusal, even when a later hop then answered in the same probe (the failover the route exists for; the
+next step drills past that hop); ``moved`` another hop answered after the expected hop failed some other way or was
+never tried; ``fail`` nothing answered for another reason. One reachable hop is drilled alone (the others stay in
+``not_drilled``); no reachable hop refuses the run. A gateway refusal
 before any model attempt (AI off, budget, kill switch, a capped connection, the scrub) stops the run. Output: one JSON
 line per probe, a summary line, then the markdown report between ``=== REPORT BEGIN ===`` and ``=== REPORT END ===``.
 Exit codes: 0 every step as planned, 1 a probe failed or moved or the run stopped, 2 refused before any call.
@@ -153,12 +156,12 @@ class DrillProfile:
 def verdict(step: Step, rows: list[dict[str, Any]]) -> tuple[str, str | None]:
     """(verdict, the connection that answered) from the probe's ledger rows of the drill stage."""
     answered = next((r.get("connection_key") for r in rows if r.get("outcome") == "ok"), None)
-    if answered is not None:
-        return (PASS if answered == step.hop.connection else MOVED), answered
+    if answered == step.hop.connection:
+        return PASS, answered
     mine = [r for r in rows if r.get("connection_key") == step.hop.connection]
     if mine and all(r.get("outcome") == "refused" and r.get("refusal_code") in ACCOUNT_LEVEL for r in mine):
-        return REFUSED, None
-    return FAIL, None
+        return REFUSED, answered
+    return (FAIL, None) if answered is None else (MOVED, answered)
 
 
 def gateway_stop(result: Any) -> str | None:
@@ -209,8 +212,8 @@ def blockers(ready: dict[str, Any]) -> list[str]:
         out.append("the provider is the stub (CRM_LLM_PROVIDER is not bedrock): a drill would test nothing")
     if ready.get("agency_month_spent_usd", 0) >= ready.get("agency_budget_usd", 0):
         out.append("the agency's monthly AI budget is used up (budget_exhausted)")
-    if len(ready.get("steps") or []) < 2:
-        out.append(f"{len(ready.get('steps') or [])} reachable hop(s) on the draft route: nothing to fail over to")
+    if not ready.get("steps"):
+        out.append("no reachable hop on the draft route: nothing to drill")
     return out
 
 
