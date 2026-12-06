@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.20.0](https://github.com/AdventureAsia365-Ecosys/AA-Partner/compare/v0.19.0...v0.20.0) (2026-12-06)
+
+
+### Features
+
+* CRM failover drill script probes each hop of the draft route ([#484](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/484)) ([4b40aa3](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/4b40aa3f3b202daa627657a828c370c2d4535934))
+* kit scale rules and axe in the agency app, both only shrink ([#486](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/486)) ([2ae18ce](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/2ae18ce2f210fea987bb7065cede8ce1c5055629))
+* withdrawing a proposal version or closing its trip releases its Booking hold ([#485](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/485)) ([2d53450](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/2d534502aa0c86350b021f472606cf888e22c4e6))
+
+
+### Bug Fixes
+
+* list views over 200 ids audit in parts, so the board loads; E2E follows the AA confirm hold ([#482](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/482)) ([b723c3a](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/b723c3a8b5241820cd8b3fdf119a8b9d9057f0bc))
+* the builder header tells the agency AA's final price, like the trip's builder row ([#488](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/488)) ([1aa45bd](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/1aa45bd560c671eab82c4f92be13d12ac11b2747))
+
 ## [0.19.0](https://github.com/AdventureAsia365-Ecosys/AA-Partner/compare/v0.18.0...v0.19.0) (2026-12-05)
 
 
