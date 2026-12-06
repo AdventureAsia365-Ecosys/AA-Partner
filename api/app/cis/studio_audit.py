@@ -22,7 +22,7 @@ from dataclasses import dataclass
 
 import asyncpg
 
-from app.audit import AuditEvent, current_request_id
+from app.audit import AuditEvent, current_request_id, queue_event
 from app.tenancy import TENANT_SQL, SystemContext, _write_audit
 
 STUDIO_MEMBER_ACTOR_PREFIX = "studio-member:"
@@ -44,7 +44,8 @@ class StudioMemberContext(SystemContext):
         reason: str | None = None,
         object_ids: tuple[str, ...] = (),
     ) -> AuditEvent:
-        event = AuditEvent(
+        return queue_event(
+            self.audit_events,
             actor_kind=ACTOR_KIND,
             actor_ref=self.actor,
             action=action,
@@ -54,10 +55,8 @@ class StudioMemberContext(SystemContext):
             fields=tuple(fields),
             reason=reason,
             request_id=current_request_id(),
-            object_ids=tuple(object_ids),
+            object_ids=object_ids,
         )
-        self.audit_events.append(event)
-        return event
 
 
 @asynccontextmanager

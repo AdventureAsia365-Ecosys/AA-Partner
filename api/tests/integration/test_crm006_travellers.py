@@ -68,6 +68,21 @@ async def test_e_a_board_page_load_writes_exactly_one_list_view(
     assert event["object_ids"] == [str(lead)]
 
 
+async def test_a_list_view_longer_than_one_event_is_written_in_parts(
+    app_pool: asyncpg.Pool, admin: asyncpg.Connection
+) -> None:
+    """AA-1270: the board of an agency with more than 200 named cards answered 500 (one event over the CHECK). The ids
+    are now written as several list_view events of at most 200, every id on record, in one transaction."""
+    tenant_id, [(owner, _)] = await _agency(app_pool)
+    shown = tuple(str(uuid.UUID(int=0x1270_0000 + i)) for i in range(201))
+    async with tenant_tx(app_pool, owner, tenant_id) as ctx:
+        ctx.audit("list_view", "allowed", "pipeline", None, fields=("display_name",), reason="board", object_ids=shown)
+    events = await _events(admin, tenant_id, "list_view")
+    assert sorted(len(e["object_ids"]) for e in events) == [1, 200]
+    assert {e["reason"] for e in events} == {"board"}
+    assert sorted(i for e in events for i in e["object_ids"]) == sorted(shown)
+
+
 async def test_directory_search_and_one_list_view_per_page(app_pool: asyncpg.Pool, admin: asyncpg.Connection) -> None:
     keys = _keys()
     tenant_id, owner, _, lead = await _inquiry(app_pool, keys)

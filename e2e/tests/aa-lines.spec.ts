@@ -199,7 +199,16 @@ test.describe("CRM-19 AA lines on Dev", () => {
     await landOnPartner(page, PARTNER);
     await page.goto(`${PARTNER}/pipeline`);
     const product = await bff(page, "GET", `aa/products/${encodeURIComponent(AA_TOUR)}?currency=${CURRENCY}`);
-    expect(product.status, `AA product look-up answered ${product.status} ${product.body?.detail ?? ""} (aa_partner_not_active = no Booking partner row for this agency: run the AA-947 E2E setup)`).toBe(200);
+    // AA-1270: name the real cause. Run 47613622282 read "500 (aa_partner_not_active = ...)" while the 500 had no
+    // detail at all (the CRM API lost its database in a planned RDS reboot); the AA-947 hint is for that code only.
+    const lookupDetail = String(product.body?.detail ?? product.body?.code ?? "");
+    const lookupHint =
+      lookupDetail === "aa_partner_not_active"
+        ? "no Booking partner row for this agency: run the AA-947 E2E setup"
+        : product.status >= 500 && !lookupDetail
+          ? "a server error with no detail: read the CRM API log at this time (database restart, deploy)"
+          : "";
+    expect(product.status, `AA product look-up answered ${product.status} ${lookupDetail || "(no detail)"}${lookupHint ? `: ${lookupHint}` : ""}`).toBe(200);
     expect(product.body.components.some((c: { kind: string }) => c.kind === "trip_plan"), "the seed tour has a whole-tour component").toBe(true);
     const fromPrice = product.body.from_price as { amount: string; currency: string } | null;
     expect(fromPrice, "no AA 'from' price for the seed tour: set its per-person price hint (AA-947 E2E setup)").not.toBeNull();
