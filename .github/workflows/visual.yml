@@ -5,7 +5,9 @@ name: Visual
 # never the agent machine's IP. Every changed page (e2e/visual/changed-pages.mjs over the diff; a kit / shell / lib
 # change = every page) at 1440 x 900 and 390 x 844, light and dark, asserting: no page-level horizontal overflow (the
 # document AND the kit frames, which scroll on their own), 0 console errors, no failed same-origin request, a kit frame
-# present, the theme applied. Screenshots + report.json are the artifact `visual-partner-<target>-<run id>` (14 days);
+# present, the theme applied; AA-1201: axe (WCAG A / AA, serious + critical) on every captured page against
+# e2e/visual/axe-baseline.json, which only shrinks. Screenshots + report.json + the axe records are the artifact
+# `visual-partner-<target>-<run id>` (14 days);
 # the job summary carries the page x 4 table (the PR comment went with the per-PR run, S271).
 #
 # Required check (AA-1008 H3): the job `pr` reports on EVERY pull request (as "skipped" since S271: the per-PR run
@@ -231,6 +233,18 @@ jobs:
           VISUAL_SLUGS: ${{ steps.pages.outputs.slugs }}
         run: npx playwright test -c playwright.visual.config.ts --project=visual-1440 --project=visual-390 --reporter=list
 
+      # AA-1201 scope 4: the axe records of this run (the public pages and the kit gallery, x viewport x theme) against
+      # e2e/visual/axe-baseline.json, the kit core ratchet (web/app/_kit/core/axe-gate.mjs). A serious / critical WCAG A /
+      # AA finding the baseline does not hold fails the queue run; --strict: so does a finding on a page the baseline
+      # does not list yet (a new page seeds its entry with `axe-gate.mjs update` in its own PR). Pages this run did not
+      # open (unchanged pages, the signed-in ones) are not checked here.
+      - name: Accessibility gate (axe)
+        if: always() && steps.scope.outputs.run == 'true'
+        working-directory: e2e
+        run: >-
+          node ../web/app/_kit/core/axe-gate.mjs check --baseline visual/axe-baseline.json --results visual/results/a11y
+          --summary "$GITHUB_STEP_SUMMARY" --strict
+
       - name: Summary
         if: always() && steps.scope.outputs.run == 'true'
         working-directory: e2e
@@ -254,6 +268,7 @@ jobs:
           path: |
             e2e/visual/results/shots/*.png
             e2e/visual/results/report.json
+            e2e/visual/results/a11y/*.json
           if-no-files-found: warn
           retention-days: 14
 
@@ -348,6 +363,16 @@ jobs:
           E2EPORTALTOTP: ${{ secrets.E2EPORTALTOTP }}
         run: npx playwright test -c playwright.visual.config.ts --project=visual-signed-1440 --project=visual-signed-390 --reporter=list --pass-with-no-tests
 
+      # AA-1201 scope 4: the same ratchet on the deployed host. Not --strict: the signed-in CRM and studio pages are
+      # seeded from this job's artifact (a11y records) by a baseline change (`axe-gate.mjs update`), which then adds
+      # --strict here; until then they are reported as unseeded. A listed page with a new finding fails the run (fix
+      # forward: no rollback for an accessibility finding, it may come from live data).
+      - name: Accessibility gate (axe)
+        if: always() && steps.pages.outputs.slugs != ''
+        run: >-
+          node ../web/app/_kit/core/axe-gate.mjs check --baseline visual/axe-baseline.json --results visual/results/a11y
+          --summary "$GITHUB_STEP_SUMMARY"
+
       - name: Summary
         if: always() && steps.pages.outputs.slugs != ''
         env:
@@ -371,6 +396,7 @@ jobs:
           path: |
             e2e/visual/results/shots/*.png
             e2e/visual/results/report.json
+            e2e/visual/results/a11y/*.json
           if-no-files-found: warn
           retention-days: 14
 

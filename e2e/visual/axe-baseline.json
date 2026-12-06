@@ -1,0 +1,78 @@
+{
+  "_about": "Known serious/critical axe findings per page of the UI smoke. Only shrinks: fix a finding, then run `node <kit core>/axe-gate.mjs update --baseline <this file> --results <a11y records>`. Never add an entry by hand.",
+  "version": 2,
+  "impacts": [
+    "serious",
+    "critical"
+  ],
+  "pages": {
+    "/health [1440 dark]": [],
+    "/health [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "c84b69a42c974218",
+        "selector": "div[data-testid]"
+      }
+    ],
+    "/health [390 dark]": [],
+    "/health [390 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "c84b69a42c974218",
+        "selector": "div[data-testid]"
+      }
+    ],
+    "/kit-gallery [1440 dark]": [],
+    "/kit-gallery [1440 light]": [],
+    "/kit-gallery [390 dark]": [],
+    "/kit-gallery [390 light]": [],
+    "/legal/data [1440 dark]": [],
+    "/legal/data [1440 light]": [],
+    "/legal/data [390 dark]": [],
+    "/legal/data [390 light]": [],
+    "/legal/partner-terms [1440 dark]": [],
+    "/legal/partner-terms [1440 light]": [],
+    "/legal/partner-terms [390 dark]": [],
+    "/legal/partner-terms [390 light]": [],
+    "/legal/privacy [1440 dark]": [],
+    "/legal/privacy [1440 light]": [],
+    "/legal/privacy [390 dark]": [],
+    "/legal/privacy [390 light]": [],
+    "/legal/subprocessors [1440 dark]": [],
+    "/legal/subprocessors [1440 light]": [],
+    "/legal/subprocessors [390 dark]": [],
+    "/legal/subprocessors [390 light]": [],
+    "/signed-out [1440 dark]": [],
+    "/signed-out [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "c84b69a42c974218",
+        "selector": "div[data-testid]"
+      }
+    ],
+    "/signed-out [390 dark]": [],
+    "/signed-out [390 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "c84b69a42c974218",
+        "selector": "div[data-testid]"
+      }
+    ],
+    "/staff/signed-out [1440 dark]": [],
+    "/staff/signed-out [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "c84b69a42c974218",
+        "selector": "div[data-testid]"
+      }
+    ],
+    "/staff/signed-out [390 dark]": [],
+    "/staff/signed-out [390 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "c84b69a42c974218",
+        "selector": "div[data-testid]"
+      }
+    ]
+  }
+}
