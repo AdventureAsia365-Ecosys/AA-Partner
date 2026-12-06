@@ -100,7 +100,7 @@ from dataclasses import dataclass, field
 import asyncpg
 
 from app import plan_lapse, tenant_gate, tenant_status
-from app.audit import INSERT_SQL, AuditEvent, current_request_id
+from app.audit import INSERT_SQL, AuditEvent, current_request_id, queue_event
 from app.auth import e2e_staff
 from app.auth.route_guard import Caller
 from app.errors import RETRY_AFTER_DB_BUSY_S, Conflict, DatabaseBusy, Forbidden, NotFound
@@ -176,7 +176,8 @@ class ProvisioningContext:
         fields: tuple[str, ...] = (),
         object_ids: tuple[str, ...] = (),
     ) -> AuditEvent:
-        event = AuditEvent(
+        return queue_event(
+            self.audit_events,
             actor_kind="aa_ops" if self.actor.startswith("platform:") else "system",
             actor_ref=self.actor,
             action=action,
@@ -185,10 +186,8 @@ class ProvisioningContext:
             object_id=object_id,
             fields=tuple(fields),
             request_id=current_request_id(),
-            object_ids=tuple(object_ids),
+            object_ids=object_ids,
         )
-        self.audit_events.append(event)
-        return event
 
 
 @dataclass(frozen=True)
@@ -216,8 +215,10 @@ class TenantContext:
         reason: str | None = None,
         object_ids: tuple[str, ...] = (),
     ) -> AuditEvent:
-        """Queue an ``audit_event`` for this member (written when the ``tenant_tx()`` block ends)."""
-        event = AuditEvent(
+        """Queue an ``audit_event`` for this member (written when the ``tenant_tx()`` block ends); more ``object_ids``
+        than one event holds are queued as several events (:func:`app.audit.queue_event`)."""
+        return queue_event(
+            self.audit_events,
             actor_kind="user",
             actor_ref=f"member:{self.member_id}",
             action=action,
@@ -227,10 +228,8 @@ class TenantContext:
             fields=tuple(fields),
             reason=reason,
             request_id=current_request_id(),
-            object_ids=tuple(object_ids),
+            object_ids=object_ids,
         )
-        self.audit_events.append(event)
-        return event
 
 
 @dataclass(frozen=True)
@@ -262,7 +261,8 @@ class SystemContext:
         reason: str | None = None,
         object_ids: tuple[str, ...] = (),
     ) -> AuditEvent:
-        event = AuditEvent(
+        return queue_event(
+            self.audit_events,
             # AA-939: an AA platform action (L1 console: owner recovery, member deactivation) is aa_ops.
             actor_kind=_system_actor_kind(self.actor),
             actor_ref=self.actor,
@@ -273,10 +273,8 @@ class SystemContext:
             fields=tuple(fields),
             reason=reason,
             request_id=current_request_id(),
-            object_ids=tuple(object_ids),
+            object_ids=object_ids,
         )
-        self.audit_events.append(event)
-        return event
 
 
 def _system_actor_kind(actor: str) -> str:
@@ -332,7 +330,8 @@ class LifecycleContext:
         reason: str | None = None,
         object_ids: tuple[str, ...] = (),
     ) -> AuditEvent:
-        event = AuditEvent(
+        return queue_event(
+            self.audit_events,
             actor_kind="system",
             actor_ref=self.actor,
             action=action,
@@ -342,10 +341,8 @@ class LifecycleContext:
             fields=tuple(fields),
             reason=reason,
             request_id=current_request_id(),
-            object_ids=tuple(object_ids),
+            object_ids=object_ids,
         )
-        self.audit_events.append(event)
-        return event
 
 
 @dataclass(frozen=True)
@@ -1355,7 +1352,8 @@ class OpsContext:
         reason: str | None = None,
         object_ids: tuple[str, ...] = (),
     ) -> AuditEvent:
-        event = AuditEvent(
+        return queue_event(
+            self.audit_events,
             actor_kind="aa_ops",
             actor_ref=self.actor,
             action=action,
@@ -1365,10 +1363,8 @@ class OpsContext:
             fields=tuple(fields),
             reason=reason,
             request_id=current_request_id(),
-            object_ids=tuple(object_ids),
+            object_ids=object_ids,
         )
-        self.audit_events.append(event)
-        return event
 
 
 def ops_actor(caller: Caller) -> str:
@@ -1544,7 +1540,8 @@ class SupportContext:
         reason: str | None = None,
         object_ids: tuple[str, ...] = (),
     ) -> AuditEvent:
-        event = AuditEvent(
+        return queue_event(
+            self.audit_events,
             actor_kind=_system_actor_kind(self.actor),
             actor_ref=self.actor,
             action=action,
@@ -1554,10 +1551,8 @@ class SupportContext:
             fields=tuple(fields),
             reason=reason,
             request_id=current_request_id(),
-            object_ids=tuple(object_ids),
+            object_ids=object_ids,
         )
-        self.audit_events.append(event)
-        return event
 
 
 def staff_actor(kind: str, caller: Caller) -> str:

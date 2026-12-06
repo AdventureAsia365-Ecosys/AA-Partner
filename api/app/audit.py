@@ -14,7 +14,9 @@ these patterns). CRM-12 (AA-940) adds the remaining actors, the export and the a
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
+from typing import Any
 
 ACTOR_KINDS = frozenset({"user", "traveler", "ai_agent", "aa_ops", "aa_staff", "support", "breakglass", "system"})
 OUTCOMES = frozenset({"allowed", "denied"})
@@ -31,6 +33,15 @@ INSERT_SQL = (
 )
 # AA-937 (crm-006): a list view names the ids it showed (design §4.4), at most this many per event.
 MAX_OBJECT_IDS = 200
+
+
+def id_parts(object_ids: Iterable[str]) -> list[tuple[str, ...]]:
+    """The ids of one audited action in parts of at most :data:`MAX_OBJECT_IDS` (the table's CHECK). The contexts'
+    ``audit()`` queue one event per part (:func:`queue_event`), all with the same action and request id, so a list
+    view that showed more ids than one event holds is still recorded in full (AA-1270: the pipeline board of an agency
+    with more than 200 named cards answered 500 on ``object_ids are ids``). No ids: one empty part (one event)."""
+    ids = tuple(object_ids)
+    return [ids[start : start + MAX_OBJECT_IDS] for start in range(0, len(ids), MAX_OBJECT_IDS)] or [()]
 
 
 @dataclass(frozen=True)
@@ -79,6 +90,14 @@ class AuditEvent:
             self.request_id,
             list(self.object_ids),
         )
+
+
+def queue_event(events: list[AuditEvent], *, object_ids: Iterable[str] = (), **fields: Any) -> AuditEvent:
+    """Queue one event on a context's ``audit_events`` (every context's ``audit()``), split by :func:`id_parts`: one
+    event per part of ``object_ids``, the other fields the same. Returns the first event."""
+    parts = [AuditEvent(**fields, object_ids=part) for part in id_parts(object_ids)]
+    events.extend(parts)
+    return parts[0]
 
 
 def current_request_id() -> str | None:

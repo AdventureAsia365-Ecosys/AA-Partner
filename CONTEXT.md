@@ -2989,7 +2989,10 @@ Design v3 §6.3 CRM-22 (M4, R38, R9; F4 / WF-5 A-05; Q1 2.3); migration crm-022;
   and `GET ?q=` answers 422 `search_by_post`; the web keeps the term in a sealed 15-minute cookie on `/clients`, never
   in a URL) and a trip's document list decrypt display names (file
   names) only and write one `list_view` event per load with the ids shown (`audit_event.object_ids`). No contact data
-  and no partial digits in any list; the profile shows which fields are filled, not their value.
+  and no partial digits in any list; the profile shows which fields are filled, not their value. A view that shows
+  more ids than one event holds (the CHECK: 200) is written as several events of the same action and request id
+  (`app.audit.queue_event` + `id_parts`, used by every context's `audit()`; AA-1270: the board of an agency with more
+  than 200 named cards answered 500).
 - **Client profile** (`GET /crm/v1/travelers/{id}`, one `view` event naming the related travellers and documents
   shown in `object_ids`; the trip page's `view` names its party the same way): masked F1, consent (latest per purpose), the F2
   profile (bands and codes, reached through `traveler.profile_token_enc`), relationships, trips with the age band at

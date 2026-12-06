@@ -15,11 +15,13 @@
 //   5. card E: a second device opens the same link and sees the same choice;
 //   6. the agent: "Viewed" on the version, the client's choices (R19), the bell has items;
 //   7. Fix B11: "Re-issue link" -> the old link (and the devices that exchanged it) answer "link does not work";
-//   8. C-04 on the new link: the hold box (AA item: "Check availability and continue" -> held until …; no AA item:
-//      nothing to hold), the groups (R26), rooms confirmed, terms, full name -> accepted; the agent sees the accepted
-//      total;
-//   9. clean-up: no AA item -> the trip goes to the trash; an AA item -> the accept's Booking sync writes the held AA
-//      line, the trash refuses (409 has_aa_line, alternative cancel_trip) and the Proposal-stage trip is marked Lost.
+//   8. C-04 on the new link: the hold box (AA item: "Check availability and continue" -> held until … when AA holds
+//      its own space, or "AA is confirming" with nothing to press while a supplier must say yes (AA-1358): the run
+//      stops before accept there; no AA item: nothing to hold), the groups (R26), rooms confirmed, terms, full name ->
+//      accepted; the agent sees the accepted total;
+//   9. clean-up: nothing accepted (no AA item, or AA confirming) -> the trip goes to the trash; an accepted AA item ->
+//      the accept's Booking sync writes the held AA line, the trash refuses (409 has_aa_line, alternative cancel_trip)
+//      and the Proposal-stage trip is marked Lost.
 // Card R (accept after the hold expired -> 409 hold_expired with the re-quote offer; a 4th re-check in a day -> "Ask
 // your agent", no hold) and the sold-out fallback of card E need Booking's clock or stock: they run on PostgreSQL with
 // a fake Booking (api/tests/integration/test_client_proposal_api.py).
@@ -312,38 +314,60 @@ test.describe("CRM-21b client proposal on Dev", () => {
     await expect(client).toHaveURL(new RegExp(`^${CLIENT}/c/p$`), { timeout: 15_000 });
     await expect(client.getByTestId("client-proposal")).toHaveAttribute("data-status", "sent", { timeout: 15_000 });
 
-    // 8. C-04: the hold box, the groups, rooms, terms, name -> accepted.
+    // 8. C-04 on the new link: the hold box, the groups, rooms, terms, name -> accepted.
+    // AA-1358 (contract 1.17): the client's hold asks the suppliers of an on-request AA item, and the page offers no
+    // AA item as bookable until every supplier said yes: the hold box reads "confirming" (nothing to press, no accept
+    // form; accept would be 409 aa_not_confirmed). The seed tour's whole-tour component has no AA departure, so on Dev
+    // its hold always waits on a synthetic supplier nobody answers here (AA-1270: this step expected "active" and went
+    // red on every run since 03/12). "active" (AA holds its own space) still runs the accept path.
     const holdBox = client.getByTestId("client-hold");
+    let accepted = false;
     if (withAa) {
       await expect(holdBox).toHaveAttribute("data-status", "missing");
       await client.getByTestId("client-hold-button").click();
-      await expect(holdBox).toHaveAttribute("data-status", "active", { timeout: 60_000 });
-      await expect(client.getByTestId("client-held-until")).toBeVisible();
+      await expect(holdBox).toHaveAttribute("data-status", /^(active|confirming)$/, { timeout: 60_000 });
+      if ((await holdBox.getAttribute("data-status")) === "confirming") {
+        await expect(client.getByTestId("client-hold-button")).toHaveCount(0);
+        await expect(client.getByTestId("client-recheck")).toHaveCount(0);
+        await expect(client.getByTestId("client-continue")).toHaveCount(0);
+        await expect(client.getByTestId("client-accept-form")).toHaveCount(0);
+        await noSidewaysScroll(client);
+        await shot(client, "4-aa-confirming");
+      } else {
+        await expect(client.getByTestId("client-held-until")).toBeVisible();
+        accepted = true;
+      }
     } else {
       await expect(holdBox).toHaveAttribute("data-status", "none");
       await client.getByTestId("client-continue").click();
+      accepted = true;
     }
-    const accept = client.getByTestId("client-accept-form");
-    await expect(accept.getByTestId("client-groups")).toContainText("Your agent books");
-    await accept.getByTestId("client-rooms").locator("input").check();
-    await accept.locator('input[name="accept_terms"]').check();
-    await accept.locator('input[name="full_name"]').fill(PROSPECT.name);
-    await noSidewaysScroll(client);
-    await shot(client, "4-c04");
-    await client.getByTestId("client-accept").click();
-    await expect(client.getByTestId("client-accepted")).toBeVisible({ timeout: 15_000 });
-    await shot(client, "5-accepted");
+    if (accepted) {
+      const accept = client.getByTestId("client-accept-form");
+      await expect(accept.getByTestId("client-groups")).toContainText("Your agent books");
+      await accept.getByTestId("client-rooms").locator("input").check();
+      await accept.locator('input[name="accept_terms"]').check();
+      await accept.locator('input[name="full_name"]').fill(PROSPECT.name);
+      await noSidewaysScroll(client);
+      await shot(client, "4-c04");
+      await client.getByTestId("client-accept").click();
+      await expect(client.getByTestId("client-accepted")).toBeVisible({ timeout: 15_000 });
+      await shot(client, "5-accepted");
+    }
     await first.context.close();
-    await page.goto(tripUrl);
-    await hydrated(page, "crm-trip");
-    await expect(tab.getByTestId("builder-accepted-total")).toBeVisible({ timeout: 15_000 });
+    if (accepted) {
+      await page.goto(tripUrl);
+      await hydrated(page, "crm-trip");
+      await expect(tab.getByTestId("builder-accepted-total")).toBeVisible({ timeout: 15_000 });
+    }
 
-    // 9. Clean-up. No AA item: the trip goes to the trash. With an AA item the accept nudged the Booking sync, which
-    // writes the held AA line (and the trip commitment) within seconds: the trash then refuses the trip (409
-    // has_aa_line, alternative cancel_trip; the rule aa-lines.spec.ts asserts after its hold). The trip is still at
-    // Proposal (Booked only after the deposit) and cancel is for a booked trip on, so it is marked Lost instead: that
-    // leaves the open board and queues the hold's release (aa-lines.spec.ts checks the release itself).
-    if (withAa) {
+    // 9. Clean-up. Not accepted (no AA item, or AA still confirming): no AA line was written, so the trip goes to the
+    // trash (a proposal hold Booking still keeps expires on its own). Accepted with an AA item: the accept nudged the
+    // Booking sync, which writes the held AA line (and the trip commitment) within seconds: the trash then refuses the
+    // trip (409 has_aa_line, alternative cancel_trip; the rule aa-lines.spec.ts asserts after its hold). The trip is
+    // still at Proposal (Booked only after the deposit) and cancel is for a booked trip on, so it is marked Lost
+    // instead: that leaves the open board and queues the hold's release (aa-lines.spec.ts checks the release itself).
+    if (withAa && accepted) {
       await expect
         .poll(
           async () => {
