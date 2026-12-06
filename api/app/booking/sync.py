@@ -73,16 +73,8 @@ import asyncpg
 
 from app import cancellation, stages, tenant_status
 from app.audit_export import registry
-from app.booking import (
-    aa_lines,
-    contract,
-    data_filter,
-    final_quote,
-    proposal_checks,
-    proposal_lines,
-    rehold,
-    supplier_status,
-)
+from app.booking import contract, data_filter, final_quote, proposal_checks, proposal_lines, rehold, supplier_status
+from app.booking.aa_lines import RELEASE_DELAY_S
 from app.booking.client import BookingClient, BookingRefusal, BookingUnavailable
 from app.booking.incidents import TASK_SQL, apply_incident
 from app.errors import Forbidden, NotFound
@@ -851,7 +843,7 @@ class BookingSync:
 
     async def version_holds(self, pool: asyncpg.Pool, tenant_id: uuid.UUID, counts: Counter[str]) -> str | None:
         """AA-1383 (fix round): the Booking holds of sent versions whose trip ended (Lost or cancelled past the stage
-        Undo window, :data:`app.booking.aa_lines.RELEASE_DELAY_S`) and of withdrawn versions whose release got no
+        Undo window, :data:`RELEASE_DELAY_S`) and of withdrawn versions whose release got no
         answer are released (``DELETE /holds/{id}`` outside any transaction), so Booking withdraws the supplier
         requests only those holds needed and the DMC is not reminded for a dead hold. A refusal (gone, expired,
         confirmed) counts as released. Returns an outage class when Booking gave no answer (the run stops asking)."""
@@ -859,7 +851,7 @@ class BookingSync:
         assert client is not None  # noqa: S101 — __call__ returns early without a client
         try:
             async with system_tx(pool, tenant_id, actor=ACTOR) as ctx:
-                due = await holds.parked_due(ctx, aa_lines.RELEASE_DELAY_S, MAX_REQUESTS)
+                due = await holds.parked_due(ctx, RELEASE_DELAY_S, MAX_REQUESTS)
         except (Forbidden, NotFound):
             raise
         except Exception as exc:  # noqa: BLE001 — the hand-asked requests and the feed still run
