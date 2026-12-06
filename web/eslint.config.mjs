@@ -2,7 +2,7 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
-import { LEGACY_MODULES, kitConfig } from "./app/_kit/core/eslint-kit.mjs";
+import { LEGACY_MODULES, SCALE_RULES, kitConfig } from "./app/_kit/core/eslint-kit.mjs";
 
 // AA-994 S2b (root ADR 0016 decision 7) — the CRM web's first ESLint config: the Next rules plus the UI kit
 // conformance rules shipped with the vendored kit core (app/_kit/core/eslint-kit.mjs, byte-identical to AA-CIS-App
@@ -25,6 +25,12 @@ import { LEGACY_MODULES, kitConfig } from "./app/_kit/core/eslint-kit.mjs";
 // LEGACY_MODULES only knows the old portal path, and isModule() matches an exact path or a "/"-suffix, so
 // aa-kit/no-legacy-kit is given the moved path here (the core stays byte-identical to the CIS canonical copy).
 // The studio's existing imports of it are frozen in eslint-suppressions.json under their new paths; new ones fail.
+//
+// AA-1201 (S306): the staged kit scale rules 12 `no-raw-font-size` and 13 `no-raw-spacing` (SCALE_RULES) are on: a raw
+// font size or spacing length (`fontSize: 13`, `padding: "10px 14px"`) is refused in new page code; the uses that
+// existed when they were switched on are frozen in eslint-suppressions.json and only shrink (the codemod slices, kit
+// TYPE / TEXT / SPACE / space()). CI's "Suppressions do not grow" lets a rule this change switches on start its baseline
+// once (scripts/kit-new-rules.mjs).
 const STUDIO_LEGACY_MODULES = [
   ...LEGACY_MODULES,
   { path: "app/(studio)/portal/_components/ui", use: "the kit barrel (PageHeader, Button, Badge, DataTable…)" },
@@ -43,7 +49,7 @@ const eslintConfig = defineConfig([
     preset: "inline",
     files: ["app/**/*.{ts,tsx,js,jsx,mjs}", "components/**/*.{ts,tsx,js,jsx,mjs}"],
     ignores: ["app/_kit/core/**"],
-    rules: { "aa-kit/no-legacy-kit": ["error", { modules: STUDIO_LEGACY_MODULES }] },
+    rules: { "aa-kit/no-legacy-kit": ["error", { modules: STUDIO_LEGACY_MODULES }], ...SCALE_RULES },
   }),
 ]);
 
