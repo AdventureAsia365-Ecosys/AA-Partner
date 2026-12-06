@@ -134,6 +134,28 @@ jobs:
           esac
           python3 .github/scripts/code_health.py check --kind python,files "${BASE_ARGS[@]}"
 
+      # AA-1201 scope 4: the visual run's accessibility baseline (axe findings per page, e2e/visual/axe-baseline.json)
+      # only shrinks: a page of the base file gains no finding; a page new in this change may seed its baseline once.
+      # Here in Lint (no path filter): the kit core ratchet is dependency-free Node, and a change to the baseline alone
+      # touches no web/ file.
+      - name: Accessibility baseline only shrinks (axe)
+        working-directory: .
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+        run: |
+          case "$BASE_SHA" in
+            ""|0000000000000000000000000000000000000000)
+              echo "::notice::No base commit for this event: accessibility baseline check skipped."
+              exit 0 ;;
+          esac
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          BASE_FILE="$RUNNER_TEMP/base-axe-baseline.json"
+          if ! git show "$BASE_SHA:e2e/visual/axe-baseline.json" > "$BASE_FILE" 2>/dev/null; then
+            echo "::notice::The base commit has no e2e/visual/axe-baseline.json (this change creates it): check skipped."
+            exit 0
+          fi
+          node web/app/_kit/core/axe-gate.mjs shrink "$BASE_FILE" e2e/visual/axe-baseline.json
+
   # pip-audit FAILS here (as in AA-Booking). The same job runs the DM-6.10 resource-ID check (this repo is public). The
   # gitleaks scan that ran here moved to .github/workflows/secret-scan.yml (AA-981 follow-up): check "gitleaks" on every
   # PR with the base branch's rules (.gitleaks.toml, .gitleaksignore), "gitleaks full history"
@@ -841,7 +863,13 @@ jobs:
           BASE_PORTAL="$RUNNER_TEMP/base-portal-eslint-suppressions.json"
           git show "$BASE_SHA:portal/eslint-suppressions.json" > "$BASE_PORTAL" 2>/dev/null || BASE_PORTAL="-"
           python3 ../.github/scripts/studio_suppressions_base.py "$BASE_FILE" "$BASE_PORTAL" "$BASE_LIST" "$BASE_FILE.merged"
-          node app/_kit/core/check-kit-copy.mjs --suppressions "$BASE_FILE.merged" eslint-suppressions.json --base-files "$BASE_LIST"
+          # AA-1201 (as CIS, AA-994 S6a): a rule this change switches on (on at the head, off at the base for every file
+          # listing it) may freeze its existing violations once; fails closed (no --new-rules) when the base config
+          # cannot be rebuilt, so every rule must then shrink.
+          NEW_RULES=$(node scripts/kit-new-rules.mjs "$BASE_SHA") || { echo "::warning::kit-new-rules failed: every rule must shrink"; NEW_RULES=""; }
+          if [ -n "$NEW_RULES" ]; then echo "Rules switched on by this change: $NEW_RULES"; fi
+          node app/_kit/core/check-kit-copy.mjs --suppressions "$BASE_FILE.merged" eslint-suppressions.json --base-files "$BASE_LIST" \
+            ${NEW_RULES:+--new-rules "$NEW_RULES"}
 
       - name: No inline disable of a kit rule
         if: ${{ !cancelled() }}
