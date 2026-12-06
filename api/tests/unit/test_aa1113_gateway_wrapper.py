@@ -72,6 +72,15 @@ ALLOWED: dict[str, dict[str, str]] = {
         "gateway.scrubber": "dry-run readiness: reports whether the PII scrub is wired, read only",
         "gateway.provider": "dry-run readiness: refuses to run on the stub provider, read only",
     },
+    # S306 (AA-1280): the ad-hoc failover drill, run by hand through ECS exec, never by the app. It builds its own
+    # gateway like the process does and sends every probe through gateway.call (ledger, budgets, caps, scrub); it wraps
+    # the profiles to switch one hop off per step and reads which connection an entry writes to the ledger.
+    "api/scripts/aa1280_failover_drill_crm.py": {
+        "call build_gateway": "builds its own gateway, as api/app/main.py does; every probe still goes through .call",
+        "gateway.profiles": "wraps the live profiles in DrillProfile to switch one hop off per drill step, then resets",
+        "gateway.provider": "dry-run readiness: reports the provider name, read only",
+        "gateway._entry_provider": "labels each route entry with the connection key of its ledger row, read only",
+    },
 }
 
 
