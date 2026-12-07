@@ -29,3 +29,23 @@ export function bellLine(item: BellItem): { key: string; vars: Record<string, st
   const event = RETIRED_EVENTS[raw] ?? raw;
   return { key: `bell.event.${event}`, vars: { trip: item.trip_title, version: item.version ?? "", count: item.count } };
 }
+
+/** The panel's width on a wide screen and its margin from the screen edges. */
+export const BELL_PANEL_WIDTH = 340;
+export const BELL_PANEL_MARGIN = 16;
+
+/**
+ * AA-1386 (phone measurement): where the open bell panel goes. Anchored under the bell, right-aligned with it, while it
+ * fits; when the bell is not at the screen's right edge (the theme and sign-out buttons sit right of it) and the
+ * screen is narrow, the right-aligned panel ran 35-57 px off the left edge at 390-412 px. Then the panel is fixed to
+ * the screen instead: full width minus the margins, just below the bell.
+ */
+export function bellPanelPlacement(
+  anchor: { right: number; bottom: number } | null,
+  viewportWidth: number,
+): { mode: "anchored" } | { mode: "screen"; top: number; left: number; right: number } {
+  if (!anchor) return { mode: "anchored" };
+  const width = Math.min(BELL_PANEL_WIDTH, viewportWidth - 2 * BELL_PANEL_MARGIN);
+  if (anchor.right - width >= BELL_PANEL_MARGIN) return { mode: "anchored" };
+  return { mode: "screen", top: Math.round(anchor.bottom + 8), left: BELL_PANEL_MARGIN, right: BELL_PANEL_MARGIN };
+}
