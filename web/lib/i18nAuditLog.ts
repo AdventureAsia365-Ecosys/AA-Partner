@@ -488,6 +488,7 @@ export const auditLogEn = {
   "why.code_expired": "code expired",
   "why.code_invalid": "wrong code",
   "why.confirm_deposit": "deposit confirmed",
+  "why.confirm_final_quote_changed": "AA's final price went up",
   "why.confirmed": "confirmed",
   "why.controller_settings": "privacy settings",
   "why.cool_off_ended": "waiting period over",
