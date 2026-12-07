@@ -27,6 +27,23 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    id: "installable-app",
+    date: "2026-12-07",
+    section: "home",
+    href: "/home",
+    preview: "home.installable-app",
+    text: {
+      en: {
+        title: "Put the CRM on your phone's home screen",
+        body: "On iPhone, open this site in Safari, tap Share, then Add to Home Screen. On Android, open the browser menu, then Install app. The app opens full screen and asks you to sign in the first time.",
+      },
+      vi: {
+        title: "Đưa CRM lên màn hình chính của điện thoại",
+        body: "Trên iPhone, mở trang này bằng Safari, chạm Chia sẻ, rồi Thêm vào MH chính. Trên Android, mở menu trình duyệt, rồi Cài đặt ứng dụng. Ứng dụng mở toàn màn hình và yêu cầu đăng nhập ở lần đầu.",
+      },
+    },
+  },
+  {
     id: "preview-channel",
     date: "2026-11-16",
     section: "help",

@@ -2,6 +2,10 @@
 installable traveller page's PNG icons, with no image library. Run from the repo root:
 
     python3 tools/pwa/pwa_icons.py web/public/c/icons
+
+AA-1386 (CRM mobile Phase 0): the installable agency app uses the same mark under another file prefix:
+
+    python3 tools/pwa/pwa_icons.py web/public/assets/app agency
 """
 
 import struct
@@ -75,8 +79,9 @@ def render(size, rounded, mark_scale):
 
 
 out = Path(sys.argv[1])
+prefix = sys.argv[2] if len(sys.argv) > 2 else "trip"
 out.mkdir(parents=True, exist_ok=True)
-(out / "trip-192.png").write_bytes(render(192, True, 1.0))
-(out / "trip-512.png").write_bytes(render(512, True, 1.0))
-(out / "trip-maskable-512.png").write_bytes(render(512, False, 0.75))
-(out / "trip-apple-180.png").write_bytes(render(180, False, 0.85))
+(out / f"{prefix}-192.png").write_bytes(render(192, True, 1.0))
+(out / f"{prefix}-512.png").write_bytes(render(512, True, 1.0))
+(out / f"{prefix}-maskable-512.png").write_bytes(render(512, False, 0.75))
+(out / f"{prefix}-apple-180.png").write_bytes(render(180, False, 0.85))

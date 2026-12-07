@@ -15,6 +15,7 @@
 // CRM's own dictionary does. Before, kit core fell back to English on every CRM page in VI.
 // AA-1219: every CRM page sits inside the kit EnabledCurrenciesProvider (GET /currencies, read once here), so each kit
 // CurrencySelect offers only the enabled currencies (USD only when the read fails).
+// AA-1386: the installable-app head tags for an agency on preview (components/pwa/AgencyAppHead.tsx).
 import { EnabledCurrenciesProvider, ErrorState, PageFrame } from "@/app/_kit";
 import { MailboxBanner } from "@/components/mail/MailboxBanner";
 import { SupportBanner } from "@/components/support/SupportBanner";
@@ -37,6 +38,7 @@ import { plannerHref } from "@/lib/apps";
 import { AiPausedBanner } from "@/components/ai/AiPausedBanner";
 import { PlanGraceBanner } from "@/components/plan/PlanGraceBanner";
 import { shellSearch } from "@/lib/searchServer";
+import { AgencyAppHead } from "@/components/pwa/AgencyAppHead";
 
 export const dynamic = "force-dynamic";
 
@@ -90,6 +92,7 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
         syntheticBadge={ctx.cfg.environment !== "prod"}
         search={search}
       >
+        <AgencyAppHead me={ctx.me} />
         {banner && (
           <SupportBanner state={banner} canManage={!!supportView?.can_manage} lang={ctx.lang} locale={ctx.locale} timeZone={supportView?.timezone ?? "UTC"} />
         )}

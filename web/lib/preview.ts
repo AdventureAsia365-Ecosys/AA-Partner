@@ -52,6 +52,15 @@ export const PREVIEW_FEATURES = {
       vi: "Bảng này: danh sách tính năng đại lý của bạn được dùng thử trước khi mọi đại lý cùng có",
     },
   },
+  // AA-1386 (CRM mobile Phase 0): the agency app installable on a phone's home screen (components/pwa/AgencyAppHead.tsx).
+  "home.installable-app": {
+    area: "home",
+    since: "2026-12-07",
+    label: {
+      en: "Install the app on your phone: on iPhone open Share, then Add to Home Screen; on Android open the browser menu, then Install app",
+      vi: "Cài ứng dụng lên điện thoại: trên iPhone mở Chia sẻ, rồi Thêm vào MH chính; trên Android mở menu trình duyệt, rồi Cài đặt ứng dụng",
+    },
+  },
 } as const satisfies Record<string, PreviewFeature>;
 
 export type PreviewFlag = keyof typeof PREVIEW_FEATURES;

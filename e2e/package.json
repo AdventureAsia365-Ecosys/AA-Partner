@@ -2,12 +2,13 @@
   "name": "aa-crm-e2e",
   "version": "0.1.0",
   "private": true,
-  "description": "AA-Partner Dev E2E (Playwright): card CRM-08 slice 1 (inquiry form on the client host -> card on the board), the tenant portal UI smoke (AA-979, playwright.portal.config.ts), the AA-979 phase 2 re-enrolment run (playwright.phase2.config.ts, on demand) and the helper unit tests (playwright.unit.config.ts)",
+  "description": "AA-Partner Dev E2E (Playwright): card CRM-08 slice 1 (inquiry form on the client host -> card on the board), the tenant portal UI smoke (AA-979, playwright.portal.config.ts), the AA-979 phase 2 re-enrolment run (playwright.phase2.config.ts, on demand), the AA-1386 phone measurement (playwright.mobile.config.ts, on demand) and the helper unit tests (playwright.unit.config.ts)",
   "scripts": {
     "test": "playwright test",
     "test:portal": "playwright test -c playwright.portal.config.ts",
     "test:phase2": "playwright test -c playwright.phase2.config.ts",
-    "test:unit": "playwright test -c playwright.unit.config.ts"
+    "test:unit": "playwright test -c playwright.unit.config.ts",
+    "test:mobile": "playwright test -c playwright.mobile.config.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
