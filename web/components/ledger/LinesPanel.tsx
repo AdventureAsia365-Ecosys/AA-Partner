@@ -35,7 +35,7 @@ import { aaBadgeKey, aaErrorKey, aaResultKey, allowedAaActions, isRetrying, type
 import { AGENCY_ITEM_CATEGORIES } from "@/lib/agencyItems";
 import { Panel } from "@/components/PageTitle";
 import { bffSend } from "@/lib/bffClient";
-import { formatDate, type DateLocale } from "@/lib/dates";
+import { formatDate, formatInstant, type DateLocale } from "@/lib/dates";
 import { fmt, plural, t, type Lang, type MessageKey } from "@/lib/i18n";
 import {
   canToggleShown,
@@ -209,7 +209,7 @@ export function LinesPanel({
       <span style={{ display: "grid", gap: 2, color: K.muted, fontSize: 11.5 }}>
         <span>{fmt(tr("aa.pax"), { adults: pax.adult ?? 0, children: pax.child ?? 0 })}</span>
         {aa.hold_expires_at && aa.sub_status === "held" && (
-          <span>{fmt(tr("aa.heldUntil"), { date: formatDate(aa.hold_expires_at.slice(0, 10), locale) })}</span>
+          <span>{fmt(tr("aa.heldUntil"), { date: formatInstant(aa.hold_expires_at, locale, timeZone ?? "UTC") })}</span>
         )}
         {aa.no_longer_offered && <Badge tone="danger">{tr("aa.noLongerOffered")}</Badge>}
         {line.status === "confirmed" && <span data-testid="aa-shown-hint">{tr("ledger.aaShownHint")}</span>}

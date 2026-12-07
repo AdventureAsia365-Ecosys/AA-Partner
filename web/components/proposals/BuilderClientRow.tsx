@@ -114,7 +114,7 @@ export function BuilderClientRow({
           {p.hold_expires_at && !closed ? ` · ${fmt(tr("builder.heldUntil"), { date: formatInstant(p.hold_expires_at, locale, timeZone) })}` : ""}
         </span>
       )}
-      <BuilderAaFinal p={p} closed={closed} tr={tr} locale={locale} />
+      <BuilderAaFinal p={p} closed={closed} tr={tr} locale={locale} timeZone={timeZone} />
       {p.status === "accepted" && p.accepted_total_amount && (
         <span data-testid="builder-accepted-total">{fmt(tr("builder.acceptedTotal"), { amount: formatAmount(p.accepted_total_amount, p.currency, locale) })}</span>
       )}

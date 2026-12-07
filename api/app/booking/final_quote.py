@@ -150,6 +150,8 @@ def line_final(hold: contract.Hold, line_ref: str, previous: Any = None) -> dict
         "currency": final.currency,
         "b2b_total": _money(final.total),
         "b2b_provisional_total": _money(final.provisional_total),
+        # 1.20 (AA-1355): until when AA keeps the agency's hold at this price (not margin data: a time).
+        "hold_kept_until": final.hold_kept_until.isoformat() if final.hold_kept_until else None,
     }
 
 
@@ -188,7 +190,7 @@ async def proposal_view(client: BookingClient, tenant_id: uuid.UUID, row: Any) -
     """AA's final price of the version's hold, read live (no transaction held): status, direction, both totals and
     the change (``b2b_*``: margin data), currency. ``status`` None when AA never priced the hold again."""
     empty = {"status": row["hold_final_status"], "direction": None, "b2b_total": None, "b2b_provisional_total": None,
-             "b2b_change": None, "currency": None}  # fmt: skip
+             "b2b_change": None, "currency": None, "hold_kept_until": None}  # fmt: skip
     if not row["hold_id"] or row["hold_final_status"] is None:
         return empty
     final = contract.hold(await client.get_hold(tenant_id, row["hold_id"])).final
@@ -201,4 +203,6 @@ async def proposal_view(client: BookingClient, tenant_id: uuid.UUID, row: Any) -
         "b2b_provisional_total": _money(final.provisional_total),
         "b2b_change": _money(change(final.total, final.provisional_total)),
         "currency": final.currency,
+        # 1.20 (AA-1355): the client's AA items are held at this price until then (release before it is free).
+        "hold_kept_until": final.hold_kept_until.isoformat() if final.hold_kept_until else None,
     }

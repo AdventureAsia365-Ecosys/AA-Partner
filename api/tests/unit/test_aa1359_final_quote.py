@@ -223,7 +223,8 @@ def test_the_line_shows_the_change_and_offers_no_decision() -> None:
     assert block is not None and "confirm" in block["actions"]
     assert not {"accept_final", "decline_final"} & set(block["actions"])
     assert block["final"] == {"status": "applied", "direction": "higher", "b2b_price": "550.00",
-                              "b2b_provisional_price": "500.00", "b2b_change": "50.00", "currency": "USD"}  # fmt: skip
+                              "b2b_provisional_price": "500.00", "b2b_change": "50.00", "currency": "USD",
+                              "hold_kept_until": None}  # fmt: skip
     # A line stored before S305 may still hold the free cancel keys: the view never shows them.
     old = views.aa_block(_row(aa_final={**applied, "free_cancel": True, "b2b_increase_pct": "10",
                                         "free_cancel_above_pct": "8"}), "booked")  # fmt: skip
@@ -251,7 +252,8 @@ async def test_the_proposal_view_reads_the_amounts_and_the_change_live() -> None
     row = {"hold_id": HOLD, "hold_final_status": "applied"}
     view = await final_quote.proposal_view(Client(), TENANT, row)  # type: ignore[arg-type]
     assert view == {"status": "applied", "direction": "higher", "b2b_total": "550.00",
-                    "b2b_provisional_total": "500.00", "b2b_change": "50.00", "currency": "USD"}  # fmt: skip
+                    "b2b_provisional_total": "500.00", "b2b_change": "50.00", "currency": "USD",
+                    "hold_kept_until": None}  # fmt: skip
 
     class FreeClient:
         async def get_hold(self, tenant_id: uuid.UUID, hold_id: str) -> dict:

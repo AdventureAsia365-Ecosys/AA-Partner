@@ -74,6 +74,9 @@ export interface AaFinal {
   /** Signed: final - provisional ("50.00", "-30.00"). */
   b2b_change?: string | null;
   currency: string | null;
+  /** AA-1355 (contract 1.20): until when AA keeps the hold at this price (the hold's end; release before it is free).
+   * Null or absent when unknown (a final quote made before 1.20). */
+  hold_kept_until?: string | null;
 }
 
 export interface CatalogTour {
@@ -183,6 +186,7 @@ export const AA_RESULT_CODES = [
   "cancelled_by_agency",
   "cancelled",
   "supplier_not_confirmed",
+  "final_quote_changed",
 ] as const;
 
 /** The i18n key of a line's AA result code; a code a later Booking version adds reads as a plain refusal, never raw. */

@@ -7,9 +7,12 @@
 // B2B amounts, stripped for the assistant, who sees the sentence without them). The agency decides what to do (S305: no
 // free-cancel right; a cancellation follows AA's normal terms). AA-1362 (S306 rehearsal): the builder page's header shows
 // the same notice (BuilderPage), so the agent reviewing the client price in the builder sees it too.
+// AA-1355 (contract 1.20, root ADR 0024 7c / 12): then "AA holds this price until <time>" (the version's hold runs
+// until then at the new price; releasing it before is free), in the agency timezone.
 import { useEffect, useState } from "react";
 import { K } from "@/app/_kit";
 import { bffSend } from "@/lib/bffClient";
+import { formatInstant, type DateLocale } from "@/lib/dates";
 import { fmt } from "@/lib/i18n";
 import { formatAmount, type Proposal } from "@/lib/proposals";
 
@@ -20,6 +23,8 @@ export type FinalView = {
   b2b_provisional_total?: string | null;
   b2b_change?: string | null;
   currency: string | null;
+  /** AA-1355 (1.20): until when AA keeps the version's hold at this price; null when unknown. */
+  hold_kept_until?: string | null;
 };
 
 /** What the notice reads of a version: the trip's Proposal tab row passes its Proposal, the builder header its view. */
@@ -47,17 +52,26 @@ export function amounts(
   };
 }
 
+/** AA-1355 (pure): " AA holds this price until <time>." after the notice, or "" when the time is unknown. */
+export function keptText(view: FinalView | null, tr: (key: string) => string, locale: DateLocale, timeZone: string): string {
+  if (!view?.hold_kept_until) return "";
+  return ` ${fmt(tr("builder.aaFinal.keptUntil"), { at: formatInstant(view.hold_kept_until, locale, timeZone) })}`;
+}
+
 export function BuilderAaFinal({
   p,
   closed,
   tr,
   locale,
+  timeZone = "UTC",
 }: {
   p: RepricedVersion;
   /** The trip is cancelled or being cancelled: nothing to tell. */
   closed: boolean;
   tr: (key: string) => string;
-  locale: Parameters<typeof formatAmount>[2];
+  locale: DateLocale;
+  /** The agency timezone; UTC (labelled) when the page has none. */
+  timeZone?: string;
 }) {
   const [view, setView] = useState<FinalView | null>(null);
   const shown = repriced(p) && !closed;
@@ -79,6 +93,7 @@ export function BuilderAaFinal({
   return (
     <span data-testid="builder-aa-final" data-state={view?.direction ?? "applied"} style={{ color: tone, fontSize: 12.5, flexBasis: "100%" }}>
       {money ? fmt(tr("builder.aaFinal.changed"), money) : tr("builder.aaFinal.updated")}
+      {keptText(view, tr, locale, timeZone)}
     </span>
   );
 }
