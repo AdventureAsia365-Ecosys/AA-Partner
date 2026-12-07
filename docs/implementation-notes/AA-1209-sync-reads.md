@@ -23,8 +23,8 @@ note `S291-crm-perf.md` (the event-driven proposal check this builds on).
   is evaluated at most once whatever the planner picks, so the cost is one pass over the agency's lines (or its sent
   versions), not candidates x lines.
 - **Skip agencies with nothing to find (the agency gate).** `proposal_lines.due_sets` first asks `SETS_GATE_SQL` (any
-  accepted builder version with an accepted hold; an index read on `proposal_one_accepted_uq` that stops at the first
-  match) and `holds.parked_due` asks `PARKED_GATE_SQL` (any sent version with a hold or a parked hold, or a withdrawn
+  accepted builder version with an accepted hold; its predicate is the partial index `proposal_one_accepted_uq`'s, so
+  the read can stop at the first match: the measurement script's "GATE PLANS" section shows the scan it gets on Dev) and `holds.parked_due` asks `PARKED_GATE_SQL` (any sent version with a hold or a parked hold, or a withdrawn
   version with a parked hold). When the answer is no, neither heavy statement runs. Each gate is exactly the
   statement's own proposal predicate with the trip and line conditions left out, so it can only say "maybe" where the
   statement could find a row: no row is ever missed. The gates sit in the two functions (same transactions as before),
@@ -48,6 +48,10 @@ note `S291-crm-perf.md` (the event-driven proposal check this builds on).
 - Tests: `tests/unit/test_s307_sync_reads.py` (gates, kept predicates, zone cache), `tests/integration/
   test_s307_sync_reads.py` (old vs new rows on PostgreSQL, the gates), `tests/unit/test_aa1383_withdraw_release.py`
   (the park/list order now starts with the gate).
+- Fix round 1 (S307 review): the integration test also checks `DUE_SQL` on one agency with a lined version and two
+  unlined ones (copies of its row on two more trips, rolled back) under `LIMIT 1` and `LIMIT 10`, so the `lined` set
+  is exercised as a set, not only empty or full; the gate comment no longer asserts its plan (the Dev measurement
+  shows it).
 
 ## Tradeoffs
 
@@ -66,5 +70,8 @@ note `S291-crm-perf.md` (the event-driven proposal check this builds on).
   workspace, run on `aa-crm-dev-api`) EXPLAINs the old and new statements on Dev per agency. With hash and merge joins
   turned off locally (the worst nested-loop plan) the old `DUE_SQL` read 1,136 buffers and the new one 1,138 on 61
   candidates and 488 lines: the new one is bounded by the lines, the old one by candidates x options.
+- The measurement script is read-only by default. `--with-update` really takes `FOR UPDATE` row locks on live proposal
+  rows until its rollback (at most the 30 s `statement_timeout`), so a `crm_booking_sync` run at that moment skips
+  those versions for one cycle: run it outside the sync's schedule.
 - `PARK_CLOSED_SQL`'s result was already ignored by the caller; the visible difference is that it now never parks
   more than `$2` versions in one run.

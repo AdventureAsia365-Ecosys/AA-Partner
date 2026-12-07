@@ -64,8 +64,10 @@ SELECT p.proposal_id, p.trip_id, p.version, p.currency, p.accepted_hold_id, p.st
  ORDER BY p.accepted_at, p.proposal_id
  LIMIT $1
 """
-# S307: an agency with no accepted builder version holding anything (most agencies) skips DUE_SQL; an index read
-# (proposal_one_accepted_uq) that stops at the first match.
+# S307: an agency with no accepted builder version holding anything (most agencies) skips DUE_SQL. Its predicate is
+# the partial index proposal_one_accepted_uq's (status = 'accepted' AND deleted_at IS NULL, tenant_id leading under
+# RLS), so the read can stop at the first match; the S307 measurement shows the plan it gets on Dev (implementation
+# note AA-1209-sync-reads).
 SETS_GATE_SQL = """
 SELECT EXISTS (SELECT 1 FROM crm.proposal p
                 WHERE p.status = 'accepted' AND p.kind = 'builder' AND p.accepted_hold_id IS NOT NULL

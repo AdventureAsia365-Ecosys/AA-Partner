@@ -2,7 +2,8 @@
 Booking sync reads return the same rows, in the same order, as the statements they replaced.
 
 - ``proposal_lines.DUE_SQL``: an accepted builder version without AA lines is due, the same version after the sync
-  wrote its lines is not (the old correlated anti-join and the new ``lined`` CTE agree each time); the agency gate.
+  wrote its lines is not (the old correlated anti-join and the new ``lined`` CTE agree each time); the agency gate;
+  one agency with a lined version and two unlined ones (copies of its row on two more trips), under LIMIT 1 and 10.
 - ``holds.PARK_CLOSED_SQL``: the old ``IN (subquery ... FOR UPDATE SKIP LOCKED)`` and the new MATERIALIZED CTE park
   the same versions (Lost past the Undo window; not an open trip, not inside the window) and leave the same rows;
   under a LIMIT smaller than the closed versions the new one keeps it (the old one could run past it); the gate.
@@ -22,6 +23,7 @@ import pytest
 from app.booking import proposal_lines
 from app.proposals import holds
 from tests.integration.test_aa1383_withdraw_release import COLUMNS, _lost
+from tests.integration.test_builder_api import _pid
 from tests.integration.test_crm010_schema import _agency, _ctx
 from tests.integration.test_crm019_schema import _run
 from tests.integration.test_crm021_schema import HOLD_SQL, _sent
@@ -53,6 +55,16 @@ UPDATE crm.proposal p SET hold_release_id = p.hold_id, hold_id = NULL, hold_quot
          LIMIT $2
            FOR UPDATE OF q SKIP LOCKED)
 RETURNING p.proposal_id
+"""
+# Another accepted version of the same agency, for the DUE_SQL set case: a copy of a version's row on another trip,
+# accepted ``$4`` seconds later. It has no options, so it is never lined.
+COPY_ACCEPTED_SQL = """
+INSERT INTO crm.proposal
+SELECT (jsonb_populate_record(p, jsonb_build_object(
+           'proposal_id', $2::uuid, 'trip_id', $3::uuid, 'version', 1, 'link_id', NULL,
+           'hold_set_ref', CASE WHEN p.hold_set_ref IS NULL THEN NULL ELSE 'crm-proposal:' || $2::text END,
+           'accepted_at', p.accepted_at + make_interval(secs => $4)))).*
+  FROM crm.proposal p WHERE p.proposal_id = $1
 """
 ACTOR = "job:crm_booking_sync"
 HOLD_COLUMNS = ("hold_id", "hold_quote_id", "hold_expires_at", "hold_selection_sha256", "hold_placed_at")
@@ -98,6 +110,26 @@ async def test_due_sets_match_the_old_anti_join(app_pool: asyncpg.Pool) -> None:
         await _ctx(conn, ids["tenant"], ACTOR)
         assert await conn.fetchval(proposal_lines.SETS_GATE_SQL) is False
     assert await _due_sets(app_pool, ids["tenant"]) == []
+    # One agency, three accepted versions: the first (earliest accepted) lined by the sync above, two more without
+    # lines. The ``lined`` set must drop exactly the first, also when LIMIT 1 cuts the rest (rolled back: later tests'
+    # full Booking sync runs must not see the copies).
+    async with app_pool.acquire() as conn:
+        tx = conn.transaction()
+        await tx.start()
+        try:
+            await _ctx(conn, s["tenant"], ACTOR)
+            copies = []
+            for n in (1, 2):
+                trip, copy = uuid.uuid4(), uuid.uuid4()
+                await conn.execute("INSERT INTO crm.trip (trip_id, title) VALUES ($1, 'Laos 5 nights')", trip)
+                await conn.execute(COPY_ACCEPTED_SQL, _pid(s["v"]), copy, trip, n)
+                copies.append(copy)
+            for limit, expected in ((1, copies[:1]), (10, copies)):
+                old = [tuple(r) for r in await conn.fetch(OLD_DUE_SQL, limit)]
+                new = [tuple(r) for r in await conn.fetch(proposal_lines.DUE_SQL, limit)]
+                assert old == new and [r[0] for r in new] == expected, limit
+        finally:
+            await tx.rollback()
 
 
 async def _trip(pool: asyncpg.Pool, ids: dict[str, Any]) -> dict[str, Any]:
