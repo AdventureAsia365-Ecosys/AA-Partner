@@ -1,7 +1,7 @@
 # AA-1355 — the CRM side of the hold kept after a price change and of 409 final_quote_changed (S307)
 
 CRM half of the lane b2b stage 2 slice (contract `booking.b2b.v1` 1.20, root ADR 0024 decisions 7c, 7d and 12). The
-Booking side (bk-093, `app/terms/price_hold.py`, the 409) is in AA-Booking `docs/implementation-notes/AA-1355-hold-kept-409.md`.
+Booking side (bk-089, `app/terms/price_hold.py`, the 409) is in AA-Booking `docs/implementation-notes/AA-1355-hold-kept-409.md`.
 No CRM migration.
 
 ## Decisions
@@ -62,5 +62,5 @@ No CRM migration.
   `supplier_not_confirmed` with the line `waiting` and no due time (the existing refused-confirm path, unchanged
   here); once a final quote passed a price on, an extension never runs past the DMC price hold that final quote was
   kept on (existing 409 `extend_limit`); before that (review round 2) no DMC hold caps an extension.
-- Ships in one wave with Booking's bk-093 code PR and the root contract 1.20 (ADR 0024 consequence). Before Booking
+- Ships in one wave with Booking's bk-089 code PR and the root contract 1.20 (ADR 0024 consequence). Before Booking
   ships, nothing changes here (no 409 arrives, `hold_kept_until` is absent and reads as unknown).
