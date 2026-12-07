@@ -216,9 +216,22 @@ async def test_a_failing_version_hold_read_does_not_stop_the_agency(monkeypatch:
 @pytest.mark.asyncio
 async def test_parked_due_parks_then_lists() -> None:
     conn = ScriptedConn().on("SELECT p.proposal_id, p.hold_release_id", [{"proposal_id": P1, "hold_release_id": HOLD}])
+    conn.on(" ".join(holds.PARKED_GATE_SQL.split()), True)
     assert await holds.parked_due(system_ctx(conn), 15, 20) == [(P1, HOLD)]
-    assert [flat.split()[0] for flat, _ in conn.calls] == ["UPDATE", "SELECT"]  # park first, then list
-    assert [args for _, args in conn.calls] == [(15, 20), (15, 20)]
+    flats = [flat for flat, _ in conn.calls]
+    assert flats[0] == " ".join(holds.PARKED_GATE_SQL.split())  # S307: the agency gate first
+    assert flats[1] == " ".join(holds.PARK_CLOSED_SQL.split()) and "UPDATE crm.proposal p" in flats[1]  # park
+    assert flats[2].startswith("SELECT p.proposal_id, p.hold_release_id")  # then list
+    assert [args for _, args in conn.calls] == [(), (15, 20), (15, 20)]
+
+
+@pytest.mark.asyncio
+async def test_parked_due_skips_an_agency_with_no_version_hold() -> None:
+    """S307 (AA-1209, C4.3 W50 finding 3): no sent version holding or parking a hold and no withdrawn version parking
+    one: neither the park UPDATE nor the list runs."""
+    conn = ScriptedConn().on(" ".join(holds.PARKED_GATE_SQL.split()), False)
+    assert await holds.parked_due(system_ctx(conn), 15, 20) == []
+    assert len(conn.calls) == 1
 
 
 @pytest.mark.asyncio

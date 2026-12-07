@@ -46,17 +46,30 @@ FAILED_TASK = "aa_lines_failed"
 CONFIRM_FAILED_TASK = "aa_confirm_failed"
 
 # Accepted builder versions with a hold whose options have no AA line yet (open trips only: a Lost or cancelled trip
-# takes no AA line, its hold runs out at Booking).
+# takes no AA line, its hold runs out at Booking). S307 (AA-1209, C4.3 W50 finding 3): the agency's proposals that
+# have a line are read once (``lined``, MATERIALIZED) instead of a correlated anti-join; PostgreSQL 15 has no right
+# anti-join, and with the agency's share of rows misestimated (the RLS tenant value is unknown at plan time) it ran the
+# option x line join again for every candidate version: ~15,500 buffers a call on a few hundred rows. Same rows, same
+# order: a version is lined when any line's id is one of its options' ids, exactly as before.
 DUE_SQL = """
+WITH lined AS MATERIALIZED (
+    SELECT DISTINCT o.proposal_id FROM crm.booking_line l JOIN crm.option o ON o.option_id = l.booking_line_id
+)
 SELECT p.proposal_id, p.trip_id, p.version, p.currency, p.accepted_hold_id, p.starts_on, p.room_config,
        t.party_adults, t.party_child_ages
   FROM crm.proposal p JOIN crm.trip t ON t.trip_id = p.trip_id AND t.deleted_at IS NULL
  WHERE p.status = 'accepted' AND p.kind = 'builder' AND p.accepted_hold_id IS NOT NULL AND p.deleted_at IS NULL
    AND t.stage NOT IN ('lost', 'cancelled', 'completed')
-   AND NOT EXISTS (SELECT 1 FROM crm.booking_line l JOIN crm.option o ON o.option_id = l.booking_line_id
-                    WHERE o.proposal_id = p.proposal_id)
+   AND NOT EXISTS (SELECT 1 FROM lined d WHERE d.proposal_id = p.proposal_id)
  ORDER BY p.accepted_at, p.proposal_id
  LIMIT $1
+"""
+# S307: an agency with no accepted builder version holding anything (most agencies) skips DUE_SQL; an index read
+# (proposal_one_accepted_uq) that stops at the first match.
+SETS_GATE_SQL = """
+SELECT EXISTS (SELECT 1 FROM crm.proposal p
+                WHERE p.status = 'accepted' AND p.kind = 'builder' AND p.accepted_hold_id IS NOT NULL
+                  AND p.deleted_at IS NULL)
 """
 # The same proposal again under its row lock (two sync runs never write one set twice).
 LOCK_SQL = """
@@ -136,6 +149,8 @@ async def write_agency_lines(ctx: AnyContext, row: Any, s: dict[str, Any], state
 
 
 async def due_sets(ctx: AnyContext, limit: int = MAX_SETS) -> list[dict[str, Any]]:
+    if not await ctx.conn.fetchval(SETS_GATE_SQL):
+        return []  # S307: nothing accepted with a hold, nothing can be due
     return [dict(r) for r in await ctx.conn.fetch(DUE_SQL, limit)]
 
 

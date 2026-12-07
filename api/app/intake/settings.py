@@ -4,6 +4,11 @@ Stage 2 auto-send and the call-slot rules the inquiry form offers (R15). Owner o
 ``crm.tenant_settings`` has one row per agency (crm-005; an agency without one runs on the defaults). The database
 checks the shapes (crm-012 ``tenant_settings_timezone_chk``, ``crm.call_slot_rules_ok``); this module answers 422 with
 a field code first and checks the timezone against ``pg_timezone_names``.
+
+S307 (AA-1209, C4.3 W50 finding 7): the zone names are read once per process (:func:`known_zone`), not on each save:
+``pg_timezone_names`` reads the zone files on every call (~98 ms mean on Dev). The list changes only when the server's
+tz database does (a PostgreSQL upgrade); until the process restarts, a zone added there is refused with the usual 422
+and one dropped there is still accepted (the database checks the name's shape only, as for any zone it later drops).
 """
 
 from __future__ import annotations
@@ -18,13 +23,27 @@ from app.tenancy import AnyContext, TenantContext
 
 DEFAULT_TIMEZONE = "Asia/Ho_Chi_Minh"
 READ_SQL = "SELECT timezone, stage2_auto_send, call_slot_rules FROM crm.tenant_settings"
-ZONE_SQL = "SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_timezone_names WHERE name = $1)"
+ZONES_SQL = "SELECT name FROM pg_catalog.pg_timezone_names"
 UPSERT_SQL = """
 INSERT INTO crm.tenant_settings (timezone, stage2_auto_send, call_slot_rules) VALUES ($1, $2, $3::jsonb)
 ON CONFLICT (tenant_id) DO UPDATE
    SET timezone = EXCLUDED.timezone, stage2_auto_send = EXCLUDED.stage2_auto_send,
        call_slot_rules = EXCLUDED.call_slot_rules
 """
+
+
+_ZONES: dict[str, frozenset[str]] = {}  # "names" -> the process's copy of pg_timezone_names (S307)
+
+
+async def known_zone(ctx: AnyContext, name: str) -> bool:
+    """Whether ``name`` is one of the server's zone names (exact match, as ``WHERE name = $1`` was). The list is kept
+    only when the server returned one."""
+    zones = _ZONES.get("names")
+    if zones is None:
+        zones = frozenset(r["name"] for r in await ctx.conn.fetch(ZONES_SQL))
+        if zones:
+            _ZONES["names"] = zones
+    return name in zones
 
 
 async def read(ctx: AnyContext) -> dict[str, Any]:
@@ -45,7 +64,7 @@ async def update(ctx: TenantContext, changes: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(merged["stage2_auto_send"], bool):
         raise Invalid("invalid_stage2_auto_send", "true or false")
     zone = merged["timezone"]
-    if not isinstance(zone, str) or not await ctx.conn.fetchval(ZONE_SQL, zone):
+    if not isinstance(zone, str) or not await known_zone(ctx, zone):
         raise Invalid("invalid_timezone", "an IANA timezone name, e.g. Asia/Ho_Chi_Minh")
     try:
         async with ctx.conn.transaction():
