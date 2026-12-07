@@ -4,7 +4,8 @@
   the builder's live read (a time, not margin data: it survives the margin serializer's ``b2b_*`` strip);
 - a confirm Booking refuses with ``final_quote_changed`` re-reads the hold at once (the refresh path), so the line takes
   AA's final price; the lines keep ``held`` with the result code and ``confirm`` stays offered; the other lines of the
-  set (and the line, when the re-read failed) get a ``refresh``; the owner gets the urgent "AA could not confirm" task;
+  set (and the line, when the re-read failed) get a ``refresh``; the owner gets its own task (``aa_price_rose``: check
+  the new price with the client), never the urgent "AA could not confirm" one;
 - a plain refused confirm still reads ``failed`` (unchanged).
 
 The SQL runs on PostgreSQL in ``tests/integration/test_aa_lines_final_quote_api.py``."""
@@ -68,6 +69,7 @@ async def test_the_builder_read_carries_the_kept_time() -> None:
 
     view = await final_quote.proposal_view(Client(), TENANT, {"hold_id": HOLD, "hold_final_status": "applied"})  # type: ignore[arg-type]
     assert view["hold_kept_until"] == "2026-12-09T03:00:00+00:00"
+    assert view["hold_expires_at"]  # the hold's own end (an extension can run it past the kept time)
 
 
 class ConfirmClient:

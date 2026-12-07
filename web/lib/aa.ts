@@ -153,6 +153,14 @@ export function aaProvisional(aa: AaBlock): boolean {
   return (aa.sub_status === "quoted" || aa.sub_status === "held") && aa.final?.status !== "applied";
 }
 
+/** AA-1355: until when AA holds its final price: the kept time, or the hold's own end when an extension ran it
+ * later (null when the kept time is unknown: a final quote from before contract 1.20). Pure. */
+export function aaHeldUntil(kept: string | null | undefined, holdExpiresAt: string | null | undefined): string | null {
+  if (!kept) return null;
+  if (!holdExpiresAt) return kept;
+  return Date.parse(holdExpiresAt) > Date.parse(kept) ? holdExpiresAt : kept;
+}
+
 /** S262 (AA-957 live): the AA sub-status badge of a line, or null when it would only repeat (or contradict) the line's
  * own status: a cancelled line whose AA booking was cancelled has no sub-status left, and the badge then fell back to
  * "Confirmed by AA" next to "Cancelled". A released / declined / expired line keeps its badge (it says why). */

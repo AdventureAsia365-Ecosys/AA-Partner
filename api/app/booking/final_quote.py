@@ -190,10 +190,11 @@ async def proposal_view(client: BookingClient, tenant_id: uuid.UUID, row: Any) -
     """AA's final price of the version's hold, read live (no transaction held): status, direction, both totals and
     the change (``b2b_*``: margin data), currency. ``status`` None when AA never priced the hold again."""
     empty = {"status": row["hold_final_status"], "direction": None, "b2b_total": None, "b2b_provisional_total": None,
-             "b2b_change": None, "currency": None, "hold_kept_until": None}  # fmt: skip
+             "b2b_change": None, "currency": None, "hold_kept_until": None, "hold_expires_at": None}  # fmt: skip
     if not row["hold_id"] or row["hold_final_status"] is None:
         return empty
-    final = contract.hold(await client.get_hold(tenant_id, row["hold_id"])).final
+    hold = contract.hold(await client.get_hold(tenant_id, row["hold_id"]))
+    final = hold.final
     if final is None:
         return empty
     return {
@@ -205,4 +206,6 @@ async def proposal_view(client: BookingClient, tenant_id: uuid.UUID, row: Any) -
         "currency": final.currency,
         # 1.20 (AA-1355): the client's AA items are held at this price until then (release before it is free).
         "hold_kept_until": final.hold_kept_until.isoformat() if final.hold_kept_until else None,
+        # The hold's own end: an extension can run it past the kept time (the builder shows the later one).
+        "hold_expires_at": hold.expires_at.isoformat(),
     }

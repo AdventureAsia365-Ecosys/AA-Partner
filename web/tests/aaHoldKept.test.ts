@@ -82,6 +82,13 @@ describe("AA hold kept after a price change", () => {
     expect(render({}, "vi")).toContain("AA giữ giá này đến");
   });
 
+  it("shows the hold's own end once an extension ran it past the kept time, never two times", () => {
+    const html = render({ hold_expires_at: "2026-12-12T03:00:00+00:00" });
+    expect(html).toMatch(/AA holds this price until 12 Dec 2026, 10:00/);
+    expect(html).not.toMatch(/AA holds this price until 9 Dec 2026/);
+    expect(html).toMatch(/Held until 12 Dec 2026, 10:00/);
+  });
+
   it("says nothing about a kept price before 1.20 or once the line is not held", () => {
     expect(render({ final: { ...FINAL, hold_kept_until: null } })).not.toContain('data-testid="aa-final-kept"');
     expect(render({ sub_status: "confirmed" as AaBlock["sub_status"] })).not.toContain('data-testid="aa-final-kept"');
@@ -113,6 +120,9 @@ describe("AA hold kept on the builder row", () => {
     const view = { status: "applied" as const, currency: "USD", hold_kept_until: KEPT };
     expect(keptText(view, tr, "en-AU", "Asia/Ho_Chi_Minh")).toMatch(/^ AA holds this price until 9 Dec 2026, 10:00/);
     expect(keptText({ ...view, hold_kept_until: null }, tr, "en-AU", "UTC")).toBe("");
+    const extended = { ...view, hold_expires_at: "2026-12-12T03:00:00+00:00" };
+    expect(keptText(extended, tr, "en-AU", "Asia/Ho_Chi_Minh")).toMatch(/^ AA holds this price until 12 Dec 2026, 10:00/);
+    expect(keptText({ ...view, hold_expires_at: "2026-12-08T03:00:00+00:00" }, tr, "en-AU", "UTC")).toMatch(/9 Dec 2026/);
     expect(keptText(null, tr, "en-AU", "UTC")).toBe("");
   });
 });

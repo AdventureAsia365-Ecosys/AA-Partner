@@ -25,6 +25,12 @@ No CRM migration.
 - **An accepted builder version** (the confirm queued after the deposit, AA-952): it is queued once; after the 409 the
   agent confirms again from the line (the line shows the new price and the sentence). Not re-queued automatically: the
   client should hear of the new price first.
+- **One "held until" time after an extension** (review round 2): an extension after a final quote can run the
+  hold's `expires_at` past `hold_kept_until` (always when no DMC stated a hold, which is every Dev DMC today). The
+  line and the builder row then showed "AA holds this price until X" next to "Held until Y" with Y later. Both now show
+  the later of the two (`lib/aa.aaHeldUntil`; the builder's live read `GET /proposals/{id}/aa-final-quote` gains
+  `hold_expires_at`, the hold's own end), so the agency always reads one time. Showing the later one rather than
+  hiding the note: the hold does hold the price until its end, and "releasing it before then is free" stays true.
 - **Times shown in the agency timezone** with the time of day ("Held until" used to show the date only; a 48 h window
   needs the hour).
 
@@ -40,6 +46,10 @@ No CRM migration.
   `test_aa_lines_final_quote_api.py` (the kept time on the line, the 409 → re-read → confirm again flow) with the
   in-memory Booking (`tests/aa_fakes.py`: 1.20 kept time and the 409).
 - `CONTEXT.md` (final price section).
+- Review round 2: `lib/aa.aaHeldUntil`, `AaSupplierNote.tsx` (`AaKeptNote`), `BuilderAaFinal.keptText` +
+  `FinalView.hold_expires_at`, `final_quote.proposal_view` (`hold_expires_at`); tests `aaHoldKept.test.ts` (an
+  extension past the kept time), `test_aa1359_final_quote.py` / `test_aa1355_hold_kept_409.py` (the new key, and the
+  module docstring now names the `aa_price_rose` task).
 
 ## Tradeoffs
 
@@ -50,6 +60,7 @@ No CRM migration.
 
 - Booking 1.20 (review round 1) also: a DMC price hold that lapsed before AA passed the price on makes the confirm
   `supplier_not_confirmed` with the line `waiting` and no due time (the existing refused-confirm path, unchanged
-  here); an extension never runs past the DMC's price hold (existing 409 `extend_limit`).
+  here); once a final quote passed a price on, an extension never runs past the DMC price hold that final quote was
+  kept on (existing 409 `extend_limit`); before that (review round 2) no DMC hold caps an extension.
 - Ships in one wave with Booking's bk-093 code PR and the root contract 1.20 (ADR 0024 consequence). Before Booking
   ships, nothing changes here (no 409 arrives, `hold_kept_until` is absent and reads as unknown).

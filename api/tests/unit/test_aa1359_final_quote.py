@@ -253,7 +253,7 @@ async def test_the_proposal_view_reads_the_amounts_and_the_change_live() -> None
     view = await final_quote.proposal_view(Client(), TENANT, row)  # type: ignore[arg-type]
     assert view == {"status": "applied", "direction": "higher", "b2b_total": "550.00",
                     "b2b_provisional_total": "500.00", "b2b_change": "50.00", "currency": "USD",
-                    "hold_kept_until": None}  # fmt: skip
+                    "hold_kept_until": None, "hold_expires_at": "2026-12-06T00:00:00+00:00"}  # fmt: skip
 
     class FreeClient:
         async def get_hold(self, tenant_id: uuid.UUID, hold_id: str) -> dict:

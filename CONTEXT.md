@@ -2695,7 +2695,8 @@ There is no acceptance step; the CRM tells the agency. Decisions in `docs/implem
   line's `aa_final` (`hold_kept_until`, a time, not margin data) and the hold's `hold_expires_at`; the Bookings tab
   shows "AA holds this price until <time>; releasing the hold before then is free" (`AaSupplierNote`, agency
   timezone; "Held until" now shows the time too) and the builder row "AA holds this price until <time>."
-  (`BuilderAaFinal`, from `GET /proposals/{id}/aa-final-quote`). A confirm that presented the hash from before AA's
+  (`BuilderAaFinal`, from `GET /proposals/{id}/aa-final-quote`, which also carries the hold's `hold_expires_at`); both
+  show the later of the kept time and the hold's end (`lib/aa.aaHeldUntil`: an extension can run the hold past it). A confirm that presented the hash from before AA's
   final price rose is refused by Booking with 409 `final_quote_changed` (nothing booked); the refresh path
   (`app/booking/refusal_apply.py`): the sync re-reads the hold at once, the line takes the final quote's hash and AA
   cost, keeps `held` (so "Confirm with AA" is offered again), shows "AA's price went up after its supplier confirmed,

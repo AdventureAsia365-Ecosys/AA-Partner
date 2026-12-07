@@ -12,15 +12,17 @@
 // timezone; releasing it before is free).
 
 import { K, TYPE } from "@/app/_kit";
-import { aaFinalKey, aaProvisional, aaSupplierKey, signedChange, type AaBlock } from "@/lib/aa";
+import { aaFinalKey, aaHeldUntil, aaProvisional, aaSupplierKey, signedChange, type AaBlock } from "@/lib/aa";
 import { formatInstant, type DateLocale } from "@/lib/dates";
 import { fmt } from "@/lib/i18n";
 
 const TONE: Record<string, string> = { declined: K.danger, price_changed: K.amber };
 
-/** AA-1355: "AA holds this price until 9 Dec 2026, 10:00 am GMT+7" under a held line whose final price applied. */
+/** AA-1355: "AA holds this price until 9 Dec 2026, 10:00 am GMT+7" under a held line whose final price applied; after
+ * an extension that ran the hold past the kept time, the hold's own end (never two different times side by side). */
 function AaKeptNote({ aa, tr, locale, timeZone }: { aa: AaBlock; tr: (key: string) => string; locale: DateLocale; timeZone: string }) {
-  const kept = aa.final?.status === "applied" && aa.sub_status === "held" ? aa.final.hold_kept_until : null;
+  const applied = aa.final?.status === "applied" && aa.sub_status === "held";
+  const kept = applied ? aaHeldUntil(aa.final?.hold_kept_until, aa.hold_expires_at) : null;
   if (!kept) return null;
   return (
     <span style={{ color: K.muted, fontSize: TYPE.caption }} data-testid="aa-final-kept">

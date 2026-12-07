@@ -11,6 +11,7 @@
 // until then at the new price; releasing it before is free), in the agency timezone.
 import { useEffect, useState } from "react";
 import { K } from "@/app/_kit";
+import { aaHeldUntil } from "@/lib/aa";
 import { bffSend } from "@/lib/bffClient";
 import { formatInstant, type DateLocale } from "@/lib/dates";
 import { fmt } from "@/lib/i18n";
@@ -25,6 +26,8 @@ export type FinalView = {
   currency: string | null;
   /** AA-1355 (1.20): until when AA keeps the version's hold at this price; null when unknown. */
   hold_kept_until?: string | null;
+  /** The hold's own end (an extension can run it past the kept time). */
+  hold_expires_at?: string | null;
 };
 
 /** What the notice reads of a version: the trip's Proposal tab row passes its Proposal, the builder header its view. */
@@ -52,10 +55,12 @@ export function amounts(
   };
 }
 
-/** AA-1355 (pure): " AA holds this price until <time>." after the notice, or "" when the time is unknown. */
+/** AA-1355 (pure): " AA holds this price until <time>." after the notice (the later of the kept time and the hold's
+ * end, so an extension never shows an earlier time), or "" when the time is unknown. */
 export function keptText(view: FinalView | null, tr: (key: string) => string, locale: DateLocale, timeZone: string): string {
-  if (!view?.hold_kept_until) return "";
-  return ` ${fmt(tr("builder.aaFinal.keptUntil"), { at: formatInstant(view.hold_kept_until, locale, timeZone) })}`;
+  const until = aaHeldUntil(view?.hold_kept_until, view?.hold_expires_at);
+  if (!until) return "";
+  return ` ${fmt(tr("builder.aaFinal.keptUntil"), { at: formatInstant(until, locale, timeZone) })}`;
 }
 
 export function BuilderAaFinal({
