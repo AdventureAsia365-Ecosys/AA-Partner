@@ -110,18 +110,32 @@ RETURNING hold_release_id
 # it here (as PARK_SQL), then releases it (:func:`parked_due`, ``BookingSync.version_holds``). An Undo inside the
 # window leaves the trip open, so nothing is parked. ``$2`` = at most this many a run. Only a sent version holds
 # (REMEMBER_SQL).
+# S307 (AA-1209, C4.3 W50 finding 3): the versions to park are picked once (``due``, MATERIALIZED) and the UPDATE
+# joins them; the ``IN (subquery ... FOR UPDATE SKIP LOCKED)`` form could be planned as a semi-join that ran the locking
+# subquery again for every proposal row of the agency (~68,600 buffers a call, 0 rows). Same rows, same locks.
 PARK_CLOSED_SQL = """
+WITH due AS MATERIALIZED (
+    SELECT q.proposal_id FROM crm.proposal q JOIN crm.trip t ON t.trip_id = q.trip_id
+     WHERE q.status = 'sent' AND q.hold_id IS NOT NULL AND q.deleted_at IS NULL
+       AND ((t.stage IN ('lost', 'cancelled') AND t.stage_entered_at <= now() - make_interval(secs => $1))
+            OR EXISTS (SELECT 1 FROM crm.trip_cancellation x WHERE x.trip_id = t.trip_id))
+     ORDER BY q.proposal_id
+     LIMIT $2
+       FOR UPDATE OF q SKIP LOCKED
+)
 UPDATE crm.proposal p SET hold_release_id = p.hold_id, hold_id = NULL, hold_quote_id = NULL, hold_expires_at = NULL,
        hold_selection_sha256 = NULL, hold_placed_at = NULL
- WHERE p.proposal_id IN (
-        SELECT q.proposal_id FROM crm.proposal q JOIN crm.trip t ON t.trip_id = q.trip_id
-         WHERE q.status = 'sent' AND q.hold_id IS NOT NULL AND q.deleted_at IS NULL
-           AND ((t.stage IN ('lost', 'cancelled') AND t.stage_entered_at <= now() - make_interval(secs => $1))
-                OR EXISTS (SELECT 1 FROM crm.trip_cancellation x WHERE x.trip_id = t.trip_id))
-         ORDER BY q.proposal_id
-         LIMIT $2
-           FOR UPDATE OF q SKIP LOCKED)
+  FROM due
+ WHERE p.proposal_id = due.proposal_id
 RETURNING p.proposal_id
+"""
+# S307: an agency with no sent version holding (or parking) a hold and no withdrawn version parking one (most agencies)
+# skips PARK_CLOSED_SQL and PARKED_DUE_SQL: neither can find a row then.
+PARKED_GATE_SQL = """
+SELECT EXISTS (SELECT 1 FROM crm.proposal p
+                WHERE p.deleted_at IS NULL
+                  AND ((p.status = 'sent' AND (p.hold_id IS NOT NULL OR p.hold_release_id IS NOT NULL))
+                       OR (p.status = 'withdrawn' AND p.hold_release_id IS NOT NULL)))
 """
 # The parked holds the sync releases: a withdrawn version's (its release got no answer) and a closed trip's version's
 # (the same closed rule as above; a sent version of an open trip is left to its client page, which releases it first).
@@ -392,7 +406,10 @@ async def parked_due(ctx: AnyContext, closed_after_s: int, limit: int) -> list[t
     """AA-1383 (fix round): park the holds of the sent versions of the agency's closed trips (:data:`PARK_CLOSED_SQL`),
     then the parked holds the Booking sync releases now (:data:`PARKED_DUE_SQL`): ``(proposal_id, hold_id)``. The
     caller releases each with no connection held and clears it (:data:`RELEASED_SQL`) once Booking no longer holds it;
-    one without an answer stays parked for the next run."""
+    one without an answer stays parked for the next run. S307: nothing at all when :data:`PARKED_GATE_SQL` finds no
+    version that could take part."""
+    if not await ctx.conn.fetchval(PARKED_GATE_SQL):
+        return []
     await ctx.conn.fetch(PARK_CLOSED_SQL, closed_after_s, limit)
     rows = await ctx.conn.fetch(PARKED_DUE_SQL, closed_after_s, limit)
     return [(r["proposal_id"], r["hold_release_id"]) for r in rows]

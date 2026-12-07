@@ -1,6 +1,10 @@
 // GET /auth/callback?code=…&state=… — finish sign-in: check state against the sealed attempt, exchange the code with
 // the PKCE verifier, keep the tokens in sealed httpOnly cookies, go back to the page the person asked for. AA-935.
+// AA-1386 (iOS installed-app spike): every outcome of a sign-in started from the installed app is logged with
+// `launch: "app"` (read from the state's prefix, so a callback that arrives without the attempt cookie, as in another
+// cookie jar, is still attributed); a browser sign-in logs as before, plus the reason of a refused callback.
 import type { NextRequest } from "next/server";
+import { launchOfState } from "@/lib/agencyApp";
 import { requestConfig } from "@/lib/config";
 import { accessClaims, exchangeCode, idTokenEmail, OAuthError } from "@/lib/oauth";
 import { redirectTo, withCookies } from "@/lib/respond";
@@ -15,8 +19,14 @@ export async function GET(request: NextRequest) {
   const tx = readTx(cfg, request.cookies);
   const code = params.get("code");
   const state = params.get("state");
+  const launch = launchOfState(state);
   const failed = () => withCookies(redirectTo(cfg, "/signed-out?reason=failed"), clearedCookies(cfg));
-  if (!tx || !code || !state || state !== tx.state || params.get("error")) return failed();
+  const refused = refusal(tx, code, state, params.get("error"));
+  if (refused) {
+    console.warn(JSON.stringify({ event: "crm_web_sign_in_failed", code: refused, launch }));
+    return failed();
+  }
+  if (!tx || !code) return failed(); // narrowed by refusal() above
   try {
     const tokens = await exchangeCode(cfg, code, tx.verifier);
     const claims = accessClaims(cfg, tokens.accessToken);
@@ -37,10 +47,11 @@ export async function GET(request: NextRequest) {
       { ...clearedCookies(cfg).find((c) => c.name === cookieNames(cfg).tx)! },
     ];
     if (tokens.refreshToken) cookies.push(refreshCookie(cfg, tokens.refreshToken, claims.sub));
+    if (launch === "app") console.info(JSON.stringify({ event: "crm_web_sign_in_done", launch }));
     return withCookies(redirectTo(cfg, tx.next), cookies);
   } catch (err) {
     if (err instanceof OAuthError) {
-      console.warn(JSON.stringify({ event: "crm_web_sign_in_failed", code: err.code, status: err.status }));
+      console.warn(JSON.stringify({ event: "crm_web_sign_in_failed", code: err.code, status: err.status, launch }));
       return failed();
     }
     throw err;
@@ -50,4 +61,17 @@ export async function GET(request: NextRequest) {
 function emailOf(cfg: Parameters<typeof idTokenEmail>[0], idToken: string | null, sub: string): { em?: string } {
   const em = idTokenEmail(cfg, idToken, sub);
   return em ? { em } : {};
+}
+
+/**
+ * Why a callback is refused before the code exchange, or null. Codes only (no value of the request): Cognito's own
+ * `error` (the person cancelled, or the pool refused), no attempt cookie (expired, or set in another cookie jar), a
+ * missing code or state, or a state that is not the attempt's.
+ */
+function refusal(tx: { state: string } | null, code: string | null, state: string | null, error: string | null): string | null {
+  if (error) return "provider_error";
+  if (!tx) return "tx_missing";
+  if (!code || !state) return "params_missing";
+  if (state !== tx.state) return "state_mismatch";
+  return null;
 }

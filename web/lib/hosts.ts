@@ -60,6 +60,9 @@ export const PUBLIC_PARTNER_PATHS = [
   "/icon.svg",
   "/robots.txt",
   SECURITY_TXT_PATH,
+  // AA-1386: the installable agency app's manifest (a browser fetches it without cookies; name, colours and icons only)
+  // and its icons sit under /assets/ below.
+  "/app.webmanifest",
   // AA-939: the invitation landing (the person has no account yet). /join/accept and /join/confirm need a session.
   "/join",
   "/join/invite",

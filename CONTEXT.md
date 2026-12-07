@@ -2116,8 +2116,9 @@ Design v3 card CRM-37b (R42 What's new + preview switch, R43 help pages). Implem
   set per agency by an AA administrator on CIS Platform > Settings (CRM tab, the agency's own value; audited and
   versioned by crm-064). `GET /crm/v1/me` answers `preview` (the agency's value, read inside its context). The web
   shows a preview feature only when `previewOn(me, flag)` is true (`web/lib/preview.ts`: the registry of preview
-  features, each with its area); a What's new entry with `preview` shows only to an agency on preview. Today the one
-  preview feature is the Help page's Preview panel. The API refuses nothing on the flag: it is a UI channel.
+  features, each with its area); a What's new entry with `preview` shows only to an agency on preview. Today the
+  preview features are the Help page's Preview panel and the installable agency app (`home.installable-app`, AA-1386,
+  section "Installable agency app" below). The API refuses nothing on the flag: it is a UI channel.
 - **R: no privacy or price logic behind a preview flag.** `api/scripts/preview_flag_lint.py` (run on the repo by
   `tests/unit/test_aa970_preview_lint.py` in Unit Tests) fails when a registry area, the path or an import of a web
   file that calls the gate, or the path or an import of an API module that reads the switch, is privacy or money
@@ -3655,6 +3656,30 @@ ADR 0006b decision 6). Decisions: `docs/implementation-notes/AA-1019.md`.
   is created synthetic, the pilot included, so `crm_entitlement_pull` clears `is_synthetic` for good the first time it
   sees the pilot marker, and `app.tenancy.E2E_SYNTHETIC_SQL` and the studio relay's `SYNTHETIC_AGENCY_SQL` both read
   `is_synthetic IS TRUE AND is_pilot IS NOT TRUE` (the marker CIS sets and the feed projects, crm-044).
+
+## Installable agency app (CRM mobile Phase 0, AA-1386)
+
+Root advisory `AA-Ecosys/docs/audits/2026-12-05-S305-mobile-app-advisory/` (web first, Web Push later, native only
+through a measured gate). Findings and the go / no-go for Phase 1: [`docs/operations/mobile-phase0-findings.md`](docs/operations/mobile-phase0-findings.md).
+Implementation notes: `docs/implementation-notes/AA-1386.md`.
+
+- **Manifest** `GET /app.webmanifest` (partner host; public path in `lib/hosts.ts`, 404 on the client and academy
+  hosts; `lib/agencyApp.ts`): "Adventure Asia Partner", `id` `/home`, `start_url` `/home?launch=app`, `scope` `/`,
+  `display` `standalone`; icons `web/public/assets/app/agency-*.png` (the CRM mark, `tools/pwa/pwa_icons.py <dir> agency`).
+- **Behind the preview switch**: `components/pwa/AgencyAppHead.tsx` (rendered in the `(crm)` layout) links the
+  manifest and the iPhone tags only when `previewOn(me, "home.installable-app")`; off (the default), iPhone's "Add to
+  Home Screen" makes a plain Safari bookmark and Android offers no install. No service worker yet: Phase 1 adds one for
+  push only (no fetch handler, no cache).
+- **Sign-in spike logs**: the start URL's `launch=app` survives the proxy -> `/auth/refresh` -> `/auth/sign-in` hops in
+  `next`; the sign-in then prefixes the OAuth `state` with `a.` and logs `crm_web_sign_in_started {launch: "app"}`. The
+  callback logs `crm_web_sign_in_done {launch: "app"}` on success, and every refused callback as
+  `crm_web_sign_in_failed {code, launch}` (`provider_error`, `tx_missing`, `params_missing`, `state_mismatch`, or the
+  token endpoint's code), `launch` read from the state Cognito returns. No person, e-mail or address in these lines.
+- **Phone measurement**: `e2e/playwright.mobile.config.ts` + `e2e/mobile/` (on demand, never in CI; iPhone 13 and
+  Pixel 7 profiles; taps, scroll depth, TTFB / FCP / LCP / longest interaction / CLS, tap targets, iOS zoom fields,
+  off-screen elements, screenshots and the report baselines into the gitignored `e2e/results/mobile/<run>/`).
+- **Bell on a phone**: when the right-aligned bell panel would leave the screen (the bell is not the right-most button),
+  it is fixed to the screen with 16 px margins (`lib/bell.ts` `bellPanelPlacement`).
 
 ## AA Academy host (`web/app/academy`, `web/app/verify`, AA-1105)
 

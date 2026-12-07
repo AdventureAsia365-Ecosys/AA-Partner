@@ -3,17 +3,38 @@
 // viewed or option chosen, re-hold placed (Fix A3), the client's change request, a hold that failed, the R4 nudge).
 // GET /bff/bell lists the signed-in member's unseen events, bundled per (proposal, event) with a count; "Mark all as
 // seen" posts /bff/bell/seen. Loaded once when the shell mounts and again on open; no polling (no push in v1).
+// AA-1386: on a narrow screen where the right-aligned panel would leave the screen on the left, the panel is placed
+// against the screen instead (lib/bell.ts bellPanelPlacement).
 import { Bell } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { IconButton, K, LinkButton } from "@/app/_kit";
 import { bffSend } from "@/lib/bffClient";
-import { bellLine, type BellView } from "@/lib/bell";
+import { BELL_PANEL_MARGIN, BELL_PANEL_WIDTH, bellLine, bellPanelPlacement, type BellView } from "@/lib/bell";
 import { fmt, type MessageKey } from "@/lib/i18n";
+
+type Placement = ReturnType<typeof bellPanelPlacement>;
+
+/** Where the panel goes, measured from the bell when it opens. */
+function placementOf(anchor: HTMLDivElement | null): Placement {
+  const r = anchor?.getBoundingClientRect();
+  return bellPanelPlacement(r ? { right: r.right, bottom: r.bottom } : null, window.innerWidth);
+}
+
+/** The panel box: fixed to the screen on a narrow screen, else right-aligned under the bell. */
+function panelStyle(placement: Placement): CSSProperties {
+  const box: CSSProperties =
+    placement.mode === "screen"
+      ? { position: "fixed", top: placement.top, left: placement.left, right: placement.right }
+      : { position: "absolute", right: 0, top: 40, width: `min(${BELL_PANEL_WIDTH}px, calc(100vw - ${2 * BELL_PANEL_MARGIN}px))` };
+  return { ...box, zIndex: 30, maxHeight: 420, overflowY: "auto", display: "grid", gap: 6, padding: 10, borderRadius: 10, border: `1px solid ${K.line}`, background: K.card, boxShadow: K.shadowMd };
+}
 
 export function BellMenu({ dict }: { dict: Record<MessageKey, string> }) {
   const [view, setView] = useState<BellView | null>(null);
   const [open, setOpen] = useState(false);
+  const anchorRef = useRef<HTMLDivElement>(null);
+  const [placement, setPlacement] = useState<Placement>({ mode: "anchored" });
 
   async function load() {
     const res = await bffSend<BellView>("GET", "bell");
@@ -36,17 +57,22 @@ export function BellMenu({ dict }: { dict: Record<MessageKey, string> }) {
     if (res.ok) setView({ items: [], unseen: 0 });
   }
 
+  function toggle() {
+    if (!open) {
+      setPlacement(placementOf(anchorRef.current));
+      void load();
+    }
+    setOpen(!open);
+  }
+
   const unseen = view?.unseen ?? 0;
   return (
-    <div data-testid="crm-bell" data-unseen={unseen} style={{ position: "relative" }}>
+    <div ref={anchorRef} data-testid="crm-bell" data-unseen={unseen} style={{ position: "relative" }}>
       <IconButton
         title={dict["bell.title"]}
         label={unseen ? `${dict["bell.title"]} (${unseen})` : dict["bell.title"]}
         aria-expanded={open}
-        onClick={() => {
-          setOpen(!open);
-          if (!open) void load();
-        }}
+        onClick={toggle}
         style={{ position: "relative" }}
       >
         <Bell size={16} />
@@ -65,7 +91,8 @@ export function BellMenu({ dict }: { dict: Record<MessageKey, string> }) {
           role="region"
           aria-label={dict["bell.title"]}
           data-testid="crm-bell-list"
-          style={{ position: "absolute", right: 0, top: 40, zIndex: 30, width: "min(340px, calc(100vw - 32px))", maxHeight: 420, overflowY: "auto", display: "grid", gap: 6, padding: 10, borderRadius: 10, border: `1px solid ${K.line}`, background: K.card, boxShadow: K.shadowMd }}
+          data-placement={placement.mode}
+          style={panelStyle(placement)}
         >
           <strong style={{ fontSize: 13, color: K.ink }}>{dict["bell.title"]}</strong>
           {(view?.items.length ?? 0) === 0 && <span style={{ fontSize: 12.5, color: K.muted }}>{dict["bell.empty"]}</span>}
