@@ -18,7 +18,7 @@ from typing import Any
 
 import pytest
 
-from app.booking import contract, final_quote, proposal_lines, refusal_apply, sync, views
+from app.booking import contract, final_quote, refusal_apply, sync, views
 from app.booking.client import BookingRefusal, BookingUnavailable
 from app.booking.incidents import TASK_SQL
 from app.booking.sync import Work
@@ -118,7 +118,7 @@ async def test_a_rise_refusal_keeps_the_hold_and_asks_a_refresh() -> None:
     assert conn.sql(flat(refusal_apply.SUB_SQL)) == []  # the lines stay held: confirm stays offered
     assert conn.sql(flat(refusal_apply.RESULT_SQL)) == [(LINE, "final_quote_changed"), (SIBLING, "final_quote_changed")]
     assert conn.sql(flat(refusal_apply.REFRESH_SQL)) == [(TRIP, SIBLING, "refresh")]  # the line took the re-read
-    assert conn.sql(flat(TASK_SQL)) == [(TRIP, proposal_lines.CONFIRM_FAILED_TASK)]
+    assert conn.sql(flat(TASK_SQL)) == [(TRIP, refusal_apply.PRICE_ROSE_TASK)]  # not "AA could not confirm"
     conn = ScriptedConn()
     await refusal_apply.apply_refusal(system_ctx(conn), "confirm", _cur(), [], "final_quote_changed", reread=False)
     assert conn.sql(flat(refusal_apply.REFRESH_SQL)) == [(TRIP, LINE, "refresh")]  # the re-read failed: refresh

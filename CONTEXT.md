@@ -2701,7 +2701,11 @@ There is no acceptance step; the CRM tells the agency. Decisions in `docs/implem
   cost, keeps `held` (so "Confirm with AA" is offered again), shows "AA's price went up after its supplier confirmed,
   so AA did not confirm yet. The line now shows the new price: check it with your client, then confirm again."
   (`aa.result.final_quote_changed`), the other lines of the hold set (or the line when the re-read failed) get a
-  `refresh`, and the trip owner gets the urgent `aa_confirm_failed` task. An expired hold stays 410 `hold_expired`.
+  `refresh`, and the trip owner gets the urgent `aa_price_rose` task ("AA's final price rose: tell the client, then
+  confirm again"; not "AA could not confirm": nothing failed). An expired or released hold stays 410 `hold_expired`
+  (Booking checks it before the rise), so this path only meets a live hold. Booking 1.20 also refuses a confirm with
+  `supplier_not_confirmed` (line `waiting`, no due time) when a DMC's price hold lapsed before AA passed the price on,
+  and an extension never runs past the DMC's price hold (409 `extend_limit`): both read as before here.
 - **Data filter, both ways** (root `docs/architecture/data-standards/02-data-management.md`, "B2B data filter
   policy"): what the CRM sends AA (quote, hold, confirm requests) carries party size, ages, dates, room set-up and
   services, never a traveller's name, e-mail, phone, passport or address; what it reads from AA never carries a

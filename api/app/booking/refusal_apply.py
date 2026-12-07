@@ -10,7 +10,10 @@ file size and complexity ratchets; AA-947, AA-952, AA-1355).
   the lines keep ``held`` (``confirm`` stays offered) and say why (``aa_result_code``). The refresh path:
   :func:`reread_hold` reads the hold at once, so the line takes the final quote's hash and price (the sync's hold
   branch), and the other lines of the set (or the line, when the re-read failed) get a ``refresh`` request. The owner
-  gets the same urgent task: the client should hear of the new price before the next confirm.
+  gets an urgent task of its own, :data:`PRICE_ROSE_TASK` ("AA's final price rose: tell the client, then confirm
+  again"), not "AA could not confirm": nothing failed, the client should hear of the new price before the next
+  confirm. Booking answers 410 ``hold_expired`` (never this) for an expired or released hold, so this path only meets a
+  live hold.
 """
 
 from __future__ import annotations
@@ -24,6 +27,7 @@ from app.booking.incidents import TASK_SQL
 from app.tenancy import SystemContext
 
 PRICE_ROSE = "final_quote_changed"
+PRICE_ROSE_TASK = "aa_price_rose"  # 1.20: tell the client of AA's higher final price, then confirm again
 
 # A final refusal -> the line's sub-status (None = unchanged).
 REFUSED_SUB = {
@@ -89,4 +93,4 @@ async def _price_rose(ctx: SystemContext, cur: dict[str, Any], siblings: list[uu
         if line_id != cur["booking_line_id"] or not reread:
             await ctx.conn.fetchval(REFRESH_SQL, trip_id, line_id, "refresh")
         ctx.audit("aa_sync", "allowed", "booking_line", str(line_id), reason="confirm_final_quote_changed")
-    await ctx.conn.execute(TASK_SQL, trip_id, proposal_lines.CONFIRM_FAILED_TASK)
+    await ctx.conn.execute(TASK_SQL, trip_id, PRICE_ROSE_TASK)

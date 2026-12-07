@@ -149,7 +149,7 @@ async def test_a_confirm_after_an_unseen_rise_rereads_the_hold_and_confirms_agai
     assert refused["money"]["cost"]["amount"] == "1150.00" and await _price_hash(app_pool, s, line_id) == final_hash
     assert refused["aa"]["final"]["hold_kept_until"] == fake.kept_until
     assert await _scalar(app_pool, s["tenant"], "SELECT kind FROM crm.task WHERE trip_id = $1 AND status = 'open'",
-                         s["trip"]) == "aa_confirm_failed"  # fmt: skip
+                         s["trip"]) == "aa_price_rose"  # fmt: skip
     assert hold_id not in fake.bookings
     async with tenant_tx(app_pool, s["who"]["agent"], s["tenant"]) as ctx:
         await aa_lines.ask(ctx, line_id, "confirm")
