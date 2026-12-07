@@ -29,6 +29,9 @@ class FinalQuote:
     provisional_line_prices: dict[str, Decimal] = field(default_factory=dict)
     # 1.19 (S305, tech lead): no free-cancel right; the CRM reads neither the 1.18 free_cancel fields (deprecated,
     # never sent) nor stage / held_total / increase_pct (the notice shows the first quote and the new price).
+    # 1.20 (AA-1355, ADR 0024 7c / 12): until when AA keeps the agency's hold at this price (None: absent, unreadable
+    # or a final quote made before 1.20).
+    hold_kept_until: dt.datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -98,6 +101,17 @@ def final_quote(value: Any) -> FinalQuote | None:
             quote_id=contract._str(value, "quote_id", contract._ID, optional=True),
             direction=direction if direction in DIRECTIONS else None,
             provisional_line_prices=_line_prices(value.get("lines"), currency, "provisional_b2b_price"),
+            hold_kept_until=_kept(value.get("hold_kept_until")),
         )
+    except contract.ContractError:
+        return None
+
+
+def _kept(value: Any) -> dt.datetime | None:
+    """1.20 ``FinalQuote.hold_kept_until``, tolerant: an absent or unreadable time reads as unknown, never a failure."""
+    if value is None:
+        return None
+    try:
+        return contract._datetime(value, "hold_kept_until")
     except contract.ContractError:
         return None

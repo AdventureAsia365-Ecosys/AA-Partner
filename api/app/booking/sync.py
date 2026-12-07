@@ -77,6 +77,8 @@ from app.booking import contract, data_filter, final_quote, proposal_checks, pro
 from app.booking.aa_lines import RELEASE_DELAY_S
 from app.booking.client import BookingClient, BookingRefusal, BookingUnavailable
 from app.booking.incidents import TASK_SQL, apply_incident
+from app.booking.refusal_apply import COMMIT_SQL, PRICE_ROSE, REFRESH_SQL, SUB_SQL, apply_refusal, reread_hold
+from app.booking.refusal_apply import REFUSED_SUB as REFUSED_SUB  # re-exported: a refusal's sub-status (AA-1189 test)
 from app.errors import Forbidden, NotFound
 from app.jobs.queue import Job
 from app.ledger import fx
@@ -160,7 +162,6 @@ UPDATE crm.booking_line
        aa_supplier_state = $11, aa_supplier_due_at = $12
  WHERE booking_line_id = $1
 """
-SUB_SQL = "UPDATE crm.booking_line SET aa_sub_status = $2, aa_result_code = $3 WHERE booking_line_id = $1"
 HELD_SQL = """
 UPDATE crm.booking_line SET aa_sub_status = 'held', bk_hold_id = $2, hold_expires_at = $3, aa_result_code = NULL
  WHERE booking_line_id = $1
@@ -186,16 +187,6 @@ UPDATE crm.booking_line SET status = 'confirmed', aa_sub_status = NULL, confirm_
        visible_to_travelers = true WHERE booking_line_id = $1 AND status = 'planning'
 """
 MONEY_SQL = "SELECT crm.booking_line_aa_money($1, $2, $3, $4, $5, $6)"
-COMMIT_SQL = """
-INSERT INTO crm.trip_commitment (trip_id, kind, line_status, source_ref, checked_at)
-VALUES ($1, 'aa_line', $2, $3, now())
-ON CONFLICT (tenant_id, kind, source_ref) DO UPDATE SET line_status = EXCLUDED.line_status, checked_at = now()
-"""
-REFRESH_SQL = """
-INSERT INTO crm.aa_request (trip_id, booking_line_id, kind) VALUES ($1, $2, $3)
-ON CONFLICT (tenant_id, booking_line_id, kind) WHERE status = 'pending' AND deleted_at IS NULL DO NOTHING
-RETURNING aa_request_id
-"""
 # AA-952: the other lines of the same Booking hold set in the trip (an accepted proposal's lines share one hold).
 SET_LINES_SQL = """
 SELECT booking_line_id FROM crm.booking_line
@@ -375,6 +366,9 @@ async def _confirm(client: BookingClient, tenant_id: uuid.UUID, w: Work) -> Outc
             tenant_id, w.line["bk_hold_id"], {"price_hash": w.line["aa_price_hash"]}, idempotency_key=key
         )
     except BookingRefusal as exc:
+        if exc.code == PRICE_ROSE:  # 1.20 (AA-1355): re-read the hold now, the line takes AA's final price
+            return Outcome(hold=await reread_hold(client, tenant_id, w.line["bk_hold_id"], str(w.line_id)),
+                           code=exc.code, failed=True)  # fmt: skip
         return Outcome(code=exc.code, failed=True)
     booked = contract.booking(data, str(w.line_id))
     code = "confirmed" if booked.line_status == "confirmed" else booked.line_status
@@ -444,15 +438,7 @@ async def perform(client: BookingClient, tenant_id: uuid.UUID, w: Work) -> Outco
 
 # ── 2. applying it ───────────────────────────────────────────────────────────────────────────────
 
-# A final refusal -> the line's sub-status (None = unchanged).
-REFUSED_SUB = {
-    "sold_out": "sold_out",
-    "tour_not_served": "not_served",
-    "not_offered": "not_served",  # AA-1189 D2 (1.13): outside the agency's assortment, like a tour AA stopped selling
-    "hold_expired": "expired",
-    "unknown_partner": "failed",
-    "forbidden": "failed",
-}
+# A final refusal -> the line's sub-status: app.booking.refusal_apply (REFUSED_SUB, imported above).
 
 
 def below_from_price(sell: Decimal | None, pax: dict[str, Any], from_price: Decimal | None) -> bool | None:
@@ -545,23 +531,8 @@ async def apply(ctx: SystemContext, w: Work, out: Outcome) -> str:
     if kind in ("confirm", "release") and cur["bk_hold_id"] and not line_closed:
         siblings = [r["booking_line_id"] for r in await ctx.conn.fetch(SET_LINES_SQL, trip_id, cur["bk_hold_id"],
                                                                           line_id)]  # fmt: skip
-    if out.failed:
-        sub = REFUSED_SUB.get(out.code or "")
-        if sub is None and (cur["aa_sub_status"] == "pending" or kind == "confirm"):
-            sub = "failed"  # a first quote Booking refused ("Ask AA"), or a confirm it refused (AA-952)
-        if sub is not None:
-            await ctx.conn.execute(SUB_SQL, line_id, sub, out.code)
-        else:
-            await ctx.conn.execute(
-                "UPDATE crm.booking_line SET aa_result_code = $2 WHERE booking_line_id = $1", line_id, out.code
-            )
-        if sub == "expired" and cur["bk_hold_id"]:
-            await ctx.conn.execute(COMMIT_SQL, trip_id, "expired", cur["bk_hold_id"])
-        if kind == "confirm":
-            for other in siblings:
-                await ctx.conn.execute(SUB_SQL, other, sub, out.code)
-                ctx.audit("aa_sync", "allowed", "booking_line", str(other), reason=f"confirm_{out.code}"[:40])
-            await ctx.conn.execute(TASK_SQL, trip_id, proposal_lines.CONFIRM_FAILED_TASK)
+    if out.failed:  # AA-952 / AA-1355: app.booking.refusal_apply
+        await apply_refusal(ctx, kind, cur, siblings, out.code, reread=out.hold is not None)
     if out.hold is not None:
         line_sub = HOLD_STATUS[out.hold.status]
         orphan = kind == "hold" and (line_closed or status == "cancelled")

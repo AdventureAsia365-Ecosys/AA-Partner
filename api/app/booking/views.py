@@ -21,7 +21,12 @@ The ``actions`` list is what a member may ask for now (the route checks again):
 way it moved (business owner decision D4b = C; nothing for the agency to decide): ``status`` (applied), ``direction``,
 ``b2b_price``, ``b2b_provisional_price``, ``b2b_change`` (signed), ``currency``; None when AA never priced the hold
 again. Until AA confirms, every AA price is provisional. No free-cancel right (S305): the agency reads the change and
-decides.
+decides. ``hold_kept_until`` (1.20, AA-1355): until when AA keeps the hold at the new price (the hold's end; releasing
+it before is free).
+
+``result_code`` ``final_quote_changed`` (1.20, AA-1355): a confirm presented the price from before AA's final price
+rose; the line keeps its hold (``held``), already shows the new price (the sync re-read the hold) and ``confirm`` is
+offered again.
 """
 
 from __future__ import annotations
@@ -73,6 +78,8 @@ def _final(row: Any) -> dict[str, Any] | None:
         "b2b_provisional_price": final.get("b2b_provisional_price"),
         "b2b_change": format(price - provisional, "f") if price is not None and provisional is not None else None,
         "currency": final.get("currency"),
+        # 1.20 (AA-1355): until when AA keeps the hold at this price (a time, not margin data).
+        "hold_kept_until": final.get("hold_kept_until"),
     }
 
 

@@ -2689,6 +2689,25 @@ There is no acceptance step; the CRM tells the agency. Decisions in `docs/implem
   of the retired event `booking.aa_free_cancel` reads as the AA price update (`web/lib/bell.ts` `RETIRED_EVENTS`); the
   audit reason `free_cancel_reported` is no longer written (its words stay in the append-only access log catalogue
   for older lines).
+- **The hold kept at the new price, and a rise never confirmed unseen** (AA-1355, contract 1.20, root ADR 0024
+  decisions 7c, 7d and 12; no migration; notes `docs/implementation-notes/AA-1355-hold-kept-409.md`): Booking keeps
+  the hold at the final price for its Pricing > Policy hours (48 by default, never past the DMC's stated price hold)
+  and says until when (`FinalQuote.hold_kept_until`, read tolerantly by `contract_final`). The CRM keeps it in the
+  line's `aa_final` (`hold_kept_until`, a time, not margin data) and the hold's `hold_expires_at`; the Bookings tab
+  shows "AA holds this price until <time>; releasing the hold before then is free" (`AaSupplierNote`, agency
+  timezone; "Held until" now shows the time too) and the builder row "AA holds this price until <time>."
+  (`BuilderAaFinal`, from `GET /proposals/{id}/aa-final-quote`, which also carries the hold's `hold_expires_at`); both
+  show the later of the kept time and the hold's end (`lib/aa.aaHeldUntil`: an extension can run the hold past it). A confirm that presented the hash from before AA's
+  final price rose is refused by Booking with 409 `final_quote_changed` (nothing booked); the refresh path
+  (`app/booking/refusal_apply.py`): the sync re-reads the hold at once, the line takes the final quote's hash and AA
+  cost, keeps `held` (so "Confirm with AA" is offered again), shows "AA's price went up after its supplier confirmed,
+  so AA did not confirm yet. The line now shows the new price: check it with your client, then confirm again."
+  (`aa.result.final_quote_changed`), the other lines of the hold set (or the line when the re-read failed) get a
+  `refresh`, and the trip owner gets the urgent `aa_price_rose` task ("AA's final price rose: tell the client, then
+  confirm again"; not "AA could not confirm": nothing failed). An expired or released hold stays 410 `hold_expired`
+  (Booking checks it before the rise), so this path only meets a live hold. Booking 1.20 also refuses a confirm with
+  `supplier_not_confirmed` (line `waiting`, no due time) when a DMC's price hold lapsed before AA passed the price on,
+  and an extension never runs past the DMC's price hold (409 `extend_limit`): both read as before here.
 - **Data filter, both ways** (root `docs/architecture/data-standards/02-data-management.md`, "B2B data filter
   policy"): what the CRM sends AA (quote, hold, confirm requests) carries party size, ages, dates, room set-up and
   services, never a traveller's name, e-mail, phone, passport or address; what it reads from AA never carries a

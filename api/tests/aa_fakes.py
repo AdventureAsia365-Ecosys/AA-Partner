@@ -99,6 +99,9 @@ class FakeBooking:
     # AA-952 slice 4: ``POST /holds/{id}/extend`` adds ``extend_by`` once per hold; the keys of every extend call.
     extend_by: timedelta = timedelta(hours=72)
     extend_keys: list[str] = field(default_factory=list)
+    # AA-1355 (contract 1.20): a final quote keeps the hold at the new price until this time (and moves expires_at).
+    kept_until: str = field(default_factory=lambda: (datetime.now(UTC) + timedelta(hours=48)).replace(microsecond=0)
+                            .isoformat())  # fmt: skip
     # AA-957 (C12): ``POST /bookings/{id}/cancel``: the fee is ``cancel_fee_pct`` of the held lines' b2b total (the
     # quote currency); ``cancel_refusal`` answers that contract error instead; a repeat returns the stored cancellation
     # (Booking's rule, any key); a dry run changes nothing. ``cancel_keys``: the Idempotency-Key of every cancel call.
@@ -358,6 +361,11 @@ class FakeBooking:
                     replaced = self.replaced_hash.get(hold["hold_id"])  # AA-1359: the provisional hash still books
                     if "price_hash" in hold and data.get("price_hash") not in (hold["price_hash"], replaced):
                         return _resp(409, {"error": "price_changed", "message": "not the quote's hash"})
+                    final = hold.get("final_quote") or {}
+                    if data.get("price_hash") == replaced and final.get("direction") == "higher":
+                        # 1.20 (AA-1355): after a rise the replaced hash is refused with the current price.
+                        return _resp(409, {"error": "final_quote_changed", "message": "AA's final price rose",
+                                           "price_hash": hold["price_hash"], "final_quote": final})  # fmt: skip
                     hold["status"] = "confirmed"
                     booking = {
                         "booking_id": f"b-{hold['hold_id']}", "hold_id": hold["hold_id"],
@@ -437,7 +445,9 @@ class FakeBooking:
                        "provisional_b2b_price": before}],
             "stage": "after_hold", "held_total": before,
             "increase_pct": format(((Decimal(price) / Decimal(before["amount"]) - 1) * 100).normalize(), "f"),
+            "hold_kept_until": self.kept_until,  # 1.20 (AA-1355): the hold kept at the new price until then
         }  # fmt: skip
+        hold["expires_at"] = self.kept_until
         if hold.get("price_hash"):
             self.replaced_hash[hold_id] = hold["price_hash"]
         hold.update(quote_id=f"fq-{hold_id}", price_hash=digest)

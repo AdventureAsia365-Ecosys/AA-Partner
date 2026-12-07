@@ -92,7 +92,9 @@ async def test_a_higher_final_price_applies_at_once_and_the_agency_is_told(app_p
     applied = await _line(app_pool, s, line_id)
     assert applied["aa"]["final"] == {"status": "applied", "direction": "higher", "b2b_price": "1100.00",
                                       "b2b_provisional_price": "1000.00", "b2b_change": "100.00",
-                                      "currency": "USD"}  # fmt: skip
+                                      "currency": "USD", "hold_kept_until": fake.kept_until}  # fmt: skip
+    # AA-1355 (1.20): the hold runs at the new price until the kept time (a time, not margin data).
+    assert applied["aa"]["hold_expires_at"] == fake.kept_until and not is_margin_key("hold_kept_until")
     assert applied["money"]["cost"]["amount"] == "1100.00"  # it applied at once, nothing to decide
     assert await _price_hash(app_pool, s, line_id) == final_hash != first_hash
     assert not {"accept_final", "decline_final"} & set(applied["aa"]["actions"])
@@ -128,3 +130,29 @@ async def test_a_big_rise_is_told_like_any_other_with_no_free_cancel(app_pool: a
     assert not {"free_cancel", "b2b_increase_pct", "free_cancel_above_pct"} & set(final)
     assert await _bells(app_pool, s) == ["booking.aa_final_price"]
     assert await _bells(app_pool, s, "booking.aa_free_cancel") == []
+
+
+async def test_a_confirm_after_an_unseen_rise_rereads_the_hold_and_confirms_again(app_pool: asyncpg.Pool) -> None:
+    """AA-1355 (1.20, ADR 0024 7d): AA's final price rose before the CRM read it (no event processed yet); the agent's
+    confirm presents the old hash and Booking answers 409 final_quote_changed. The sync re-reads the hold at once: the
+    line keeps its hold (held, confirm offered again), takes the final price and hash, says why, and the owner gets
+    the urgent task. The next confirm, at the new hash, books."""
+    fake = FakeBooking()
+    s, line_id, hold_id = await _held(app_pool, fake)
+    final_hash = fake.price_again(hold_id, "1150.00")
+    async with tenant_tx(app_pool, s["who"]["agent"], s["tenant"]) as ctx:
+        await aa_lines.ask(ctx, line_id, "confirm")
+    await _sync(app_pool, fake, s["tenant"])
+    refused = await _line(app_pool, s, line_id)
+    assert refused["aa"]["sub_status"] == "held" and refused["aa"]["result_code"] == "final_quote_changed"
+    assert "confirm" in refused["aa"]["actions"]
+    assert refused["money"]["cost"]["amount"] == "1150.00" and await _price_hash(app_pool, s, line_id) == final_hash
+    assert refused["aa"]["final"]["hold_kept_until"] == fake.kept_until
+    assert await _scalar(app_pool, s["tenant"], "SELECT kind FROM crm.task WHERE trip_id = $1 AND status = 'open'",
+                         s["trip"]) == "aa_price_rose"  # fmt: skip
+    assert hold_id not in fake.bookings
+    async with tenant_tx(app_pool, s["who"]["agent"], s["tenant"]) as ctx:
+        await aa_lines.ask(ctx, line_id, "confirm")
+    await _sync(app_pool, fake, s["tenant"])
+    booked = await _line(app_pool, s, line_id)
+    assert hold_id in fake.bookings and booked["aa"]["result_code"] is None

@@ -579,6 +579,7 @@
     "code_expired",
     "code_invalid",
     "confirm_deposit",
+    "confirm_final_quote_changed",
     "confirmed",
     "consent_withdrawn",
     "contact_client",

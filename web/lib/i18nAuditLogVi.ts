@@ -474,6 +474,7 @@ export const auditLogVi: Record<keyof typeof auditLogEn, string> = {
   "why.code_expired": "mã đã hết hạn",
   "why.code_invalid": "sai mã",
   "why.confirm_deposit": "đã xác nhận tiền cọc",
+  "why.confirm_final_quote_changed": "giá cuối của AA tăng",
   "why.confirmed": "đã xác nhận",
   "why.controller_settings": "cài đặt quyền riêng tư",
   "why.cool_off_ended": "hết thời gian chờ",
