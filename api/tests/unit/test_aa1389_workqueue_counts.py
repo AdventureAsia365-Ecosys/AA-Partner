@@ -240,10 +240,17 @@ def test_logs_carry_no_token_email_or_name(
 # ── T12 limits, T17 switch ─────────────────────────────────────────────────────────────────────────────────────
 
 
+def _limits(monkeypatch: pytest.MonkeyPatch, enabled: bool, person: int, per_client: int) -> None:
+    async def current(cls: Any, environment: str) -> wg.Limits:
+        return cls(enabled, person, per_client)
+
+    monkeypatch.setattr(wg.Limits, "current", classmethod(current))
+
+
 def test_the_person_limit_answers_429_with_retry_after(
     client: TestClient, pools: LocalPools, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(wg.Limits, "current", classmethod(lambda cls, env: cls(True, 2, 300)))
+    _limits(monkeypatch, True, 2, 300)
     token = pools.cis_admin(amr=TOTP)
     assert [_get(client, token).status_code for _ in range(2)] == [200, 200]
     res = _get(client, token)
@@ -251,17 +258,139 @@ def test_the_person_limit_answers_429_with_retry_after(
 
 
 def test_the_client_limit_answers_429(client: TestClient, pools: LocalPools, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(wg.Limits, "current", classmethod(lambda cls, env: cls(True, 30, 1)))
+    _limits(monkeypatch, True, 30, 1)
     assert _get(client, pools.cis_admin(amr=TOTP)).status_code == 200
     assert _get(client, pools.cis_admin(amr=TOTP, sub="another-person")).status_code == 429
 
 
-@pytest.mark.parametrize("environment, on", [("dev", True), ("test", True), ("local", True), ("prod", False)])
-def test_the_switch_is_on_in_dev_only(environment: str, on: bool) -> None:
-    assert wg.Limits.current(environment).serve_enabled is on
+def test_a_person_over_the_limit_never_spends_the_peer_client_budget(
+    client: TestClient, pools: LocalPools, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review nit: the person window is checked first and a refused request counts in no window."""
+    _limits(monkeypatch, True, 1, 2)
+    noisy = pools.cis_admin(amr=TOTP, sub="noisy-person")
+    assert [_get(client, noisy).status_code for _ in range(20)] == [200] + [429] * 19
+    assert _get(client, pools.cis_admin(amr=TOTP, sub="second-person")).status_code == 200
+    assert _get(client, pools.cis_admin(amr=TOTP, sub="third-person")).status_code == 429
+
+
+def _settings(monkeypatch: pytest.MonkeyPatch, values: dict[str, Any]) -> None:
+    async def aget(key: str) -> Any:
+        if key in values:
+            return values[key]
+        raise KeyError(key)
+
+    monkeypatch.setattr(ps, "aget", aget)
+
+
+@pytest.mark.parametrize(
+    "environment, on", [("dev", True), ("test", True), ("local", True), ("prod", False), ("stg", False), ("", False)]
+)
+def test_the_switch_is_on_in_dev_and_fenced_off_elsewhere_until_phase_b(environment: str, on: bool) -> None:
+    """The seeded default is on (ADR 0025 Note S308: every edge on in Dev); outside dev / test / local the route stays
+    off whatever the setting says until Phase B is live (PHASE_B_LIVE, a code change)."""
+    import asyncio
+
+    assert asyncio.run(wg.Limits.current(environment)).serve_enabled is on
+
+
+def test_phase_b_lifts_the_fence(monkeypatch: pytest.MonkeyPatch) -> None:
+    import asyncio
+
+    monkeypatch.setattr(wg, "PHASE_B_LIVE", True)
+    assert asyncio.run(wg.Limits.current("prod")).serve_enabled is True
+
+
+def test_values_are_clamped_and_an_unreadable_switch_is_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    import asyncio
+
+    _settings(
+        monkeypatch,
+        {
+            ps.WORKQUEUE_SERVE_ENABLED: True,
+            ps.WORKQUEUE_SERVE_PER_MINUTE: 10_000,
+            ps.WORKQUEUE_SERVE_PER_CLIENT_PER_MINUTE: 0,
+        },
+    )
+    limits = asyncio.run(wg.Limits.current("dev"))
+    assert (limits.serve_enabled, limits.per_person, limits.per_client) == (True, 120, 10)
+    _settings(monkeypatch, {ps.WORKQUEUE_SERVE_PER_MINUTE: "many"})
+    limits = asyncio.run(wg.Limits.current("dev"))
+    assert (limits.serve_enabled, limits.per_person, limits.per_client) == (False, 30, 300)
+
+
+def test_off_applies_on_the_next_request_with_one_change(
+    client: TestClient, pools: LocalPools, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """6.9 #12: the administrator's "off" is one change of one setting; the next request answers 503."""
+    stored = {ps.WORKQUEUE_SERVE_ENABLED: True, ps.WORKQUEUE_SERVE_PER_MINUTE: 30,
+              ps.WORKQUEUE_SERVE_PER_CLIENT_PER_MINUTE: 300}  # fmt: skip
+    _settings(monkeypatch, stored)
+    token = pools.cis_admin(amr=TOTP)
+    assert _get(client, token).status_code == 200
+    stored[ps.WORKQUEUE_SERVE_ENABLED] = False
+    res = _get(client, token)
+    assert (res.status_code, res.json()["detail"]) == (503, "workqueue_disabled")
+
+
+def test_the_switches_are_admin_settings_with_the_code_bounds(client: TestClient, pools: LocalPools) -> None:
+    """6.9 #12 / T17: seeded by crm-098, single approval (off is one action, no second approver), bounds equal to the
+    code clamps, and a change needs crm-platform-admin (a non-admin cannot turn an edge on)."""
+    on = ps.definition(ps.WORKQUEUE_SERVE_ENABLED)
+    person = ps.definition(ps.WORKQUEUE_SERVE_PER_MINUTE)
+    per_client = ps.definition(ps.WORKQUEUE_SERVE_PER_CLIENT_PER_MINUTE)
+    assert on.value_type == "bool" and on.default_value is True and not on.tenant_scoped
+    assert (person.min_value, person.max_value, person.default_value) == (1, 120, 30)
+    assert (per_client.min_value, per_client.max_value, per_client.default_value) == (10, 3000, 300)
+    assert {d.approval for d in (on, person, per_client)} == {"single"}
+    body = {"value": True, "reason": "Turn the cross-app counts back on after the check", "apply": True}
+    for groups in (["cis-admin"], ["cis-customer_success"], ["cis-support"]):
+        res = client.post(
+            f"/crm/ops/v1/settings/{ps.WORKQUEUE_SERVE_ENABLED}/changes",
+            json=body,
+            headers={"Authorization": f"Bearer {pools.cis_admin(groups, amr=TOTP)}"},
+        )
+        assert (res.status_code, res.json()["detail"]) == (403, "missing_group"), groups
 
 
 def test_switch_off_is_503(client: TestClient, pools: LocalPools, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(wg.Limits, "current", classmethod(lambda cls, env: cls(False, 30, 300)))
+    _limits(monkeypatch, False, 30, 300)
     res = _get(client, pools.cis_admin(amr=TOTP))
     assert (res.status_code, res.json()["detail"]) == (503, "workqueue_disabled")
+
+
+def test_no_verifier_is_503_not_401(pools: LocalPools) -> None:
+    """Review nit: a missing verifier is a configuration fault (503 auth_unavailable, as in CIS and Booking), never a
+    401 that would make the relay drop its cached answer."""
+    settings = pools.settings()
+    app = create_app(settings, verifier=pools.verifier(settings))
+    with TestClient(app) as c:
+        c.app.state.verifier = None  # type: ignore[attr-defined]
+        res = _get(c, pools.cis_admin(amr=TOTP))
+    assert (res.status_code, res.json()["detail"]) == (503, "auth_unavailable")
+
+
+def test_the_body_limit_charges_a_large_body_only_to_a_pair_of_the_paths_class(
+    client: TestClient, pools: LocalPools
+) -> None:
+    """Review nit: the shared verifier knows booking-staff (for the workqueue class only), so the body limit checks the
+    path's class pair too: a booking-staff token never gets a large body read on another class path."""
+    import asyncio
+
+    from fastapi import HTTPException
+
+    from app.bodylimit import BodyLimitMiddleware
+
+    middleware = BodyLimitMiddleware(client.app)
+    token = pools.booking_staff(["cis-admin", "crm-platform-admin"], amr=TOTP)
+
+    def scope(path: str, bearer: str) -> dict[str, Any]:
+        return {"type": "http", "path": path, "app": client.app,
+                "headers": [(b"authorization", f"Bearer {bearer}".encode())]}  # fmt: skip
+
+    for path in ("/crm/ops/v1/settings/x/changes", "/crm/staff/v1/support/agencies", "/crm/v1/me"):
+        with pytest.raises(HTTPException) as refused:
+            asyncio.run(middleware.owner(scope(path, token)))
+        assert (refused.value.status_code, refused.value.detail) == (403, "wrong_audience"), path
+    budget, owner = asyncio.run(middleware.owner(scope("/crm/ops/v1/settings/x/changes", pools.cis_admin(amr=TOTP))))
+    assert owner.startswith("id:")

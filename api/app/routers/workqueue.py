@@ -37,7 +37,7 @@ log = logging.getLogger(__name__)
 
 CONTRACT = "workqueue.counts.v1"
 APP = "partner"
-MAX_COUNT = 100_000
+MAX_COUNT = 100_000  # technical-constant: the contract's bound on one count (workqueue.counts.v1)
 # The CRM block of the root registry: key -> band. Empty until the CRM staff Today (its queues and counters) lands.
 QUEUES: dict[str, str] = {}
 

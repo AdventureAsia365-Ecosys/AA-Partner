@@ -8,21 +8,26 @@ class (never :func:`app.auth.route_guard.guard_for`), so a route added later kee
 Steps, in order (the refusals are fixed codes; a refusal is logged ``workqueue_counts_refused``):
 
 1. a query string -> **400** ``no_params``;
-2. the serve switch off -> **503** ``workqueue_disabled`` (:class:`Limits`);
+2. the serve switch off (the setting ``crm.ops.workqueue.serve_enabled``, or any environment but dev / test / local
+   before root ADR 0025 Phase B) -> **503** ``workqueue_disabled`` (:class:`Limits`);
 3. no Bearer -> **401** ``missing_bearer_token``; a view-as header (any ``*-view-as``) -> **403** ``view_as_refused``;
 4. the token on the app's verifier: **401** ``invalid_token`` unless it verifies (an unknown issuer, the EXTERNAL pool,
-   an ID token, a bad signature, an expired token, an unknown client); **503** ``auth_unavailable`` without a key set;
+   an ID token, a bad signature, an expired token, an unknown client); **503** ``auth_unavailable`` without a key set
+   or without a verifier (a configuration fault: the relay keeps its last answer instead of dropping it);
 5. a verified token whose ``(issuer kind, client kind)`` is not WORKFORCE x {``cis-admin``, ``booking-staff``}
    -> **403** ``wrong_audience`` (the CRM's own ``crm-staff``, ``breakglass``, ``partner-web``);
 6. the Cognito self-service scope ``aws.cognito.signin.user.admin`` in ``scope`` -> **403** ``scope_refused`` (T1b);
-7. per person ``(iss, sub)`` and per peer client and minute -> **429** ``rate_limited`` with Retry-After.
+7. per person ``(iss, sub)`` and per peer client and minute -> **429** ``rate_limited`` with Retry-After (both windows
+   checked before either is counted, so one person over their limit never spends the peer client's budget).
 
 Then the person, read only (:func:`person_access`), never a refusal: no Partner group -> ``none``; the Dev-only E2E
 lock or the pilot fence refuses the identity -> ``none``; the administrator MFA rule -> ``mfa_required``; else
 ``granted``. The result is kept on ``request.state.workqueue_access`` next to the :class:`Caller`.
 
-The guard and the handler make no outbound call for a real staff member (the pilot fence reads CIS's switch over the
-existing M2M client only for an E2E mailbox address, cached; it never forwards the token), ignore ``x-admin-*`` and
+The guard and the handler make no outbound call for a real staff member. The one exception, accepted under threat T2 of
+root ADR 0025: for an E2E mailbox address the pilot fence may read CIS's fence switch over the existing CRM M2M client
+(its own token, cached); it never forwards the peer token and never reaches a third app's workqueue. They ignore
+``x-admin-*`` and
 forwarding headers (identity from the token only) and never log a token, e-mail or name.
 """
 
@@ -37,6 +42,7 @@ import jwt
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials
 
+from app import platform_settings as ps
 from app.auth import admin_mfa, pilot_fence
 from app.auth import route_guard as rg
 from app.auth.identity_config import (
@@ -70,18 +76,49 @@ PARTNER_GROUPS = frozenset(
 NO_STORE = {"Cache-Control": "no-store"}
 
 
+DEV_ENVIRONMENTS = DEV_ONLY_ENVIRONMENTS
+# Root ADR 0025 Phase B (audience-bound token, forbid_aud live in all four verifier copies): until it is live the serve
+# switch reads as off outside dev / test / local, whatever the setting says. Set to True only in the Phase B PR set.
+PHASE_B_LIVE = False
+
+
+def _clamp(value: Any, low: int, high: int, default: int) -> int:
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return default
+    return max(low, min(high, number))
+
+
+async def _setting(key: str, default: Any) -> Any:
+    """The CRM setting in force (crm-098), or ``default`` when it cannot be read (the switch then reads as off).
+    ``aget`` re-reads the database once the snapshot is older than the cache window (30 s), so an administrator's
+    "off" applies on the next request after that window in every task, at once in the task that approved it."""
+    try:
+        return await ps.aget(key)
+    except Exception:  # noqa: BLE001 — an unknown key or a reader fault never opens the route
+        return default
+
+
 @dataclass(frozen=True)
 class Limits:
-    """The serve switch and the per-minute ceilings. Until the ``crm.ops.workqueue.*`` settings exist (a later slice,
-    root ADR 0025 6.7) the switch is on in dev / test / local only and the ceilings are the ADR's values."""
+    """The serve switch and the per-minute ceilings: the admin settings ``crm.ops.workqueue.*`` (crm-098, CIS
+    Platform > Settings, CRM tab; single approval, crm-platform-admin only, audited), clamped in code (root ADR 0025
+    6.7); off outside dev / test / local until :data:`PHASE_B_LIVE`."""
 
     serve_enabled: bool
     per_person: int
     per_client: int
 
     @classmethod
-    def current(cls, environment: str) -> Limits:
-        return cls(serve_enabled=environment in DEV_ONLY_ENVIRONMENTS, per_person=30, per_client=300)
+    async def current(cls, environment: str) -> Limits:
+        dev = (environment or "").strip().lower() in DEV_ENVIRONMENTS
+        enabled = await _setting(ps.WORKQUEUE_SERVE_ENABLED, False) is True and (dev or PHASE_B_LIVE)
+        return cls(
+            serve_enabled=enabled,
+            per_person=_clamp(await _setting(ps.WORKQUEUE_SERVE_PER_MINUTE, 30), 1, 120, 30),
+            per_client=_clamp(await _setting(ps.WORKQUEUE_SERVE_PER_CLIENT_PER_MINUTE, 300), 10, 3000, 300),
+        )
 
 
 class MinuteWindow:
@@ -93,17 +130,24 @@ class MinuteWindow:
         self._clock = clock
 
     def hit(self, key: str, limit: int) -> int | None:
-        """None when allowed, else the seconds until the window ends (Retry-After)."""
+        """None when allowed (counted), else the seconds until the window ends (Retry-After)."""
+        return self.hit_all([(key, limit)])
+
+    def hit_all(self, limits: list[tuple[str, int]]) -> int | None:
+        """Every window checked first, then all counted: None when all allow, else the seconds until the minute ends
+        and NO window counted (a refused request uses no slot anywhere)."""
         now = self._clock()
         minute = int(now // 60)
-        window, count = self._counts.get(key, (minute, 0))
-        if window != minute:
-            window, count = minute, 0
-        if count >= limit:
-            return max(1, 60 - int(now) % 60)
-        if len(self._counts) >= self._max and key not in self._counts:
+        current: dict[str, int] = {}
+        for key, limit in limits:
+            window, count = self._counts.get(key, (minute, 0))
+            current[key] = count if window == minute else 0
+            if current[key] >= limit:
+                return max(1, 60 - int(now) % 60)
+        if len(self._counts) + len(limits) > self._max:
             self._counts.clear()
-        self._counts[key] = (window, count + 1)
+        for key, _limit in limits:
+            self._counts[key] = (minute, current[key] + 1)
         return None
 
     def clear(self) -> None:
@@ -132,10 +176,10 @@ def self_service_scope(token: str) -> bool:
     return not isinstance(scope, str) or SELF_SERVICE_SCOPE in scope.split()
 
 
-def _precheck(request: Request, credentials: HTTPAuthorizationCredentials | None) -> tuple[str, Limits]:
+async def _precheck(request: Request, credentials: HTTPAuthorizationCredentials | None) -> tuple[str, Limits]:
     if request.url.query:
         raise refuse(400, "no_params")
-    limits = Limits.current(rg._environment(request))
+    limits = await Limits.current(rg._environment(request))
     if not limits.serve_enabled:
         raise refuse(503, "workqueue_disabled")
     if credentials is None or credentials.scheme.lower() != "bearer" or not credentials.credentials:
@@ -148,8 +192,8 @@ def _precheck(request: Request, credentials: HTTPAuthorizationCredentials | None
 async def _verify(request: Request, token: str) -> tuple[Any, str, str]:
     """(principal, issuer kind, client kind) of a token this class accepts, else a refusal."""
     verifier: MultiIssuerVerifier | None = request.app.state.verifier
-    if verifier is None:
-        raise refuse(401, "invalid_token")
+    if verifier is None:  # a configuration fault, not a bad token: 503, so the relay keeps its last answer
+        raise refuse(503, "auth_unavailable")
     try:
         principal = await verifier.verify(token)
     except InvalidToken as exc:
@@ -183,12 +227,15 @@ async def person_access(request: Request, principal: Any, token: str) -> tuple[s
 async def workqueue_guard(
     request: Request, credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(rg.bearer)]
 ) -> rg.Caller:
-    token, limits = _precheck(request, credentials)
+    token, limits = await _precheck(request, credentials)
     principal, issuer_kind, client_kind = await _verify(request, token)
     if self_service_scope(token):
         raise refuse(403, "scope_refused", client_kind)
-    retry = LIMITER.hit(f"client|{principal.client_id}", limits.per_client) or LIMITER.hit(
-        f"person|{principal.iss}|{principal.sub}", limits.per_person
+    retry = LIMITER.hit_all(
+        [
+            (f"person|{principal.iss}|{principal.sub}", limits.per_person),
+            (f"client|{principal.client_id}", limits.per_client),
+        ]
     )
     if retry is not None:
         raise refuse(429, "rate_limited", client_kind, {"Retry-After": str(retry)})
