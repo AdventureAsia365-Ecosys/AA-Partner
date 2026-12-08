@@ -2393,7 +2393,9 @@ hold / feed only, "from"-price warning, AA-aware Lost reasons, outage queue); mi
   `aa_addon_needs_tour` without one, 409 `aa_addon_not_offered` when Booking no longer sells it that day, 409
   `aa_addon_not_on_tour` when Booking sells it at none of the tour day's places (checked before the quote). A
   traveller's ticked add-ons arrive with the TripPlanner lead (`lead.submitted.v1` 1.2 `day_plan[].addons`) as
-  "Day N AA add-on: <name> (sv:...)" lines of the inquiry message.
+  "Day N AA add-on: <name> (sv:...)" lines of the inquiry message. No party-size condition is shown (AA-1355, S308,
+  Jira PR-35 item 1: AA runs for any party, one traveller included): the row never says "From N travellers"; the
+  supplier's usual minimum (`min_pax`) stays in the answer for AA's own use and Booking quotes a smaller party.
 - **Retail pricing** (AA-1066, crm-048; `app/proposals/pricing.py`, `app/proposals/discount.py`; decisions in
   `docs/implementation-notes/AA-1066.md`):
   - *Price per traveller type*: `PUT /crm/v1/proposals/{id}/options/{option}/prices` (`MONEY_FIELDS_EDIT`: owner /
