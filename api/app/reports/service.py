@@ -490,8 +490,8 @@ async def team(
 
 # ── Spec §6 success metrics ─────────────────────────────────────────────────────────────────────────────────
 # key -> (module, unit, comparator). Modules not built yet are listed with status "not_built". The targets are the
-# setting crm.reports.success_targets (AA-1341, crm-097; app.thresholds checks its shape): a measure with a comparator
-# and no target there shows its value only.
+# setting crm.reports.success_targets (AA-1341, crm-097; app.thresholds checks its shape and maps its keys, see
+# TARGET_IDS, back to these measure keys): a measure with a comparator and no target there shows its value only.
 SUCCESS: dict[str, tuple[str, str, str | None]] = {
     "budget_band_share": ("1", "pct", "gte"),
     "first_reply_median": ("1", "minutes", "lte"),
@@ -513,6 +513,23 @@ SUCCESS: dict[str, tuple[str, str, str | None]] = {
     "report_exports": ("16", "count", None),
     "data_exports": ("18", "count", None),
 }
+# The id of a measure's target inside crm.reports.success_targets, when it differs from the measure key. The setting is
+# served whole on the AA staff surface (crm.ops.v1 SettingValue: an object's own keys must not name a trip, proposal,
+# margin, commission or other agency money field), so a target is keyed by what it measures, never by those words; the
+# report answer to the agency keeps the measure keys. tests/unit/test_aa1341_thresholds.py checks every id.
+TARGET_IDS: dict[str, str] = {
+    "messages_per_booked_trip": "messages_per_won_lead",
+    "text_proposal_minutes": "text_quote_minutes",
+    "margin_known_share": "cost_known_share",
+    "commission_unclaimed": "overdue_claims",
+}
+
+
+def target_id(measure: str) -> str:
+    """The key of ``measure``'s target in crm.reports.success_targets."""
+    return TARGET_IDS.get(measure, measure)
+
+
 NOT_BUILT = frozenset({"ai_drafts_light_edit_share"})
 # Metrics read from margin-bearing data (§4.6): left out for a role without view_margin.
 MONEY_METRICS = frozenset({"margin_known_share", "commission_unclaimed"})
@@ -578,7 +595,7 @@ async def success_metrics(
         if key in MONEY_METRICS and not sc.money:
             continue
         value = None if key in NOT_BUILT else values.get(key)
-        target = targets.get(key) if comparator is not None else None
+        target = targets.get(key) if comparator is not None else None  # by measure key (app.thresholds maps ids)
         out.append(
             {
                 "key": key,

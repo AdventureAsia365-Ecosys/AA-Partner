@@ -1155,14 +1155,14 @@
   },
   "crm.reports.success_targets": {
    "en": {
-    "what": "The target of each measure in the Reports section \"How the CRM is working for you\", as {measure: number}. The page marks a measure met or below its target; a measure left out of the object shows its value only. Percentages are 0 to 100, counts and minutes 0 to 10080.",
+    "what": "The target of each measure in the Reports section \"How the CRM is working for you\", as {target: number}, one target per measure (named in the setting description). The page marks a measure met or below its target; a measure whose target is left out of the object shows its value only. Percentages are 0 to 100, counts and minutes 0 to 10080.",
     "raise": "A higher target on an \"at least\" measure (a share in percent) is harder to meet; on an \"at most\" measure (minutes, counts) it is easier.",
     "lower": "A lower target on an \"at least\" measure is easier to meet; on an \"at most\" measure it is harder.",
     "when": "Set the platform targets to what a well-run agency reaches. Give one agency its own targets when its business differs (for example a first reply target in minutes for a 24-hour team).",
     "example": "With the default first_reply_median of 120, a median first reply of 95 minutes is marked met and one of 150 minutes below target."
    },
    "vi": {
-    "what": "Mục tiêu của từng chỉ số trong phần Báo cáo \"How the CRM is working for you\", dạng {chỉ số: số}. Trang đánh dấu chỉ số đạt hoặc dưới mục tiêu; chỉ số không có trong object chỉ hiện giá trị. Phần trăm từ 0 đến 100, số đếm và số phút từ 0 đến 10080.",
+    "what": "Mục tiêu của từng chỉ số trong phần Báo cáo \"How the CRM is working for you\", dạng {mục tiêu: số}, mỗi chỉ số một mục tiêu (tên ghi trong mô tả của setting). Trang đánh dấu chỉ số đạt hoặc dưới mục tiêu; chỉ số có mục tiêu không nằm trong object chỉ hiện giá trị. Phần trăm từ 0 đến 100, số đếm và số phút từ 0 đến 10080.",
     "raise": "Mục tiêu cao hơn ở chỉ số \"ít nhất\" (tỉ lệ phần trăm) khó đạt hơn; ở chỉ số \"nhiều nhất\" (phút, số đếm) thì dễ đạt hơn.",
     "lower": "Mục tiêu thấp hơn ở chỉ số \"ít nhất\" dễ đạt hơn; ở chỉ số \"nhiều nhất\" thì khó hơn.",
     "when": "Đặt mục tiêu chung bằng mức một đại lý vận hành tốt đạt được. Cho một đại lý mục tiêu riêng khi mô hình kinh doanh của họ khác (ví dụ mục tiêu trả lời lần đầu theo phút cho đội trực 24 giờ).",

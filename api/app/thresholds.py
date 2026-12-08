@@ -6,8 +6,11 @@ is an admin-editable setting) and the small pure helpers their readers share.
   into the list (sorted, no repeats), so the page always offers the window it opens with. The choices are what the
   page offers as chips; the API still serves any window inside the route's bounds (as before this change), so a link
   with another ``days`` keeps working.
-- ``crm.reports.success_targets``: ``{measure: number}`` over the measures of ``app.reports.service.SUCCESS``; a
-  percentage measure is 0 to 100. A measure missing from the object has no target.
+- ``crm.reports.success_targets``: ``{target id: number}`` over the measures of ``app.reports.service.SUCCESS`` that
+  have a comparator; a percentage measure is 0 to 100. A measure missing from the object has no target. The target id
+  is the measure key except where ``app.reports.service.TARGET_IDS`` names another one: the whole value is served on
+  the AA staff surface (crm.ops.v1 SettingValue), whose keys never name a trip, proposal, margin or commission.
+  :func:`success_targets` answers by measure key.
 
 The registry refuses a value that breaks its shape (422, :func:`app.platform_settings.service.check_value`), and a
 reader that still meets one (a value approved before the check existed) serves the seeded default instead (logged).
@@ -55,31 +58,40 @@ def window_choices(raw: Any, default: int, key: str) -> list[int]:
     return sorted({int(v) for v in raw} | {int(default)})
 
 
+def _measures_by_target_id() -> dict[str, str]:
+    from app.reports.service import SUCCESS, target_id
+
+    return {target_id(measure): measure for measure in SUCCESS}
+
+
 def targets_problem(value: Any) -> str | None:
     """Why ``value`` is not a success-target object; None when it is."""
     from app.reports.service import SUCCESS
 
     if not isinstance(value, dict):
-        return "an object {measure: target}"
-    for measure, target in value.items():
-        if measure not in SUCCESS:
-            return f"{measure} is not a measure of the report"
+        return "an object {target id: target}"
+    measures = _measures_by_target_id()
+    for tid, target in value.items():
+        if tid not in measures:
+            return f"{tid} is not a target id of the report"
         if not isinstance(target, int | float) or isinstance(target, bool) or target < 0:
-            return f"{measure}: the target is a number of at least 0"
-        _, unit, comparator = SUCCESS[measure]
+            return f"{tid}: the target is a number of at least 0"
+        _, unit, comparator = SUCCESS[measures[tid]]
         if unit == "pct" and target > 100:
-            return f"{measure}: a percentage target is 0 to 100"
+            return f"{tid}: a percentage target is 0 to 100"
         if comparator is None:
-            return f"{measure} has no target direction (it is shown as a value only)"
+            return f"{tid} has no target direction (it is shown as a value only)"
     return None
 
 
 def success_targets(raw: Any) -> dict[str, float]:
-    """The stored targets, or the seeded ones when the stored object breaks its shape."""
+    """The stored targets by measure key (``app.reports.service.SUCCESS``), or the seeded ones when the stored object
+    breaks its shape."""
     if targets_problem(raw) is not None:
         log.warning("crm_setting_shape_refused key=%s", ps.REPORTS_SUCCESS_TARGETS)
         raw = ps.definition(ps.REPORTS_SUCCESS_TARGETS).default_value
-    return {k: float(v) for k, v in raw.items()}
+    measures = _measures_by_target_id()
+    return {measures[k]: float(v) for k, v in raw.items()}
 
 
 async def agency_int(conn: Any, key: str, tenant_id: uuid.UUID | str) -> int:

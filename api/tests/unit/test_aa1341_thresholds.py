@@ -68,14 +68,14 @@ def test_every_key_is_seeded_with_the_value_the_code_used() -> None:
             "first_reply_median": 120,
             "quiet_leads": 0,
             "upgrade_rate": 20,
-            "messages_per_booked_trip": 3,
-            "text_proposal_minutes": 2,
-            "margin_known_share": 100,
+            "messages_per_won_lead": 3,
+            "text_quote_minutes": 2,
+            "cost_known_share": 100,
             "deposit_48h_share": 70,
             "ops_release_errors": 0,
             "overdue_before_departure": 0,
             "signed_before_departure_share": 100,
-            "commission_unclaimed": 0,
+            "overdue_claims": 0,
             "ai_drafts_light_edit_share": 60,
         },  # fmt: skip
         ps.REPORTS_READY_AGAIN_MONTHS: 9,
@@ -126,6 +126,8 @@ def test_the_staff_console_and_the_hourly_limit_are_platform_only() -> None:
         (ps.REPORTS_SUCCESS_TARGETS, {"quiet_leads": -1}),
         (ps.REPORTS_SUCCESS_TARGETS, {"quiet_leads": True}),
         (ps.REPORTS_SUCCESS_TARGETS, {"messages_sent": 10}),  # a value-only measure has no target
+        (ps.REPORTS_SUCCESS_TARGETS, {"margin_known_share": 100}),  # a measure key is not its target id
+        (ps.REPORTS_SUCCESS_TARGETS, {"cost_known_share": 101}),
     ],
 )
 def test_a_broken_shape_is_refused_by_the_registry(key: str, value: Any) -> None:
@@ -141,6 +143,7 @@ def test_a_broken_shape_is_refused_by_the_registry(key: str, value: Any) -> None
         (ps.STAFF_BOARD_WINDOW_CHOICES, [7, 90]),
         (ps.REPORTS_SUCCESS_TARGETS, {"first_reply_median": 30, "deposit_48h_share": 50.5}),
         (ps.REPORTS_SUCCESS_TARGETS, {}),
+        (ps.REPORTS_SUCCESS_TARGETS, {"cost_known_share": 90, "overdue_claims": 1, "text_quote_minutes": 5}),
     ],
 )
 def test_a_good_shape_passes(key: str, value: Any) -> None:
@@ -156,6 +159,27 @@ def test_window_choices_merge_the_default_and_fall_back_on_a_broken_value() -> N
 def test_targets_fall_back_on_a_broken_value() -> None:
     assert thresholds.success_targets({"quiet_leads": 2}) == {"quiet_leads": 2.0}
     assert thresholds.success_targets({"nope": 1})["budget_band_share"] == 80.0
+
+
+def test_targets_answer_by_measure_key() -> None:
+    got = thresholds.success_targets({"cost_known_share": 90, "overdue_claims": 1, "messages_per_won_lead": 4})
+    assert got == {"margin_known_share": 90.0, "commission_unclaimed": 1.0, "messages_per_booked_trip": 4.0}
+    seeded = thresholds.success_targets(ps.definition(ps.REPORTS_SUCCESS_TARGETS).default_value)
+    assert seeded["text_proposal_minutes"] == 2.0 and seeded["commission_unclaimed"] == 0.0
+    assert set(seeded) == {k for k, (_, _, comparator) in reports.SUCCESS.items() if comparator is not None}
+
+
+def test_target_ids_pass_the_ops_surface() -> None:
+    """The setting is served whole on /crm/ops/v1/settings (crm.ops.v1 SettingValue): no target id may name a trip,
+    proposal, margin, commission or other agency money field, so the AA staff answer never carries one."""
+    from app.ops.serializer import key_forbidden
+
+    ids = [reports.target_id(m) for m, (_, _, comparator) in reports.SUCCESS.items() if comparator is not None]
+    assert len(set(ids)) == len(ids)
+    assert [i for i in ids if key_forbidden(i)] == []
+    seeded = ps.definition(ps.REPORTS_SUCCESS_TARGETS).default_value
+    assert [k for k in seeded if key_forbidden(k)] == []
+    assert set(reports.TARGET_IDS) <= set(reports.SUCCESS)
 
 
 # ── readers follow the agency's own value ─────────────────────────────────────────────────────────────────────────
