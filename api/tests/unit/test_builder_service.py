@@ -16,6 +16,7 @@ import pytest
 from app.errors import Conflict, Forbidden, Invalid, NotFound
 from app.proposals import builder
 from app.proposals.aa_options import AaQuote
+from app.proposals.rules import agency_zone
 from tests.unit.fakes import ScriptedConn
 from tests.unit.slice_fakes import FakeVault, tenant_ctx
 
@@ -739,5 +740,5 @@ async def test_the_view_names_the_agency_zone_for_aa_hold_times() -> None:
     conn = _conn(proposal=_proposal()).on("SELECT timezone FROM crm.tenant_settings", "Asia/Bangkok")
     assert (await _run(builder.view, P, conn=conn))["agency_timezone"] == "Asia/Bangkok"
     assert (await _run(builder.view, P, conn=_conn(proposal=_proposal())))["agency_timezone"] is None
-    assert builder.agency_zone("Mars/Olympus") is None and builder.agency_zone("") is None
-    assert builder.agency_zone("UTC") == "UTC"
+    assert agency_zone("Mars/Olympus") is None and agency_zone("") is None
+    assert agency_zone("UTC") == "UTC"

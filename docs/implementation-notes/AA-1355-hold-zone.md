@@ -15,9 +15,11 @@ passed no zone to `BuilderAaFinal`). Slice "hold time zone" of S308, with the Bo
 
 ## Changed
 
-- `api/app/proposals/builder.py`: `agency_zone()` and the view's `agency_timezone`.
+- `api/app/proposals/builder.py`: the view's `agency_timezone`, from `agency_zone()` (pure, in
+  `api/app/proposals/rules.py` with the other zone helpers: builder.py may not grow, code-health ratchet).
 - `web/components/useDisplayZone.ts` (new): `displayZone` (pure) and `useDisplayZone` (hook).
-- `web/components/proposals/BuilderPage.tsx`: the header notice uses the view's zone.
+- `web/components/proposals/BuilderPage.tsx`: the header notice uses the view's zone through `BuilderAaFinalInZone`
+  (in `BuilderAaFinal.tsx`: resolves the zone with `useDisplayZone`; keeps BuilderPage.tsx within its line baseline).
 - `web/components/proposals/ProposalPanel.tsx`, `web/components/ledger/LinesPanel.tsx`: resolve the zone once and pass it
   to the builder rows and AA supplier notes (they used a hard "UTC" fallback).
 - `web/components/proposals/ClientBuilderProposal.tsx` (the agency's client's proposal page): the hold end in the
