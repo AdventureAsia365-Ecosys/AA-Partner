@@ -13,7 +13,13 @@ Route class        Accepts                                                    Au
                                                                               ``cis-support`` read their scope only
                                                                               (AA-1035, :mod:`app.ops.staff_scope`)
 ``/crm/staff/v1``  WORKFORCE x {crm-staff}                                    group ``crm-ops`` or ``crm-support``
+``/crm/workqueue`` WORKFORCE x {cis-admin, booking-staff} (another app's      no group needed: no Partner group
+``/v1``            relay forwards the person's token; AA-1389, root ADR 0025  answers ``access: none``
+                   decision 6)                                                (:mod:`app.auth.workqueue_guard`)
 =================  =========================================================  ===============================
+
+``booking-staff`` (AA-Booking's staff client) is accepted by the ``workqueue`` class only: every other class answers it
+403 ``wrong_audience`` (``tests/unit/test_aa1389_workqueue_counts.py``).
 
 The Dev-only EXTERNAL ``cis-portal`` bridge onto ``/crm/v1`` (before AA-939 the CRM web signed in with that client)
 was removed at AA-979 P2b: the EXTERNAL pool is not configured here at all, so its tokens are unknown to the verifier
@@ -51,6 +57,7 @@ PARTNER = "partner"
 CIS_ADMIN = "cis-admin"
 BREAKGLASS = "breakglass"
 CRM_STAFF = "crm-staff"
+BOOKING_STAFF = "booking-staff"  # AA-1389: the workqueue class only
 PARTNER_WEB = "partner-web"
 
 # WORKFORCE groups (ADR 0006b decision 6).
@@ -92,7 +99,14 @@ STAFF = RouteClass(
     accepts=frozenset({(WORKFORCE, CRM_STAFF)}),
     groups_any=frozenset({GROUP_CRM_OPS, GROUP_CRM_SUPPORT}),
 )
-ROUTE_CLASSES: tuple[RouteClass, ...] = (AGENCY, OPS, STAFF)
+# AA-1389 (root ADR 0025 decision 6): the cross-app open-item counts, its own guard (app.auth.workqueue_guard). No
+# groups_any: a person with no Partner group is answered 200 ``access: none``, never a refusal.
+WORKQUEUE = RouteClass(
+    name="workqueue",
+    prefix="/crm/workqueue/v1",
+    accepts=frozenset({(WORKFORCE, CIS_ADMIN), (WORKFORCE, BOOKING_STAFF)}),
+)
+ROUTE_CLASSES: tuple[RouteClass, ...] = (AGENCY, OPS, STAFF, WORKQUEUE)
 
 
 @dataclass(frozen=True)
@@ -126,6 +140,7 @@ def identity_from_settings(settings: Settings) -> Identity:
         (WORKFORCE, settings.cognito_workforce_issuer, CIS_ADMIN, settings.cognito_cis_admin_client_id),
         (WORKFORCE, settings.cognito_workforce_issuer, BREAKGLASS, settings.cognito_breakglass_client_id),
         (WORKFORCE, settings.cognito_workforce_issuer, CRM_STAFF, settings.cognito_crm_staff_client_id),
+        (WORKFORCE, settings.cognito_workforce_issuer, BOOKING_STAFF, settings.cognito_booking_staff_client_id),
         (PARTNER, settings.cognito_partner_issuer, PARTNER_WEB, settings.cognito_partner_web_client_id),
     ]
     issuers: dict[str, str] = {}

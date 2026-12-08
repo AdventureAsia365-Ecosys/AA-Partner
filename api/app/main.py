@@ -122,6 +122,7 @@ from app.routers import (
     travellers,
     tripplanner_module,
     workflows,
+    workqueue,
 )
 from app.settings import INSECURE_ENVIRONMENTS, Settings, load_settings
 from app.tripplanner.leads import LeadPullConfig
@@ -421,6 +422,7 @@ def create_app(
     app.include_router(tags.router)  # AA-960: tags, system tags, ready to travel again
     app.include_router(campaigns.router)  # AA-968: campaigns (R14), sent from the agency's own mailbox
     app.include_router(search.router)  # AA-963: global search (R35), off per agency until reviewed
+    app.include_router(workqueue.router)  # AA-1389: GET /crm/workqueue/v1/counts (other apps' staff, counts only)
     return app
 
 
