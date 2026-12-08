@@ -14,6 +14,7 @@ export interface AaAddon {
   title: string;
   unit: "person" | "group" | "vehicle" | "day";
   duration_minutes: number | null;
+  /** The supplier's usual minimum party. Not shown (AA-1355, S308): AA runs an add-on for any party. */
   min_pax: number;
   operating_weekdays: number[];
   start_times: string[];
