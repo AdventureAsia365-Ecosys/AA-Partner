@@ -1,0 +1,387 @@
+// AA-1276 (root ADR 0006f): Settings > Your password. A member changes their own password with Cognito ChangePassword,
+// called server side with the access token of a fresh step-up sign-in that alone carries the self-service scope.
+// Covers the step-up sign-in (start, callback both ways), the sealed step-up cookie, the common-password list, the
+// Cognito call and its error mapping, the change / status / end routes and the form's pure helpers.
+import { NextRequest } from "next/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { GET as callback } from "@/app/auth/callback/route";
+import { POST as changeRoute } from "@/app/auth/password/change/route";
+import { POST as endRoute } from "@/app/auth/password/end/route";
+import { GET as startRoute } from "@/app/auth/password/start/route";
+import { GET as statusRoute } from "@/app/auth/password/status/route";
+import { localProblem, minutesLeft, refusalKey } from "@/components/settings/PasswordChangeForm";
+import { SERVER_ONLY_ROUTES } from "@/lib/bff";
+import { commonPasswordCount, isCommonPassword } from "@/lib/commonPasswords";
+import { COMMON_PASSWORD_MIN_LENGTH } from "@/lib/commonPasswordsData";
+import { accessClaims, authorizeUrl, SELF_SERVICE_SCOPE } from "@/lib/oauth";
+import {
+  auditOutcome,
+  changePassword,
+  cognitoEndpoint,
+  localRefusal,
+  mapCognitoError,
+  parseBody,
+  POOL_MIN_LENGTH,
+} from "@/lib/passwordChange";
+import {
+  everydayRefusal,
+  openStepUp,
+  readStepUp,
+  STEP_UP_FRESH_S,
+  STEP_UP_LIFETIME_S,
+  stepUpCookie,
+  stepUpRefusal,
+} from "@/lib/passwordStepUp";
+import { clearedCookies, cookieNames, readSession, refreshCookie, sessionCookie, STEP_UP_PATH } from "@/lib/session";
+import { cookieHeader, fakeAccessToken, testConfig } from "./helpers";
+
+const ORIGIN = "https://partner.example.test";
+const COGNITO_ISS = "https://cognito-idp.us-west-1.amazonaws.com/us-west-1_Test123";
+const SAME_ORIGIN = { origin: ORIGIN, "sec-fetch-site": "same-origin", "content-type": "application/json" };
+let cfg = testConfig();
+
+beforeEach(() => {
+  cfg = testConfig();
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const now = () => Math.floor(Date.now() / 1000);
+
+function request(path: string, init: { method?: string; cookie?: string; headers?: Record<string, string>; body?: BodyInit } = {}) {
+  const headers = new Headers(init.headers);
+  headers.set("host", "partner.example.test");
+  if (init.cookie) headers.set("cookie", init.cookie);
+  return new NextRequest(`${ORIGIN}${path}`, { method: init.method ?? "GET", headers, body: init.body });
+}
+
+function jar(...specs: { name: string; value: string }[]) {
+  const m = new Map(specs.map((s) => [s.name, { value: s.value }]));
+  return { get: (n: string) => m.get(n) };
+}
+
+function everyday(sub = "sub-1", tid: string | null = "tenant-a"): string {
+  const s = sessionCookie(cfg, { at: fakeAccessToken({ sub }), atExp: now() + 1200, iss: "i", sub, cid: "c", tid });
+  const r = refreshCookie(cfg, "rt-1", sub);
+  return `${s.name}=${s.value}; ${r.name}=${r.value}`;
+}
+
+function stepUp(sub = "sub-1", atExp = now() + 1800) {
+  return stepUpCookie(cfg, { at: "step-up-at", atExp, rt: "step-up-rt", sub, iss: COGNITO_ISS, authTime: now() });
+}
+
+describe("step-up sign-in rules", () => {
+  it("asks for the self-service scope and a fresh sign-in only when stepUp is set", () => {
+    const base = { state: "s", verifier: "v".repeat(48), nonce: "n", lang: "en" as const };
+    const everydayUrl = new URL(authorizeUrl(cfg, base));
+    expect(everydayUrl.searchParams.get("scope")).toBe("openid email profile");
+    expect(everydayUrl.searchParams.has("prompt")).toBe(false);
+    const step = new URL(authorizeUrl(cfg, { ...base, stepUp: true }));
+    expect(step.searchParams.get("scope")).toBe(`openid email profile ${SELF_SERVICE_SCOPE}`);
+    expect(step.searchParams.get("prompt")).toBe("login");
+  });
+
+  it("reads the scope and auth_time claims of an access token", () => {
+    const c = accessClaims(cfg, fakeAccessToken({ scope: `openid ${SELF_SERVICE_SCOPE}`, auth_time: 1234 }));
+    expect(c.scopes).toEqual(["openid", SELF_SERVICE_SCOPE]);
+    expect(c.authTime).toBe(1234);
+    const bare = accessClaims(cfg, fakeAccessToken());
+    expect(bare.scopes).toEqual([]);
+    expect(bare.authTime).toBeNull();
+  });
+
+  it("accepts a step-up only with the scope, the same person and a fresh sign-in", () => {
+    const t = 1_000_000;
+    const good = { sub: "a", scopes: [SELF_SERVICE_SCOPE], authTime: t - 10 };
+    expect(stepUpRefusal(good, "a", t)).toBeNull();
+    expect(stepUpRefusal(good, null, t)).toBe("no_session");
+    expect(stepUpRefusal({ ...good, scopes: ["openid"] }, "a", t)).toBe("scope_missing");
+    expect(stepUpRefusal(good, "b", t)).toBe("other_person");
+    expect(stepUpRefusal({ ...good, authTime: null }, "a", t)).toBe("not_fresh");
+    expect(stepUpRefusal({ ...good, authTime: t - STEP_UP_FRESH_S - 1 }, "a", t)).toBe("not_fresh");
+    expect(stepUpRefusal({ ...good, authTime: t + 120 }, "a", t)).toBe("not_fresh");
+  });
+
+  it("refuses an everyday token that carries the self-service scope", () => {
+    expect(everydayRefusal({ scopes: ["openid", "email", "profile"] })).toBeNull();
+    expect(everydayRefusal({ scopes: ["openid", SELF_SERVICE_SCOPE] })).toBe("scope_unexpected");
+  });
+});
+
+describe("step-up cookie", () => {
+  it("is sealed, httpOnly, SameSite=Strict, scoped to /auth/password and never outlives its access token", () => {
+    const t = now();
+    const c = stepUpCookie(cfg, { at: "x", atExp: t + 1800, rt: "r", sub: "s", iss: COGNITO_ISS, authTime: t }, t);
+    expect(c).toMatchObject({ name: "__Secure-aa_crm_pw", httpOnly: true, secure: true, sameSite: "strict", path: STEP_UP_PATH });
+    expect(c.maxAge).toBe(STEP_UP_LIFETIME_S);
+    expect(c.value).not.toContain("x.");
+    const short = stepUpCookie(cfg, { at: "x", atExp: t + 100, rt: null, sub: "s", iss: COGNITO_ISS, authTime: t }, t);
+    expect(short.maxAge).toBe(100);
+    expect(cookieNames(testConfig({ ENVIRONMENT: "local", WEB_PUBLIC_ORIGIN: "http://localhost:3005" })).stepUp).toBe("aa_crm_pw");
+  });
+
+  it("is read back only for the same person while its access token lives, and cleared with the session", () => {
+    const c = stepUp("sub-1");
+    expect(readStepUp(cfg, jar(c), "sub-1")?.at).toBe("step-up-at");
+    expect(readStepUp(cfg, jar(c), "sub-2")).toBeNull();
+    expect(readStepUp(cfg, jar(c), null)).toBeNull();
+    const dying = stepUp("sub-1", now() + 30);
+    expect(readStepUp(cfg, jar(dying), "sub-1")).toBeNull();
+    expect(openStepUp(cfg, jar(dying))?.rt).toBe("step-up-rt");
+    expect(openStepUp(cfg, jar({ name: c.name, value: "garbage" }))).toBeNull();
+    expect(clearedCookies(cfg).some((x) => x.name === c.name && x.path === STEP_UP_PATH && x.maxAge === 0)).toBe(true);
+  });
+});
+
+describe("common passwords", () => {
+  it("holds 3,000 entries at the pool's minimum length", () => {
+    expect(commonPasswordCount()).toBe(3000);
+    expect(COMMON_PASSWORD_MIN_LENGTH).toBe(POOL_MIN_LENGTH);
+  });
+
+  it("refuses common passwords whatever their case and accepts an uncommon passphrase", () => {
+    expect(isCommonPassword("qwertyuiop1234")).toBe(true);
+    expect(isCommonPassword("PasswordPassword")).toBe(true);
+    expect(isCommonPassword("Correct horse battery staple 99")).toBe(false);
+  });
+});
+
+describe("password change logic", () => {
+  it("takes two non-empty strings exactly as typed", () => {
+    expect(parseBody({ current: " a ", next: "b" })).toEqual({ current: " a ", next: "b" });
+    for (const bad of [null, {}, { current: "a" }, { current: "", next: "b" }, { current: 1, next: "b" }, { current: "a", next: "x".repeat(257) }]) {
+      expect(parseBody(bad)).toBeNull();
+    }
+  });
+
+  it("refuses the same password and a common one before Cognito", () => {
+    expect(localRefusal({ current: "same", next: "same" })).toMatchObject({ status: 400, detail: "password_same" });
+    expect(localRefusal({ current: "old one", next: "iloveyouforever" })).toMatchObject({ status: 422, detail: "password_common" });
+    expect(localRefusal({ current: "old one", next: "Correct horse battery staple 99" })).toBeNull();
+  });
+
+  it("records every decision but a bad body and the same password", () => {
+    expect(auditOutcome({ ok: true })).toBe("changed");
+    expect(auditOutcome({ ok: false, status: 400, detail: "wrong_password" })).toBe("wrong_password");
+    expect(auditOutcome({ ok: false, status: 400, detail: "password_same" })).toBeNull();
+    expect(auditOutcome({ ok: false, status: 400, detail: "invalid_body" })).toBeNull();
+  });
+
+  it("sends the passwords only to the Cognito API of the token's own issuer", () => {
+    expect(cognitoEndpoint(COGNITO_ISS)).toBe("https://cognito-idp.us-west-1.amazonaws.com/");
+    expect(cognitoEndpoint("https://evil.example/us-west-1_x")).toBeNull();
+    expect(cognitoEndpoint("https://cognito-idp.us-west-1.amazonaws.com.evil.example/p")).toBeNull();
+  });
+
+  it("maps Cognito errors to stable codes", () => {
+    expect(mapCognitoError("NotAuthorizedException", "Incorrect username or password.").detail).toBe("wrong_password");
+    expect(mapCognitoError("com.amazon#NotAuthorizedException", "Access Token has been revoked").detail).toBe("confirm_again");
+    expect(mapCognitoError("InvalidPasswordException", "Password did not conform").detail).toBe("password_rejected");
+    expect(mapCognitoError("LimitExceededException", "").status).toBe(429);
+    expect(mapCognitoError("TooManyRequestsException", "").detail).toBe("try_later");
+    expect(mapCognitoError("UserNotFoundException", "").detail).toBe("confirm_again");
+    expect(mapCognitoError("InternalErrorException", "").detail).toBe("unavailable");
+  });
+
+  it("calls ChangePassword with the step-up token and maps the answer", async () => {
+    const fetchImpl = vi.fn(async () => Response.json({}));
+    const body = { current: "old passphrase one", next: "new passphrase two" };
+    expect(await changePassword(COGNITO_ISS, "tok", body, fetchImpl)).toEqual({ ok: true });
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://cognito-idp.us-west-1.amazonaws.com/");
+    expect(new Headers(init.headers).get("x-amz-target")).toBe("AWSCognitoIdentityProviderService.ChangePassword");
+    expect(JSON.parse(String(init.body))).toEqual({ AccessToken: "tok", PreviousPassword: body.current, ProposedPassword: body.next });
+    const wrong = vi.fn(async () => Response.json({ __type: "NotAuthorizedException", message: "Incorrect username or password." }, { status: 400 }));
+    expect(await changePassword(COGNITO_ISS, "tok", body, wrong)).toMatchObject({ detail: "wrong_password" });
+    const down = vi.fn(async () => {
+      throw new Error("network");
+    });
+    expect(await changePassword(COGNITO_ISS, "tok", body, down)).toMatchObject({ status: 502, detail: "unavailable" });
+    expect(await changePassword("https://evil.example/x", "tok", body, fetchImpl)).toMatchObject({ detail: "confirm_again" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("step-up routes", () => {
+  it("start needs a live session and opens managed login with the scope and prompt=login", () => {
+    const anon = startRoute(request("/auth/password/start"));
+    expect(anon.headers.get("location")).toBe(`${ORIGIN}/auth/refresh?next=%2Fsettings%2Fpassword`);
+    const res = startRoute(request("/auth/password/start", { cookie: everyday() }));
+    const url = new URL(res.headers.get("location")!);
+    expect(url.origin).toBe("https://auth.example.test");
+    expect(url.searchParams.get("prompt")).toBe("login");
+    expect(url.searchParams.get("scope")).toContain(SELF_SERVICE_SCOPE);
+    expect(cookieHeader(res)).toContain(cookieNames(cfg).tx);
+  });
+
+  async function stepUpRound(tokenClaims: Record<string, unknown>, sessionSub = "sub-1") {
+    const session = everyday(sessionSub);
+    const start = startRoute(request("/auth/password/start", { cookie: session }));
+    const state = new URL(start.headers.get("location")!).searchParams.get("state")!;
+    const calls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        calls.push(String(url));
+        if (String(url).endsWith("/oauth2/revoke")) return new Response(null, { status: 200 });
+        return Response.json({ access_token: fakeAccessToken(tokenClaims), refresh_token: "rt-step", expires_in: 1800 });
+      }),
+    );
+    const res = await callback(request(`/auth/callback?code=abc&state=${state}`, { cookie: `${session}; ${cookieHeader(start)}` }));
+    return { res, calls };
+  }
+
+  it("callback keeps a good step-up in its own cookie and never touches the everyday session", async () => {
+    const { res, calls } = await stepUpRound({ scope: `openid ${SELF_SERVICE_SCOPE}`, auth_time: now(), iss: COGNITO_ISS });
+    expect(res.headers.get("location")).toBe(`${ORIGIN}/settings/password`);
+    const set = res.headers.getSetCookie().join("\n");
+    expect(set).toContain(`${cookieNames(cfg).stepUp}=`);
+    expect(set).not.toContain(`${cookieNames(cfg).session}=`);
+    expect(calls.some((u) => u.endsWith("/oauth2/revoke"))).toBe(false);
+    const sealed = jar({ name: cookieNames(cfg).stepUp, value: cookieHeader(res).split("=").slice(1).join("=") });
+    expect(readStepUp(cfg, sealed, "sub-1")?.iss).toBe(COGNITO_ISS);
+  });
+
+  it("callback refuses a step-up of another person, without the scope or not fresh, and revokes its tokens", async () => {
+    for (const [claims, sessionSub] of [
+      [{ sub: "sub-2", scope: SELF_SERVICE_SCOPE, auth_time: now() }, "sub-1"],
+      [{ scope: "openid", auth_time: now() }, "sub-1"],
+      [{ scope: SELF_SERVICE_SCOPE, auth_time: now() - 3600 }, "sub-1"],
+    ] as const) {
+      const { res, calls } = await stepUpRound(claims, sessionSub);
+      expect(res.headers.get("location")).toBe(`${ORIGIN}/settings/password?confirm=failed`);
+      expect(res.headers.getSetCookie().join("\n")).not.toContain(`${cookieNames(cfg).stepUp}=ey`);
+      expect(cookieHeader(res)).toBe("");
+      expect(calls.filter((u) => u.endsWith("/oauth2/revoke"))).toHaveLength(1);
+    }
+  });
+
+  it("an everyday sign-in whose token carries the self-service scope is refused", async () => {
+    const { GET: signIn } = await import("@/app/auth/sign-in/route");
+    const start = signIn(request("/auth/sign-in?next=/clients"));
+    const state = new URL(start.headers.get("location")!).searchParams.get("state")!;
+    const revoked: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (String(url).endsWith("/oauth2/revoke")) {
+          revoked.push(String(url));
+          return new Response(null, { status: 200 });
+        }
+        return Response.json({ access_token: fakeAccessToken({ scope: `openid ${SELF_SERVICE_SCOPE}` }), refresh_token: "rt", expires_in: 1800 });
+      }),
+    );
+    const res = await callback(request(`/auth/callback?code=abc&state=${state}`, { cookie: cookieHeader(start) }));
+    expect(readSession(cfg, jar(...res.headers.getSetCookie().map((c) => ({ name: c.split("=")[0], value: c.split(";")[0].split("=").slice(1).join("=") }))))).toBeNull();
+    expect(revoked).toHaveLength(1);
+  });
+
+  it("status says whether this browser holds a live step-up for the signed-in person", async () => {
+    expect((await statusRoute(request("/auth/password/status"))).status).toBe(401);
+    const none = await statusRoute(request("/auth/password/status", { cookie: everyday() }));
+    expect(await none.json()).toEqual({ confirmed: false, expiresAt: null });
+    const c = stepUp();
+    const yes = await statusRoute(request("/auth/password/status", { cookie: `${everyday()}; ${c.name}=${c.value}` }));
+    const body = (await yes.json()) as { confirmed: boolean; expiresAt: number };
+    expect(body.confirmed).toBe(true);
+    expect(JSON.stringify(body)).not.toContain("step-up");
+  });
+
+  function changeRequest(cookie: string, body: unknown, headers: Record<string, string> = SAME_ORIGIN) {
+    return request("/auth/password/change", { method: "POST", cookie, headers, body: JSON.stringify(body) });
+  }
+
+  it("change is same-origin only and needs the session and a step-up of the same person", async () => {
+    const c = stepUp();
+    const both = `${everyday()}; ${c.name}=${c.value}`;
+    const body = { current: "old passphrase one", next: "new passphrase two" };
+    const foreign = await changeRoute(changeRequest(both, body, { origin: "https://evil.example", "content-type": "application/json" }));
+    expect(foreign.status).toBe(403);
+    expect((await changeRoute(changeRequest(`${c.name}=${c.value}`, body))).status).toBe(401);
+    const noStep = await changeRoute(changeRequest(everyday(), body));
+    expect(noStep.status).toBe(401);
+    expect(await noStep.json()).toEqual({ detail: "confirm_again" });
+    const otherPerson = await changeRoute(changeRequest(`${everyday("sub-2")}; ${c.name}=${c.value}`, body));
+    expect(otherPerson.status).toBe(401);
+    expect((await changeRoute(changeRequest(both, { current: "x" }))).status).toBe(400);
+  });
+
+  it("change calls Cognito, records the outcome, revokes the step-up and clears its cookie", async () => {
+    const c = stepUp();
+    const both = `${everyday()}; ${c.name}=${c.value}`;
+    const calls: { url: string; body: string }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push({ url: String(url), body: String(init?.body ?? "") });
+        if (String(url).includes("cognito-idp")) return Response.json({});
+        if (String(url).endsWith("/oauth2/revoke")) return new Response(null, { status: 200 });
+        return Response.json({ recorded: true });
+      }),
+    );
+    const log = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const res = await changeRoute(changeRequest(both, { current: "old passphrase one", next: "new passphrase two" }));
+    expect(res.status).toBe(200);
+    expect(res.headers.getSetCookie().join("\n")).toMatch(new RegExp(`${cookieNames(cfg).stepUp}=;.*Max-Age=0`, "i"));
+    expect(calls.map((x) => new URL(x.url).pathname)).toEqual(["/", "/crm/v1/audit/password-change", "/oauth2/revoke"]);
+    expect(JSON.parse(calls[1].body)).toEqual({ outcome: "changed" });
+    const logged = log.mock.calls.map((a) => String(a[0])).join("\n");
+    expect(logged).toContain('"outcome":"changed"');
+    expect(logged).not.toContain("passphrase");
+    log.mockRestore();
+  });
+
+  it("change refuses a common password without calling Cognito and records the refusal", async () => {
+    const c = stepUp();
+    const urls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        urls.push(String(url));
+        return Response.json({ recorded: true });
+      }),
+    );
+    vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const res = await changeRoute(changeRequest(`${everyday()}; ${c.name}=${c.value}`, { current: "old passphrase one", next: "qwertyuiop1234" }));
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({ detail: "password_common" });
+    expect(urls.map((u) => new URL(u).pathname)).toEqual(["/crm/v1/audit/password-change"]);
+    expect(res.headers.getSetCookie().join("\n")).not.toContain(cookieNames(cfg).stepUp);
+  });
+
+  it("end revokes the step-up and clears its cookie, also after its access token expired", async () => {
+    const revoked: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        revoked.push(String(init?.body ?? ""));
+        return new Response(null, { status: 200 });
+      }),
+    );
+    const c = stepUp("sub-1", now() + 10);
+    const res = await endRoute(request("/auth/password/end", { method: "POST", cookie: `${c.name}=${c.value}`, headers: SAME_ORIGIN }));
+    expect(await res.json()).toEqual({ ok: true, hadStepUp: true });
+    expect(revoked[0]).toContain("token=step-up-rt");
+    const foreign = await endRoute(request("/auth/password/end", { method: "POST", cookie: `${c.name}=${c.value}`, headers: { origin: "https://evil.example" } }));
+    expect(foreign.status).toBe(403);
+  });
+
+  it("the audit call is a server-only route, never a browser one", () => {
+    expect(SERVER_ONLY_ROUTES.some((r) => r.method === "POST" && r.pattern.test("audit/password-change"))).toBe(true);
+  });
+});
+
+describe("form helpers", () => {
+  it("checks the two new passwords before sending and maps every refusal", () => {
+    expect(localProblem("a", "b", "c")).toBe("password.mismatch");
+    expect(localProblem("a", "a", "a")).toBe("password.same");
+    expect(localProblem("a", "b", "b")).toBeNull();
+    expect(refusalKey("wrong_password")).toBe("password.wrong");
+    expect(refusalKey("password_common")).toBe("password.common");
+    expect(refusalKey("sign_in_again")).toBe("password.confirmAgain");
+    expect(refusalKey("something")).toBe("error.api");
+    expect(minutesLeft(1000, 1000 * 1000)).toBe(1);
+    expect(minutesLeft(1000 + 600, 1000 * 1000)).toBe(10);
+  });
+});

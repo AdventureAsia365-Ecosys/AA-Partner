@@ -54,6 +54,9 @@ export interface OAuthTx {
   verifier: string;
   nonce: string;
   next: string;
+  /** AA-1276: "password" = the step-up sign-in of Settings > Your password (lib/passwordStepUp.ts); absent = the
+   *  everyday sign-in. Sealed with the rest, so the browser cannot turn one into the other. */
+  p?: "password";
   exp: number;
 }
 
@@ -62,12 +65,14 @@ export interface CookieNames {
   refresh: string;
   tx: string;
   locale: string;
+  /** AA-1276: the step-up tokens of Settings > Your password (Path /auth/password, lib/passwordStepUp.ts). */
+  stepUp: string;
 }
 
 export function cookieNames(cfg: Pick<WebConfig, "secureCookies">): CookieNames {
   return cfg.secureCookies
-    ? { session: "__Host-aa_crm_s", refresh: "__Secure-aa_crm_r", tx: "__Secure-aa_crm_tx", locale: "aa_crm_locale" }
-    : { session: "aa_crm_s", refresh: "aa_crm_r", tx: "aa_crm_tx", locale: "aa_crm_locale" };
+    ? { session: "__Host-aa_crm_s", refresh: "__Secure-aa_crm_r", tx: "__Secure-aa_crm_tx", locale: "aa_crm_locale", stepUp: "__Secure-aa_crm_pw" }
+    : { session: "aa_crm_s", refresh: "aa_crm_r", tx: "aa_crm_tx", locale: "aa_crm_locale", stepUp: "aa_crm_pw" };
 }
 
 export interface CookieSpec {
@@ -122,8 +127,17 @@ export function txCookie(cfg: WebConfig, tx: Omit<OAuthTx, "exp">, now = nowSeco
   return spec(cfg, cookieNames(cfg).tx, value, "/auth", TX_MAX_AGE);
 }
 
-/** Expired copies of every session cookie (sign-out, refused refresh). */
+/** AA-1276: the only path the step-up cookie is sent to (the routes of app/auth/password). */
+export const STEP_UP_PATH = "/auth/password";
+
+/** Expired copies of every session cookie (sign-out, refused refresh), the AA-1276 step-up cookie included. */
 export function clearedCookies(cfg: WebConfig): CookieSpec[] {
   const n = cookieNames(cfg);
-  return [spec(cfg, n.session, "", "/", 0), spec(cfg, n.refresh, "", "/auth", 0), spec(cfg, n.tx, "", "/auth", 0)];
+  return [
+    spec(cfg, n.session, "", "/", 0),
+    spec(cfg, n.refresh, "", "/auth", 0),
+    spec(cfg, n.tx, "", "/auth", 0),
+    spec(cfg, n.stepUp, "", STEP_UP_PATH, 0),
+  ];
 }
+

@@ -4,6 +4,7 @@
 // the token class and the membership (tenant_tx(), ADR 0006b decision 6).
 
 import { randomUUID } from "node:crypto";
+import type { PasswordAuditOutcome } from "./passwordChange";
 import { BFF_ROUTES, matchBff, SERVER_ONLY_ROUTES, upstreamHeaders, type Method } from "./bff";
 import type { WebConfig } from "./config";
 import type { DateLocale } from "./dates";
@@ -112,5 +113,20 @@ export function lockedNotice(memberships: Membership[], tenantId: string | null 
 export async function recordSignIn(cfg: WebConfig, session: Session, fetchImpl?: typeof fetch): Promise<boolean> {
   if (!session.tid) return false;
   const r = await crmCall<{ recorded: boolean }>(cfg, session, "POST", "audit/sign-in", { fetchImpl });
+  return r.ok;
+}
+
+/**
+ * AA-1276: one agency audit row per password change attempt (POST /crm/v1/audit/password-change), sent server side
+ * with the everyday session for the agency picked, best effort. Outcome code only: never a password.
+ */
+export async function recordPasswordChange(
+  cfg: WebConfig,
+  session: Session,
+  outcome: PasswordAuditOutcome,
+  fetchImpl?: typeof fetch,
+): Promise<boolean> {
+  if (!session.tid) return false;
+  const r = await crmCall<{ recorded: boolean }>(cfg, session, "POST", "audit/password-change", { fetchImpl, body: { outcome } });
   return r.ok;
 }

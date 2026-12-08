@@ -48,6 +48,7 @@ import { tagsEn, tagsVi } from "./i18nTags";
 import { confirmEn, confirmVi } from "./i18nConfirm";
 import { agencyUiEn, agencyUiVi } from "./i18nAgencyUi";
 import { campaignsEn, campaignsVi } from "./i18nCampaigns";
+import { passwordEn, passwordVi } from "./i18nPassword";
 import { settingsUxEn, settingsUxVi } from "./i18nSettingsUx";
 import { helpEn, helpVi } from "./i18nHelp";
 import { auditLogEn } from "./i18nAuditLog";
@@ -115,6 +116,7 @@ const en = {
   ...tagsEn, // AA-960: tags, system tags, bulk tagging, Settings > Tags, coverage, ready to travel again (lib/i18nTags.ts)
   ...agencyUiEn, // AA-1129: Home "Needs you", member names, the Unmatched inbox rows (lib/i18nAgencyUi.ts)
   ...campaignsEn, // AA-968: Marketing > Campaigns (lib/i18nCampaigns.ts)
+  ...passwordEn, // AA-1276: Settings > Your password (lib/i18nPassword.ts)
   ...settingsUxEn, // AA-1096 S280: per-form fields and quota, refund limit, markup / price-check notes (lib/i18nSettingsUx.ts)
   ...helpEn, // AA-970 (CRM-37b): What's new, preview panel, help topics, public data pages (lib/i18nHelp.ts)
   ...auditLogEn, // AA-1129: the words of every audit code, so an access log line is a sentence (lib/i18nAuditLog.ts)
@@ -836,6 +838,7 @@ const en = {
   "log.what": "What",
   "log.viewedNote": "Opening this page is logged too.",
   "log.act.sign_in": "signed in to",
+  "log.act.password_change": "changed the password of",
   "log.act.view": "opened",
   "log.act.list_view": "viewed the list",
   "log.act.reveal": "revealed",
@@ -3023,6 +3026,7 @@ const vi: Record<MessageKey, string> = {
   ...tagsVi,
   ...agencyUiVi,
   ...campaignsVi, // AA-968
+  ...passwordVi,
   ...settingsUxVi,
   ...helpVi,
   ...auditLogVi,
@@ -3742,6 +3746,7 @@ const vi: Record<MessageKey, string> = {
   "log.what": "Việc gì",
   "log.viewedNote": "Việc mở trang này cũng được ghi lại.",
   "log.act.sign_in": "đăng nhập vào",
+  "log.act.password_change": "đã đổi mật khẩu của",
   "log.act.view": "đã mở",
   "log.act.list_view": "đã xem danh sách",
   "log.act.reveal": "đã xem thông tin ẩn của",

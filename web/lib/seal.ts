@@ -14,8 +14,10 @@ import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:cr
 // of the join pages (AA-939, lib/invite.ts; the notice has its own purpose and cookie since S263).
 // "staff-*": the AA staff console's own cookies (AA-1019, lib/staffSession.ts), sealed with STAFF_SESSION_SECRET.
 // "academy-*": the AA Academy's own cookies (AA-1105, lib/academySession.ts), sealed with ACADEMY_SESSION_SECRET.
+// "password-step-up": the "Your password" step-up sign-in's tokens (AA-1276, lib/passwordStepUp.ts).
 export type Purpose =
   | "session"
+  | "password-step-up"
   | "refresh"
   | "oauth-tx"
   | "client-search"

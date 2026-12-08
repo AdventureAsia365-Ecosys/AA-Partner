@@ -1,13 +1,13 @@
 ---
 id: SEC-01-crm-controls
 title: "AA-Partner input validation and sign-in protections"
-description: Where each kind of input the CRM accepts is checked and how, and what protects the agency sign-in against password guessing and automated sign-in attempts.
+description: Where each kind of input the CRM accepts is checked and how, what protects the agency sign-in against password guessing and automated sign-in attempts, and how a member changes their own password.
 type: reference
 status: draft
 owner: nghiep
 audience: [engineer, agent, cio]
 applies_to: [aa-crm-api, aa-crm-web]
-last_reviewed: 2026-11-26
+last_reviewed: 2026-12-08
 review_every_days: 90
 related: [SEC-01, OPS-01-crm-slo, ARCH-06-partner]
 ---
@@ -41,19 +41,38 @@ then repeats the important rules as `CHECK` constraints, so a bug in one layer i
 
 ## Sign-in protections
 
-Agency members sign in through the Cognito managed login of the partner pool; the CRM never sees a password.
+Agency members sign in through the Cognito managed login of the partner pool; the CRM never sees a sign-in password.
+This section is the written statement of the controls against credential stuffing and password guessing (OWASP ASVS
+5.0 V6.1.1); each line says where the control is configured.
 
-- **Second factor required** for every member: password, then an authenticator app code (pool MFA `ON`, no SMS).
-- **No self sign-up and no self-service reset**: people are created only by the invitation flow, and a lost factor is
-  reset by an administrator after the agency owner confirms.
-- **Repeated failures**: Cognito applies its own throttling and temporary lockout after repeated failed sign-ins for
-  one user. The behaviour is defined by AWS for the pool's tier and is not configurable in Terraform.
-- **No account discovery**: the app clients answer the same way for an unknown user and a wrong password
-  (`prevent_user_existence_errors`).
-- **The CRM's own public routes** (invitation claim, client e-mail codes, intake forms) have per-address limits. Their
-  values are settings (`crm.rate.*`) or the `RATE_LIMIT_*` values listed in `CONTEXT.md`; a refused call answers 429
-  `rate_limited` with `Retry-After`.
-- **Failed sign-in callbacks** are logged by the CRM web (`crm_web_sign_in_failed`, code and status only).
+| Control | What it does | Configured in |
+|---|---|---|
+| Second factor required | password, then an authenticator app code, for every member (pool MFA `ON`, TOTP, no SMS). A guessed or stuffed password alone never signs in. | AA-CIS-Infra `accounts/aa365/identity_partner.tf` (`mfa_configuration`) |
+| Password rules | at least 14 characters, any characters (no composition rules); temporary passwords from an invitation live one day and must be replaced at the first sign-in | same file, `password_policy` |
+| Lockout on repeated failures | Cognito counts failed sign-ins per user: after 5 failures each further failure locks the user out for 2^(n−5) seconds, capped at about 15 minutes; attempts during a lockout are refused and do not lengthen it; the count resets after a successful sign-in or 15 minutes without attempts. Fixed by AWS for the Essentials tier, not configurable. | AWS (inherited); AWS Cognito developer guide, "Authentication flow things to know" |
+| No permanent lockout | the lockout is temporary and capped, so a third party who knows an e-mail address can delay that member's sign-in by at most about 15 minutes at a time, never disable the account. The second factor means the attacker gains nothing by trying. | AWS (inherited) |
+| No account discovery | the app client answers the same way for an unknown user and a wrong password | `prevent_user_existence_errors` on the `partner-web` client |
+| No self sign-up, no self-service reset | people are created only by the invitation flow; a lost factor is reset by an administrator after the agency owner confirms | `allow_admin_create_user_only`, `account_recovery_setting` `admin_only` |
+| Request rate limits per address | a web ACL in front of the pool blocks an address that sends more than 100 sign-in calls or managed-login form posts, or 1,000 requests of any kind, in 5 minutes (Dev values); Cognito's own API quotas throttle on top (`TooManyRequestsException`) | AA-CIS-Infra `identity.tf` web ACL `<prefix>-pools` (`identity_waf_enabled`, `identity_waf_signup_rate_limit`, `identity_waf_global_rate_limit`), associated with the partner pool in `identity_partner.tf` |
+| The CRM's own public routes | invitation claim, client e-mail codes and intake forms have per-address limits; values are settings (`crm.rate.*`) or the `RATE_LIMIT_*` values listed in `CONTEXT.md`; a refused call answers 429 `rate_limited` with `Retry-After` | `api/app/ratelimit.py` and the settings |
+| Logged failures | failed sign-in callbacks are logged by the CRM web (`crm_web_sign_in_failed`, code and status only); changes to the pool outside Terraform and admin password or MFA calls raise an alert | CRM web logs; AA-CIS-Infra `identity_partner.tf` alerts |
+
+## Changing your own password
+
+Every member can change their own password on Settings > Your password (ASVS V6.2.2, V6.2.3):
+
+1. **Confirm it's you.** The page starts a fresh sign-in (password and authenticator code again) that alone asks
+   Cognito for the self-service permission. The web keeps its tokens only on the server side, sealed, for at most 15
+   minutes, and refuses one that belongs to another person or comes from an older sign-in.
+2. **Current and new password.** Both are needed. The web refuses a new password equal to the current one and one of
+   the 3,000 most common passwords that meet the 14-character rule (ASVS V6.2.4 for the change), then Cognito checks
+   the current password and the policy and throttles repeated attempts.
+3. **After.** A successful change ends the confirmation. Each attempt that reached a decision is one access-log row
+   (`password_change`, with the outcome only). No password is stored or logged by the CRM.
+
+The first password a new member chooses is set on the managed login page after the invitation, where the CRM cannot
+check it against the common-password list; that check needs Cognito's paid threat protection (compromised
+credentials) and is an open follow-up.
 
 ## Tokens in URLs
 

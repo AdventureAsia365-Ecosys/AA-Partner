@@ -171,6 +171,21 @@ def test_sign_in_is_one_event_of_the_member() -> None:
     assert (event.action, event.object_kind, event.object_id) == ("sign_in", "member", str(MEMBER))
 
 
+def test_password_change_is_one_event_of_the_member_with_the_outcome_only() -> None:
+    """AA-1276: Settings > Your password records each attempt on the member's own row; a refusal is ``denied`` with
+    the outcome as its reason; an unknown outcome is refused before anything is written."""
+    ctx = tenant_ctx(role="assistant")
+    assert audit_log.record_password_change(ctx, "changed") == {"recorded": True}
+    assert audit_log.record_password_change(ctx, "wrong_password") == {"recorded": True}
+    with pytest.raises(Invalid):
+        audit_log.record_password_change(ctx, "hunter2")
+    assert [(e.action, e.outcome, e.object_kind, e.object_id, e.reason) for e in ctx.audit_events] == [
+        ("password_change", "allowed", "member", str(MEMBER), None),
+        ("password_change", "denied", "member", str(MEMBER), "wrong_password"),
+    ]
+    assert audit_log.PASSWORD_OUTCOMES == {"changed", *audit_log.PASSWORD_REFUSALS}
+
+
 def test_select_takes_fixed_orders_only() -> None:
     with pytest.raises(ValueError):
         audit_log._select("true", "at; DROP TABLE x", 1)
@@ -217,6 +232,12 @@ def test_routes_reach_the_access_log(client: TestClient, pools: LocalPools, monk
     assert r.headers["content-disposition"].startswith('attachment; filename="access-log-')
     assert r.headers["x-row-count"] == "0" and seen[1][1][1] == "csv"
     assert client.post("/crm/v1/audit/sign-in", headers=h).json() == {"recorded": True}
+    # AA-1276: the outcome code of a password change attempt, nothing else.
+    changed = client.post("/crm/v1/audit/password-change", headers=h, json={"outcome": "changed"})
+    assert changed.json() == {"recorded": True}
+    assert client.post("/crm/v1/audit/password-change", headers=h, json={"outcome": "other"}).status_code == 422
+    extra = {"outcome": "changed", "password": "x"}
+    assert client.post("/crm/v1/audit/password-change", headers=h, json=extra).status_code == 422
     assert client.get("/crm/v1/audit/events?actor=everyone", headers=h).status_code == 422
     assert client.get("/crm/v1/audit/events/export?format=xlsx", headers=h).status_code == 422
     assert client.get("/crm/v1/audit/events", headers={"X-AA-Tenant-Id": str(TENANT)}).status_code == 401

@@ -3,12 +3,12 @@
 // cards. AA-939: Team & roles (owner). AA-945: Mailbox and Saved replies. AA-964: AI assistant. AA-958: SMS and
 // WhatsApp. AA-1036 (R3): Add-ons (owner; the CRM owner's add-on request); AA-1139: its Trip planner module (owner, agent). AA-1030: AA prices (owner, agent: /me
 // permissions.aa_tariff_view; nothing shown to the assistant). AA-1066: Pricing (owner) under Payments.
-// AA-1070 crm-35: Proposal lines (the inclusion library) under Payments.
+// AA-1070 crm-35: Proposal lines (the inclusion library) under Payments. AA-1276: Your password (every role).
 import Link from "next/link";
 import { DateInput } from "@/components/DateInput";
 import { LocaleSwitch } from "@/components/LocaleSwitch";
 import { Panel, PageTitle } from "@/components/PageTitle";
-import { K } from "@/app/_kit";
+import { K, TYPE } from "@/app/_kit";
 import { AA_TARIFF_PATH, seesAaTariff } from "@/lib/aaTariff";
 import { CRM_ADD_ONS_PATH } from "@/lib/addOns";
 import { TRIP_PLANNER_PATH } from "@/lib/tripPlannerModule";
@@ -70,6 +70,12 @@ export default async function SettingsPage() {
       <Panel title={t(lang, "team.title")} testId="settings-team">
         <Link href="/settings/team" style={{ fontSize: 13.5 }} data-testid="settings-team-link">
           {t(lang, ctx.role === "owner" ? "settings.team" : "settings.teamView")}
+        </Link>
+      </Panel>
+      {/* AA-1276: every member changes their own password (after confirming it's them with a fresh sign-in). */}
+      <Panel title={t(lang, "password.title")} testId="settings-password-panel">
+        <Link href="/settings/password" style={{ fontSize: TYPE.small }} data-testid="settings-password-link">
+          {t(lang, "password.link")}
         </Link>
       </Panel>
       <Panel title={t(lang, "mail.title")} testId="settings-mailbox">
