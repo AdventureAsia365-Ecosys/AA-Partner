@@ -8,11 +8,11 @@ import type { ColumnDef } from "@tanstack/react-table";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo } from "react";
-import { Badge, DataTable, K, SegmentedControl } from "@/app/_kit";
+import { Badge, DataTable, K, SegmentedControl, TYPE } from "@/app/_kit";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import {
-  BOARD_WINDOWS,
+  boardWindows,
   departureHref,
   missingItems,
   purgeLabel,
@@ -88,7 +88,7 @@ export function OpsBoard({ board, days, lang, locale }: { board: Board; days: nu
                   {fmt(tr(`staff.ops.missing.${m.item}`), { n: m.n })}
                 </span>
               ))}
-              {r.t21_alerted && <Badge tone="danger">{tr("staff.ops.t21")}</Badge>}
+              {r.t21_alerted && <Badge tone="danger">{fmt(tr("staff.ops.t21"), { days: board.t21_days ?? "" })}</Badge>}
             </span>
           );
         },
@@ -122,7 +122,7 @@ export function OpsBoard({ board, days, lang, locale }: { board: Board; days: nu
           const p = purgeLabel(row.original.days_to_purge);
           return (
             <span data-testid="staff-ops-purge" title={row.original.purge_at ? day(row.original.purge_at) : undefined}>
-              <Badge tone={purgeTone(row.original.days_to_purge)} dot={false}>
+              <Badge tone={purgeTone(row.original.days_to_purge, board.purge_warning_days)} dot={false}>
                 {fmt(tr(p.key), { n: p.n })}
               </Badge>
             </span>
@@ -150,7 +150,7 @@ export function OpsBoard({ board, days, lang, locale }: { board: Board; days: nu
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps -- labels follow lang/locale; the Booking link its base
-    [lang, locale, board.departures_admin_url],
+    [lang, locale, board.departures_admin_url, board.t21_days, board.purge_warning_days],
   );
 
   return (
@@ -158,7 +158,7 @@ export function OpsBoard({ board, days, lang, locale }: { board: Board; days: nu
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
         <SegmentedControl<string>
           label={tr("staff.ops.window")}
-          options={BOARD_WINDOWS.map((n) => ({ value: String(n), label: fmt(tr("staff.ops.days"), { n }) }))}
+          options={boardWindows(board).map((n) => ({ value: String(n), label: fmt(tr("staff.ops.days"), { n }) }))}
           value={String(days)}
           onChange={(v) => router.push(`/staff/ops?days=${v}`)}
         />
@@ -177,6 +177,11 @@ export function OpsBoard({ board, days, lang, locale }: { board: Board; days: nu
         )}
       </div>
       <p style={{ margin: 0, fontSize: 12.5, color: K.muted }}>{tr("staff.ops.incidentHelp")}</p>
+      {typeof board.past_days === "number" && (
+        <p data-testid="staff-ops-past" style={{ margin: 0, fontSize: TYPE.caption, color: K.muted }}>
+          {fmt(tr("staff.ops.pastNote"), { n: board.past_days })}
+        </p>
+      )}
       <DataTable<BoardItem>
         tableId="staff-ops-board"
         data={board.items}

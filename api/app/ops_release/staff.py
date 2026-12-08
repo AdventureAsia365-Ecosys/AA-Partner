@@ -33,6 +33,8 @@ from typing import Any
 
 import asyncpg
 
+from app import platform_settings as ps
+from app import thresholds
 from app.audit_export import registry
 from app.auth.route_guard import Caller
 from app.errors import Forbidden, Invalid, NotFound
@@ -43,9 +45,10 @@ from app.vault import KeyProvider, Vault
 
 log = logging.getLogger(__name__)
 
-BOARD_PAST_DAYS = 14
-BOARD_HORIZON_DAYS = 120
-BOARD_MAX_PER_AGENCY = 200
+# AA-1341 (crm-101): the board's windows, its look-back and the "deleted soon" warning are platform settings
+# (crm.staff_console.*); the horizon below is the widest window a setting may name.
+BOARD_HORIZON_DAYS = 120  # technical-constant: one read's span (the window-choices setting's upper bound)
+BOARD_MAX_PER_AGENCY = 200  # technical-constant: rows read per agency per board load
 # The manifest columns a supplier may receive (Q1 3.10 minimal set; never insurance, which is the agency's matter).
 MANIFEST_FIELDS = ("name", "age_band", "dietary", "mobility", "arrival_flight", "departure_flight", "room")
 MANIFEST_DEFAULT = ("name", "age_band", "dietary", "mobility")
@@ -56,8 +59,8 @@ DEPARTURES_ADMIN_PATH = "/departures"
 _FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
 
 AGENCY_NAME_SQL = "SELECT display_name FROM crm.tenant WHERE tenant_id = $1"
-# Live releases in the window, and the withdrawals of the last BOARD_PAST_DAYS days (the "AA ops get a notice" of a
-# cancel, data-privacy-integrations §3.4 step 6: the row shows as withdrawn, without its document).
+# Live releases in the window, and the withdrawals of the last crm.staff_console.board_past_days days (the "AA ops
+# get a notice" of a cancel, data-privacy-integrations §3.4 step 6: the row shows as withdrawn, without its document).
 # AA-1220: the board names a trip by its AA tour (``tour_title``: a catalogue title, no personal data), not an id
 # slice. Only the lines the release document reads (confirmed); a withdrawn release may also be named by the line that
 # was cancelled (what was released). A planning or requested line never names a trip.
@@ -121,19 +124,30 @@ def _trip_ref(trip_id: uuid.UUID) -> str:
     return str(trip_id)[:8]
 
 
+def board_windows() -> tuple[list[int], int]:
+    """AA-1341: the window choices of the board and the one it opens with (platform settings)."""
+    default = int(ps.get(ps.STAFF_BOARD_WINDOW_DEFAULT))
+    raw = ps.get(ps.STAFF_BOARD_WINDOW_CHOICES)
+    return thresholds.window_choices(raw, default, ps.STAFF_BOARD_WINDOW_CHOICES), default
+
+
 async def board(
-    pool: asyncpg.Pool, caller: Caller, *, horizon_days: int = BOARD_HORIZON_DAYS, booking_admin_url: str = ""
+    pool: asyncpg.Pool, caller: Caller, *, horizon_days: int | None = None, booking_admin_url: str = ""
 ) -> dict[str, Any]:
     """The S-02 list across agencies (no personal data).
 
     Every registered agency is visited (like the job and the other cross-agency staff reads): the registry lists
     offboarded and trashed agencies too, in tenant_id order, so a cap on that list hid whole agencies (their live
     releases and their withdrawal notices) by the luck of their id, not by any rule AA ops could see."""
+    choices, default = board_windows()
+    if horizon_days is None:
+        horizon_days = default
+    past_days = int(ps.get(ps.STAFF_BOARD_PAST_DAYS))
     items: list[dict[str, Any]] = []
     for agency in await registry.agencies(pool):
         try:
             async with ops_tx(pool, caller, agency.tenant_id) as ctx:
-                items.extend(await _agency_board(ctx, horizon_days))
+                items.extend(await _agency_board(ctx, horizon_days, past_days))
         except NotFound:
             continue  # offboarding or gone
         except Forbidden:
@@ -142,15 +156,22 @@ async def board(
     return {
         "items": items,
         "horizon_days": horizon_days,
+        # AA-1341: the numbers the console writes into its copy and its chips (settings, or the data standard).
+        "window_choices": choices,
+        "window_default": default,
+        "past_days": past_days,
+        "purge_warning_days": int(ps.get(ps.STAFF_PURGE_WARNING_DAYS)),
+        "retention_days": service.RETENTION_DAYS,
+        "t21_days": service.T21_DAYS,
         "incident_admin_url": incident_admin_url(booking_admin_url),
         "departures_admin_url": departures_admin_url(booking_admin_url),
     }
 
 
-async def _agency_board(ctx: OpsContext, horizon_days: int) -> list[dict[str, Any]]:
+async def _agency_board(ctx: OpsContext, horizon_days: int, past_days: int) -> list[dict[str, Any]]:
     on = await service.today(ctx)
     rows = await ctx.conn.fetch(
-        BOARD_SQL, on - dt.timedelta(days=BOARD_PAST_DAYS), on + dt.timedelta(days=horizon_days), BOARD_MAX_PER_AGENCY
+        BOARD_SQL, on - dt.timedelta(days=past_days), on + dt.timedelta(days=horizon_days), BOARD_MAX_PER_AGENCY
     )
     if not rows:
         return []

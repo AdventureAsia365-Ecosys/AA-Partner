@@ -38,6 +38,8 @@ export interface TaskList {
   status: "open" | "done";
   timezone: string;
   digest: boolean;
+  /** AA-1341: the agency hour (0-23) of the morning e-mail (setting); absent from an API before it. */
+  digest_hour?: number;
   can_set_digest: boolean;
   buckets?: Record<Bucket, TaskItem[]>;
   counts?: Record<Bucket, number>;
@@ -278,4 +280,10 @@ export function bucketOf(dueAt: string | null, now: Date, timeZone: string): Buc
   if (days <= 0) return "today";
   if (days <= 7) return "upcoming";
   return "later";
+}
+
+/** AA-1341: "07:00" for the digest hour the API sends (the agency's setting), or null when the API sent none. */
+export function digestTime(hour: number | undefined): string | null {
+  if (typeof hour !== "number" || !Number.isInteger(hour) || hour < 0 || hour > 23) return null;
+  return `${String(hour).padStart(2, "0")}:00`;
 }

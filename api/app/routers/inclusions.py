@@ -78,7 +78,7 @@ class LineIn(_Body):
 
 class LinesIn(_Body):
     seq: Seq
-    lines: list[LineIn] = Field(default_factory=list, max_length=inclusions.MAX_LINES)
+    lines: list[LineIn] = Field(default_factory=list, max_length=inclusions.REQUEST_LINES_MAX)
 
 
 def _change(model: ItemChange) -> dict[str, Any]:

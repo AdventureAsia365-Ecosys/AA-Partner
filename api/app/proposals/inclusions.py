@@ -31,13 +31,12 @@ from typing import Any
 
 import asyncpg
 
+from app import platform_settings as ps
 from app.errors import Conflict, Invalid, NotFound
 from app.tenancy import AnyContext, TenantContext
 
 KINDS = ("included", "not_included")
 SOURCES = ("library", "custom", "aa_tour")
-MAX_ITEMS = 200  # library lines per agency (archived ones count)
-MAX_LINES = 60  # lines one version picks or types
 MAX_TEXT = 300  # what a member types (the database allows 500: an AA tour's line is copied as CIS wrote it)
 AA_TEXT = 500
 MAX_AA_LINES = 40  # per AA tour and kind
@@ -259,7 +258,7 @@ async def library(ctx: TenantContext, *, archived: bool = False) -> dict[str, An
     rows = [dict(r) for r in await ctx.conn.fetch(LIBRARY_SQL, archived)]
     items = [_item_view(r) for r in rows]
     ctx.audit("list_view", "allowed", TABLE, None, object_ids=tuple(i["inclusion_item_id"] for i in items[:200]))
-    return {"items": items, "kinds": list(KINDS), "max_items": MAX_ITEMS}
+    return {"items": items, "kinds": list(KINDS), "max_items": await max_items(ctx)}
 
 
 async def _one(ctx: TenantContext, item_id: uuid.UUID) -> dict[str, Any]:
@@ -279,8 +278,10 @@ async def create_item(ctx: TenantContext, body: dict[str, Any]) -> dict[str, Any
     kind = kind_of(body.get("kind"))
     text_en = clean_text(body.get("text_en"), "text_en")
     text_vi = clean_text(body.get("text_vi"), "text_vi", required=False)
-    if int(await ctx.conn.fetchval(COUNT_SQL) or 0) >= MAX_ITEMS:
-        raise Conflict("inclusion_library_full", f"the library holds at most {MAX_ITEMS} lines; delete unused ones")
+    limit = await max_items(ctx)
+    if int(await ctx.conn.fetchval(COUNT_SQL) or 0) >= limit:
+        raise Conflict("inclusion_library_full", f"the library holds at most {limit} lines; delete unused ones",
+                       limit=limit)  # fmt: skip
     sort = _sort(body["sort_order"]) if body.get("sort_order") is not None else min(
         int(await ctx.conn.fetchval(NEXT_SORT_SQL, kind) or 0), MAX_SORT)  # fmt: skip
     item_id = uuid.uuid4()
@@ -362,16 +363,33 @@ async def builder_view(
         "lines": own,
         "aa_tours": await aa_block(ctx, status, rows, tours_in(s, defaults)),
         "library": offered,
-        "max_lines": MAX_LINES,
+        "max_lines": await max_lines(ctx),
     }
+
+
+# AA-1341: the request body bound of a version's lines (the crm.limits.inclusion_lines_max ceiling); the agency's own
+# limit is checked in :func:`replace`.
+REQUEST_LINES_MAX = 200  # technical-constant: request body bound, the setting's upper bound
+
+
+async def max_items(ctx: AnyContext) -> int:
+    """AA-1341 (crm-101): the most library lines per agency, archived ones counted
+    (``crm.limits.inclusion_library_max``)."""
+    return int(await ps.tenant_get(ctx.conn, ps.LIMIT_INCLUSION_LIBRARY, ctx.tenant_id))
+
+
+async def max_lines(ctx: AnyContext) -> int:
+    """AA-1341 (crm-101): the most lines one version picks or types (``crm.limits.inclusion_lines_max``)."""
+    return int(await ps.tenant_get(ctx.conn, ps.LIMIT_INCLUSION_LINES, ctx.tenant_id))
 
 
 async def replace(ctx: TenantContext, proposal_id: uuid.UUID, trip_id: uuid.UUID, entries: list[dict[str, Any]]) -> int:
     """The draft's own lines become ``entries`` in that order (per kind): ``{inclusion_item_id}`` picks a library
     line, ``{kind, text_en, text_vi?}`` types one. The caller holds the draft lock
     (:func:`app.proposals.builder._lock`)."""
-    if len(entries) > MAX_LINES:
-        raise Invalid("too_many_lines", f"at most {MAX_LINES} lines")
+    limit = await max_lines(ctx)
+    if len(entries) > limit:
+        raise Invalid("too_many_lines", f"at most {limit} lines", limit=limit)
     current = {str(r["inclusion_item_id"]): r for r in await lines(ctx, proposal_id) if r.get("inclusion_item_id")}
     picked: list[uuid.UUID] = []
     for e in entries:

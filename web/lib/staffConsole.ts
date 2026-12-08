@@ -47,6 +47,15 @@ export interface Board {
   incident_admin_url: string | null;
   /** AA-1220: the Booking staff admin's departure board (see departureHref); null when not configured or older API. */
   departures_admin_url?: string | null;
+  /** AA-1341 (platform settings, absent from an API before it): the window choices and the default, the days back
+   *  the board still lists started trips and withdrawals, the "deleted soon" warning, and the two fixed rules the
+   *  copy names (deletion after the return date, the T-21 check). */
+  window_choices?: number[];
+  window_default?: number;
+  past_days?: number;
+  purge_warning_days?: number;
+  retention_days?: number;
+  t21_days?: number;
 }
 
 export interface Flight {
@@ -129,13 +138,16 @@ export const MANIFEST_FIELDS = ["name", "age_band", "dietary", "mobility", "arri
 export type ManifestField = (typeof MANIFEST_FIELDS)[number];
 export const MANIFEST_DEFAULT: readonly ManifestField[] = ["name", "age_band", "dietary", "mobility"];
 
-/** The board windows offered (API: 1..120 days, default 60). */
-export const BOARD_WINDOWS = [14, 30, 60, 120] as const;
-export const BOARD_DEFAULT_DAYS = 60;
-
-export function boardDays(raw: string | string[] | undefined): number {
+/** AA-1341: the ``days`` query to send: a whole number of days from the URL, else none (the API opens the platform
+ *  setting's default window; the choices come back with the board). */
+export function boardDays(raw: string | string[] | undefined): number | null {
   const value = Number(Array.isArray(raw) ? raw[0] : raw);
-  return (BOARD_WINDOWS as readonly number[]).includes(value) ? value : BOARD_DEFAULT_DAYS;
+  return Number.isInteger(value) && value >= 1 ? value : null;
+}
+
+/** The board's window choices (the setting), always holding the window shown. */
+export function boardWindows(board: Pick<Board, "window_choices" | "horizon_days">): number[] {
+  return [...new Set([...(board.window_choices ?? []), board.horizon_days])].sort((a, b) => a - b);
 }
 
 /** The missing items with a count above zero, in a fixed order. */
@@ -151,9 +163,10 @@ export function purgeLabel(days: number | null | undefined): { key: "staff.ops.p
   return { key: "staff.ops.purgeIn", n: days };
 }
 
-/** The tone of the countdown: under a week is a warning (the ground team should finish with it). */
-export function purgeTone(days: number | null | undefined): "warning" | "neutral" {
-  return days !== null && days !== undefined && days <= 7 ? "warning" : "neutral";
+/** The tone of the countdown: within the warning days (AA-1341: the platform setting the board sends) is a warning,
+ *  so the ground team finishes with the details in time. An unknown setting warns on the deletion day only. */
+export function purgeTone(days: number | null | undefined, warnDays: number | null | undefined): "warning" | "neutral" {
+  return days !== null && days !== undefined && days <= (warnDays ?? 0) ? "warning" : "neutral";
 }
 
 /** AA-1220: how the console names a trip for a person: what it is (the AA tour, else its destinations) and when it
@@ -229,11 +242,30 @@ export const BREAKGLASS_REASONS = [
   "service_outage",
 ] as const;
 export type BreakglassReason = (typeof BREAKGLASS_REASONS)[number];
-export const BREAKGLASS_MINUTES_MIN = 15;
-export const BREAKGLASS_MINUTES_MAX = 60;
+/** AA-1341: the break-glass length bounds (the database's CHECK) and the length the form fills in (a platform
+ *  setting), as GET breakglass/agencies sends them. */
+export interface BreakglassAgencies {
+  items: BreakglassAgency[];
+  minutes_min?: number;
+  minutes_max?: number;
+  minutes_default?: number;
+}
 
-export function minutesValid(value: number): boolean {
-  return Number.isInteger(value) && value >= BREAKGLASS_MINUTES_MIN && value <= BREAKGLASS_MINUTES_MAX;
+export interface BreakglassMinutes {
+  min: number;
+  max: number;
+  default: number;
+}
+
+/** The minutes range of the answer, or null from an API before AA-1341 (the form then sends none: the API's default). */
+export function breakglassMinutes(view: Omit<BreakglassAgencies, "items">): BreakglassMinutes | null {
+  const { minutes_min: min, minutes_max: max, minutes_default: def } = view;
+  if (typeof min !== "number" || typeof max !== "number" || typeof def !== "number") return null;
+  return { min, max, default: def };
+}
+
+export function minutesValid(value: number, range: BreakglassMinutes): boolean {
+  return Number.isInteger(value) && value >= range.min && value <= range.max;
 }
 
 export interface GrantedAgency {

@@ -433,9 +433,10 @@ def _actor(staff_sub: str) -> str:
 def _shape_checks() -> dict[str, Callable[[Any], str | None]]:
     """The keys whose JSON value has a shape beyond the registry's types (imported here: the checkers read the
     platform settings binding, which this module also imports)."""
+    from app import thresholds
     from app.intake import trip_sources
 
-    return {ps.MEMBER_TRIP_SOURCES: trip_sources.problem}
+    return {ps.MEMBER_TRIP_SOURCES: trip_sources.problem, **thresholds.SHAPE_CHECKS}
 
 
 def check_value(d: Definition, value: Any) -> None:

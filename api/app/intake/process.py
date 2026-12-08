@@ -40,6 +40,7 @@ from typing import Any
 
 import asyncpg
 
+from app import platform_settings as ps
 from app.errors import Forbidden
 from app.intake import completeness, slots, stage1
 from app.jobs.queue import Job
@@ -57,7 +58,6 @@ OPEN_STAGES = ("inquiry", "qualifying")
 # tests/unit/test_lead_sources.py finds the code).
 PARTNER_LEAD = {"lead_source": "sales_partner"}
 REPLY_TASK = "reply_inquiry"
-REPLY_WITHIN = timedelta(hours=2)
 
 SUBMISSION_SQL = """
 SELECT s.submission_id, s.intake_form_id, s.payload_enc, s.status, f.default_owner_member_id, f.lead_source,
@@ -346,7 +346,9 @@ async def _after(
 
 
 async def _reply_task(ctx: AnyContext, trip_id: uuid.UUID, owner: uuid.UUID | None) -> None:
-    await ctx.conn.execute(OPEN_REPLY_TASK_SQL, trip_id, REPLY_TASK, owner, datetime.now(UTC) + REPLY_WITHIN)
+    # AA-1341 (crm-101): due after the agency's crm.pipeline.first_reply_hours.
+    hours = int(await ps.tenant_get(ctx.conn, ps.PIPELINE_FIRST_REPLY_HOURS, ctx.tenant_id))
+    await ctx.conn.execute(OPEN_REPLY_TASK_SQL, trip_id, REPLY_TASK, owner, datetime.now(UTC) + timedelta(hours=hours))
 
 
 async def _message_note(

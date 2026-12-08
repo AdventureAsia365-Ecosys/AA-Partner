@@ -53,7 +53,7 @@ export function canMove(from: Stage, to: Stage): boolean {
   return (MOVES[from] ?? []).includes(to);
 }
 
-/** The gated edges (crm-012): Stage 2 >= 80 % or an override; booking / Stage 3 by override only until CRM-18 / 25. */
+/** The gated edges (crm-012): Stage 2 at the gate (`stage2Gate`) or an override; booking / Stage 3 by override only until CRM-18 / 25. */
 export type Gate = "stage2" | "booking" | "stage3";
 export const GATES: Partial<Record<`${Stage}>${Stage}`, Gate>> = {
   "qualifying>proposal": "stage2",
@@ -82,8 +82,16 @@ export const CANCEL_REASONS = [
 ] as const;
 export type CancelReason = (typeof CANCEL_REASONS)[number];
 export const CANCELLABLE: readonly Stage[] = ["booked", "pre_departure", "travelling"];
-/** The Stage 2 percentage the Proposal gate needs (API app/intake/completeness.py STAGE2_GATE). */
-export const STAGE2_GATE = 80;
+/** AA-1341: the Stage 2 percentage the Proposal gate needs comes from the API (board `stage2_gate`, trip
+ *  `stage2_gate`; app/intake/completeness.py), never a copy here. null (an API before it) = no gate colouring. */
+export function stage2Gate(source: { stage2_gate?: number | null } | null | undefined): number | null {
+  return typeof source?.stage2_gate === "number" ? source.stage2_gate : null;
+}
+
+/** Whether a Stage 2 percentage reaches the gate (false while the gate is unknown). */
+export function reachesGate(percent: number | null | undefined, gate: number | null): boolean {
+  return gate !== null && typeof percent === "number" && percent >= gate;
+}
 /** How long a move, a bulk move or a send can be taken back (API UNDO_SECONDS; the DB allows 15 s). */
 export const UNDO_MS = 10_000;
 
@@ -156,6 +164,9 @@ export interface Board {
   waiting_on_counts: Record<WaitingOn, number>;
   total: number;
   filter: { waiting_on: WaitingOn | null; owner: "anyone" | "me"; issue?: BoardIssue | null };
+  /** AA-1341: days without activity after which a card is quiet (setting), and the Stage 2 gate (crm-012). */
+  quiet_after_days?: number;
+  stage2_gate?: number;
 }
 
 export interface Trip {
@@ -189,6 +200,9 @@ export interface Trip {
   last_activity_at?: string | null;
   quiet_days?: number;
   quiet?: boolean;
+  /** AA-1341: the days after which the trip counts as quiet (setting) and the Stage 2 gate (crm-012). */
+  quiet_after_days?: number;
+  stage2_gate?: number;
   cancellation_pending?: boolean; // AA-957
 }
 
@@ -430,8 +444,20 @@ export interface GateRefusal {
   detail: "stage2_incomplete" | "gate_unmet";
   gate: Gate;
   s2?: number;
+  /** AA-1341: the Stage 2 percentage the gate needs (API `needed`); undefined from an API before it. */
+  needed?: number;
   missing: string[];
   override_reasons: string[];
+}
+
+function numberOr(value: unknown): number | undefined {
+  return typeof value === "number" ? value : undefined;
+}
+
+/** AA-1341: whether the trip page shows "A proposal needs planning info at n %" (a known gate, not reached, on an
+ *  Inquiry or Qualifying trip). */
+export function showsGateNote(stage: Stage, s2: number | undefined, gate: number | null): gate is number {
+  return gate !== null && !reachesGate(s2 ?? 0, gate) && (stage === "inquiry" || stage === "qualifying");
 }
 
 /** Reads a refused move's body: a gate the member may override, or null for any other refusal. */
@@ -445,7 +471,8 @@ export function gateRefusal(body: unknown, from: Stage, to: Stage): GateRefusal 
   return {
     detail: b.detail,
     gate,
-    s2: typeof b.s2 === "number" ? b.s2 : undefined,
+    s2: numberOr(b.s2),
+    needed: numberOr(b.needed),
     missing: Array.isArray(b.missing) ? b.missing.filter((m): m is string => typeof m === "string") : [],
     // Only reasons this web knows how to word; the API's list wins when it narrows ours.
     override_reasons: (offered.length ? offered : [...OVERRIDE_REASONS[gate]]).filter((r) => OVERRIDE_REASONS[gate].includes(r)),

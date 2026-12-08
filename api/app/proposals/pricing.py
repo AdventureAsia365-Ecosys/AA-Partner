@@ -45,7 +45,6 @@ PAX_TYPES = ("adult", "child", "infant", "single_supp")
 RULE_KINDS = ("season", "group_size", "early_booking", "last_minute")
 SCOPES = ("all", *retail.KINDS)
 STACKING = ("add", "best_only")
-MAX_RULES = 50
 MAX_UNIT = Decimal("99999999.99")
 MIN_TOTAL_PCT = Decimal("-90")
 CENT = Decimal("0.01")
@@ -165,7 +164,7 @@ async def read(ctx: AnyContext) -> dict[str, Any]:
         "rules": [_rule_out(r) for r in await rules_of(ctx)],
         "kinds": list(RULE_KINDS),
         "scopes": list(SCOPES),
-        "max_rules": MAX_RULES,
+        "max_rules": await max_rules(ctx),
     }
 
 
@@ -256,10 +255,16 @@ def _rule_args(r: Mapping[str, Any]) -> tuple[Any, ...]:
             r["min_pax"], r["days_before"], r["adjust_pct"], r["priority"], r["stacking"], r["active"])  # fmt: skip
 
 
+async def max_rules(ctx: AnyContext) -> int:
+    """AA-1341 (crm-101): the most price rules the agency may keep (``crm.limits.price_rules_max``)."""
+    return int(await ps.tenant_get(ctx.conn, ps.LIMIT_PRICE_RULES, ctx.tenant_id))
+
+
 async def create_rule(ctx: TenantContext, body: Mapping[str, Any]) -> dict[str, Any]:
     rule = check_rule(body)
-    if int(await ctx.conn.fetchval(RULE_COUNT_SQL) or 0) >= MAX_RULES:
-        raise Conflict("too_many_price_rules", f"at most {MAX_RULES} rules")
+    limit = await max_rules(ctx)
+    if int(await ctx.conn.fetchval(RULE_COUNT_SQL) or 0) >= limit:
+        raise Conflict("too_many_price_rules", f"at most {limit} rules", limit=limit)
     await ctx.conn.execute(ENSURE_SETTINGS_SQL)  # a rule hangs on the agency's settings row (crm-048 key)
     try:
         async with ctx.conn.transaction():

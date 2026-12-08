@@ -34,6 +34,9 @@ I1 = uuid.UUID("00000000-0000-4000-8000-0000000000d1")
 I2 = uuid.UUID("00000000-0000-4000-8000-0000000000d2")
 TRIP = uuid.UUID("00000000-0000-4000-8000-0000000000e1")
 PID = uuid.UUID(P)
+# AA-1341: the seeded crm.limits.inclusion_library_max / inclusion_lines_max (no agency value in these fakes).
+LIBRARY_MAX = 200
+LINES_MAX = 60
 
 
 def _row(**over: Any) -> dict[str, Any]:
@@ -147,7 +150,7 @@ async def test_create_writes_the_next_order_and_words_refusals() -> None:
     (args,) = conn.sql("INSERT INTO crm.inclusion_item")
     assert args[1:] == ("included", "Daily breakfast", None, 4)
     assert conn.sql("INSERT INTO crm.tenant_settings")
-    full = tenant_ctx(ScriptedConn().on("SELECT count(*)", inclusions.MAX_ITEMS), role="agent")
+    full = tenant_ctx(ScriptedConn().on("SELECT count(*)", LIBRARY_MAX), role="agent")
     with pytest.raises(Conflict) as err:
         await inclusions.create_item(full, {"kind": "included", "text_en": "Tea"})
     assert err.value.code == "inclusion_library_full"
@@ -216,7 +219,7 @@ async def test_replace_keeps_copies_picks_library_lines_and_types() -> None:
     assert inserted == [("included", "custom", "Dinner", 0), ("included", "library", "Old breakfast", 1),
                         ("not_included", "library", "Flights", 0)]  # fmt: skip
     with pytest.raises(Invalid) as err:
-        await inclusions.replace(ctx, PID, TRIP, [{"kind": "included", "text_en": "x"}] * (inclusions.MAX_LINES + 1))
+        await inclusions.replace(ctx, PID, TRIP, [{"kind": "included", "text_en": "x"}] * (LINES_MAX + 1))
     assert err.value.code == "too_many_lines"
     with pytest.raises(Invalid):
         await inclusions.replace(ctx, PID, TRIP, [{"inclusion_item_id": "not-an-id"}])
@@ -254,7 +257,7 @@ async def test_copy_snapshot_and_the_views() -> None:
     assert await inclusions.aa_live(ctx, []) == []
     assert await inclusions.aa_live(tenant_ctx(ScriptedConn()), ["T-404"]) == []
     panel = await inclusions.builder_view(ctx, PID, "draft", s, {"b1": "o1"})
-    assert [x["text_en"] for x in panel["lines"]] == ["Dinner"] and panel["max_lines"] == inclusions.MAX_LINES
+    assert [x["text_en"] for x in panel["lines"]] == ["Dinner"] and panel["max_lines"] == LINES_MAX
 
 
 @pytest.mark.asyncio
@@ -355,7 +358,7 @@ def test_bodies_are_checked_first(pools: LocalPools, monkeypatch: pytest.MonkeyP
         assert client.post("/crm/v1/inclusion-items", headers=h, json=body).status_code == 422, body
     put = f"/crm/v1/proposals/{P}/inclusions"
     assert client.put(put, headers=h, json={"lines": []}).status_code == 422  # no seq
-    many = [{"kind": "included", "text_en": "x"}] * (inclusions.MAX_LINES + 1)
+    many = [{"kind": "included", "text_en": "x"}] * (inclusions.REQUEST_LINES_MAX + 1)
     assert client.put(put, headers=h, json={"seq": 1, "lines": many}).status_code == 422
     assert client.put(put, headers=h, json={"seq": 1, "lines": [{"kind": "other", "text_en": "x"}]}).status_code == 422
     assert calls == []

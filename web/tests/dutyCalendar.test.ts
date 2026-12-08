@@ -7,6 +7,8 @@ import { byDay, feedState, filterKinds, monthWindow, shiftMonth, type CalendarEv
 import {
   availableFields,
   needsReason,
+  requestedDays,
+  windowLinks,
   regionLabel,
   revealErrorKey,
   tripsOf,
@@ -54,9 +56,21 @@ describe("duty of care", () => {
     expect(regionLabel("JP", tr)).toBe("JP");
   });
 
-  it("asks for a reason above five travellers (card R) and words each refusal", () => {
-    expect(needsReason(5)).toBe(false);
-    expect(needsReason(6)).toBe(true);
+  it("asks for a reason above the agency's threshold (card R, AA-1341) and words each refusal", () => {
+    expect(needsReason(5, 5)).toBe(false);
+    expect(needsReason(6, 5)).toBe(true);
+    expect(needsReason(8, 10)).toBe(false);
+    expect(needsReason(1, 0)).toBe(true);
+    expect(needsReason(1, null)).toBe(true); // an unknown threshold asks every time; the API decides
+    expect(requestedDays("14")).toBe(14);
+    expect(requestedDays("x")).toBeNull();
+    expect(requestedDays(undefined)).toBeNull();
+    expect(windowLinks({ window_choices: [1, 7, 30], days: 7 })).toEqual([
+      { days: 1, key: "duty.window.today", n: 1, current: false },
+      { days: 7, key: "duty.window.next", n: 7, current: true },
+      { days: 30, key: "duty.window.next", n: 30, current: false },
+    ]);
+    expect(windowLinks({})).toEqual([]);
     expect(revealErrorKey(429, "reveal_rate_limited")).toBe("duty.reveal.rateLimited");
     expect(revealErrorKey(422, "reason_required")).toBe("duty.reveal.reasonRequired");
     expect(revealErrorKey(422, "too_many_travelers")).toBe("duty.reveal.tooMany");

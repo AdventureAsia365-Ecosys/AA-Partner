@@ -27,6 +27,7 @@ import uuid
 from collections import Counter
 from typing import Any
 
+from app import platform_settings as ps
 from app.tags import model
 from app.tenancy import AnyContext
 
@@ -229,11 +230,17 @@ async def histories(ctx: AnyContext) -> dict[uuid.UUID, model.ClientHistory]:
     }
 
 
+async def ready_after_months(ctx: AnyContext) -> int:
+    """AA-1341 (crm-101): the months home after which a client is ready to travel again, as the agency sees it."""
+    return int(await ps.tenant_get(ctx.conn, ps.REPORTS_READY_AGAIN_MONTHS, ctx.tenant_id))
+
+
 async def refresh_clients(ctx: AnyContext, tag_ids: dict[tuple[str, str], uuid.UUID], today: dt.date) -> Counter[str]:
     wanted: dict[tuple[uuid.UUID, str], list[dict[str, Any]]] = {}
     episodes: dict[uuid.UUID, dt.date] = {}
+    ready_after = await ready_after_months(ctx)
     for client, history in (await histories(ctx)).items():
-        reasons = model.ready_to_travel(history, today)
+        reasons = model.ready_to_travel(history, today, ready_after)
         if reasons is not None:
             wanted[(client, model.READY_TAG)] = reasons
             back = model.last_return(history, today)

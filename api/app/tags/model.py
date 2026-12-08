@@ -9,8 +9,9 @@
   :func:`ready_to_travel`). The web words a system tag by its code (``tag.sys.<code>``); the English name stored with
   the row is a fallback.
 - **Ready to travel again** (R36): a client is ready when they have a completed trip, no open trip, and their last trip
-  ended at least :data:`READY_AFTER_MONTHS` months ago. :func:`ready_to_travel` returns the reasons the list explains
-  (codes and numbers, never free text): how long since they came home, a repeat traveller, the anniversary of their
+  ended at least ``ready_after_months`` months ago (the setting ``crm.reports.ready_again_months``, AA-1341).
+  :func:`ready_to_travel` returns the reasons the list explains (codes and numbers, never free text): how long since
+  they came home, a repeat traveller, the anniversary of their
   last trip coming up, new AA tours in a country they travelled to. The list is the agency's own marketing (it is the
   controller); AA never reads or uses it, and sending needs the client's marketing consent.
 """
@@ -65,7 +66,6 @@ SYSTEM_TAGS: dict[str, tuple[str, str]] = {
 }
 SYSTEM_TONE = "info"
 
-READY_AFTER_MONTHS = 9
 ANNIVERSARY_WINDOW_DAYS = 60
 OPEN_STAGES = ("inquiry", "qualifying", "proposal", "booked", "pre_departure", "travelling")
 
@@ -235,9 +235,10 @@ def last_return(history: ClientHistory, today: dt.date) -> dt.date | None:
     return done[-1].end_date if done else None
 
 
-def ready_to_travel(history: ClientHistory, today: dt.date) -> list[dict[str, Any]] | None:
+def ready_to_travel(history: ClientHistory, today: dt.date, ready_after_months: int) -> list[dict[str, Any]] | None:
     """The reasons a client is ready to travel again (R36), most telling first, or None when they are not: archived,
-    no completed trip with an end date, an open trip, or home for less than :data:`READY_AFTER_MONTHS` months."""
+    no completed trip with an end date, an open trip, or home for less than ``ready_after_months`` months (the
+    agency's ``crm.reports.ready_again_months``, AA-1341)."""
     if history.archived:
         return None
     if any(t.stage in OPEN_STAGES for t in history.trips):
@@ -248,7 +249,7 @@ def ready_to_travel(history: ClientHistory, today: dt.date) -> list[dict[str, An
     last = done[-1]
     last_end = last.end_date or today
     months = months_between(last_end, today)
-    if months < READY_AFTER_MONTHS:
+    if months < ready_after_months:
         return None
     reasons: list[dict[str, Any]] = [{"code": "returned_months_ago", "months": months}]
     years = {t.end_date.year for t in done if t.end_date is not None}

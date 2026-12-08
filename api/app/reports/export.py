@@ -87,7 +87,7 @@ async def section_rows(ctx: TenantContext, sc: service.Scope, section: str) -> t
             [kind, item["reason"], item["count"]] for kind in ("lost", "cancelled") for item in o[kind]
         ]
     if section == "open_trips":
-        return ["stage", "trips", "stalled_14_days", "stalled_not_waiting", "median_age_days"], [
+        return ["stage", "trips", "stalled", "stalled_not_waiting", "median_age_days"], [
             [s["stage"], s["count"], s["stalled"], s["stalled_not_waiting"], s["median_age_days"]]
             for s in await service.open_trips(ctx, sc)
         ]

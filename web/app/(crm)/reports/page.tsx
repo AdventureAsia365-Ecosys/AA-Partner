@@ -175,7 +175,9 @@ export default async function ReportsPage({
               }))}
               empty={tr("reports.none")}
             />
-            <p style={{ margin: "8px 0 0", fontSize: 12.5, color: K.muted }}>{tr("reports.open.help")}</p>
+            {r.stalled_after_days !== undefined && (
+              <p style={{ margin: "8px 0 0", fontSize: 12.5, color: K.muted }}>{fmt(tr("reports.open.help"), { days: r.stalled_after_days })}</p>
+            )}
           </Panel>
 
           <Panel title={tr("reports.outcomes")} testId="reports-outcomes">
@@ -403,7 +405,7 @@ export default async function ReportsPage({
               data-testid={`reports-success-${m.key}`}
               style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "baseline", fontSize: 13, borderTop: `1px solid ${K.line}`, paddingTop: 6 }}
             >
-              <span style={{ flex: "1 1 240px", minWidth: 0 }}>{tr(`reports.success.${m.key}`)}</span>
+              <span style={{ flex: "1 1 240px", minWidth: 0 }}>{fmt(tr(`reports.success.${m.key}`), { days: r.quiet_after_days ?? "" })}</span>
               <span style={{ fontVariantNumeric: "tabular-nums", color: K.ink }}>{successValue(m, lang, locale)}</span>
               {successTarget(m, lang, locale) && (
                 <span style={{ color: K.muted, fontSize: 12 }}>{successTarget(m, lang, locale)}</span>

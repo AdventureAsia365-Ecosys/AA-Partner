@@ -1,7 +1,7 @@
 "use client";
 // web/components/staff/BreakglassStart.tsx — S-04 emergency access, L3 break-glass (AA-1019 on the AA-971 API), group
-// crm-ops: the agency picked by NAME (GET breakglass/agencies, never a typed id), a reason code, a ticket and 15 to 60
-// minutes, then a confirmation that says what happens (the owners are e-mailed, AA ops alerted, names stay hidden).
+// crm-ops: the agency picked by NAME (GET breakglass/agencies, never a typed id), a reason code, a ticket and the minutes
+// (AA-1341: the bounds and the length filled in come with the agencies: the database's CHECK and a setting), then a confirmation that says what happens (the owners are e-mailed, AA ops alerted, names stay hidden).
 // No owner permission is needed, so the confirmation is the speed bump. An agency where the caller already holds a
 // live session just opens.
 import Link from "next/link";
@@ -11,26 +11,35 @@ import { Button, ConfirmModal, Field, Input, K, Select, useHydrated } from "@/ap
 import { formatInstant, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import {
-  BREAKGLASS_MINUTES_MAX,
-  BREAKGLASS_MINUTES_MIN,
   BREAKGLASS_REASONS,
   minutesValid,
   refusalKey,
   ticketValid,
   type BreakglassAgency,
+  type BreakglassMinutes,
   type BreakglassReason,
   type SessionView,
 } from "@/lib/staffConsole";
 import { staffSend } from "@/lib/staffClient";
 
-export function BreakglassStart({ agencies, lang, locale }: { agencies: BreakglassAgency[]; lang: Lang; locale: DateLocale }) {
+export function BreakglassStart({
+  agencies,
+  minutes: range,
+  lang,
+  locale,
+}: {
+  agencies: BreakglassAgency[];
+  minutes: BreakglassMinutes | null;
+  lang: Lang;
+  locale: DateLocale;
+}) {
   const router = useRouter();
   const hydrated = useHydrated();
   const tr = (key: string) => t(lang, key as MessageKey);
   const [tenantId, setTenantId] = useState("");
   const [reason, setReason] = useState<BreakglassReason | "">("");
   const [ticket, setTicket] = useState("");
-  const [minutes, setMinutes] = useState(String(BREAKGLASS_MINUTES_MAX));
+  const [minutes, setMinutes] = useState(initialMinutes(range));
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -45,7 +54,7 @@ export function BreakglassStart({ agencies, lang, locale }: { agencies: Breakgla
     if (!agency) return tr("staff.breakglass.pickAgency");
     if (!reason) return tr("staff.breakglass.reason");
     if (!ticketValid(ticket)) return tr("staff.support.ticketInvalid");
-    if (!minutesValid(n)) return tr("staff.breakglass.minutes");
+    if (!minutesOk(n, range)) return minutesLabel(range, tr);
     return null;
   }
 
@@ -53,7 +62,7 @@ export function BreakglassStart({ agencies, lang, locale }: { agencies: Breakgla
     setBusy(true);
     setError(null);
     const res = await staffSend<SessionView>("POST", "breakglass/sessions", {
-      body: { tenant_id: tenantId, ticket_ref: ticket.trim(), reason_code: reason, minutes: n },
+      body: { tenant_id: tenantId, ticket_ref: ticket.trim(), reason_code: reason, ...minutesBody(range, n) },
     });
     setBusy(false);
     if (!res.ok) {
@@ -66,7 +75,7 @@ export function BreakglassStart({ agencies, lang, locale }: { agencies: Breakgla
 
   return (
     <div style={{ display: "grid", gap: 12 }} data-testid="staff-breakglass" data-hydrated={hydrated ? "true" : undefined}>
-      <p style={{ margin: 0, fontSize: 12.5, color: K.muted }}>{tr("staff.breakglass.help")}</p>
+      <BreakglassHelp range={range} tr={tr} />
       <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", alignItems: "end" }}>
         <Field label={tr("staff.breakglass.agency")} required>
           <Select
@@ -92,17 +101,7 @@ export function BreakglassStart({ agencies, lang, locale }: { agencies: Breakgla
         <Field label={tr("staff.support.ticket")} hint={tr("staff.support.ticketHelp")} required>
           <Input value={ticket} onChange={(e) => setTicket(e.currentTarget.value)} maxLength={27} placeholder="INC-7" />
         </Field>
-        <Field label={tr("staff.breakglass.minutes")} required>
-          <Input
-            type="number"
-            inputMode="numeric"
-            min={BREAKGLASS_MINUTES_MIN}
-            max={BREAKGLASS_MINUTES_MAX}
-            step={5}
-            value={minutes}
-            onChange={(e) => setMinutes(e.currentTarget.value)}
-          />
-        </Field>
+        <MinutesField range={range} value={minutes} onChange={setMinutes} tr={tr} />
       </div>
       {agency?.my_session_expires_at ? (
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", fontSize: 13 }}>
@@ -143,5 +142,55 @@ export function BreakglassStart({ agencies, lang, locale }: { agencies: Breakgla
         testId="staff-breakglass-confirm"
       />
     </div>
+  );
+}
+
+// AA-1341: the minutes bounds (crm-033 CHECK) and the length filled in (a platform setting) come from the API; from an
+// API before it the form shows no minutes field and sends none (the API's default applies).
+function initialMinutes(range: BreakglassMinutes | null): string {
+  return range ? String(range.default) : "";
+}
+
+function minutesOk(n: number, range: BreakglassMinutes | null): boolean {
+  return range === null || minutesValid(n, range);
+}
+
+function minutesLabel(range: BreakglassMinutes | null, tr: (key: string) => string): string {
+  return range ? fmt(tr("staff.breakglass.minutes"), { min: range.min, max: range.max }) : "";
+}
+
+function minutesBody(range: BreakglassMinutes | null, n: number): { minutes?: number } {
+  return range ? { minutes: n } : {};
+}
+
+function BreakglassHelp({ range, tr }: { range: BreakglassMinutes | null; tr: (key: string) => string }) {
+  if (!range) return null;
+  return <p style={{ margin: 0, fontSize: 12.5, color: K.muted }}>{fmt(tr("staff.breakglass.help"), { min: range.min, max: range.max })}</p>;
+}
+
+function MinutesField({
+  range,
+  value,
+  onChange,
+  tr,
+}: {
+  range: BreakglassMinutes | null;
+  value: string;
+  onChange: (value: string) => void;
+  tr: (key: string) => string;
+}) {
+  if (!range) return null;
+  return (
+    <Field label={minutesLabel(range, tr)} required>
+      <Input
+        type="number"
+        inputMode="numeric"
+        min={range.min}
+        max={range.max}
+        step={5}
+        value={value}
+        onChange={(e) => onChange(e.currentTarget.value)}
+      />
+    </Field>
   );
 }

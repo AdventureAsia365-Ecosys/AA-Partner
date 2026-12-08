@@ -76,6 +76,7 @@ const answers: Record<string, unknown> = {
     ],
     manifest_fields: ["name", "room"],
     manifest_default: ["name"],
+    reason_threshold: 5, // AA-1341: the agency's setting, sent with the view
   },
 };
 

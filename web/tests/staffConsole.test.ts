@@ -19,6 +19,8 @@ import { allowedQuery, consoleCallRefusal, foreignNavigation, groupAllowed, matc
 import { staffSend } from "@/lib/staffClient";
 import {
   boardDays,
+  boardWindows,
+  breakglassMinutes,
   envBadgeKey,
   flightText,
   homeFor,
@@ -438,13 +440,18 @@ describe("the proxy gate for /staff", () => {
 
 describe("page helpers", () => {
   it("words the board", () => {
+    // AA-1341: the windows are settings the board sends; the page only forwards a whole number of days.
     expect(boardDays("30")).toBe(30);
-    expect(boardDays("7")).toBe(60);
-    expect(boardDays(undefined)).toBe(60);
+    expect(boardDays("7")).toBe(7);
+    expect(boardDays("x")).toBeNull();
+    expect(boardDays(undefined)).toBeNull();
+    expect(boardWindows({ window_choices: [14, 30, 60, 120], horizon_days: 45 })).toEqual([14, 30, 45, 60, 120]);
+    expect(boardWindows({ horizon_days: 60 })).toEqual([60]);
     expect(purgeLabel(12)).toEqual({ key: "staff.ops.purgeIn", n: 12 });
     expect(purgeLabel(0).key).toBe("staff.ops.purgeToday");
     expect(purgeLabel(null).key).toBe("staff.ops.purgeUnknown");
-    expect([purgeTone(3), purgeTone(30), purgeTone(null)]).toEqual(["warning", "neutral", "neutral"]);
+    expect([purgeTone(3, 7), purgeTone(30, 7), purgeTone(null, 7)]).toEqual(["warning", "neutral", "neutral"]);
+    expect([purgeTone(10, 14), purgeTone(3, 0), purgeTone(0, undefined)]).toEqual(["warning", "neutral", "warning"]);
     expect(missingItems({ travellers: 2, complete: 0, missing: { arrival_flight: 2, stage3: 1, waiver: 0 } })).toEqual([
       { item: "stage3", n: 1 },
       { item: "arrival_flight", n: 2 },
@@ -467,8 +474,11 @@ describe("page helpers", () => {
   it("checks the S-04 inputs like the API", () => {
     expect(["SUP-1042", "INC-7", " sup-1 "].map(ticketValid)).toEqual([true, true, true]);
     expect(["free text", "SUP-", "-12", "1SUP-2"].map(ticketValid)).toEqual([false, false, false, false]);
-    expect([15, 60, 30].map(minutesValid)).toEqual([true, true, true]);
-    expect([14, 61, 20.5].map(minutesValid)).toEqual([false, false, false]);
+    const range = breakglassMinutes({ minutes_min: 15, minutes_max: 60, minutes_default: 30 });
+    expect(range).toEqual({ min: 15, max: 60, default: 30 });
+    expect(breakglassMinutes({})).toBeNull();
+    expect([15, 60, 30].map((m) => minutesValid(m, range!))).toEqual([true, true, true]);
+    expect([14, 61, 20.5].map((m) => minutesValid(m, range!))).toEqual([false, false, false]);
     expect(refusalKey("support_session_ended")).toBe("staff.refused.support_session_ended");
     expect(refusalKey("e2e_synthetic_only")).toBe("staff.refused.e2e_synthetic_only");
     expect(refusalKey("boom")).toBe("staff.error");

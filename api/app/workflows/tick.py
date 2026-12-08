@@ -31,7 +31,7 @@ counts a queued row as busy; not deploy-gate exempt). Per agency, in one :func:`
    "ready to travel again" (R36) at :data:`SPECIAL_HOURS`; a new system tag starts the tag workflows (in a savepoint:
    a failure is counted ``system_tags_failed``, the tick goes on).
 7. **Digest**: an agency with ``task_digest`` on gets one ``crm_task_digest`` job per local day at
-   :data:`DIGEST_HOUR` (idempotency key per agency and date).
+   the agency's ``crm.pipeline.digest_hour`` (AA-1341, crm-101; idempotency key per agency and date).
 
 Payload and result are ids and counts only. A locked or offboarding agency is skipped.
 """
@@ -50,6 +50,7 @@ from zoneinfo import ZoneInfo
 import asyncpg
 
 from app import plan_lapse
+from app import platform_settings as ps
 from app.audit_export import registry
 from app.errors import Forbidden, NotFound, ServiceError
 from app.jobs import queue
@@ -71,8 +72,7 @@ SCHEDULER = "scheduler:crm-workflow-tick"
 MAX_ATTEMPTS = 3
 HISTORY_DAYS = 2
 CATCHUP_DAYS = 3
-SPECIAL_HOURS = (8, 9)
-DIGEST_HOUR = 7
+SPECIAL_HOURS = (8, 9)  # technical-constant: the hours the client data is opened for special dates (spread load)
 MAX_TRIPS_PER_RULE = 500
 MAX_CLIENTS = 5000
 MAX_DUE_RUNS = 500
@@ -318,7 +318,8 @@ async def run_agency(ctx: SystemContext, vault: Vault, now: datetime) -> Counter
     counts.update(await _system_tags(ctx, today, clients=local.hour in SPECIAL_HOURS))
     counts["runs_queued"] += await _due_runs(ctx)
     counts["tasks_redated"] += await tasks.redate(ctx, tz)
-    if local.hour == DIGEST_HOUR and await ctx.conn.fetchval(DIGEST_SQL):
+    digest_hour = int(await ps.tenant_get(ctx.conn, ps.PIPELINE_DIGEST_HOUR, ctx.tenant_id))
+    if local.hour == digest_hour and await ctx.conn.fetchval(DIGEST_SQL):
         job = await queue.enqueue(
             ctx.conn,
             TASK_DIGEST,

@@ -96,6 +96,9 @@ export interface ReportView extends TilesView {
   lead_sources: { source: string | null; trips: number; won: number; win_rate_pct: number | null }[];
   cycle: { trips: number; median_days: number | null };
   open_trips: { stage: string; count: number; stalled: number; stalled_not_waiting: number; median_age_days: number | null }[];
+  /** AA-1341: the agency's stalled and quiet days (settings), for the help text and the quiet-trips measure. */
+  stalled_after_days?: number;
+  quiet_after_days?: number;
   picks: {
     picks: number;
     kept_default: number;

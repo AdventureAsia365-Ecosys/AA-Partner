@@ -61,10 +61,12 @@ describe("helpers", () => {
     expect(travelErrorKey("whatever")).toBe("travel.err.generic");
     expect(travelErrorKey("reason_required")).toBe("travel.err.reason_required");
     expect(travelErrorKey("reveal_rate_limited")).toBe("travel.err.reveal_rate_limited");
-    expect(manifestNeedsReason(5, ["name", "room"])).toBe(false);
-    expect(manifestNeedsReason(6, ["name"])).toBe(true);
-    expect(manifestNeedsReason(2, ["name", "dietary"])).toBe(true);
-    expect(manifestNeedsReason(2, ["mobility"])).toBe(true);
+    expect(manifestNeedsReason(5, ["name", "room"], 5)).toBe(false);
+    expect(manifestNeedsReason(6, ["name"], 5)).toBe(true);
+    expect(manifestNeedsReason(6, ["name"], 10)).toBe(false); // AA-1341: the agency's threshold
+    expect(manifestNeedsReason(2, ["name", "dietary"], 5)).toBe(true);
+    expect(manifestNeedsReason(2, ["mobility"], 5)).toBe(true);
+    expect(manifestNeedsReason(1, ["name"], undefined)).toBe(true);
     expect(travelErrorKey(undefined)).toBe("travel.err.generic");
   });
   it("an open visa past its deadline is overdue", () => {

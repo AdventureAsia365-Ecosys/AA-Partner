@@ -29,6 +29,7 @@ from tests.unit.slice_fakes import MEMBER, TENANT, FakeVault, enc, fake_tx, tena
 
 ID = "00000000-0000-4000-8000-0000000000e1"
 TRIP = uuid.UUID("00000000-0000-4000-8000-0000000000aa")
+THRESHOLD = 5  # AA-1341: the seeded crm.duty.reveal_reason_threshold (no agency value in these fakes)
 
 
 # ── where a trip is ──────────────────────────────────────────────────────────────────────────────
@@ -164,9 +165,9 @@ def _meter() -> Any:
 
 @pytest.mark.asyncio
 async def test_bulk_reveal_up_to_the_threshold_needs_no_reason_and_logs_one_event_per_traveller() -> None:
-    ctx, ids = _bulk_ctx(service.REASON_THRESHOLD)
+    ctx, ids = _bulk_ctx(THRESHOLD)
     out = await service.bulk_reveal(ctx, FakeVault(), ids, ["display_name", "phone"], None)
-    assert out["reason"] == "duty_of_care" and len(out["travellers"]) == service.REASON_THRESHOLD
+    assert out["reason"] == "duty_of_care" and len(out["travellers"]) == THRESHOLD
     assert out["travellers"][0]["display_name"] == "Traveller 0" and out["travellers"][1]["phone"] is None
     events_ = [e for e in ctx.audit_events if e.action == "reveal"]
     assert len(events_) == len(ids) and {e.reason for e in events_} == {"duty_of_care"}
@@ -175,10 +176,10 @@ async def test_bulk_reveal_up_to_the_threshold_needs_no_reason_and_logs_one_even
 
 @pytest.mark.asyncio
 async def test_r_bulk_reveal_above_the_threshold_needs_a_reason() -> None:
-    ctx, ids = _bulk_ctx(service.REASON_THRESHOLD + 1)
+    ctx, ids = _bulk_ctx(THRESHOLD + 1)
     with pytest.raises(Invalid) as err:
         await service.bulk_reveal(ctx, FakeVault(), ids, ["phone"], None)
-    assert err.value.code == "reason_required" and err.value.extra["threshold"] == service.REASON_THRESHOLD
+    assert err.value.code == "reason_required" and err.value.extra["threshold"] == THRESHOLD
     with pytest.raises(Invalid):
         await service.bulk_reveal(ctx, FakeVault(), ids, ["phone"], "other")  # not a bulk reason
     assert ctx.audit_events == []  # nothing opened
@@ -188,7 +189,7 @@ async def test_r_bulk_reveal_above_the_threshold_needs_a_reason() -> None:
 
 @pytest.mark.asyncio
 async def test_r_bulk_reveal_is_rate_limited_per_member_per_hour() -> None:
-    reveal_meter.METER.record(TENANT, MEMBER, service.HOURLY_LIMIT - 2)
+    reveal_meter.METER.record(TENANT, MEMBER, reveal_meter.hourly_limit() - 2)
     ctx, ids = _bulk_ctx(3)
     with pytest.raises(RateLimited) as err:
         await service.bulk_reveal(ctx, FakeVault(), ids, ["phone"], None)

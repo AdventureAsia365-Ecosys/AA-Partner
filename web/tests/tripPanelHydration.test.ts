@@ -68,7 +68,7 @@ describe("trip workspace before and after hydration", () => {
     expect(container.querySelector<HTMLButtonElement>("[data-testid=show-email] button")!.disabled).toBe(true);
     expect(container.querySelector<HTMLButtonElement>("[data-testid=trip-move-qualifying] button")!.disabled).toBe(true);
     expect(container.querySelector("[data-testid=trip-stage]")!.getAttribute("data-stage")).toBe("inquiry");
-    expect(container.querySelector('[data-testid=trip-task][data-kind=reply_inquiry][data-status=open]')!.textContent).toContain("Reply within 2 h");
+    expect(container.querySelector('[data-testid=trip-task][data-kind=reply_inquiry][data-status=open]')!.textContent).toContain("Reply to the new inquiry");
   });
 
   it("hydrated: marker set, Reveal -> reason -> Show posts one reveal with the reason and shows the address", async () => {

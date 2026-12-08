@@ -7,7 +7,7 @@ import { BreakglassStart } from "@/components/staff/BreakglassStart";
 import { SupportStart } from "@/components/staff/SupportStart";
 import { t } from "@/lib/i18n";
 import { staffCall } from "@/lib/staffApi";
-import { refusalKey, type BreakglassAgency, type GrantedAgency } from "@/lib/staffConsole";
+import { breakglassMinutes, refusalKey, type BreakglassAgencies, type GrantedAgency } from "@/lib/staffConsole";
 import { staffContext } from "@/lib/staffContext";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +21,7 @@ export default async function StaffSupportPage() {
     ? await staffCall<{ items: GrantedAgency[] }>(cfg, session, "GET", "support/agencies")
     : null;
   const ops = session.groups.includes("crm-ops")
-    ? await staffCall<{ items: BreakglassAgency[] }>(cfg, session, "GET", "breakglass/agencies")
+    ? await staffCall<BreakglassAgencies>(cfg, session, "GET", "breakglass/agencies")
     : null;
   return (
     <div style={{ display: "grid", gap: 16, gridTemplateColumns: "minmax(0, 1fr)" }} data-testid="staff-support">
@@ -38,7 +38,7 @@ export default async function StaffSupportPage() {
       {ops && (
         <Panel title={t(lang, "staff.breakglass.title")} testId="staff-breakglass-panel">
           {ops.ok ? (
-            <BreakglassStart agencies={ops.data.items} lang={lang} locale={locale} />
+            <BreakglassStart agencies={ops.data.items} minutes={breakglassMinutes(ops.data)} lang={lang} locale={locale} />
           ) : (
             <ErrorState message={failed(ops.status, ops.detail)} />
           )}

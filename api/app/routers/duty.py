@@ -55,7 +55,7 @@ async def get_travelling(
     caller: CallerDep,
     tenant_id: TenantDep,
     start: Annotated[dt.date | None, Query(alias="from")] = None,
-    days: Annotated[int, Query(ge=1, le=service.MAX_DAYS)] = 7,
+    days: Annotated[int | None, Query(ge=1, le=service.MAX_DAYS)] = None,
 ) -> dict[str, Any]:
     pool = await request_pool(request)
     keys = require_keys(request.app.state.keys)

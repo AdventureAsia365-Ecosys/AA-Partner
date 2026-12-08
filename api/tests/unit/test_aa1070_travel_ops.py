@@ -935,11 +935,11 @@ def test_roster_and_merged_manifest(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_merged_manifest_is_a_bulk_reveal(monkeypatch: pytest.MonkeyPatch) -> None:
     """A reason above five travellers or with a health column; the hourly reveal limit before anything opens."""
-    assert departures.manifest_reason(None, ("name",), 5) == "duty_of_care"
-    assert departures.manifest_reason("ops_handoff", ("name", "dietary"), 1) == "ops_handoff"
+    assert departures.manifest_reason(None, ("name",), 5, 5) == departures.manifest_reason(None, ("name",), 8, 10)
+    assert departures.manifest_reason("ops_handoff", ("name", "dietary"), 1, 5) == "ops_handoff"
     for reason, picked, count in ((None, ("name",), 6), (None, ("mobility",), 1), ("because", ("name",), 1)):
         with pytest.raises(Invalid) as err:
-            departures.manifest_reason(reason, picked, count)
+            departures.manifest_reason(reason, picked, count, 5)
         assert err.value.code == "reason_required"
     row = {"departure_id": "DEP-1", "trip_ids": [TRIP]}
     trip = {"trip_id": TRIP}
@@ -956,7 +956,7 @@ def test_merged_manifest_is_a_bulk_reveal(monkeypatch: pytest.MonkeyPatch) -> No
     assert err.value.code == "reason_required"
     meter = reveal_meter.RevealMeter()
     monkeypatch.setattr(reveal_meter, "METER", meter)
-    meter.record(TENANT, ctx.member_id, departures.duty.HOURLY_LIMIT - 11)
+    meter.record(TENANT, ctx.member_id, reveal_meter.hourly_limit() - 11)
     with pytest.raises(RateLimited) as limited:
         run(departures.manifest(ctx, FakeVault(), "DEP-1", ["name"], "ops_handoff"))
     assert limited.value.code == "reveal_rate_limited"

@@ -16,7 +16,7 @@ from typing import Any
 
 from app.errors import Invalid
 from app.permissions import Action, require
-from app.tags import model
+from app.tags import model, system
 from app.tenancy import TenantContext
 from app.vault import Vault
 
@@ -101,6 +101,6 @@ async def listing(ctx: TenantContext, vault: Vault, *, owner: str = "anyone", pa
         "total": total,
         "page": page,
         "has_more": page * PAGE_SIZE < total,
-        "ready_after_months": model.READY_AFTER_MONTHS,
+        "ready_after_months": await system.ready_after_months(ctx),
         "filter": {"owner": owner},
     }

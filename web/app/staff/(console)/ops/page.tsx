@@ -5,19 +5,34 @@ import { ErrorState } from "@/app/_kit";
 import { PageTitle } from "@/components/PageTitle";
 import { ExtraNightsBoard, type StaffExtraNight } from "@/components/staff/ExtraNightsBoard";
 import { OpsBoard } from "@/components/staff/OpsBoard";
-import { t } from "@/lib/i18n";
+import { fmt, t, type Lang } from "@/lib/i18n";
 import { staffCall } from "@/lib/staffApi";
 import { boardDays, refusalKey, type Board } from "@/lib/staffConsole";
 import { staffContext } from "@/lib/staffContext";
 
 export const dynamic = "force-dynamic";
 
+type BoardResult = Awaited<ReturnType<typeof staffCall<Board>>>;
+
+/** AA-1341: the windows are platform settings: without `days` the API opens the default; a window it refuses (422)
+ *  falls back to it. */
+async function readBoard(read: (days: number | null) => Promise<BoardResult>, days: number | null): Promise<BoardResult> {
+  const first = await read(days);
+  return !first.ok && days !== null && first.status === 422 ? read(null) : first;
+}
+
+/** The subtitle names the deletion rule the API sends (no number of the page's own). */
+function boardSubtitle(res: BoardResult, lang: Lang): string | undefined {
+  const days = res.ok ? res.data.retention_days : undefined;
+  return days === undefined ? undefined : fmt(t(lang, "staff.ops.subtitle"), { days });
+}
+
 export default async function StaffOpsPage({ searchParams }: { searchParams: Promise<{ days?: string | string[] }> }) {
   const { days: raw } = await searchParams;
   const { cfg, session, lang, locale } = await staffContext();
   const days = boardDays(raw);
-  const title = <PageTitle title={t(lang, "staff.ops.title")} subtitle={t(lang, "staff.ops.subtitle")} />;
   if (!session || !session.groups.includes("crm-ops")) {
+    const title = <PageTitle title={t(lang, "staff.ops.title")} />;
     return (
       <>
         {title}
@@ -25,14 +40,16 @@ export default async function StaffOpsPage({ searchParams }: { searchParams: Pro
       </>
     );
   }
-  const res = await staffCall<Board>(cfg, session, "GET", "ops-releases", { query: new URLSearchParams({ days: String(days) }) });
+  const res = await readBoard((d) =>
+    staffCall<Board>(cfg, session, "GET", "ops-releases", { query: new URLSearchParams(d === null ? {} : { days: String(d) }) }), days);
+  const title = <PageTitle title={t(lang, "staff.ops.title")} subtitle={boardSubtitle(res, lang)} />;
   // AA-1144 (B11): the agencies' open requests for extra hotel nights, under the board (its own error line).
   const nights = await staffCall<{ items: StaffExtraNight[] }>(cfg, session, "GET", "aa-extra-nights");
   return (
     <>
       {title}
       {res.ok ? (
-        <OpsBoard board={res.data} days={days} lang={lang} locale={locale} />
+        <OpsBoard board={res.data} days={res.data.horizon_days} lang={lang} locale={locale} />
       ) : (
         <ErrorState message={t(lang, res.status === 0 || res.status >= 500 ? "staff.error.api" : refusalKey(res.detail))} />
       )}

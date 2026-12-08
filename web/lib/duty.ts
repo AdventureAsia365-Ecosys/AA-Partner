@@ -1,8 +1,9 @@
 // web/lib/duty.ts
 // AA-961 (card CRM-30; design v3 R37, A-02 Travelling now): the shapes of GET /duty/travelling, /duty/reach,
 // POST /duty/reveal and GET /trips/{id}/incidents, and the pure helpers the pages use. Travellers come without names;
-// a name or phone opens only through POST /duty/reveal (one audit event per traveller; a reason above
-// REASON_THRESHOLD travellers; an hourly limit, 429 reveal_rate_limited). Edge-safe.
+// a name or phone opens only through POST /duty/reveal (one audit event per traveller; a reason above the agency's
+// reason threshold; an hourly limit, 429 reveal_rate_limited). AA-1341: the threshold, the hourly limit and the window
+// choices are settings the API sends with the view (`reason_threshold`, `hourly_limit`, `window_choices`). Edge-safe.
 
 import { formatDate, toDate, type DateLocale } from "./dates";
 import { fmt, type MessageKey } from "./i18n";
@@ -79,6 +80,14 @@ export interface TravellingView {
   travellers: DutyTraveller[];
   incidents: OpenIncident[];
   truncated: boolean;
+  /** AA-1341 (settings; absent from an API before it): the window shown, the choices, the reason threshold, the
+   *  member's hourly limit and what is left of it. */
+  days?: number;
+  window_choices?: number[];
+  window_default?: number;
+  reason_threshold?: number;
+  hourly_limit?: number;
+  reveals_left?: number;
 }
 
 export interface ReachView {
@@ -101,10 +110,25 @@ export interface TripIncident {
 
 export type RevealedTraveller = { traveler_id: string } & Partial<Record<BulkField, string | null>>;
 
-export const REASON_THRESHOLD = 5;
+/** The API's request bound of one bulk open (app/duty/service.py MAX_BULK, a technical constant). */
 export const MAX_BULK = 50;
 export const BULK_REASONS = ["duty_of_care", "incident_response", "contact_client", "ops_handoff", "client_request"] as const;
-export const WINDOWS = [1, 7, 14] as const;
+
+/** The window links of Travelling now: the API's choices (the agency's setting) with their label key and count. */
+export function windowLinks(view: Pick<TravellingView, "window_choices" | "days">): { days: number; key: MessageKey; n: number; current: boolean }[] {
+  return (view.window_choices ?? []).map((d) => ({
+    days: d,
+    key: (d === 1 ? "duty.window.today" : "duty.window.next") as MessageKey,
+    n: d,
+    current: d === view.days,
+  }));
+}
+
+/** The ``days`` query to send: a whole number of days from the URL, else none (the API opens the agency's default). */
+export function requestedDays(raw: string | string[] | undefined): number | null {
+  const value = Number(Array.isArray(raw) ? raw[0] : raw);
+  return Number.isInteger(value) && value >= 1 ? value : null;
+}
 
 /** Region codes are ISO countries ("VN"), or "unknown" when the trip says nothing usable. */
 export function regionKey(region: string): MessageKey {
@@ -119,9 +143,10 @@ export function regionLabel(region: string, tr: (key: MessageKey) => string): st
   return region;
 }
 
-/** Whether a bulk reveal of ``count`` travellers needs the member to pick a reason (card R). */
-export function needsReason(count: number): boolean {
-  return count > REASON_THRESHOLD;
+/** Whether a bulk reveal of ``count`` travellers needs the member to pick a reason (card R): above the agency's
+ *  threshold (AA-1341, from the API). An unknown threshold asks every time (the API decides anyway). */
+export function needsReason(count: number, threshold: number | null | undefined): boolean {
+  return typeof threshold === "number" ? count > threshold : count > 0;
 }
 
 /** The trips of one traveller in the view, in the view's order (card E: one row, every trip). */

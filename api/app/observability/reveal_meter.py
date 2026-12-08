@@ -9,8 +9,9 @@ rolled back (its value never returned) is not counted.
 
 - :meth:`RevealMeter.peak` is the highest count of any member in the last hour; the job sampler logs it on its
   ``ops_metrics_sampled`` line (S263: no longer a CloudWatch metric).
-- Crossing :data:`BULK_REVEAL_THRESHOLD` in the hour logs one ``crm_bulk_reveal`` warning per member and crossing
-  (agency id, member id and the count: random ids, no value) and raises the in-app check ``bulk_reveal``
+- Crossing :func:`hourly_limit` (the setting ``crm.duty.reveal_hourly_limit``, AA-1341) in the hour logs one
+  ``crm_bulk_reveal`` warning per member and crossing (agency id, member id and the count: random ids, no value) and
+  raises the in-app check ``bulk_reveal``
   (:mod:`app.observability.ops_alerts`: one AA ops e-mail per member and hour; it replaced the S263-removed alarm).
 
 Per process: one API task on Dev, so the count is exact there; with several tasks each task meters its own requests
@@ -28,15 +29,21 @@ from collections import deque
 from collections.abc import Callable
 from datetime import UTC, datetime
 
+from app import platform_settings as ps
 from app.observability import ops_alerts
 
 log = logging.getLogger(__name__)
 
-WINDOW_S = 3600.0
-# A member who opens 60 fields or files in an hour is far beyond preparing a few bookings by hand.
-BULK_REVEAL_THRESHOLD = 60
+WINDOW_S = 3600.0  # technical-constant: the meter counts per hour; the limit itself is a setting
 # Memory bound per member: past this many reveals in the window the count saturates (still far above the threshold).
 MAX_PER_MEMBER = 10_000
+
+
+def hourly_limit() -> int:
+    """AA-1341 (crm-101): the reveals one member may make in an hour, and the count that raises the alert (platform
+    setting ``crm.duty.reveal_hourly_limit``, seeded 60: a member who opens 60 fields or files in an hour is far
+    beyond preparing a few bookings by hand)."""
+    return int(ps.get(ps.DUTY_REVEAL_HOURLY_LIMIT))
 
 
 class RevealMeter:
@@ -44,11 +51,11 @@ class RevealMeter:
         self,
         *,
         window_s: float = WINDOW_S,
-        threshold: int = BULK_REVEAL_THRESHOLD,
+        threshold: int | None = None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._window_s = window_s
-        self._threshold = threshold
+        self._fixed_threshold = threshold  # tests pin one; None = the setting, read at each record
         self._clock = clock
         self._lock = threading.Lock()
         self._events: dict[tuple[uuid.UUID, uuid.UUID], deque[float]] = {}
@@ -73,13 +80,14 @@ class RevealMeter:
             before = len(stamps)
             stamps.extend([now] * count)
             after = len(stamps)
-        if before < self._threshold <= after:
+        threshold = self._fixed_threshold if self._fixed_threshold is not None else hourly_limit()
+        if before < threshold <= after:
             log.warning(
                 "crm_bulk_reveal tenant=%s member=%s reveals_last_hour=%d threshold=%d",
                 tenant_id,
                 member_id,
                 after,
-                self._threshold,
+                threshold,
             )
             # S263 (AA-1025): one AA ops e-mail per member and hour (was the RevealsPerMemberPeakHour alarm).
             hour = datetime.now(UTC).strftime("%Y-%m-%dT%H")

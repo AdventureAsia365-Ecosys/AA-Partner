@@ -72,7 +72,8 @@ class BreakglassStartIn(_In):
     tenant_id: uuid.UUID
     ticket_ref: str = Field(pattern=TICKET_PATTERN)
     reason_code: BreakglassReason
-    minutes: int = Field(default=60, ge=sessions.BREAKGLASS_MINUTES_MIN, le=sessions.BREAKGLASS_MINUTES_MAX)
+    # None = the platform setting crm.staff_console.breakglass_default_minutes (AA-1341).
+    minutes: int | None = Field(default=None, ge=sessions.BREAKGLASS_MINUTES_MIN, le=sessions.BREAKGLASS_MINUTES_MAX)
 
 
 class EndIn(_In):
@@ -117,6 +118,10 @@ class BreakglassAgency(_Out):
 
 class BreakglassAgenciesOut(_Out):
     items: list[BreakglassAgency]
+    # AA-1341: the bounds (crm-033 CHECK) and the length the form fills in (setting), for the console's copy.
+    minutes_min: int
+    minutes_max: int
+    minutes_default: int
 
 
 class EndOut(_Out):
@@ -251,7 +256,7 @@ async def start_breakglass(request: Request, caller: Ops, body: BreakglassStartI
         body.tenant_id,
         ticket_ref=body.ticket_ref,
         reason_code=body.reason_code,
-        minutes=body.minutes,
+        minutes=body.minutes if body.minutes is not None else sessions.breakglass_default_minutes(),
         directory=request.app.state.directory,
         mailer=request.app.state.mailer,
         web_origin=request.app.state.settings.invitation_origin,

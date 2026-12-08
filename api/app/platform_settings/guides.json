@@ -1072,6 +1072,310 @@
     "when": "Đổi khi một đại lý muốn kênh riêng, hoặc cho mọi đại lý khi một kênh trở nên phổ biến.",
     "example": "Danh sách mặc định là gọi điện, đến văn phòng, e-mail, WhatsApp và khác. Thêm {\"code\": \"zalo\", \"channel\": \"phone\", \"label\": {\"en\": \"Zalo\", \"vi\": \"Zalo\"}} vào danh sách của một đại lý để yêu cầu qua Zalo không còn bị đếm là \"Khác\"."
    }
+  },
+  "crm.pipeline.quiet_days": {
+   "en": {
+    "what": "When an open trip counts as quiet: no message, note, task or stage move for more than this many days. A quiet trip shows \"Quiet n d\" on its pipeline card and trip page, and the Reports measure of quiet trips without a task counts it.",
+    "raise": "More days flag fewer trips as quiet; a slow lead can wait longer before anyone is reminded.",
+    "lower": "Fewer days flag trips sooner, so the team follows up faster but sees more quiet flags.",
+    "when": "Set the platform value to how fast agencies are expected to follow up a lead. Give one agency its own value when its sales cycle is much longer (for example group tours booked months ahead).",
+    "example": "With the default of 3 days, a trip last touched on Monday morning shows as quiet from Thursday morning."
+   },
+   "vi": {
+    "what": "Khi nào một chuyến đang mở bị coi là im lặng: không có tin nhắn, ghi chú, việc hay đổi bước nào trong hơn số ngày này. Chuyến im lặng hiện \"Quiet n d\" trên thẻ pipeline và trang chuyến, và chỉ số Báo cáo về chuyến im lặng không có việc sẽ đếm nó.",
+    "raise": "Nhiều ngày hơn thì ít chuyến bị đánh dấu im lặng; một khách chậm có thể chờ lâu hơn trước khi ai đó được nhắc.",
+    "lower": "Ít ngày hơn thì chuyến bị đánh dấu sớm hơn, đội theo dõi nhanh hơn nhưng thấy nhiều cờ im lặng hơn.",
+    "when": "Đặt giá trị chung theo tốc độ đại lý được kỳ vọng theo dõi khách. Cho một đại lý giá trị riêng khi chu kỳ bán của họ dài hơn nhiều (ví dụ tour đoàn đặt trước nhiều tháng).",
+    "example": "Với mặc định 3 ngày, chuyến được chạm lần cuối sáng thứ Hai sẽ hiện là im lặng từ sáng thứ Năm."
+   }
+  },
+  "crm.pipeline.stalled_days": {
+   "en": {
+    "what": "When an open trip counts as stalled in Reports: it has stayed in the same pipeline stage for more than this many days. The open-trips table counts stalled trips and stalled trips not waiting on anyone, and the help text shows the number.",
+    "raise": "More days count fewer trips as stalled; only trips stuck for a long time stand out.",
+    "lower": "Fewer days count more trips as stalled, so slow stages show up sooner.",
+    "when": "Set the platform value to how long a stage normally takes. Give one agency its own value when its trips stay longer in a stage by design (for example a long Proposal stage for tailor-made trips).",
+    "example": "With the default of 14 days, a trip that entered Proposal on 1 March counts as stalled from 16 March."
+   },
+   "vi": {
+    "what": "Khi nào một chuyến đang mở bị coi là bị kẹt trong Báo cáo: nó ở cùng một bước pipeline hơn số ngày này. Bảng chuyến đang mở đếm số chuyến bị kẹt và số chuyến bị kẹt mà không chờ ai, và dòng giải thích hiện con số này.",
+    "raise": "Nhiều ngày hơn thì ít chuyến bị coi là kẹt; chỉ những chuyến đứng yên rất lâu mới nổi lên.",
+    "lower": "Ít ngày hơn thì nhiều chuyến bị coi là kẹt hơn, bước chậm lộ ra sớm hơn.",
+    "when": "Đặt giá trị chung theo thời gian một bước thường mất. Cho một đại lý giá trị riêng khi chuyến của họ ở một bước lâu hơn là bình thường (ví dụ bước Đề xuất dài cho chuyến thiết kế riêng).",
+    "example": "Với mặc định 14 ngày, chuyến vào bước Đề xuất ngày 1/3 bị coi là kẹt từ ngày 16/3."
+   }
+  },
+  "crm.pipeline.first_reply_hours": {
+   "en": {
+    "what": "How long the trip owner has to answer a new inquiry from the agency's form: the CRM opens a \"Reply to the new inquiry\" task due this many hours after the inquiry arrived. After that time the task is overdue on Tasks and in the morning e-mail.",
+    "raise": "More hours give the owner more time before the task turns overdue; fewer overdue tasks, slower answers.",
+    "lower": "Fewer hours make the task overdue sooner, which pushes faster first replies.",
+    "when": "Set the platform value to the reply time agencies promise travellers. Give one agency more hours when it does not staff its inbox every day.",
+    "example": "With the default of 2 hours, an inquiry that arrives at 10:00 makes a reply task due at 12:00."
+   },
+   "vi": {
+    "what": "Người phụ trách chuyến có bao lâu để trả lời một yêu cầu mới từ form của đại lý: CRM mở việc \"Reply to the new inquiry\" đến hạn sau số giờ này kể từ khi yêu cầu tới. Qua thời điểm đó việc bị quá hạn trên trang Việc và trong thư buổi sáng.",
+    "raise": "Nhiều giờ hơn cho người phụ trách thêm thời gian trước khi việc quá hạn; ít việc quá hạn hơn nhưng trả lời chậm hơn.",
+    "lower": "Ít giờ hơn làm việc quá hạn sớm hơn, thúc trả lời lần đầu nhanh hơn.",
+    "when": "Đặt giá trị chung bằng thời gian trả lời mà đại lý hứa với khách. Cho một đại lý nhiều giờ hơn khi họ không trực hộp thư mỗi ngày.",
+    "example": "Với mặc định 2 giờ, yêu cầu tới lúc 10:00 tạo việc trả lời đến hạn lúc 12:00."
+   }
+  },
+  "crm.pipeline.digest_hour": {
+   "en": {
+    "what": "The hour of the day, in the agency's time zone, when each member gets the morning e-mail with the number of their overdue, today's and upcoming tasks (only while the owner has the e-mail switched on). Tasks shows the time under the switch.",
+    "raise": "A later hour sends the e-mail later in the day, for example when the team starts work later.",
+    "lower": "An earlier hour sends it before the team starts work; 0 is midnight.",
+    "when": "Set the platform value to when most agencies start their day. Give one agency its own hour when its team starts much earlier or later.",
+    "example": "With the default of 7, the e-mail goes out at 07:00 in the agency's time zone."
+   },
+   "vi": {
+    "what": "Giờ trong ngày, theo múi giờ của đại lý, mà mỗi thành viên nhận thư buổi sáng với số việc quá hạn, hôm nay và sắp tới của mình (chỉ khi chủ đại lý bật thư này). Trang Việc hiện giờ gửi dưới công tắc.",
+    "raise": "Giờ muộn hơn gửi thư muộn hơn trong ngày, ví dụ khi đội bắt đầu làm việc muộn.",
+    "lower": "Giờ sớm hơn gửi thư trước khi đội bắt đầu làm; 0 là nửa đêm.",
+    "when": "Đặt giá trị chung theo giờ hầu hết đại lý bắt đầu ngày làm việc. Cho một đại lý giờ riêng khi đội của họ bắt đầu sớm hoặc muộn hơn nhiều.",
+    "example": "Với mặc định 7, thư được gửi lúc 07:00 theo múi giờ của đại lý."
+   }
+  },
+  "crm.reports.success_targets": {
+   "en": {
+    "what": "The target of each measure in the Reports section \"How the CRM is working for you\", as {measure: number}. The page marks a measure met or below its target; a measure left out of the object shows its value only. Percentages are 0 to 100, counts and minutes 0 to 10080.",
+    "raise": "A higher target on an \"at least\" measure (a share in percent) is harder to meet; on an \"at most\" measure (minutes, counts) it is easier.",
+    "lower": "A lower target on an \"at least\" measure is easier to meet; on an \"at most\" measure it is harder.",
+    "when": "Set the platform targets to what a well-run agency reaches. Give one agency its own targets when its business differs (for example a first reply target in minutes for a 24-hour team).",
+    "example": "With the default first_reply_median of 120, a median first reply of 95 minutes is marked met and one of 150 minutes below target."
+   },
+   "vi": {
+    "what": "Mục tiêu của từng chỉ số trong phần Báo cáo \"How the CRM is working for you\", dạng {chỉ số: số}. Trang đánh dấu chỉ số đạt hoặc dưới mục tiêu; chỉ số không có trong object chỉ hiện giá trị. Phần trăm từ 0 đến 100, số đếm và số phút từ 0 đến 10080.",
+    "raise": "Mục tiêu cao hơn ở chỉ số \"ít nhất\" (tỉ lệ phần trăm) khó đạt hơn; ở chỉ số \"nhiều nhất\" (phút, số đếm) thì dễ đạt hơn.",
+    "lower": "Mục tiêu thấp hơn ở chỉ số \"ít nhất\" dễ đạt hơn; ở chỉ số \"nhiều nhất\" thì khó hơn.",
+    "when": "Đặt mục tiêu chung bằng mức một đại lý vận hành tốt đạt được. Cho một đại lý mục tiêu riêng khi mô hình kinh doanh của họ khác (ví dụ mục tiêu trả lời lần đầu theo phút cho đội trực 24 giờ).",
+    "example": "Với mặc định first_reply_median 120, trung vị trả lời lần đầu 95 phút được đánh dấu đạt, còn 150 phút là dưới mục tiêu."
+   }
+  },
+  "crm.reports.ready_again_months": {
+   "en": {
+    "what": "How long after a client's last completed trip they count as \"Ready to travel again\": a client with no open trip whose last trip returned more than this many months ago gets the system tag, appears on the Ready to travel again list and can start the automations that use the tag.",
+    "raise": "More months wait longer before a client is suggested for a new trip; fewer clients on the list.",
+    "lower": "Fewer months suggest clients sooner after they came home; more clients on the list.",
+    "when": "Set the platform value to how often travellers of the agencies usually book again. Give one agency its own value when its clients travel more often (for example short regional trips).",
+    "example": "With the default of 9 months, a client who came home on 1 March is ready to travel again from 1 December."
+   },
+   "vi": {
+    "what": "Bao lâu sau chuyến đã hoàn thành gần nhất thì một khách được coi là \"Ready to travel again\": khách không có chuyến đang mở và chuyến cuối đã về hơn số tháng này sẽ có tag hệ thống, hiện trong danh sách Ready to travel again và có thể khởi động các automation dùng tag đó.",
+    "raise": "Nhiều tháng hơn thì chờ lâu hơn trước khi gợi ý chuyến mới cho khách; danh sách ít khách hơn.",
+    "lower": "Ít tháng hơn thì gợi ý khách sớm hơn sau khi họ về; danh sách nhiều khách hơn.",
+    "when": "Đặt giá trị chung theo tần suất khách của các đại lý thường đặt lại. Cho một đại lý giá trị riêng khi khách của họ đi thường xuyên hơn (ví dụ chuyến ngắn trong khu vực).",
+    "example": "Với mặc định 9 tháng, khách về ngày 1/3 được coi là sẵn sàng đi lại từ ngày 1/12."
+   }
+  },
+  "crm.duty.reveal_reason_threshold": {
+   "en": {
+    "what": "How many travellers a member may open at once (names and contact details on Travelling now, a departure's supplier list) before they must pick a reason, which goes into the agency's access log. Up to this many the reason is taken as duty of care. A supplier list with dietary or mobility details always needs a reason.",
+    "raise": "A higher number lets members open more travellers without a reason; fewer prompts, less detail in the access log.",
+    "lower": "A lower number asks for a reason more often; 0 asks every time.",
+    "when": "Keep the platform value low: opening many travellers at once is the risky case the reason is there for. Give one agency a higher value only when its normal work needs it and its owner agrees.",
+    "example": "With the default of 5, opening 5 travellers needs no reason and opening 6 asks for one."
+   },
+   "vi": {
+    "what": "Một thành viên được mở cùng lúc bao nhiêu khách (tên và liên hệ trên Travelling now, danh sách gửi nhà cung cấp của một đoàn) trước khi phải chọn lý do, lý do này được ghi vào nhật ký truy cập của đại lý. Đến số này lý do được coi là duty of care. Danh sách gửi nhà cung cấp có thông tin ăn uống hoặc đi lại luôn cần lý do.",
+    "raise": "Số cao hơn cho thành viên mở nhiều khách hơn mà không cần lý do; ít hỏi hơn, nhật ký truy cập ít chi tiết hơn.",
+    "lower": "Số thấp hơn hỏi lý do thường xuyên hơn; 0 là lần nào cũng hỏi.",
+    "when": "Giữ giá trị chung thấp: mở nhiều khách cùng lúc chính là trường hợp rủi ro mà lý do dùng để kiểm soát. Chỉ cho một đại lý giá trị cao hơn khi công việc thường ngày của họ cần và chủ đại lý đồng ý.",
+    "example": "Với mặc định 5, mở 5 khách không cần lý do, mở 6 khách thì phải chọn lý do."
+   }
+  },
+  "crm.duty.reveal_hourly_limit": {
+   "en": {
+    "what": "How many traveller records or files one member may open in a sliding hour, one-field reveals and bulk opens together. A bulk open that would pass it is refused before anything is decrypted, and crossing it sends AA operations one alert per member and hour. Travelling now shows how many are left.",
+    "raise": "A higher limit lets busy members open more records in an hour; fewer refusals and alerts, more exposure if an account is misused.",
+    "lower": "A lower limit stops bulk reading sooner and alerts AA operations earlier; members preparing many bookings may be refused.",
+    "when": "Change it only after looking at the alert history: raise it when real work keeps hitting it, lower it when no agency comes close.",
+    "example": "With the default of 60, a member who opened 55 records in the last hour can open 5 more before the next request is refused."
+   },
+   "vi": {
+    "what": "Một thành viên được mở bao nhiêu hồ sơ khách hoặc tệp trong một giờ trượt, tính cả mở từng trường và mở hàng loạt. Lượt mở hàng loạt vượt giới hạn bị từ chối trước khi giải mã bất cứ thứ gì, và vượt giới hạn gửi cho đội vận hành AA một cảnh báo mỗi thành viên mỗi giờ. Travelling now hiện số lượt còn lại.",
+    "raise": "Giới hạn cao hơn cho thành viên bận mở nhiều hồ sơ hơn trong một giờ; ít từ chối và cảnh báo hơn, rủi ro lớn hơn nếu tài khoản bị lạm dụng.",
+    "lower": "Giới hạn thấp hơn chặn đọc hàng loạt sớm hơn và báo đội vận hành AA sớm hơn; thành viên chuẩn bị nhiều booking có thể bị từ chối.",
+    "when": "Chỉ đổi sau khi xem lịch sử cảnh báo: tăng khi công việc thật thường xuyên chạm giới hạn, giảm khi không đại lý nào tới gần.",
+    "example": "Với mặc định 60, thành viên đã mở 55 hồ sơ trong giờ qua còn mở được 5 trước khi yêu cầu tiếp theo bị từ chối."
+   }
+  },
+  "crm.duty.window_choices_days": {
+   "en": {
+    "what": "The windows a member can pick on Travelling now, in days from today in the agency's time zone, as a list of 1 to 6 whole numbers from 1 to 31. The default window is always added to the list.",
+    "raise": "Adding a longer window lets members look further ahead, for example a 30-day view for planning.",
+    "lower": "Removing windows keeps the page simpler; at least one window stays.",
+    "when": "Set the platform list to the views most agencies use. Give one agency its own list when it plans further ahead or only works day by day.",
+    "example": "With the default list [1, 7, 14] the page offers Today, Next 7 days and Next 14 days."
+   },
+   "vi": {
+    "what": "Các khoảng thời gian thành viên chọn được trên Travelling now, tính bằng ngày từ hôm nay theo múi giờ của đại lý, là danh sách 1 đến 6 số nguyên từ 1 đến 31. Khoảng mặc định luôn được thêm vào danh sách.",
+    "raise": "Thêm khoảng dài hơn cho thành viên nhìn xa hơn, ví dụ khung 30 ngày để lập kế hoạch.",
+    "lower": "Bớt khoảng làm trang gọn hơn; luôn còn ít nhất một khoảng.",
+    "when": "Đặt danh sách chung theo các khung nhìn đa số đại lý dùng. Cho một đại lý danh sách riêng khi họ lập kế hoạch xa hơn hoặc chỉ làm theo từng ngày.",
+    "example": "Với danh sách mặc định [1, 7, 14] trang có Hôm nay, 7 ngày tới và 14 ngày tới."
+   }
+  },
+  "crm.duty.window_default_days": {
+   "en": {
+    "what": "The window Travelling now opens with, in days from today in the agency's time zone (1 to 31). It is always one of the choices.",
+    "raise": "A longer default shows more upcoming trips when the page opens, in a longer list.",
+    "lower": "A shorter default opens on the trips under way now, in a shorter list.",
+    "when": "Set the platform value to the view most members need first. Give one agency its own value when its team checks a different window every morning.",
+    "example": "With the default of 7, the page opens on the next 7 days."
+   },
+   "vi": {
+    "what": "Khoảng thời gian Travelling now mở sẵn, tính bằng ngày từ hôm nay theo múi giờ của đại lý (1 đến 31). Khoảng này luôn có trong danh sách lựa chọn.",
+    "raise": "Mặc định dài hơn hiện nhiều chuyến sắp tới hơn khi mở trang, danh sách dài hơn.",
+    "lower": "Mặc định ngắn hơn mở vào các chuyến đang diễn ra, danh sách ngắn hơn.",
+    "when": "Đặt giá trị chung theo khung nhìn đa số thành viên cần trước tiên. Cho một đại lý giá trị riêng khi đội của họ xem một khoảng khác mỗi sáng.",
+    "example": "Với mặc định 7, trang mở vào 7 ngày tới."
+   }
+  },
+  "crm.limits.price_rules_max": {
+   "en": {
+    "what": "The most markup and price rules one agency may keep on Settings > Pricing. Adding one more is refused with the number. Lowering it never deletes rules an agency already has; it only stops new ones.",
+    "raise": "A higher number lets an agency keep more rules; the price check reads every rule, so a very long list is slower to reason about.",
+    "lower": "A lower number keeps rule lists short and easy to follow; agencies already above it cannot add more until they delete some.",
+    "when": "Keep the platform value as it is unless agencies ask for more. Give one agency a higher number when its pricing truly needs many rules.",
+    "example": "With the default of 50, an agency with 50 rules must delete one before adding another."
+   },
+   "vi": {
+    "what": "Số quy tắc markup và giá nhiều nhất một đại lý được giữ ở Settings > Pricing. Thêm quy tắc vượt số này bị từ chối kèm con số. Giảm giá trị không bao giờ xoá quy tắc đại lý đã có; chỉ chặn thêm mới.",
+    "raise": "Số cao hơn cho đại lý giữ nhiều quy tắc hơn; kiểm giá đọc mọi quy tắc, danh sách quá dài khó theo dõi hơn.",
+    "lower": "Số thấp hơn giữ danh sách quy tắc ngắn và dễ hiểu; đại lý đã vượt số này không thêm được cho tới khi xoá bớt.",
+    "when": "Giữ giá trị chung như hiện tại trừ khi đại lý xin thêm. Cho một đại lý số cao hơn khi cách tính giá của họ thật sự cần nhiều quy tắc.",
+    "example": "Với mặc định 50, đại lý đã có 50 quy tắc phải xoá một quy tắc trước khi thêm quy tắc mới."
+   }
+  },
+  "crm.limits.inclusion_lines_max": {
+   "en": {
+    "what": "The most \"Included\" and \"Not included\" lines one proposal version may carry, picked from the agency's library or typed. Saving more is refused with the number.",
+    "raise": "A higher number allows longer lists on a proposal; very long lists are harder for the traveller to read.",
+    "lower": "A lower number keeps proposals short; a version with more lines cannot be saved until some are removed.",
+    "when": "Keep the platform value as it is unless agencies ask for longer lists. Give one agency a higher number when its trips need long lists by nature.",
+    "example": "With the default of 60, a proposal version can carry up to 60 included and not included lines together."
+   },
+   "vi": {
+    "what": "Số dòng \"Included\" và \"Not included\" nhiều nhất một phiên bản đề xuất được có, chọn từ thư viện của đại lý hoặc gõ tay. Lưu nhiều hơn bị từ chối kèm con số.",
+    "raise": "Số cao hơn cho phép danh sách dài hơn trên đề xuất; danh sách quá dài khó đọc với khách.",
+    "lower": "Số thấp hơn giữ đề xuất ngắn gọn; phiên bản có nhiều dòng hơn không lưu được cho tới khi bỏ bớt.",
+    "when": "Giữ giá trị chung như hiện tại trừ khi đại lý xin danh sách dài hơn. Cho một đại lý số cao hơn khi chuyến của họ vốn cần danh sách dài.",
+    "example": "Với mặc định 60, một phiên bản đề xuất có tối đa 60 dòng bao gồm và không bao gồm cộng lại."
+   }
+  },
+  "crm.limits.inclusion_library_max": {
+   "en": {
+    "what": "The most lines one agency may keep in its Included / Not included library on Settings > Inclusions, archived lines counted. Adding one more is refused and asks the owner to delete unused lines. Lowering it never deletes lines.",
+    "raise": "A higher number lets an agency keep a bigger library; the picker on the proposal gets longer.",
+    "lower": "A lower number keeps libraries tidy; an agency above it must delete unused lines before adding new ones.",
+    "when": "Keep the platform value as it is unless agencies ask for more. Give one agency a higher number when it sells many different products.",
+    "example": "With the default of 200, an agency with 200 library lines must delete one before adding another."
+   },
+   "vi": {
+    "what": "Số dòng nhiều nhất một đại lý được giữ trong thư viện Included / Not included ở Settings > Inclusions, tính cả dòng đã lưu trữ. Thêm dòng vượt số này bị từ chối và nhắc chủ đại lý xoá dòng không dùng. Giảm giá trị không bao giờ xoá dòng.",
+    "raise": "Số cao hơn cho đại lý giữ thư viện lớn hơn; danh sách chọn trên đề xuất dài hơn.",
+    "lower": "Số thấp hơn giữ thư viện gọn; đại lý vượt số này phải xoá dòng không dùng trước khi thêm mới.",
+    "when": "Giữ giá trị chung như hiện tại trừ khi đại lý xin thêm. Cho một đại lý số cao hơn khi họ bán nhiều loại sản phẩm khác nhau.",
+    "example": "Với mặc định 200, đại lý đã có 200 dòng trong thư viện phải xoá một dòng trước khi thêm dòng mới."
+   }
+  },
+  "crm.limits.visa_documents_max": {
+   "en": {
+    "what": "The most documents one visa of the visa tracker may list, from the agency's visa template or added by hand. Adding one more is refused with the number; a template with more documents fills only this many.",
+    "raise": "A higher number allows longer document checklists for complex visas.",
+    "lower": "A lower number keeps checklists short; extra documents from a template are left out.",
+    "when": "Keep the platform value as it is unless agencies ask for longer checklists. Give one agency a higher number when it handles visas with many documents.",
+    "example": "With the default of 40, a visa can list up to 40 documents."
+   },
+   "vi": {
+    "what": "Số giấy tờ nhiều nhất một visa trong trình theo dõi visa được liệt kê, lấy từ mẫu visa của đại lý hoặc thêm tay. Thêm vượt số này bị từ chối kèm con số; mẫu có nhiều giấy tờ hơn chỉ điền đến số này.",
+    "raise": "Số cao hơn cho phép danh sách giấy tờ dài hơn cho visa phức tạp.",
+    "lower": "Số thấp hơn giữ danh sách ngắn; giấy tờ dư từ mẫu bị bỏ qua.",
+    "when": "Giữ giá trị chung như hiện tại trừ khi đại lý xin danh sách dài hơn. Cho một đại lý số cao hơn khi họ làm visa cần nhiều giấy tờ.",
+    "example": "Với mặc định 40, một visa liệt kê được tối đa 40 giấy tờ."
+   }
+  },
+  "crm.staff_console.board_window_choices_days": {
+   "en": {
+    "what": "The windows AA operations can pick on the staff console's ops board (traveller details shared for confirmed AA tours), in days ahead, as a list of 1 to 6 whole numbers from 1 to 120. The default window is always added.",
+    "raise": "Adding a longer window lets the ground team look further ahead.",
+    "lower": "Removing windows keeps the board simpler; at least one window stays.",
+    "when": "Set it to the views the ground team uses when it plans departures.",
+    "example": "With the default list [14, 30, 60, 120] the board offers 14, 30, 60 and 120 days ahead."
+   },
+   "vi": {
+    "what": "Các khoảng thời gian đội vận hành AA chọn được trên bảng ops của staff console (thông tin khách được chia sẻ cho tour AA đã xác nhận), tính bằng ngày tới, là danh sách 1 đến 6 số nguyên từ 1 đến 120. Khoảng mặc định luôn được thêm vào.",
+    "raise": "Thêm khoảng dài hơn cho đội mặt đất nhìn xa hơn.",
+    "lower": "Bớt khoảng làm bảng gọn hơn; luôn còn ít nhất một khoảng.",
+    "when": "Đặt theo các khung nhìn đội mặt đất dùng khi lên kế hoạch các đoàn.",
+    "example": "Với danh sách mặc định [14, 30, 60, 120] bảng có 14, 30, 60 và 120 ngày tới."
+   }
+  },
+  "crm.staff_console.board_window_default_days": {
+   "en": {
+    "what": "The window the staff console's ops board opens with, in days ahead (1 to 120). It is always one of the choices.",
+    "raise": "A longer default shows more departures when the board opens, in a longer list.",
+    "lower": "A shorter default opens on the departures coming soonest.",
+    "when": "Set it to the view the ground team checks first each day.",
+    "example": "With the default of 60, the board opens on the next 60 days."
+   },
+   "vi": {
+    "what": "Khoảng thời gian bảng ops của staff console mở sẵn, tính bằng ngày tới (1 đến 120). Khoảng này luôn có trong danh sách lựa chọn.",
+    "raise": "Mặc định dài hơn hiện nhiều đoàn hơn khi mở bảng, danh sách dài hơn.",
+    "lower": "Mặc định ngắn hơn mở vào các đoàn sắp đi nhất.",
+    "when": "Đặt theo khung nhìn đội mặt đất xem đầu tiên mỗi ngày.",
+    "example": "Với mặc định 60, bảng mở vào 60 ngày tới."
+   }
+  },
+  "crm.staff_console.board_past_days": {
+   "en": {
+    "what": "How many days back the staff console's ops board still lists a shared trip that has already started and a withdrawal (an agency took the details back), so AA operations see recent changes. The board says so above the table.",
+    "raise": "More days keep started trips and withdrawals on the board longer.",
+    "lower": "Fewer days keep the board to what is coming; 0 lists only what starts from today.",
+    "when": "Set it to how long the ground team needs to see a trip after it started or was withdrawn.",
+    "example": "With the default of 14 days, a withdrawal made on 1 March stays on the board until 15 March."
+   },
+   "vi": {
+    "what": "Bảng ops của staff console còn liệt kê bao nhiêu ngày về trước cho chuyến đã chia sẻ đã bắt đầu và lượt rút lại (đại lý thu hồi thông tin), để đội vận hành AA thấy thay đổi gần đây. Bảng ghi rõ điều này phía trên bảng.",
+    "raise": "Nhiều ngày hơn giữ chuyến đã bắt đầu và lượt rút lại trên bảng lâu hơn.",
+    "lower": "Ít ngày hơn giữ bảng chỉ còn việc sắp tới; 0 chỉ liệt kê từ hôm nay.",
+    "when": "Đặt theo thời gian đội mặt đất cần thấy một chuyến sau khi nó bắt đầu hoặc bị rút lại.",
+    "example": "Với mặc định 14 ngày, lượt rút lại ngày 1/3 còn trên bảng tới ngày 15/3."
+   }
+  },
+  "crm.staff_console.purge_warning_days": {
+   "en": {
+    "what": "On the staff console's ops board, the \"Deleted in\" countdown of a trip turns amber when the shared traveller details will be deleted within this many days, so the ground team finishes with them in time.",
+    "raise": "More days warn earlier before the details are deleted.",
+    "lower": "Fewer days warn later; 0 warns only on the deletion day.",
+    "when": "Set it to how long the ground team needs to finish its work with the details (rooming, supplier lists) before they go.",
+    "example": "With the default of 7 days, a trip whose details are deleted on 20 March turns amber from 13 March."
+   },
+   "vi": {
+    "what": "Trên bảng ops của staff console, bộ đếm \"Deleted in\" của một chuyến chuyển màu hổ phách khi thông tin khách đã chia sẻ sẽ bị xoá trong vòng số ngày này, để đội mặt đất làm xong việc kịp lúc.",
+    "raise": "Nhiều ngày hơn cảnh báo sớm hơn trước khi thông tin bị xoá.",
+    "lower": "Ít ngày hơn cảnh báo muộn hơn; 0 chỉ cảnh báo vào ngày xoá.",
+    "when": "Đặt theo thời gian đội mặt đất cần để làm xong việc với thông tin (xếp phòng, danh sách nhà cung cấp) trước khi bị xoá.",
+    "example": "Với mặc định 7 ngày, chuyến có thông tin bị xoá ngày 20/3 chuyển màu hổ phách từ ngày 13/3."
+   }
+  },
+  "crm.staff_console.breakglass_default_minutes": {
+   "en": {
+    "what": "The length the staff console's emergency access (break-glass) form fills in, in minutes. The person can still pick any length from 15 to 60 minutes, the bounds the database enforces.",
+    "raise": "A longer default keeps emergency sessions open longer unless someone shortens them.",
+    "lower": "A shorter default keeps emergency sessions short unless someone asks for more; 15 is the shortest.",
+    "when": "Lower it toward 15 when emergency sessions usually end early; the agency owners are e-mailed for every session either way.",
+    "example": "With the default of 60, the form starts at 60 minutes."
+   },
+   "vi": {
+    "what": "Độ dài mà form truy cập khẩn cấp (break-glass) của staff console điền sẵn, tính bằng phút. Người dùng vẫn chọn được bất kỳ độ dài nào từ 15 đến 60 phút, giới hạn mà cơ sở dữ liệu bắt buộc.",
+    "raise": "Mặc định dài hơn giữ phiên khẩn cấp mở lâu hơn trừ khi ai đó rút ngắn.",
+    "lower": "Mặc định ngắn hơn giữ phiên khẩn cấp ngắn trừ khi ai đó xin thêm; 15 là ngắn nhất.",
+    "when": "Giảm về gần 15 khi phiên khẩn cấp thường kết thúc sớm; dù thế nào chủ đại lý vẫn được e-mail cho mọi phiên.",
+    "example": "Với mặc định 60, form bắt đầu ở 60 phút."
+   }
   }
  }
 }

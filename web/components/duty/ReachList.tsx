@@ -2,17 +2,17 @@
 // web/components/duty/ReachList.tsx — "Reach travellers here" for one region (AA-961, card CRM-30; design v3 R37):
 // the region's travellers without names (a short reference, their trips, which contact fields exist). The member
 // ticks travellers (the kit DataTable selection) and fields and opens them in one POST /bff/duty/reveal: one audit event per traveller; above
-// REASON_THRESHOLD travellers a reason is required (card R), and the API's hourly limit answers 429. The opened values
+// the agency's reason threshold a reason is required (card R), and the API's hourly limit answers 429 (AA-1341: both
+// are settings the page receives with the view, and the list says how many opens are left this hour). The opened values
 // stay in this component's state only (never in the URL or storage) and are gone on the next page load. Nothing is
 // sent to a traveller from here: the agent contacts them by hand. Health notes open one by one on the client page.
 import type { ColumnDef } from "@tanstack/react-table";
 import { useMemo, useState } from "react";
-import { Badge, Button, Checkbox, DataTable, Field, K, Select, useHydrated } from "@/app/_kit";
+import { Badge, Button, Checkbox, DataTable, Field, K, Select, TYPE, useHydrated } from "@/app/_kit";
 import { bffSend } from "@/lib/bffClient";
 import {
   BULK_REASONS,
   MAX_BULK,
-  REASON_THRESHOLD,
   needsReason,
   revealErrorKey,
   type BulkField,
@@ -27,10 +27,17 @@ export function ReachList({
   travellers,
   tripTitles,
   lang,
+  reasonThreshold,
+  hourlyLimit,
+  revealsLeft,
 }: {
   travellers: DutyTraveller[];
   tripTitles: Record<string, string>;
   lang: Lang;
+  /** AA-1341: the agency's settings, from the view (null from an API before it). */
+  reasonThreshold: number | null;
+  hourlyLimit: number | null;
+  revealsLeft: number | null;
 }) {
   const tr = (key: string) => t(lang, key as MessageKey);
   const hydrated = useHydrated();
@@ -132,6 +139,11 @@ export function ReachList({
   return (
     <div data-testid="duty-reach" style={{ display: "grid", gap: 10, minWidth: 0 }}>
       <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{tr("duty.reach.body")}</p>
+      {hourlyLimit !== null && revealsLeft !== null && (
+        <p data-testid="duty-reveals-left" style={{ margin: 0, fontSize: TYPE.caption, color: K.muted }}>
+          {fmt(tr("duty.reveal.left"), { left: revealsLeft, limit: hourlyLimit })}
+        </p>
+      )}
       <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "flex-end" }}>
         <Field as="div" label={tr("duty.reveal.fields")}>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
@@ -153,7 +165,7 @@ export function ReachList({
             ))}
           </div>
         </Field>
-        <Field label={tr("duty.reveal.reason")} hint={fmt(tr("duty.reveal.reasonNote"), { n: REASON_THRESHOLD })}>
+        <Field label={tr("duty.reveal.reason")} hint={reasonThreshold === null ? undefined : fmt(tr("duty.reveal.reasonNote"), { n: reasonThreshold })}>
           <Select
             size="sm"
             value={reason}
@@ -176,7 +188,7 @@ export function ReachList({
         bulkActions={({ selectedRows }) => {
           const ids = selectedRows.map((p) => p.traveler_id);
           const ready =
-            hydrated && !busy && ids.length > 0 && ids.length <= MAX_BULK && fields.size > 0 && (!needsReason(ids.length) || reason !== "");
+            hydrated && !busy && ids.length > 0 && ids.length <= MAX_BULK && fields.size > 0 && (!needsReason(ids.length, reasonThreshold) || reason !== "");
           return (
             <span data-testid="duty-reveal-open" style={{ display: "contents" }}>
               <Button variant="primary" size="sm" disabled={!ready} onClick={() => open(ids)}>
@@ -189,7 +201,7 @@ export function ReachList({
       <p style={{ margin: 0, fontSize: 12, color: K.muted }}>{tr("duty.reveal.logged")}</p>
       {error && (
         <p role="alert" data-testid="duty-reveal-error" style={{ margin: 0, fontSize: 13, color: K.danger }}>
-          {tr(error)}
+          {fmt(tr(error), { n: reasonThreshold ?? "" })}
         </p>
       )}
     </div>
