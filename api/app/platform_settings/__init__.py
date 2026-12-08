@@ -146,6 +146,9 @@ PLAN_RENEW_MESSAGE = "crm.plan.renew_message"
 # AA-1262 (crm-095): how a client reached the agency, the choices of the "New trip" drawer (lead source code, the
 # preferred channel it gives a new client, an optional {en, vi} label); read by app/intake/trip_sources.py.
 MEMBER_TRIP_SOURCES = "crm.intake.member_trip_sources"
+# AA-1384 (crm-096): the role mailboxes of the AA system e-mail the CRM sends (Reply-To per mail role, business owner
+# decision D16); read by app/mail_roles.py.
+MAIL_ROLE_MAILBOXES = "crm.platform.mail_role_mailboxes"
 
 # The platform ranges of the agency-owner settings: (new-agency default, lowest an owner may pick, highest). The
 # registry service refuses a change that would break min <= default <= max (422 range_inconsistent);
