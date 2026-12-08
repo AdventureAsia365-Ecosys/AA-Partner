@@ -5,12 +5,16 @@
 // cookie jar, is still attributed); a browser sign-in logs as before, plus the reason of a refused callback.
 // AA-1276 (root ADR 0006f): an attempt sealed with `p: "password"` is the step-up sign-in of Settings > Your password
 // (lib/passwordStepUp.ts): it never touches the everyday session, and a refused step-up goes back to the password page
-// instead of signing the person out. An everyday sign-in whose token carries the self-service scope is refused.
+// instead of signing the person out, whatever the refusal: Cognito's `error` (e.g. `invalid_scope` before the Infra
+// change is applied), a missing or expired attempt cookie (recognised by the step-up state prefix), a state mismatch,
+// or a refused token. An everyday sign-in whose token carries the self-service scope is refused.
 import type { NextRequest } from "next/server";
 import { launchOfState } from "@/lib/agencyApp";
 import { requestConfig, type WebConfig } from "@/lib/config";
 import { accessClaims, exchangeCode, idTokenEmail, OAuthError, revoke, type TokenSet } from "@/lib/oauth";
-import { everydayRefusal, PASSWORD_PAGE, stepUpCookie, stepUpRefusal } from "@/lib/passwordStepUp";
+import {
+  everydayRefusal, isStepUpState, PASSWORD_PAGE, PASSWORD_PAGE_FAILED, stepUpCookie, stepUpRefusal,
+} from "@/lib/passwordStepUp";
 import { redirectTo, withCookies } from "@/lib/respond";
 import {
   clearedCookies, cookieNames, readSession, readTx, refreshCookie, sessionCookie, type CookieReader, type OAuthTx,
@@ -28,7 +32,10 @@ export async function GET(request: NextRequest) {
   const launch = launchOfState(state);
   const failed = () => withCookies(redirectTo(cfg, "/signed-out?reason=failed"), clearedCookies(cfg));
   const refused = refusal(tx, code, state, params.get("error"));
+  // A step-up attempt (sealed `p`, or the step-up state when the attempt cookie is gone) never signs the person out.
+  const stepUp = tx?.p === "password" || isStepUpState(state);
   if (refused) {
+    if (stepUp) return stepUpBack(cfg, refused, tx?.p === "password");
     console.warn(JSON.stringify({ event: "crm_web_sign_in_failed", code: refused, launch }));
     return failed();
   }
@@ -82,6 +89,17 @@ async function everydayCallback(
   }
 }
 
+/**
+ * The end of a step-up callback: one log line with the outcome code, then the password page (`?confirm=failed` unless
+ * "ok"). The everyday session is left as it is; the attempt cookie is expired only when it was the step-up's own (a
+ * stray step-up state must not end an everyday attempt in progress).
+ */
+function stepUpBack(cfg: WebConfig, outcome: string, clearTx: boolean) {
+  console.info(JSON.stringify({ event: "crm_web_password_step_up", outcome }));
+  const res = redirectTo(cfg, outcome === "ok" ? PASSWORD_PAGE : PASSWORD_PAGE_FAILED);
+  return clearTx ? withCookies(res, [txCleared(cfg)]) : res;
+}
+
 /** The attempt cookie, expired (the attempt is used up). */
 function txCleared(cfg: WebConfig) {
   return clearedCookies(cfg).find((c) => c.name === cookieNames(cfg).tx)!;
@@ -94,11 +112,7 @@ function txCleared(cfg: WebConfig) {
  * back to the page, still signed in. One log line with the outcome code only.
  */
 async function stepUpCallback(cfg: WebConfig, jar: CookieReader, tx: OAuthTx, code: string) {
-  const back = (outcome: string) => {
-    console.info(JSON.stringify({ event: "crm_web_password_step_up", outcome }));
-    const page = outcome === "ok" ? PASSWORD_PAGE : `${PASSWORD_PAGE}?confirm=failed`;
-    return withCookies(redirectTo(cfg, page), [txCleared(cfg)]);
-  };
+  const back = (outcome: string) => stepUpBack(cfg, outcome, true);
   const session = readSession(cfg, jar);
   let tokens: TokenSet;
   try {
@@ -115,7 +129,7 @@ async function stepUpCallback(cfg: WebConfig, jar: CookieReader, tx: OAuthTx, co
     if (err instanceof OAuthError) return back(err.code);
     throw err;
   }
-  const refused = stepUpRefusal(claims, session?.sub ?? null);
+  const refused = stepUpRefusal(claims, session?.sub ?? null, tx.t);
   if (refused) {
     if (tokens.refreshToken) await revoke(cfg, tokens.refreshToken);
     return back(refused);

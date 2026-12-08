@@ -1,7 +1,7 @@
 // POST /auth/password/change { current, next } — Settings > Your password (AA-1276, root ADR 0006f). Same-origin only;
-// needs the everyday session AND a live step-up of the same person (lib/passwordStepUp.ts). The web refuses the same
-// password and a common one (lib/commonPasswords.ts), then calls Cognito ChangePassword with the step-up access token
-// (lib/passwordChange.ts). A successful change ends the step-up (its refresh token is revoked, the cookie cleared).
+// needs the everyday session with an agency picked (409 agency_needed: the audit row needs the agency) AND a live
+// step-up of the same person (lib/passwordStepUp.ts). The web refuses the same password and a common one
+// (lib/commonPasswords.ts), then calls Cognito ChangePassword with the step-up access token (lib/passwordChange.ts). A successful change ends the step-up (its refresh token is revoked, the cookie cleared).
 // One log line and one agency audit row per attempt that reached a decision: the outcome code only, never a password.
 import type { NextRequest } from "next/server";
 import { requestConfig, type WebConfig } from "@/lib/config";
@@ -37,6 +37,9 @@ export async function POST(request: NextRequest) {
   if (!cfg.authConfigured) return json({ detail: "unavailable" }, 503);
   const session = readSession(cfg, request.cookies);
   if (!accessValid(session)) return json({ detail: "sign_in_again" }, 401);
+  // Every change leaves an agency audit row, so a session with no agency picked yet cannot change the password here
+  // (the Settings page itself is reachable only after the agency chooser).
+  if (!session.tid) return json({ detail: "agency_needed" }, 409);
   const stepUp = readStepUp(cfg, request.cookies, session.sub);
   if (!stepUp) return json({ detail: "confirm_again" }, 401);
   const result = await attempt(cfg, session, stepUp, await request.json().catch(() => null));

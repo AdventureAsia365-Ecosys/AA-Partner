@@ -57,6 +57,8 @@ export interface OAuthTx {
   /** AA-1276: "password" = the step-up sign-in of Settings > Your password (lib/passwordStepUp.ts); absent = the
    *  everyday sign-in. Sealed with the rest, so the browser cannot turn one into the other. */
   p?: "password";
+  /** AA-1276: when the step-up attempt started (epoch seconds); the callback refuses a sign-in made before it. */
+  t?: number;
   exp: number;
 }
 

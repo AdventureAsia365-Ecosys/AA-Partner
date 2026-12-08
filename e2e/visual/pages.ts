@@ -88,6 +88,7 @@ export const PAGES: VisualPage[] = [
   crm("settings-forms", "/settings/forms"),
   crm("settings-import", "/settings/import"),
   crm("settings-mailbox", "/settings/mailbox"),
+  crm("settings-password", "/settings/password"), // AA-1276: change your own password (step-up)
   crm("settings-payments", "/settings/payments"),
   crm("settings-pricing", "/settings/pricing"), // AA-1066: age bands, discount limit, price rules (owner)
   crm("settings-cancellation", "/settings/cancellation"), // AA-1067: the traveller cancellation policy

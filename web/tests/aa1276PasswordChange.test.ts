@@ -25,14 +25,17 @@ import {
 } from "@/lib/passwordChange";
 import {
   everydayRefusal,
+  isStepUpState,
   openStepUp,
   readStepUp,
+  STEP_UP_CLOCK_SKEW_S,
   STEP_UP_FRESH_S,
+  STEP_UP_STATE_PREFIX,
   STEP_UP_LIFETIME_S,
   stepUpCookie,
   stepUpRefusal,
 } from "@/lib/passwordStepUp";
-import { clearedCookies, cookieNames, readSession, refreshCookie, sessionCookie, STEP_UP_PATH } from "@/lib/session";
+import { clearedCookies, cookieNames, readSession, readTx, refreshCookie, sessionCookie, STEP_UP_PATH, txCookie } from "@/lib/session";
 import { cookieHeader, fakeAccessToken, testConfig } from "./helpers";
 
 const ORIGIN = "https://partner.example.test";
@@ -93,14 +96,29 @@ describe("step-up sign-in rules", () => {
 
   it("accepts a step-up only with the scope, the same person and a fresh sign-in", () => {
     const t = 1_000_000;
+    const started = t - 30;
     const good = { sub: "a", scopes: [SELF_SERVICE_SCOPE], authTime: t - 10 };
-    expect(stepUpRefusal(good, "a", t)).toBeNull();
-    expect(stepUpRefusal(good, null, t)).toBe("no_session");
-    expect(stepUpRefusal({ ...good, scopes: ["openid"] }, "a", t)).toBe("scope_missing");
-    expect(stepUpRefusal(good, "b", t)).toBe("other_person");
-    expect(stepUpRefusal({ ...good, authTime: null }, "a", t)).toBe("not_fresh");
-    expect(stepUpRefusal({ ...good, authTime: t - STEP_UP_FRESH_S - 1 }, "a", t)).toBe("not_fresh");
-    expect(stepUpRefusal({ ...good, authTime: t + 120 }, "a", t)).toBe("not_fresh");
+    expect(stepUpRefusal(good, "a", started, t)).toBeNull();
+    expect(stepUpRefusal(good, null, started, t)).toBe("no_session");
+    expect(stepUpRefusal({ ...good, scopes: ["openid"] }, "a", started, t)).toBe("scope_missing");
+    expect(stepUpRefusal(good, "b", started, t)).toBe("other_person");
+    expect(stepUpRefusal({ ...good, authTime: null }, "a", started, t)).toBe("not_fresh");
+    expect(stepUpRefusal({ ...good, authTime: t - STEP_UP_FRESH_S - 1 }, "a", t - STEP_UP_FRESH_S - 30, t)).toBe("not_fresh");
+    expect(stepUpRefusal({ ...good, authTime: t + 120 }, "a", started, t)).toBe("not_fresh");
+    // An attempt sealed without its start time is refused.
+    expect(stepUpRefusal(good, "a", undefined, t)).toBe("not_fresh");
+  });
+
+  it("refuses a sign-in made before the step-up started, however recent (prompt=login not honoured)", () => {
+    const t = 1_000_000;
+    const started = t - 20; // "Confirm it's you" clicked 20 s ago
+    // The everyday sign-in was 3 minutes ago: under the 5-minute window, but before the attempt.
+    const reused = { sub: "a", scopes: [SELF_SERVICE_SCOPE], authTime: t - 180 };
+    expect(t - reused.authTime).toBeLessThan(STEP_UP_FRESH_S);
+    expect(stepUpRefusal(reused, "a", started, t)).toBe("not_fresh");
+    // Clock skew between this server and Cognito is allowed, no more.
+    expect(stepUpRefusal({ ...reused, authTime: started - STEP_UP_CLOCK_SKEW_S }, "a", started, t)).toBeNull();
+    expect(stepUpRefusal({ ...reused, authTime: started - STEP_UP_CLOCK_SKEW_S - 1 }, "a", started, t)).toBe("not_fresh");
   });
 
   it("refuses an everyday token that carries the self-service scope", () => {
@@ -213,6 +231,13 @@ describe("step-up routes", () => {
     expect(url.searchParams.get("prompt")).toBe("login");
     expect(url.searchParams.get("scope")).toContain(SELF_SERVICE_SCOPE);
     expect(cookieHeader(res)).toContain(cookieNames(cfg).tx);
+    const state = url.searchParams.get("state")!;
+    expect(state.startsWith(STEP_UP_STATE_PREFIX)).toBe(true);
+    expect(isStepUpState(state)).toBe(true);
+    expect(isStepUpState("plain-state")).toBe(false);
+    const sealed = readTx(cfg, jar({ name: cookieNames(cfg).tx, value: cookieHeader(res).split("=").slice(1).join("=") }));
+    expect(sealed?.p).toBe("password");
+    expect(Math.abs((sealed?.t ?? 0) - now())).toBeLessThanOrEqual(2);
   });
 
   async function stepUpRound(tokenClaims: Record<string, unknown>, sessionSub = "sub-1") {
@@ -255,6 +280,62 @@ describe("step-up routes", () => {
       expect(cookieHeader(res)).toBe("");
       expect(calls.filter((u) => u.endsWith("/oauth2/revoke"))).toHaveLength(1);
     }
+  });
+
+  it("callback refuses a step-up whose sign-in predates the attempt, even within 5 minutes", async () => {
+    const { res, calls } = await stepUpRound({ scope: SELF_SERVICE_SCOPE, auth_time: now() - 120 });
+    expect(res.headers.get("location")).toBe(`${ORIGIN}/settings/password?confirm=failed`);
+    expect(res.headers.getSetCookie().join("\n")).not.toContain(`${cookieNames(cfg).stepUp}=ey`);
+    expect(calls.filter((u) => u.endsWith("/oauth2/revoke"))).toHaveLength(1);
+  });
+
+  async function stepUpError(query: (state: string) => string, withTx = true) {
+    const session = everyday();
+    const start = startRoute(request("/auth/password/start", { cookie: session }));
+    const state = new URL(start.headers.get("location")!).searchParams.get("state")!;
+    const fetchSpy = vi.fn(async () => new Response(null, { status: 500 }));
+    vi.stubGlobal("fetch", fetchSpy);
+    const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const cookie = withTx ? `${session}; ${cookieHeader(start)}` : session;
+    const res = await callback(request(`/auth/callback?${query(state)}`, { cookie }));
+    const logged = info.mock.calls.map((a) => String(a[0])).join("\n");
+    info.mockRestore();
+    return { res, fetchSpy, logged };
+  }
+
+  it("a step-up refused by Cognito, missing its attempt or with another state goes back to the page, still signed in", async () => {
+    for (const [query, withTx, outcome] of [
+      [(st: string) => `error=invalid_scope&state=${st}`, true, "provider_error"],
+      [(st: string) => `error=access_denied&state=${st}`, true, "provider_error"],
+      [(st: string) => `code=abc&state=${st}x`, true, "state_mismatch"],
+      [(st: string) => `state=${st}`, true, "params_missing"],
+      [(st: string) => `code=abc&state=${st}`, false, "tx_missing"],
+    ] as const) {
+      const { res, fetchSpy, logged } = await stepUpError(query, withTx);
+      expect(res.headers.get("location")).toBe(`${ORIGIN}/settings/password?confirm=failed`);
+      const set = res.headers.getSetCookie();
+      // The everyday session and refresh cookies are left alone; only the step-up attempt (if any) is expired.
+      expect(set.some((c) => c.startsWith(`${cookieNames(cfg).session}=`))).toBe(false);
+      expect(set.some((c) => c.startsWith(`${cookieNames(cfg).refresh}=`))).toBe(false);
+      expect(set.every((c) => c.startsWith(`${cookieNames(cfg).tx}=;`))).toBe(true);
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(logged).toContain(`"outcome":"${outcome}"`);
+    }
+  });
+
+  it("a stray step-up state does not end an everyday attempt in progress", async () => {
+    const tx = txCookie(cfg, { state: "everyday-state", verifier: "v".repeat(48), nonce: "n", next: "/clients" });
+    vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const res = await callback(request(`/auth/callback?code=abc&state=${STEP_UP_STATE_PREFIX}forged`, { cookie: `${tx.name}=${tx.value}` }));
+    expect(res.headers.get("location")).toBe(`${ORIGIN}/settings/password?confirm=failed`);
+    expect(res.headers.getSetCookie()).toEqual([]);
+  });
+
+  it("an everyday sign-in refused by Cognito still ends with the signed-out page", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const tx = txCookie(cfg, { state: "everyday-state", verifier: "v".repeat(48), nonce: "n", next: "/clients" });
+    const res = await callback(request(`/auth/callback?error=access_denied&state=everyday-state`, { cookie: `${tx.name}=${tx.value}` }));
+    expect(res.headers.get("location")).toBe(`${ORIGIN}/signed-out?reason=failed`);
   });
 
   it("an everyday sign-in whose token carries the self-service scope is refused", async () => {
@@ -304,6 +385,10 @@ describe("step-up routes", () => {
     expect(await noStep.json()).toEqual({ detail: "confirm_again" });
     const otherPerson = await changeRoute(changeRequest(`${everyday("sub-2")}; ${c.name}=${c.value}`, body));
     expect(otherPerson.status).toBe(401);
+    // No agency picked yet: refused, since the attempt could not be audited.
+    const noAgency = await changeRoute(changeRequest(`${everyday("sub-1", null)}; ${c.name}=${c.value}`, body));
+    expect(noAgency.status).toBe(409);
+    expect(await noAgency.json()).toEqual({ detail: "agency_needed" });
     expect((await changeRoute(changeRequest(both, { current: "x" }))).status).toBe(400);
   });
 

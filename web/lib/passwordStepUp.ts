@@ -5,9 +5,13 @@
 //     authorization code + PKCE sign-in with `prompt=login` and the self-service scope; the sealed attempt cookie
 //     carries `p: "password"`, so the browser cannot turn an everyday attempt into a step-up or back.
 //   - The callback (app/auth/callback) accepts the step-up only when the token carries the scope, belongs to the SAME
-//     person as the everyday session, and comes from a sign-in made within STEP_UP_FRESH_S (auth_time; prompt=login
-//     is only a request to Cognito). It never replaces the everyday session. An everyday sign-in whose token carries
-//     the scope is refused (everydayRefusal).
+//     person as the everyday session, and comes from a sign-in made within STEP_UP_FRESH_S AND not before the step-up
+//     started (auth_time against the start time `t` sealed in the attempt; prompt=login is only a request to Cognito,
+//     so a code silently issued from an older managed-login session must not pass). It never replaces the everyday
+//     session. An everyday sign-in whose token carries the scope is refused (everydayRefusal).
+//   - A refused step-up (Cognito's `error`, a missing or expired attempt, a state mismatch, a refused token) goes back
+//     to the password page with `?confirm=failed`, still signed in: the step-up state carries STEP_UP_STATE_PREFIX so
+//     the callback recognises it even when the attempt cookie is gone.
 //   - The step-up tokens live only in one sealed, httpOnly, SameSite=Strict cookie on Path /auth/password, for at
 //     most STEP_UP_LIFETIME_S (and never past the access token's own expiry). The page and the BFF never see them.
 //   - A successful change, "Done" (POST /auth/password/end) and a refused step-up revoke the step-up refresh token in
@@ -22,8 +26,24 @@ import { ACCESS_SKEW_S, cookieNames, STEP_UP_PATH, type CookieReader, type Cooki
 export const STEP_UP_FRESH_S = 300;
 /** technical-constant: the step-up cookie lives at most this long (seconds); the access token inside lives 30 min. */
 export const STEP_UP_LIFETIME_S = 900;
+/** technical-constant: clock skew allowed between this server and Cognito on auth_time (seconds), as on the staff page. */
+export const STEP_UP_CLOCK_SKEW_S = 60;
 /** Where the step-up sign-in returns to. */
 export const PASSWORD_PAGE = "/settings/password";
+/** Where a refused step-up returns to: the password page, still signed in. */
+export const PASSWORD_PAGE_FAILED = `${PASSWORD_PAGE}?confirm=failed`;
+/** Prefix of a step-up attempt's OAuth state (the everyday state is bare, or "a." from the installed app). */
+export const STEP_UP_STATE_PREFIX = "pw.";
+
+/** The OAuth state of a step-up attempt. */
+export function stepUpState(random: string): string {
+  return `${STEP_UP_STATE_PREFIX}${random}`;
+}
+
+/** Whether the state Cognito sent back was made for a step-up attempt (works without the attempt cookie). */
+export function isStepUpState(state: string | null | undefined): boolean {
+  return typeof state === "string" && state.startsWith(STEP_UP_STATE_PREFIX);
+}
 
 export interface StepUp {
   v: 1;
@@ -36,16 +56,23 @@ export interface StepUp {
   exp: number;
 }
 
-/** Why a step-up callback is refused, or null. Codes only, never a value of the token. */
+/**
+ * Why a step-up callback is refused, or null. Codes only, never a value of the token. `startedAt` is the moment
+ * "Confirm it's you" was clicked (the sealed attempt's `t`): a sign-in made before it, however recent, is not a
+ * step-up (`not_fresh`), and an attempt without it (sealed before this rule) is refused too.
+ */
 export function stepUpRefusal(
   claims: Pick<AccessClaims, "sub" | "scopes" | "authTime">,
   sessionSub: string | null,
+  startedAt: number | null | undefined,
   now: number = nowSeconds(),
 ): string | null {
   if (!sessionSub) return "no_session";
   if (!claims.scopes.includes(SELF_SERVICE_SCOPE)) return "scope_missing";
   if (claims.sub !== sessionSub) return "other_person";
-  if (claims.authTime === null || now - claims.authTime > STEP_UP_FRESH_S || claims.authTime > now + 60) return "not_fresh";
+  const t = claims.authTime;
+  if (t === null || typeof startedAt !== "number") return "not_fresh";
+  if (now - t > STEP_UP_FRESH_S || t > now + STEP_UP_CLOCK_SKEW_S || t < startedAt - STEP_UP_CLOCK_SKEW_S) return "not_fresh";
   return null;
 }
 

@@ -129,7 +129,8 @@ async def record_password_change(
     request: Request, caller: CallerDep, tenant_id: TenantDep, body: PasswordChangeEvent
 ) -> dict[str, Any]:
     pool = await request_pool(request)
-    # Not exempt from a lapsed plan (app.plan_lapse.EXEMPT_ROUTES): the web sends every CRM page, Settings included, to
-    # /plan-ended then, so no password change attempt reaches this route.
-    async with tenant_tx(pool, caller, tenant_id, action=Action.SESSION_VIEW) as ctx:
+    # Exempt from a lapsed plan (app.plan_lapse.EXEMPT_ROUTES), like ``sign-in``: the web's /auth/password/* routes are
+    # not CRM pages and stay open on a lapsed plan (changing one's own password is security upkeep), so the attempt
+    # must still leave its access-log row.
+    async with tenant_tx(pool, caller, tenant_id, action=Action.SESSION_VIEW, lapsed_ok=True) as ctx:
         return audit_log.record_password_change(ctx, body.outcome)
