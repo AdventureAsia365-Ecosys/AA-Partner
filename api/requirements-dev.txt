@@ -6,3 +6,5 @@ pytest-cov==7.1.0
 pytest-xdist==3.8.0
 httpx==0.28.1
 ruff==0.16.9
+# AA-1389: contract tests read the root OpenAPI copies (docs/contracts/*.openapi.yaml); same pin as tools/docs.
+PyYAML==6.0.2
