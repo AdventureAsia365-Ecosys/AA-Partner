@@ -37,7 +37,8 @@ function AddonRow({
     durationText(addon.duration_minutes),
     tr("addon.runs", { days: weekdaysText(addon.operating_weekdays, lang === "vi" ? "vi" : "en") }),
     addon.start_times.length ? tr("addon.starts", { times: addon.start_times.join(", ") }) : null,
-    addon.min_pax > 1 ? tr("addon.minPax", { n: String(addon.min_pax) }) : null,
+    // AA-1355 (S308): no party-size condition is shown. AA runs an add-on for any party; a supplier's own minimum
+    // (min_pax) is AA's to settle with its supplier, never the agency's condition.
   ].filter(Boolean);
   return (
     <li style={{ display: "flex", gap: 10, alignItems: "flex-start", justifyContent: "space-between", padding: "8px 0", borderTop: `1px solid ${K.line}` }} data-testid="builder-addon-row">

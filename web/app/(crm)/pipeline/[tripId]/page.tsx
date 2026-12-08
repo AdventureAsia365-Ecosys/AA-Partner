@@ -102,6 +102,9 @@ export default async function TripPage({ params }: { params: Promise<{ tripId: s
   // The agency's zone for times on the page (S262 AA-957: a time printed in the server's zone on the server and the
   // browser's in the browser failed hydration, and React's client re-render dropped the dark theme).
   const agencyZone = invoices.ok ? (invoices.data.timezone ?? "UTC") : "UTC";
+  // AA-1355 (S307 finding): AA's hold ends show in the agency's zone, else the browser's (the panels read it after
+  // hydration), never a bare UTC fallback.
+  const holdZone = invoices.ok ? (invoices.data.timezone ?? null) : null;
   if (!trip.ok) {
     if (trip.status === 404) {
       return <ErrorState message={t(ctx.lang, "trip.notFound")} />;
@@ -144,7 +147,7 @@ export default async function TripPage({ params }: { params: Promise<{ tripId: s
         lang={ctx.lang}
         locale={ctx.locale}
         clientOrigin={clientHost ? `https://${clientHost}` : null}
-        timeZone={agencyZone}
+        timeZone={holdZone}
         closed={closed}
         currencies={enabledFrom(currencies)}
       />
@@ -194,7 +197,7 @@ export default async function TripPage({ params }: { params: Promise<{ tripId: s
         role={ctx.role}
         lang={ctx.lang}
         locale={ctx.locale}
-        timeZone={agencyZone}
+        timeZone={holdZone}
         closed={closed}
       />
       )}

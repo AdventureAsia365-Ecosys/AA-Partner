@@ -1073,6 +1073,22 @@
     "example": "Danh sách mặc định là gọi điện, đến văn phòng, e-mail, WhatsApp và khác. Thêm {\"code\": \"zalo\", \"channel\": \"phone\", \"label\": {\"en\": \"Zalo\", \"vi\": \"Zalo\"}} vào danh sách của một đại lý để yêu cầu qua Zalo không còn bị đếm là \"Khác\"."
    }
   },
+  "crm.platform.mail_role_mailboxes": {
+   "en": {
+    "what": "Decides which company mailbox receives the replies to the AA system e-mail the CRM sends to agency members (invitations, security and data notices, disconnected mailbox alerts, the task digest): the agency mailbox (sales) by default.",
+    "raise": "Not a number: change an address when the business owner moves a role to another mailbox or forwarder; from the next e-mail on, replies go there.",
+    "lower": "Not a number: an address must stay a working mailbox; a wrong one loses the agencies' replies to AA system e-mail.",
+    "when": "Change it together with the CIS key of the same name (CIS tab) so CIS, Booking and the CRM answer from the same mailboxes.",
+    "example": "With the default: an agency owner replies to an invitation e-mail and the reply lands in sales@adventure.asia."
+   },
+   "vi": {
+    "what": "Quyết định hộp thư công ty nào nhận thư trả lời cho thư hệ thống AA mà CRM gửi tới thành viên đại lý (lời mời, thông báo bảo mật và dữ liệu, cảnh báo hộp thư mất kết nối, bản tóm tắt việc): mặc định là hộp thư đại lý (sales).",
+    "raise": "Không phải con số: đổi địa chỉ khi chủ doanh nghiệp chuyển một vai trò sang hộp thư hoặc địa chỉ chuyển tiếp khác; từ thư kế tiếp, thư trả lời về đó.",
+    "lower": "Không phải con số: địa chỉ phải là hộp thư đang dùng được; sai địa chỉ là mất thư trả lời của đại lý.",
+    "when": "Đổi cùng lúc với khoá cùng tên ở thẻ CIS để CIS, Booking và CRM trả lời từ cùng các hộp thư.",
+    "example": "Với mặc định: chủ đại lý trả lời thư mời, thư trả lời về sales@adventure.asia."
+   }
+  },
   "crm.pipeline.quiet_days": {
    "en": {
     "what": "When an open trip counts as quiet: no message, note, task or stage move for more than this many days. A quiet trip shows \"Quiet n d\" on its pipeline card and trip page, and the Reports measure of quiet trips without a task counts it.",

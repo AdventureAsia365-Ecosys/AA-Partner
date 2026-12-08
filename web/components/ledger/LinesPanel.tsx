@@ -35,6 +35,7 @@ import { aaBadgeKey, aaErrorKey, aaResultKey, allowedAaActions, isRetrying, type
 import { AGENCY_ITEM_CATEGORIES } from "@/lib/agencyItems";
 import { Panel } from "@/components/PageTitle";
 import { bffSend } from "@/lib/bffClient";
+import { useDisplayZone } from "@/components/useDisplayZone";
 import { formatDate, formatInstant, type DateLocale } from "@/lib/dates";
 import { fmt, plural, t, type Lang, type MessageKey } from "@/lib/i18n";
 import {
@@ -93,8 +94,8 @@ export function LinesPanel({
   role: string;
   lang: Lang;
   locale: DateLocale;
-  /** AA-1357: the agency timezone (the supplier's due time on an AA line). */
-  timeZone?: string;
+  /** AA-1357: the agency timezone (the supplier's due time on an AA line); AA-1355: none = the browser's zone. */
+  timeZone?: string | null;
   /** AA-957 S262 round 3: the trip is cancelled or being cancelled (the page's closed state wins once the run ends). */
   closed?: boolean;
 }) {
@@ -106,6 +107,7 @@ export function LinesPanel({
   const hydrated = useHydrated();
   const isPhone = useIsPhone();
   const tr = (key: string) => t(lang, key as MessageKey);
+  const zone = useDisplayZone(timeZone); // AA-1355: AA's hold times in the agency's zone, else the browser's
   const margin = seesMargin(role);
   const own = suppliers.filter((s) => s.kind === "own");
   const [message, setMessage] = useState<{ tone: "danger" | "success"; text: string } | null>(null);
@@ -186,7 +188,7 @@ export function LinesPanel({
       <span style={{ display: "grid", gap: 2, marginTop: 4 }} data-testid="aa-status">
         {key && <Badge tone={aa.pending ? "warning" : (AA_TONE[aa.sub_status ?? ""] ?? "neutral")}>{tr(key)}</Badge>}
         {aa.pending && <span style={{ color: K.muted, fontSize: 11.5 }}>{tr(`aa.ask.${aa.pending.kind}`)}</span>}
-        <AaSupplierNote aa={aa} tr={tr} locale={locale} timeZone={timeZone} />
+        <AaSupplierNote aa={aa} tr={tr} locale={locale} timeZone={zone} />
         {isRetrying(aa) && aa.pending && (
           <span style={{ color: K.muted, fontSize: 11.5 }} data-testid="aa-retrying">
             {fmt(tr("aa.retrying"), { at: formatDate(aa.pending.next_attempt_at.slice(0, 10), locale), n: aa.pending.attempts })}
@@ -209,7 +211,7 @@ export function LinesPanel({
       <span style={{ display: "grid", gap: 2, color: K.muted, fontSize: 11.5 }}>
         <span>{fmt(tr("aa.pax"), { adults: pax.adult ?? 0, children: pax.child ?? 0 })}</span>
         {aa.hold_expires_at && aa.sub_status === "held" && (
-          <span>{fmt(tr("aa.heldUntil"), { date: formatInstant(aa.hold_expires_at, locale, timeZone ?? "UTC") })}</span>
+          <span>{fmt(tr("aa.heldUntil"), { date: formatInstant(aa.hold_expires_at, locale, zone) })}</span>
         )}
         {aa.no_longer_offered && <Badge tone="danger">{tr("aa.noLongerOffered")}</Badge>}
         {line.status === "confirmed" && <span data-testid="aa-shown-hint">{tr("ledger.aaShownHint")}</span>}

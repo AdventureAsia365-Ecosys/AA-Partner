@@ -604,6 +604,7 @@ async def view(ctx: TenantContext, vault: Vault, proposal_id: uuid.UUID, *, audi
         "price_hash": bytes(row["price_hash"]).hex() if row["price_hash"] else None,
         "published_at": _iso(row["published_at"]),
         "hold_final_status": row.get("hold_final_status"),  # AA-1362: the header's AA final price notice (crm-094)
+        "agency_timezone": rules.agency_zone(await ctx.conn.fetchval(AGENCY_TZ_SQL)),  # AA-1355: AA's hold end zone
         "based_on": base,
         "days": await day_map_points(ctx, proposal_id, days),  # AA-948: each day's map points (CRM-20)
         "rules": [

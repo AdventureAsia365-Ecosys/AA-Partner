@@ -97,6 +97,8 @@ export interface Room {
 
 export interface BuilderView {
   proposal_id: string;
+  /** AA-1355: the agency's IANA zone (Settings > Pipeline); null = none set, the page uses the browser's zone. */
+  agency_timezone?: string | null;
   trip_id: string;
   trip_stage: string;
   version: number;

@@ -77,10 +77,13 @@ async function call(path: string, body?: unknown): Promise<Answer> {
   }
 }
 
+// AA-1355 (S307 finding): the hold end in the reader's own zone, with the zone label so no one reads it as another clock.
 function when(value: string | null, locale: string): string {
   if (!value) return "";
   const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? value : d.toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
+  if (Number.isNaN(d.getTime())) return value;
+  const day = d.toLocaleDateString(locale, { dateStyle: "medium" });
+  return `${day}, ${d.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit", timeZoneName: "short" })}`;
 }
 
 function BeforeYouGoContent({ byg, lang, t }: { byg: ClientBeforeYouGo; lang: string; t: (k: string) => string }) {

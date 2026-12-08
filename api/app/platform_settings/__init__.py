@@ -146,6 +146,9 @@ PLAN_RENEW_MESSAGE = "crm.plan.renew_message"
 # AA-1262 (crm-095): how a client reached the agency, the choices of the "New trip" drawer (lead source code, the
 # preferred channel it gives a new client, an optional {en, vi} label); read by app/intake/trip_sources.py.
 MEMBER_TRIP_SOURCES = "crm.intake.member_trip_sources"
+# AA-1384 (crm-096): the role mailboxes of the AA system e-mail the CRM sends (Reply-To per mail role, business owner
+# decision D16); read by app/mail_roles.py.
+MAIL_ROLE_MAILBOXES = "crm.platform.mail_role_mailboxes"
 # AA-1341 (crm-097, S300 UI audit CRM batches 2, 3, 5, 7, 8): the pipeline, report, duty-of-care, list-cap and staff
 # console thresholds that were code constants. Readers: app/stages.py, app/reports/service.py, app/intake/process.py,
 # app/workflows/tick.py, app/tags/model.py, app/duty/service.py, app/observability/reveal_meter.py,

@@ -52,6 +52,17 @@ def valid_tz(name: str) -> bool:
     return name == "UTC" or ("/" in name and name[0].isupper())
 
 
+def agency_zone(name: Any) -> str | None:
+    """AA-1355: the agency's IANA zone (``tenant_settings.timezone``) when it names a known zone, else None; the view's
+    ``agency_timezone`` for AA's hold end (null: none set, the page uses the browser's zone)."""
+    if not isinstance(name, str) or not name:
+        return None
+    try:
+        return str(ZoneInfo(name))
+    except (ZoneInfoNotFoundError, ValueError):
+        return None
+
+
 def default_tz(destinations: Sequence[str] | None, agency_tz: str | None) -> str:
     """The zone of a new day: the trip's first known destination, else the agency's zone, else Vietnam's."""
     for code in destinations or ():

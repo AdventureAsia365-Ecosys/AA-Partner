@@ -16,6 +16,10 @@ Mail bodies hold no client data. Nothing here is logged except ids and the SES m
 An address in the reserved ``.invalid`` top-level domain (:mod:`app.mail.recipients`, AA-1014) is never handed to
 SES: :meth:`SesMailer.send` logs the skip and returns an empty message id.
 
+Reply-To (AA-1384, business owner decision D16): every message answers to its kind's role mailbox
+(:mod:`app.mail_roles`, setting ``crm.platform.mail_role_mailboxes``; all these kinds go to agency members, so the
+agency mailbox, sales@ by default). No copy is kept there (sign-in links).
+
 Configuration: ``SES_FROM_ADDRESS`` (the AA sender, ``ses:FromAddress`` pins it in IAM) and
 ``SES_CONFIGURATION_SET`` (the transactional stream). Without them, outside test / local, sending answers 503
 ``mail_not_configured``; test / local use :class:`MemoryMailer`.
@@ -30,6 +34,7 @@ import threading
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from app import mail_roles
 from app.errors import Unavailable
 from app.mail.recipients import INVALID_TLD, deliverable
 
@@ -337,6 +342,13 @@ class SesMailer:
             log.info("crm_system_mail_skipped kind=%s reason=%s", message.kind, INVALID_TLD)
             return ""
 
+        # AA-1384 (D16): Reply-To the role mailbox of the kind (crm.platform.mail_role_mailboxes; agency = sales@ by
+        # default). No copy to it: these e-mails carry single-use sign-in links.
+        extra: dict[str, Any] = {}
+        reply_to = mail_roles.reply_to(message.kind)
+        if reply_to:
+            extra["ReplyToAddresses"] = reply_to
+
         def call() -> str:
             resp = self._ses().send_email(
                 FromEmailAddress=self.from_address,
@@ -349,6 +361,7 @@ class SesMailer:
                 },
                 ConfigurationSetName=self.configuration_set,
                 EmailTags=[{"Name": "app", "Value": "crm"}, {"Name": "kind", "Value": message.kind}],
+                **extra,
             )
             return str(resp.get("MessageId", ""))
 

@@ -1631,6 +1631,7 @@ secret `crm/<env>/mail-oauth`.
   R). Reconnecting (OAuth or SMTP) or a passing health check re-queues the held rows. The sender table
   (`app/mail/senders.py`, `GET /crm/v1/mail/senders`) lists every send path; a unit test fails when one is missing.
 - **Reserved `.invalid` recipients** (AA-1014, every environment): an address whose domain is or ends in `.invalid` (RFC 6761; case, whitespace, root dot and IDNA folded, `app/mail/recipients.py`) is never handed to a provider or to AA's SES: a client message ends `failed` / `invalid_tld` (dispatch row `dropped` / `send_failed`), the Test button sends no test mail, `SesMailer` logs the skip; the action that queued the mail (proposal sent, portal invite, code issued, dev echo) is unchanged. A unit test fails when a module of `app/mail` calls a provider without `deliverable()`.
+- **Role mailboxes of AA system mail** (AA-1384, business owner decision D16; `app/mail_roles.py`): every AA system mail `SesMailer` sends keeps the From `SES_FROM_ADDRESS` and gets Reply-To its kind's role mailbox, from the CRM setting `crm.platform.mail_role_mailboxes` (crm-096; CIS Platform > Settings, CRM tab; default technical `admin@adventure.asia`, agency `sales@adventure.asia`, supplier `info@adventure.asia`). Every kind today goes to agency members, so every kind answers to the agency mailbox (`KIND_ROLES`); `mailbox_test` is sent by the agency's own mailbox and has none. No copy goes to the role mailbox (the mails carry single-use sign-in links). A broken stored value serves the compiled default (logged); the settings API refuses one (`value_problem`). CIS and Booking e-mail read the CIS key of the same name.
 - **Mailboxes**: own (every role, `OWN_MAILBOX_CONNECT`) or the agency's (owner, `INTEGRATIONS_MANAGE`); OAuth with
   PKCE, the state sealed under the agency's mail DEK and bound to the member (`app/mail/oauth.py`, 10 minutes, no
   server-side store); SMTP is logged in once before it is stored, and only after the caller's membership and
@@ -2394,7 +2395,9 @@ hold / feed only, "from"-price warning, AA-aware Lost reasons, outage queue); mi
   `aa_addon_needs_tour` without one, 409 `aa_addon_not_offered` when Booking no longer sells it that day, 409
   `aa_addon_not_on_tour` when Booking sells it at none of the tour day's places (checked before the quote). A
   traveller's ticked add-ons arrive with the TripPlanner lead (`lead.submitted.v1` 1.2 `day_plan[].addons`) as
-  "Day N AA add-on: <name> (sv:...)" lines of the inquiry message.
+  "Day N AA add-on: <name> (sv:...)" lines of the inquiry message. No party-size condition is shown (AA-1355, S308,
+  Jira PR-35 item 1: AA runs for any party, one traveller included): the row never says "From N travellers"; the
+  supplier's usual minimum (`min_pax`) stays in the answer for AA's own use and Booking quotes a smaller party.
 - **Retail pricing** (AA-1066, crm-048; `app/proposals/pricing.py`, `app/proposals/discount.py`; decisions in
   `docs/implementation-notes/AA-1066.md`):
   - *Price per traveller type*: `PUT /crm/v1/proposals/{id}/options/{option}/prices` (`MONEY_FIELDS_EDIT`: owner /
@@ -2698,7 +2701,10 @@ There is no acceptance step; the CRM tells the agency. Decisions in `docs/implem
   shows "AA holds this price until <time>; releasing the hold before then is free" (`AaSupplierNote`, agency
   timezone; "Held until" now shows the time too) and the builder row "AA holds this price until <time>."
   (`BuilderAaFinal`, from `GET /proposals/{id}/aa-final-quote`, which also carries the hold's `hold_expires_at`); both
-  show the later of the kept time and the hold's end (`lib/aa.aaHeldUntil`: an extension can run the hold past it). A confirm that presented the hash from before AA's
+  show the later of the kept time and the hold's end (`lib/aa.aaHeldUntil`: an extension can run the hold past it). **Zone (AA-1355, S307 finding):** every AA hold time (the builder header, the trip's builder rows "AA places
+  held until", the Bookings tab) shows in the agency's zone (Settings > Pipeline, `tenant_settings.timezone`: the
+  builder view's `agency_timezone`, the trip page's invoices read), else the browser's zone once hydrated, else UTC,
+  always with its zone label (`components/useDisplayZone.ts`, `formatInstant`); before, the builder header printed UTC. A confirm that presented the hash from before AA's
   final price rose is refused by Booking with 409 `final_quote_changed` (nothing booked); the refresh path
   (`app/booking/refusal_apply.py`): the sync re-reads the hold at once, the line takes the final quote's hash and AA
   cost, keeps `held` (so "Confirm with AA" is offered again), shows "AA's price went up after its supplier confirmed,

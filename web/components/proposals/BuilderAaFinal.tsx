@@ -16,6 +16,7 @@ import { bffSend } from "@/lib/bffClient";
 import { formatInstant, type DateLocale } from "@/lib/dates";
 import { fmt } from "@/lib/i18n";
 import { formatAmount, type Proposal } from "@/lib/proposals";
+import { useDisplayZone } from "@/components/useDisplayZone";
 
 export type FinalView = {
   status: Proposal["hold_final_status"];
@@ -101,4 +102,14 @@ export function BuilderAaFinal({
       {keptText(view, tr, locale, timeZone)}
     </span>
   );
+}
+
+/** AA-1355 (S307 finding: "3:32 am UTC"): the builder header's notice, AA's hold end in the agency's zone, else the
+ * browser's, labelled (useDisplayZone). */
+export function BuilderAaFinalInZone({
+  agencyZone,
+  ...props
+}: Omit<Parameters<typeof BuilderAaFinal>[0], "timeZone"> & { agencyZone: string | null | undefined }) {
+  const timeZone = useDisplayZone(agencyZone);
+  return <BuilderAaFinal {...props} timeZone={timeZone} />;
 }
