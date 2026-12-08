@@ -2,7 +2,7 @@
 // passwords the partner pool's policy would accept? Settings > Your password refuses those before Cognito is called
 // (lib/passwordChange.ts). The list is lib/commonPasswordsData.ts (generated, hash prefixes only); the comparison is
 // lower-case, so "Qwertyuiop12345" counts as "qwertyuiop12345". Server only: the password never leaves the request.
-import { createHash } from "node:crypto";
+import { scryptSync } from "node:crypto";
 import { COMMON_PASSWORD_HASHES, COMMON_PASSWORD_PREFIX_HEX } from "./commonPasswordsData";
 
 let hashes: Set<string> | null = null;
@@ -17,7 +17,11 @@ export function commonPasswordCount(): number {
   return list().size;
 }
 
+// Same salt and cost as scripts/build-common-passwords.mjs (the data file is generated with them).
+const SALT = "aa-partner-common-passwords-v1";
+const SCRYPT = { N: 4096, r: 8, p: 1 };
+
 export function isCommonPassword(password: string): boolean {
-  const prefix = createHash("sha256").update(password.toLowerCase(), "utf8").digest("hex").slice(0, COMMON_PASSWORD_PREFIX_HEX);
-  return list().has(prefix);
+  const key = scryptSync(password.toLowerCase(), SALT, COMMON_PASSWORD_PREFIX_HEX / 2, SCRYPT).toString("hex");
+  return list().has(key);
 }
