@@ -16,10 +16,10 @@
 - :func:`reach`: the travellers in one region on one day, the list an agent works through by hand (no messages are
   sent from here; WhatsApp / SMS is a later module).
 - :func:`bulk_reveal`: name and contact fields of up to :data:`MAX_BULK` travellers at once. Above
-  :data:`REASON_THRESHOLD` travellers an explicit reason is required (card R), and every traveller opened counts in the
-  member's reveals of the last hour (:mod:`app.observability.reveal_meter`): a request that would pass
-  :data:`HOURLY_LIMIT` is 429 ``reveal_rate_limited`` before anything is decrypted. One ``reveal`` audit event per
-  traveller (the fields opened, the reason).
+  the agency's ``crm.duty.reveal_reason_threshold`` travellers an explicit reason is required (card R), and every
+  traveller opened counts in the member's reveals of the last hour (:mod:`app.observability.reveal_meter`): a request
+  that would pass ``crm.duty.reveal_hourly_limit`` is 429 ``reveal_rate_limited`` before anything is decrypted. One
+  ``reveal`` audit event per traveller (the fields opened, the reason).
 
 Every function takes the open context and never opens one.
 """
@@ -31,6 +31,8 @@ import uuid
 from collections import defaultdict
 from typing import Any
 
+from app import platform_settings as ps
+from app import thresholds
 from app.errors import Invalid, NotFound, RateLimited
 from app.observability import reveal_meter
 from app.tenancy import TenantContext
@@ -38,16 +40,15 @@ from app.travel_ops import passport
 from app.vault import Vault
 
 DEFAULT_TZ = "Asia/Ho_Chi_Minh"
-MAX_DAYS = 31
+MAX_DAYS = 31  # technical-constant: one read's span; the window settings stay inside it
 LIVE_STAGES = ("booked", "pre_departure", "travelling")
 # The stage job moves a travelling trip to completed on its end date: it still counts that day (see TRIPS_SQL).
 SHOWN_STAGES = (*LIVE_STAGES, "completed")
 MAX_TRIPS = 500
-# Bulk reveal (card R): up to this many travellers a reason code is taken as "duty_of_care"; above it the member picks.
-REASON_THRESHOLD = 5
-MAX_BULK = 50
-# Travellers a member may open in an hour, one-field reveals included (the reveal meter's alarm threshold).
-HOURLY_LIMIT = reveal_meter.BULK_REVEAL_THRESHOLD
+# Bulk reveal (card R): up to crm.duty.reveal_reason_threshold travellers a reason code is taken as "duty_of_care";
+# above it the member picks. Travellers a member may open in an hour: crm.duty.reveal_hourly_limit (the reveal meter's
+# alarm threshold). The windows of Travelling now: crm.duty.window_choices_days / _default_days (AA-1341, crm-097).
+MAX_BULK = 50  # technical-constant: one request's decrypt work (the reason threshold's upper bound)
 BULK_FIELDS = ("display_name", "phone", "email", "emergency_contact")
 BULK_COLUMNS = {
     "display_name": "display_name_enc",
@@ -149,6 +150,18 @@ def _iso(value: dt.date | dt.datetime | None) -> str | None:
     return value.isoformat() if value is not None else None
 
 
+async def reason_threshold(ctx: TenantContext) -> int:
+    """AA-1341: how many travellers a member may open at once without picking a reason (the agency's setting)."""
+    return int(await ps.tenant_get(ctx.conn, ps.DUTY_REVEAL_REASON_THRESHOLD, ctx.tenant_id))
+
+
+async def windows(ctx: TenantContext) -> tuple[list[int], int]:
+    """AA-1341: the window choices of Travelling now and the one it opens with (the agency's settings)."""
+    default = int(await ps.tenant_get(ctx.conn, ps.DUTY_WINDOW_DEFAULT, ctx.tenant_id))
+    raw = await ps.tenant_get(ctx.conn, ps.DUTY_WINDOW_CHOICES, ctx.tenant_id)
+    return thresholds.window_choices(raw, default, ps.DUTY_WINDOW_CHOICES), default
+
+
 async def today(ctx: TenantContext) -> tuple[dt.date, str]:
     row = await ctx.conn.fetchrow(TODAY_SQL, DEFAULT_TZ)
     return row["today"], row["tz"]
@@ -229,10 +242,15 @@ async def _open_flags(ctx: TenantContext, local_today: dt.date) -> list[dict[str
 
 
 async def travelling(
-    ctx: TenantContext, *, start: dt.date | None = None, days: int = 7, vault: Vault | None = None
+    ctx: TenantContext, *, start: dt.date | None = None, days: int | None = None, vault: Vault | None = None
 ) -> dict[str, Any]:
     """Travelling now / this week (A-02), grouped by region; travellers once each, without names. AA-1070: with the
-    ``vault``, each trip says how many travellers have a passport issue (:mod:`app.travel_ops.passport`)."""
+    ``vault``, each trip says how many travellers have a passport issue (:mod:`app.travel_ops.passport`). AA-1341:
+    ``days`` None = the agency's default window; the view carries the window choices, the reason threshold and the
+    hourly limit with what is left of it, so the page writes no number of its own."""
+    choices, default = await windows(ctx)
+    if days is None:
+        days = default
     local_today, tz = await today(ctx)
     first, last = _window(start or local_today, days)
     trips = await ctx.conn.fetch(TRIPS_SQL, list(SHOWN_STAGES), first, last, MAX_TRIPS, local_today)
@@ -309,6 +327,12 @@ async def travelling(
         "travellers": list(travellers.values()),
         "incidents": flags,
         "truncated": len(trips) == MAX_TRIPS,
+        "days": days,
+        "window_choices": choices,
+        "window_default": default,
+        "reason_threshold": await reason_threshold(ctx),
+        "hourly_limit": reveal_meter.hourly_limit(),
+        "reveals_left": max(reveal_meter.hourly_limit() - reveal_meter.METER.count(ctx.tenant_id, ctx.member_id), 0),
     }
 
 
@@ -370,7 +394,7 @@ def needs_sensitive(fields: list[str]) -> bool:
 async def bulk_reveal(
     ctx: TenantContext, vault: Vault, traveler_ids: list[uuid.UUID], fields: list[str], reason: str | None
 ) -> dict[str, Any]:
-    """Open ``fields`` of up to :data:`MAX_BULK` travellers (card R: a reason above :data:`REASON_THRESHOLD`, the
+    """Open ``fields`` of up to :data:`MAX_BULK` travellers (card R: a reason above the agency's reason threshold, the
     hourly limit). An id that is not a live traveller of the agency refuses the whole request (404)."""
     picked = bulk_fields(fields)
     ids = list(dict.fromkeys(traveler_ids))
@@ -378,22 +402,24 @@ async def bulk_reveal(
         raise Invalid("travelers_required")
     if len(ids) > MAX_BULK:
         raise Invalid("too_many_travelers", f"at most {MAX_BULK} at once", limit=MAX_BULK)
-    if reason is None and len(ids) <= REASON_THRESHOLD:
+    threshold = await reason_threshold(ctx)
+    if reason is None and len(ids) <= threshold:
         reason = DEFAULT_REASON
     if reason not in BULK_REASONS:
         raise Invalid(
             "reason_required",
-            f"opening more than {REASON_THRESHOLD} travellers needs a reason",
+            f"opening more than {threshold} travellers needs a reason",
             reasons=list(BULK_REASONS),
-            threshold=REASON_THRESHOLD,
+            threshold=threshold,
         )
     used = reveal_meter.METER.count(ctx.tenant_id, ctx.member_id)
-    if used + len(ids) > HOURLY_LIMIT:
+    hourly = reveal_meter.hourly_limit()
+    if used + len(ids) > hourly:
         ctx.audit("reveal", "denied", "traveler", fields=picked, reason="rate_limited", object_ids=tuple(map(str, ids)))
         raise RateLimited(
             "reveal_rate_limited",
             int(reveal_meter.WINDOW_S),
-            f"{HOURLY_LIMIT} travellers an hour; {max(HOURLY_LIMIT - used, 0)} left",
+            f"{hourly} travellers an hour; {max(hourly - used, 0)} left",
         )
     rows = {r["traveler_id"]: r for r in await ctx.conn.fetch(BULK_SQL, ids)}
     if len(rows) != len(ids):

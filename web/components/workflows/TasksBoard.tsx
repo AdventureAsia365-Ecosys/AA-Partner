@@ -16,7 +16,7 @@ import { bffSend } from "@/lib/bffClient";
 import { formatInstant, type DateLocale } from "@/lib/dates";
 import { fmt, plural, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { memberLabel, type Member } from "@/lib/pipeline";
-import { BUCKETS, taskTitle, workflowErrorKey, type TaskItem, type TaskList } from "@/lib/workflows";
+import { BUCKETS, digestTime, taskTitle, workflowErrorKey, type TaskItem, type TaskList } from "@/lib/workflows";
 
 export type TaskScope = "mine" | "team" | "done";
 
@@ -223,7 +223,7 @@ export function TasksBoard({ list, scope, members, lang, locale }: { list: TaskL
             }}
           />
           <span style={{ fontSize: 13 }}>{tr("tasks.digest")}</span>
-          <span style={{ fontSize: 12, color: K.muted, flexBasis: "100%" }}>{tr("tasks.digestHint")}</span>
+          <DigestHint hour={list.digest_hour} tr={tr} />
         </div>
       )}
       {notice && (
@@ -268,4 +268,11 @@ export function TasksBoard({ list, scope, members, lang, locale }: { list: TaskL
       )}
     </div>
   );
+}
+
+/** AA-1341: the morning e-mail hint names the agency hour the API sends (a setting); none from an API before it. */
+function DigestHint({ hour, tr }: { hour: number | undefined; tr: (key: string) => string }) {
+  const time = digestTime(hour);
+  if (time === null) return null;
+  return <span style={{ fontSize: 12, color: K.muted, flexBasis: "100%" }}>{fmt(tr("tasks.digestHint"), { time })}</span>;
 }

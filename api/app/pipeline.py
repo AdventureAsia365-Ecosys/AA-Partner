@@ -34,13 +34,15 @@ from typing import Any
 import asyncpg
 
 from app import cancellation, stages
+from app import platform_settings as ps
 from app.audit import MAX_OBJECT_IDS
 from app.catalog import retired as tour_retired
 from app.catalog import trip_source
 from app.errors import Conflict, Invalid, NotFound
 from app.intake import stage1
+from app.intake.completeness import STAGE2_GATE
 from app.permissions import Action, require
-from app.stages import CANCELLABLE, QUIET_DAYS, allowed_moves, touch
+from app.stages import CANCELLABLE, allowed_moves, quiet_after_days, touch
 from app.tags import service as tag_service
 from app.tenancy import TenantContext
 from app.travel_ops import aa_cancel, passport
@@ -234,6 +236,7 @@ class BoardFilter:
 
 async def board(ctx: TenantContext, vault: Vault, flt: BoardFilter) -> dict[str, Any]:
     owner = flt.owner_id(ctx)
+    quiet_after = int(await ps.tenant_get(ctx.conn, ps.PIPELINE_QUIET_DAYS, ctx.tenant_id))
     rows = await ctx.conn.fetch(BOARD_SQL, [*BOARD_STAGES, *CLOSED_STAGES], flt.waiting_on, owner, PER_STAGE)
     stage_counts = {
         r["stage"]: r["n"]
@@ -271,7 +274,7 @@ async def board(ctx: TenantContext, vault: Vault, flt: BoardFilter) -> dict[str,
                 "stage_entered_at": _iso(r["stage_entered_at"]),
                 "last_activity_at": _iso(r["last_activity_at"]),
                 "quiet_days": r["quiet_days"],
-                "quiet": r["quiet_days"] > QUIET_DAYS,
+                "quiet": r["quiet_days"] > quiet_after,
                 "stage2_percent": r["s2"] if r["stage"] in ("inquiry", "qualifying") else None,
             }
         )
@@ -333,6 +336,9 @@ async def board(ctx: TenantContext, vault: Vault, flt: BoardFilter) -> dict[str,
         "waiting_on_counts": {w: waiting.get(w, 0) for w in WAITING_ON},
         "total": sum(waiting.values()),
         "filter": {"waiting_on": flt.waiting_on, "owner": flt.owner, "issue": flt.issue},
+        # AA-1341: the numbers the page writes into its copy (crm-097 setting; the Stage 2 gate is crm-012's trigger).
+        "quiet_after_days": quiet_after,
+        "stage2_gate": STAGE2_GATE,
     }
 
 
@@ -343,6 +349,7 @@ async def trip_detail(
     trip = await ctx.conn.fetchrow(TRIP_SQL, trip_id)
     if trip is None:
         raise NotFound("trip_not_found")
+    await ps.tenant_refresh(ctx.conn, ctx.tenant_id)  # AA-1341: the agency's own quiet days for _trip
     party = []
     for r in await ctx.conn.fetch(PARTY_SQL, trip_id):
         party.append(
@@ -473,11 +480,12 @@ def _trip(r: Any, ctx: TenantContext) -> dict[str, Any]:
         "lost_reason_code": r["lost_reason_code"],
         "last_inquiry_at": _iso(r["last_inquiry_at"]),
         "created_at": _iso(r["created_at"]),
-        **_crm012(r),
+        **_crm012(r, quiet_after_days(ctx.tenant_id)),
+        "stage2_gate": STAGE2_GATE,  # AA-1341: the page reads the gate instead of its own copy
     }
 
 
-def _crm012(r: Any) -> dict[str, Any]:
+def _crm012(r: Any, quiet_after: int) -> dict[str, Any]:
     """The crm-012 trip columns (AA-943); a row read before the S2 query change (``RETURNING *`` has them too)."""
     if "intake_completeness" not in r.keys():
         return {}
@@ -490,7 +498,8 @@ def _crm012(r: Any) -> dict[str, Any]:
     }
     if "quiet_days" in r.keys():
         out["quiet_days"] = r["quiet_days"]
-        out["quiet"] = r["quiet_days"] > QUIET_DAYS
+        out["quiet"] = r["quiet_days"] > quiet_after
+        out["quiet_after_days"] = quiet_after
     if "cancellation_pending" in r.keys():  # AA-957: cancelled in the CRM, AA has not confirmed it yet
         out["cancellation_pending"] = bool(r["cancellation_pending"])
     return out
@@ -637,6 +646,7 @@ async def update_trip(
         from app.workflows import tasks as workflow_tasks
 
         await workflow_tasks.redate(ctx)  # AA-959 (R20): tasks due relative to the trip's dates follow them
+    await ps.tenant_refresh(ctx.conn, ctx.tenant_id)  # AA-1341: the agency's own quiet days for _trip
     return _trip(row, ctx)
 
 

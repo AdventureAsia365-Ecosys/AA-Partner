@@ -38,6 +38,7 @@ from typing import Any
 
 import asyncpg
 
+from app import platform_settings as ps
 from app.errors import Conflict, Invalid, NotFound
 from app.intake import completeness
 from app.permissions import Action, decide
@@ -85,8 +86,15 @@ CANCEL_REASONS = (
 CANCELLABLE = ("booked", "pre_departure", "travelling")
 UNDO_SECONDS = 10
 MAX_BULK = 200
-QUIET_DAYS = 3
 WAITING_ON = ("agency", "client", "aa", "supplier", "none")
+
+
+def quiet_after_days(tenant_id: Any) -> int:
+    """AA-1341 (crm-097): the days without activity after which an open trip is quiet, as the agency sees it
+    (``crm.pipeline.quiet_days``, its own value from the per-agency cache a request warmed with
+    :func:`app.platform_settings.tenant_refresh`, else the platform's)."""
+    return int(ps.get(ps.PIPELINE_QUIET_DAYS, tenant_id))
+
 
 # DB SQLSTATEs of crm-012.
 GATE_SQLSTATE = "CRM19"
@@ -314,6 +322,7 @@ async def _check_gate(
                 "stage2_incomplete",
                 f"Stage 2 is {s2} %; {completeness.STAGE2_GATE} % or an override reason is needed",
                 s2=s2,
+                needed=completeness.STAGE2_GATE,  # AA-1341: the dialog words the gate from here
                 missing=list(done.missing_s2) if done is not None else [],
                 override_reasons=list(OVERRIDE_REASONS[gate]),
             )

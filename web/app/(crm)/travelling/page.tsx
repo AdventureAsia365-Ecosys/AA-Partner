@@ -10,7 +10,7 @@ import { Panel, PageTitle } from "@/components/PageTitle";
 import { crmCall } from "@/lib/crmApi";
 import { crmContext } from "@/lib/crmContext";
 import { formatDate } from "@/lib/dates";
-import { WINDOWS, regionLabel, tripWhen, type DutyTrip, type TravellingView } from "@/lib/duty";
+import { regionLabel, requestedDays, tripWhen, windowLinks, type DutyTrip, type TravellingView } from "@/lib/duty";
 import { fmt, plural, t, type MessageKey } from "@/lib/i18n";
 import { serverContext } from "@/lib/serverContext";
 
@@ -22,10 +22,15 @@ export default async function TravellingPage({ searchParams }: { searchParams: P
   const { session } = await serverContext();
   if (!session) return null;
   const { days: raw } = await searchParams;
-  const days = WINDOWS.find((w) => String(w) === raw) ?? 7;
-  const view = await crmCall<TravellingView>(ctx.cfg, session, "GET", "duty/travelling", {
-    query: new URLSearchParams({ days: String(days) }),
-  });
+  // AA-1341: the window choices and the default are the agency's settings: the API opens its default without `days`,
+  // and a window it refuses (outside its bounds) falls back to that default.
+  const asked = requestedDays(raw);
+  const read = (days: number | null) =>
+    crmCall<TravellingView>(ctx.cfg, session, "GET", "duty/travelling", {
+      query: new URLSearchParams(days === null ? {} : { days: String(days) }),
+    });
+  let view = await read(asked);
+  if (!view.ok && asked !== null && view.status === 422) view = await read(null);
   const tr = (key: string) => t(ctx.lang, key as MessageKey);
   if (!view.ok) return <ErrorState message={tr("error.api")} />;
   const { regions, travellers, incidents } = view.data;
@@ -41,9 +46,9 @@ export default async function TravellingPage({ searchParams }: { searchParams: P
     <div data-testid="crm-travelling" style={{ display: "grid", gap: 14, maxWidth: 1200 }}>
       <PageTitle title={tr("duty.title")} subtitle={tr("duty.subtitle")} />
       <nav style={{ display: "flex", flexWrap: "wrap", gap: 10, fontSize: 13 }} aria-label={tr("duty.window")}>
-        {WINDOWS.map((w) => (
-          <a key={w} href={`/travelling?days=${w}`} aria-current={w === days ? "page" : undefined}>
-            {tr(`duty.window.${w}`)}
+        {windowLinks(view.data).map((w) => (
+          <a key={w.days} href={`/travelling?days=${w.days}`} aria-current={w.current ? "page" : undefined}>
+            {fmt(tr(w.key), { n: w.n })}
           </a>
         ))}
       </nav>
@@ -99,6 +104,9 @@ export default async function TravellingPage({ searchParams }: { searchParams: P
                     travellers={travellers.filter((p) => inRegion.has(p.traveler_id))}
                     tripTitles={titles}
                     lang={ctx.lang}
+                    reasonThreshold={view.data.reason_threshold ?? null}
+                    hourlyLimit={view.data.hourly_limit ?? null}
+                    revealsLeft={view.data.reveals_left ?? null}
                   />
                 </div>
               </details>

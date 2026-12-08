@@ -11,6 +11,7 @@ from app.errors import Invalid
 from app.tags import model
 
 TODAY = dt.date(2026, 11, 12)
+READY_AFTER = 9  # the seeded crm.reports.ready_again_months
 
 
 def test_codes_are_ascii_fixed_and_never_system() -> None:
@@ -79,19 +80,21 @@ def test_ready_to_travel_needs_a_completed_trip_no_open_one_and_time_at_home() -
     done = _trip("completed", dt.date(2025, 12, 1), dt.date(2025, 12, 10), countries=("VN",), aa_tours=("T-1",))
     served = {"VN": frozenset({"T-1", "T-2", "T-3"}), "LA": frozenset({"T-9"})}
     history = model.ClientHistory(archived=False, trips=(done,), served_by_country=served)
-    reasons = model.ready_to_travel(history, TODAY)
+    reasons = model.ready_to_travel(history, TODAY, READY_AFTER)
     assert reasons == [
         {"code": "returned_months_ago", "months": 11},
         {"code": "anniversary_soon", "days": 19},
         {"code": "new_aa_tours", "country": "VN", "count": 2},
     ]
     # Not ready: archived, an open trip, home for less than 9 months, nothing completed.
-    assert model.ready_to_travel(model.ClientHistory(True, (done,)), TODAY) is None
-    assert model.ready_to_travel(model.ClientHistory(False, (done, _trip("proposal", None, None))), TODAY) is None
+    assert model.ready_to_travel(model.ClientHistory(True, (done,)), TODAY, READY_AFTER) is None
+    open_trip = _trip("proposal", None, None)
+    assert model.ready_to_travel(model.ClientHistory(False, (done, open_trip)), TODAY, READY_AFTER) is None
     recent = _trip("completed", dt.date(2026, 5, 1), dt.date(2026, 5, 9))
-    assert model.ready_to_travel(model.ClientHistory(False, (done, recent)), TODAY) is None
-    assert model.ready_to_travel(model.ClientHistory(False, (_trip("lost", None, None),)), TODAY) is None
-    assert model.ready_to_travel(model.ClientHistory(False, (_trip("completed", None, None),)), TODAY) is None
+    assert model.ready_to_travel(model.ClientHistory(False, (done, recent)), TODAY, READY_AFTER) is None
+    assert model.ready_to_travel(model.ClientHistory(False, (_trip("lost", None, None),)), TODAY, READY_AFTER) is None
+    undated = _trip("completed", None, None)
+    assert model.ready_to_travel(model.ClientHistory(False, (undated,)), TODAY, READY_AFTER) is None
 
 
 def test_ready_reasons_for_a_repeat_traveller() -> None:
@@ -100,7 +103,7 @@ def test_ready_reasons_for_a_repeat_traveller() -> None:
         _trip("completed", dt.date(2025, 2, 2), dt.date(2025, 2, 20)),
         _trip("cancelled", None, None),
     )
-    reasons = model.ready_to_travel(model.ClientHistory(False, trips), TODAY)
+    reasons = model.ready_to_travel(model.ClientHistory(False, trips), TODAY, READY_AFTER)
     assert reasons == [
         {"code": "returned_months_ago", "months": 20},
         {"code": "repeat_traveller", "trips": 2, "years": 2},
@@ -112,7 +115,7 @@ def test_dates_and_countries() -> None:
     assert model.months_between(dt.date(2026, 1, 15), dt.date(2026, 3, 15)) == 2
     assert model.months_between(dt.date(2026, 5, 1), dt.date(2026, 1, 1)) == 0
     leap = _trip("completed", dt.date(2024, 2, 29), dt.date(2024, 3, 5))
-    reasons = model.ready_to_travel(model.ClientHistory(False, (leap,)), dt.date(2027, 1, 20))
+    reasons = model.ready_to_travel(model.ClientHistory(False, (leap,)), dt.date(2027, 1, 20), READY_AFTER)
     assert {"code": "anniversary_soon", "days": 39} in (reasons or [])
     assert model.countries_of(["vn", "Hoi An", " la "], ["KH", None, "xx"]) == ("KH", "LA", "VN")  # type: ignore[list-item]
     assert model.countries_of(None, []) == ()

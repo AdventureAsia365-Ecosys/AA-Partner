@@ -468,6 +468,7 @@ AWS names follow the CRM naming contract of AA-CIS-Infra `cicd_crm.tf`: everythi
 | `crm-092` | `api/migrations/092_crm_plan_lapse_settings.sql` | AA-1189 D6 (**contract**: two `crm.setting_definition` rows, shipped with their readers in the code PR like crm-090; readiness does not wait for it): `crm.plan.lapse_grace_days` (int days, default 7, 0-90, platform + per agency, maker-checker: how long an agency keeps the CRM after its plan ended) and `crm.plan.renew_message` (json `{en, vi}`, platform + per agency: the renewal sentence on the grace banner and the "plan ended" page); readers in `app/plan_lapse.py` |
 | `crm-093` | `api/migrations/093_crm_aa_supplier_state.sql` | AA-1357 (**contract**: ALTER of `crm.booking_line` + a new CHECK, so MIG-4, its own migration-only PR, applied before the code PR raises readiness): `booking_line.aa_supplier_state` (waiting, confirmed, price_changed, declined, not_requested; NULL = no supplier asked) and `aa_supplier_due_at` (waiting only), AA lines only (`booking_line_aa_supplier_chk`); written by the Booking sync (quote answer and `line.supplier_status`), members cannot change them (crm-014 / crm-065 guard CRM24); no backfill, no personal data, no erase change |
 | `crm-094` | `api/migrations/094_crm_aa_final_quote.sql` | AA-1359 (**contract**: ALTER of `crm.booking_line` and `crm.proposal` + two new CHECKs, so MIG-4, its own migration-only PR, applied before the code PR raises readiness): `booking_line.aa_final` (jsonb, AA lines only, `booking_line_aa_final_chk`: the final quote of the line's AA hold as the last hold answer gave it, status `applied` only: the business owner's decision D4b = C of 04/12/2026 applies every final price at once, B2B prices under `b2b_*` keys), `proposal.hold_final_status` (builder versions only, `applied`, `proposal_hold_final_chk`); written by the Booking sync, members cannot change `aa_final` (crm-014 / crm-065 guard CRM24); no backfill, no new table, no personal data, no erase change |
+| `crm-097` | `api/migrations/097_crm_thresholds_settings.sql` | AA-1341 (**contract**, settings seed only, shipped with its readers in the code PR): nineteen `crm.setting_definition` rows for the thresholds that were code constants (S300 UI audit CRM batches 2, 3, 5, 7, 8): pipeline quiet / stalled days, first reply hours, morning e-mail hour, the Reports targets, ready-again months, the traveller reveal reason threshold and hourly limit, the Travelling now windows, four list caps, and the staff console's board windows, look-back, deletion warning and break-glass default; defaults equal the old constants; no new table, no personal data |
 
 Flow (data standards D8 / MIG-4): the file merges here first, then a byte copy goes to AA-CIS-Infra
 `db/migrations/crm/` (Migration Copy Guard compares it with this repo's `main`), then DB Migrate `check` -> `apply`
@@ -499,7 +500,7 @@ queued / running rows as information, exempt kinds left out). Daily or slower ki
 | Kind | Every | What |
 |---|---|---|
 | `crm_heartbeat` | 60 s | Liveness. Always queued; exempt from the deploy gate and from the DB Migrate idle check (Infra `owners.yaml`). The finished runs of the Recurring kinds (heartbeat, membership pull, Booking sync) are pruned past their keep days at most once per `crm.jobs.history_prune_every_s` (default 60 s) per worker process (S291) |
-| `crm_intake_process` | per stored inquiry (queued in the submission's transaction) | `app/intake/process.py`: e-mail then phone blind-index dedupe; **attach** to the lead's open trip (`inquiry` / `qualifying`, C47 in R6) or create traveller (F1) + profile (F2) + companions + trip at Inquiry + party twins + "Reply within 2 h" task + consent rows; a payload that does not open marks the submission `failed` (permanent). Not deploy-gate exempt |
+| `crm_intake_process` | per stored inquiry (queued in the submission's transaction) | `app/intake/process.py`: e-mail then phone blind-index dedupe; **attach** to the lead's open trip (`inquiry` / `qualifying`, C47 in R6) or create traveller (F1) + profile (F2) + companions + trip at Inquiry + party twins + "Reply to the new inquiry" task (due after `crm.pipeline.first_reply_hours`, default 2) + consent rows; a payload that does not open marks the submission `failed` (permanent). Not deploy-gate exempt |
 | `crm_audit_export` | hourly, queued due now from minute 16 (`HourlyAuditExportSchedule`) | AA-940: keeps the audit partitions three months ahead, then exports every agency's closed hours (15-minute lag, at most 48 per agency per run) to both Object Lock buckets and the manifest chain; `not_configured` without the buckets. Not deploy-gate exempt |
 | `crm_audit_retention` | daily, from `JOB_RETENTION_UTC_HOUR`, due-now hook | AA-940: verifies every agency from `verified_until` (rows, chain, both copies), moves `verified_until`, then drops expired partitions (dry run while `AUDIT_RETENTION_DRY_RUN` is on, the default) |
 | `crm_placeholder_purge` | hourly, due-now hook (`app.privacy.purge.HourlyPlaceholderPurge`, key per UTC hour) | AA-938: deletes expired F3 placeholder maps of every agency in one DELETE through the crm-009 purge policy (no read); count only. Not deploy-gate exempt (exists only while due / running) |
@@ -3872,6 +3873,20 @@ or an env var alone. The CRM keeps its own registry in `crm` (root ADR 0008a: no
   its audit row). `GET /settings` adds `approved_version` (the approved platform version in force, 0 = none: the base
   version of a platform change, also under an env override or a refused stored value) and `scheduled` (approved
   platform rows dated ahead).
+- **Thresholds that were code constants (AA-1341, crm-097)**: `crm.pipeline.*` (quiet days, stalled days, first reply
+  hours, morning e-mail hour), `crm.reports.*` (the "How the CRM is working for you" targets as `{measure: number}`,
+  the ready-again months), `crm.duty.*` (reveal reason threshold and hourly limit, the Travelling now window choices
+  and default), `crm.limits.*` (price rules, proposal inclusion lines, inclusion library, visa documents) and
+  `crm.staff_console.*` (ops board window choices / default / look-back / deletion warning, break-glass minutes filled
+  in; platform only). JSON shapes: `app/thresholds.py` (registry 422 on a broken shape, readers serve the seeded
+  default). The API sends each number with the view that shows it (board `quiet_after_days` / `stage2_gate`, trip
+  `stage2_gate`, refusal `needed`, reports `stalled_after_days` / `quiet_after_days`, tasks `digest_hour`, travelling
+  `window_choices` / `reason_threshold` / `hourly_limit` / `reveals_left`, departure `reason_threshold`, staff board
+  `window_choices` / `past_days` / `purge_warning_days` / `retention_days` / `t21_days`, break-glass agencies
+  `minutes_min` / `minutes_max` / `minutes_default`); the web keeps no copy and its copy uses placeholders. Kept as
+  code on purpose (inventory in `docs/implementation-notes/AA-1341.md`): the Stage 2 gate (crm-012 trigger), the AI
+  budget alert levels (crm-032 CHECK), the ops release deletion after return and T-21 (data standard DM-7 / crm-034),
+  the break-glass bounds (crm-033 CHECK) and the request / page bounds.
 - **Guard**: `tests/unit/test_aa1096_settings_lint.py` (no new policy-looking constant in the governed modules, a
   baseline that only shrinks, every enforced key read by code).
 - **Every key ships its guide** (the CIS 416 rule): `app/platform_settings/guides.json` holds the operator's guide of

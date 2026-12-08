@@ -13,8 +13,8 @@ one Adventure Asia departure, across its trips.
   (:func:`app.ops_release.build.document`: dietary and mobility codes only with the traveller's health consent), plus
   the room and the passport check; watermarked, never stored. It is a bulk reveal (card R, like
   :func:`app.duty.service.bulk_reveal`): a reason from :data:`app.duty.service.BULK_REASONS` is required above
-  :data:`app.duty.service.REASON_THRESHOLD` travellers or when a health field (dietary, mobility) is picked; the
-  member's hourly reveal limit (:data:`app.duty.service.HOURLY_LIMIT`, the reveal meter) is checked before anything is
+  the agency's ``crm.duty.reveal_reason_threshold`` travellers or when a health field (dietary, mobility) is picked; the
+  member's hourly reveal limit (``crm.duty.reveal_hourly_limit``, the reveal meter) is checked before anything is
   opened (429 ``reveal_rate_limited`` with a denied ``reveal`` audit event); one ``reveal`` audit event per traveller
   released (the reveal meter counts them) and one ``report_export`` audit event naming the trips.
 - **The feed** (:func:`apply_event`, called by :mod:`app.booking.sync`): ``departure.guaranteed`` /
@@ -248,6 +248,8 @@ async def roster(ctx: AnyContext, vault: Vault, departure_id: str) -> dict[str, 
         "travellers": travellers,
         "manifest_fields": list(MANIFEST_FIELDS),
         "manifest_default": list(MANIFEST_DEFAULT),
+        # AA-1341: above this many travellers (or with a health field) the export asks for a reason (the setting).
+        "reason_threshold": await duty.reason_threshold(ctx),
     }
 
 
@@ -303,17 +305,18 @@ def manifest_csv(people: list[tuple[str, dict[str, Any], str]], fields: tuple[st
     return out.getvalue(), len(people)
 
 
-def manifest_reason(reason: str | None, picked: tuple[str, ...], count: int) -> str:
-    """The reason of a manifest export: given, or :data:`app.duty.service.DEFAULT_REASON` for a small export without a
-    health field; else 422 ``reason_required``."""
-    if reason is None and count <= duty.REASON_THRESHOLD and not HEALTH_FIELDS & set(picked):
+def manifest_reason(reason: str | None, picked: tuple[str, ...], count: int, threshold: int) -> str:
+    """The reason of a manifest export: given, or :data:`app.duty.service.DEFAULT_REASON` for a small export (at most
+    ``threshold`` travellers, the agency's ``crm.duty.reveal_reason_threshold``) without a health field; else 422
+    ``reason_required``."""
+    if reason is None and count <= threshold and not HEALTH_FIELDS & set(picked):
         reason = duty.DEFAULT_REASON
     if reason not in duty.BULK_REASONS:
         raise Invalid(
             "reason_required",
-            f"a manifest of more than {duty.REASON_THRESHOLD} travellers or with health codes needs a reason",
+            f"a manifest of more than {threshold} travellers or with health codes needs a reason",
             reasons=list(duty.BULK_REASONS),
-            threshold=duty.REASON_THRESHOLD,
+            threshold=threshold,
         )
     return reason
 
@@ -325,15 +328,16 @@ async def manifest(ctx: TenantContext, vault: Vault, departure_id: str, fields: 
     trips = list(await ctx.conn.fetch(TRIPS_SQL, list(row["trip_ids"]), MAX_TRIPS))
     ids = [t["trip_id"] for t in trips]
     count = int(await ctx.conn.fetchval(COUNT_SQL, ids) or 0)
-    reason = manifest_reason(reason, picked, count)
+    reason = manifest_reason(reason, picked, count, await duty.reason_threshold(ctx))
     used = reveal_meter.METER.count(ctx.tenant_id, ctx.member_id)
-    if used + count > duty.HOURLY_LIMIT:
+    hourly = reveal_meter.hourly_limit()
+    if used + count > hourly:
         ctx.audit("reveal", "denied", "departure", _audit_id(row["departure_id"]), fields=picked,
                   reason="rate_limited", object_ids=tuple(str(t) for t in ids)[:200])  # fmt: skip
         raise RateLimited(
             "reveal_rate_limited",
             int(reveal_meter.WINDOW_S),
-            f"{duty.HOURLY_LIMIT} travellers an hour; {max(duty.HOURLY_LIMIT - used, 0)} left",
+            f"{hourly} travellers an hour; {max(hourly - used, 0)} left",
         )
     checks = await passport.checks(ctx, vault, ids) if "passport_check" in picked else {}
     status_of = {(t, p["traveler_id"]): p["status"] for t, people in checks.items() for p in people}

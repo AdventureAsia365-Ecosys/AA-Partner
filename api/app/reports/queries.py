@@ -14,8 +14,6 @@ from app.invoices.service import RECEIVABLE
 FORWARD_STAGES = ("inquiry", "qualifying", "proposal", "booked", "pre_departure", "travelling", "completed")
 OPEN_STAGES = ("inquiry", "qualifying", "proposal", "booked", "pre_departure", "travelling")
 BOOKED_RANK = FORWARD_STAGES.index("booked") + 1  # array_position is 1-based
-STALLED_DAYS = 14  # report catalog CRM-01 "Stalled trips"
-QUIET_DAYS = 3  # spec module 2: "no lead goes quiet for more than 3 days unnoticed"
 
 
 def in_window(column: str) -> str:
@@ -72,11 +70,12 @@ SELECT count(*)::int AS n,
  WHERE t.deleted_at IS NULL AND {in_window("b.at")} AND {OWNER}
 """
 
-# Open trips now, by stage (live, not windowed): stalled = in the stage for more than 14 days.
-OPEN_SQL = f"""
+# Open trips now, by stage (live, not windowed): stalled = in the stage for more than $3 days (the setting
+# crm.pipeline.stalled_days, AA-1341).
+OPEN_SQL = """
 SELECT t.stage, count(*)::int AS n,
-       count(*) FILTER (WHERE t.stage_entered_at < now() - interval '{STALLED_DAYS} days')::int AS stalled,
-       count(*) FILTER (WHERE t.stage_entered_at < now() - interval '{STALLED_DAYS} days'
+       count(*) FILTER (WHERE t.stage_entered_at < now() - make_interval(days => $3::int))::int AS stalled,
+       count(*) FILTER (WHERE t.stage_entered_at < now() - make_interval(days => $3::int)
                           AND t.waiting_on = 'none')::int AS stalled_not_waiting,
        percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM now() - t.stage_entered_at) / 86400.0)
            AS median_age_days
@@ -220,10 +219,11 @@ SELECT count(*)::int
 """
 
 # ── Spec §6 success metrics: one source query each (module number in the name) ───────────────────────────────
-# Module 2: open trips quiet for 3 days with no open task on them.
-QUIET_SQL = f"""
+# Module 2: open trips quiet for more than $3 days (the setting crm.pipeline.quiet_days, AA-1341) with no open task.
+QUIET_SQL = """
 SELECT count(*)::int FROM crm.trip t
- WHERE t.deleted_at IS NULL AND t.stage = ANY($1::text[]) AND t.last_activity_at < now() - interval '{QUIET_DAYS} days'
+ WHERE t.deleted_at IS NULL AND t.stage = ANY($1::text[])
+   AND t.last_activity_at < now() - make_interval(days => $3::int)
    AND NOT EXISTS (SELECT 1 FROM crm.task k WHERE k.trip_id = t.trip_id AND k.status = 'open' AND k.deleted_at IS NULL)
    AND ($2::uuid IS NULL OR t.owner_member_id = $2)
 """

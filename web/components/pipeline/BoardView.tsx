@@ -2,10 +2,10 @@
 // web/components/pipeline/BoardView.tsx — the A-02 board (AA-936): the "Waiting on" chip row and owner toggle (links),
 // one column per open stage, cards that open the trip and can be dragged along an allowed edge (the DB enforces the
 // edges, a refused move shows a message). On a phone the columns scroll sideways, one stage per screen (WF-1).
-// AA-943 (CRM-15): every crm-012 edge between the six open columns; a gated drop (Qualifying -> Proposal below 80 %,
+// AA-943 (CRM-15): every crm-012 edge between the six open columns; a gated drop (Qualifying -> Proposal below the Stage 2 gate,
 // Proposal -> Booked) opens the gate dialog; every move and bulk move offers Undo for 10 s (design v3 §2.3, Fix B8,
 // the API's Undo routes); each column's menu moves its trips at once (dry run -> preview count -> confirm); cards show
-// who the trip waits on, a quiet flag after 3 days and the Stage 2 percentage on Inquiry / Qualifying; the Closed group
+// who the trip waits on, a quiet flag after the agency's quiet days (setting) and the Stage 2 percentage on Inquiry / Qualifying; the Closed group
 // (completed / lost / cancelled) sits under the board.
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -28,7 +28,8 @@ import {
   partyLabel,
   quietDays,
   stageLabel,
-  STAGE2_GATE,
+  reachesGate,
+  stage2Gate,
   waitingLabel,
   whenLabel,
   WAITING_ON,
@@ -229,7 +230,7 @@ export function BoardView({ board, lang, locale, coverage = null, canTag = false
                 </span>
               </header>
               {column.cards.map((card) => (
-                <TripCard key={card.trip_id} card={card} lang={lang} locale={locale} now={now} missing={missingOf(card.trip_id)} onDrag={() => (drag.current = { tripId: card.trip_id, from: column.stage })} />
+                <TripCard key={card.trip_id} card={card} lang={lang} locale={locale} now={now} gate={stage2Gate(boardSeen)} missing={missingOf(card.trip_id)} onDrag={() => (drag.current = { tripId: card.trip_id, from: column.stage })} />
               ))}
               {column.truncated && (
                 <span style={{ fontSize: 12, color: K.muted }}>{fmt(t(lang, "pipeline.more"), { n: column.count - column.cards.length })}</span>
@@ -332,7 +333,7 @@ function Chip({ href, on, children, testId }: { href: string; on: boolean; child
   );
 }
 
-function TripCard({ card, lang, locale, now, missing = [], onDrag }: { card: Card; lang: Lang; locale: DateLocale; now: number; missing?: string[]; onDrag: () => void }) {
+function TripCard({ card, lang, locale, now, gate, missing = [], onDrag }: { card: Card; lang: Lang; locale: DateLocale; now: number; gate: number | null; missing?: string[]; onDrag: () => void }) {
   const due = dueIn(card.next_due_at, now);
   const when = whenLabel(card, locale);
   const quiet = quietDays(card);
@@ -392,7 +393,7 @@ function TripCard({ card, lang, locale, now, missing = [], onDrag }: { card: Car
         )}
         {s2 !== null && (
           <span data-testid="trip-card-s2" data-percent={s2} style={{ display: "contents" }}>
-            <Badge tone={s2 >= STAGE2_GATE ? "success" : "neutral"} dot={false}>
+            <Badge tone={reachesGate(s2, gate) ? "success" : "neutral"} dot={false}>
               {fmt(t(lang, "pipeline.stage2"), { n: s2 })}
             </Badge>
           </span>

@@ -29,7 +29,8 @@ from decimal import Decimal
 from statistics import median
 from typing import Any
 
-from app import entitlements
+from app import entitlements, thresholds
+from app import platform_settings as ps
 from app.errors import Invalid
 from app.margin import sees_margin
 from app.reports import period as periods
@@ -362,7 +363,8 @@ async def cycle_time(ctx: TenantContext, sc: Scope) -> dict[str, Any]:
 
 
 async def open_trips(ctx: TenantContext, sc: Scope) -> list[dict[str, Any]]:
-    found = {r["stage"]: r for r in await ctx.conn.fetch(q.OPEN_SQL, list(q.OPEN_STAGES), sc.owner)}
+    stalled_after = int(await ps.tenant_get(ctx.conn, ps.PIPELINE_STALLED_DAYS, ctx.tenant_id))
+    found = {r["stage"]: r for r in await ctx.conn.fetch(q.OPEN_SQL, list(q.OPEN_STAGES), sc.owner, stalled_after)}
     out = []
     for stage in q.OPEN_STAGES:
         r = found.get(stage)
@@ -487,35 +489,54 @@ async def team(
 
 
 # ── Spec §6 success metrics ─────────────────────────────────────────────────────────────────────────────────
-# key -> (module, unit, target, comparator). Modules not built yet are listed with status "not_built".
-SUCCESS: dict[str, tuple[str, str, float | None, str | None]] = {
-    "budget_band_share": ("1", "pct", 80, "gte"),
-    "first_reply_median": ("1", "minutes", 120, "lte"),
-    "quiet_leads": ("2", "count", 0, "lte"),
-    "upgrade_rate": ("3", "pct", 20, "gte"),
-    "messages_per_booked_trip": ("3", "count", 3, "lte"),
-    "text_proposal_minutes": ("4", "minutes", 2, "lte"),
-    "messages_sent": ("5", "count", None, None),
-    "margin_known_share": ("6", "pct", 100, "gte"),
-    "deposit_48h_share": ("7", "pct", 70, "gte"),
-    "ops_release_errors": ("8", "count", 0, "lte"),
-    "chat_messages_sent": ("9", "count", None, None),
-    "overdue_before_departure": ("10", "count", 0, "lte"),
-    "portal_opened_share": ("11", "pct", None, None),
-    "signed_before_departure_share": ("12", "pct", 100, "gte"),
-    "commission_unclaimed": ("13", "count", 0, "lte"),
-    "ai_drafts_light_edit_share": ("14", "pct", 60, "gte"),
-    "mixed_trips_share": ("15", "pct", None, None),
-    "report_exports": ("16", "count", None, None),
-    "data_exports": ("18", "count", None, None),
+# key -> (module, unit, comparator). Modules not built yet are listed with status "not_built". The targets are the
+# setting crm.reports.success_targets (AA-1341, crm-097; app.thresholds checks its shape and maps its keys, see
+# TARGET_IDS, back to these measure keys): a measure with a comparator and no target there shows its value only.
+SUCCESS: dict[str, tuple[str, str, str | None]] = {
+    "budget_band_share": ("1", "pct", "gte"),
+    "first_reply_median": ("1", "minutes", "lte"),
+    "quiet_leads": ("2", "count", "lte"),
+    "upgrade_rate": ("3", "pct", "gte"),
+    "messages_per_booked_trip": ("3", "count", "lte"),
+    "text_proposal_minutes": ("4", "minutes", "lte"),
+    "messages_sent": ("5", "count", None),
+    "margin_known_share": ("6", "pct", "gte"),
+    "deposit_48h_share": ("7", "pct", "gte"),
+    "ops_release_errors": ("8", "count", "lte"),
+    "chat_messages_sent": ("9", "count", None),
+    "overdue_before_departure": ("10", "count", "lte"),
+    "portal_opened_share": ("11", "pct", None),
+    "signed_before_departure_share": ("12", "pct", "gte"),
+    "commission_unclaimed": ("13", "count", "lte"),
+    "ai_drafts_light_edit_share": ("14", "pct", "gte"),
+    "mixed_trips_share": ("15", "pct", None),
+    "report_exports": ("16", "count", None),
+    "data_exports": ("18", "count", None),
 }
+# The id of a measure's target inside crm.reports.success_targets, when it differs from the measure key. The setting is
+# served whole on the AA staff surface (crm.ops.v1 SettingValue: an object's own keys must not name a trip, proposal,
+# margin, commission or other agency money field), so a target is keyed by what it measures, never by those words; the
+# report answer to the agency keeps the measure keys. tests/unit/test_aa1341_thresholds.py checks every id.
+TARGET_IDS: dict[str, str] = {
+    "messages_per_booked_trip": "messages_per_won_lead",
+    "text_proposal_minutes": "text_quote_minutes",
+    "margin_known_share": "cost_known_share",
+    "commission_unclaimed": "overdue_claims",
+}
+
+
+def target_id(measure: str) -> str:
+    """The key of ``measure``'s target in crm.reports.success_targets."""
+    return TARGET_IDS.get(measure, measure)
+
+
 NOT_BUILT = frozenset({"ai_drafts_light_edit_share"})
 # Metrics read from margin-bearing data (§4.6): left out for a role without view_margin.
 MONEY_METRICS = frozenset({"margin_known_share", "commission_unclaimed"})
 
 
-def _status(key: str, value: float | int | None) -> str:
-    _, _, target, comparator = SUCCESS[key]
+def _status(key: str, value: float | int | None, target: float | None) -> str:
+    _, _, comparator = SUCCESS[key]
     if key in NOT_BUILT:
         return "not_built"
     if value is None:
@@ -540,7 +561,8 @@ async def success_metrics(
     values["budget_band_share"] = pct(sum(r.n for r in rows if r.has_budget), created)
     reply = [minutes for _, minutes in reply_rows]
     values["first_reply_median"] = _num(median(reply)) if reply else None
-    values["quiet_leads"] = int(await ctx.conn.fetchval(q.QUIET_SQL, list(q.OPEN_STAGES), sc.owner) or 0)
+    quiet_after = int(await ps.tenant_get(ctx.conn, ps.PIPELINE_QUIET_DAYS, ctx.tenant_id))
+    values["quiet_leads"] = int(await ctx.conn.fetchval(q.QUIET_SQL, list(q.OPEN_STAGES), sc.owner, quiet_after) or 0)
     values["upgrade_rate"] = picks_["upgrade_rate_pct"]
     per_trip = await ctx.conn.fetchrow(q.MESSAGES_PER_BOOKED_SQL, *a)
     values["messages_per_booked_trip"] = _num(per_trip["median"]) if per_trip and per_trip["trips"] else None
@@ -567,11 +589,13 @@ async def success_metrics(
     values["mixed_trips_share"] = pct(mixed["mixed"], mixed["trips"]) if mixed else None
     values["report_exports"] = int(await ctx.conn.fetchval(q.REPORT_EXPORTS_SQL, *a[:3]) or 0)
     values["data_exports"] = int(await ctx.conn.fetchval(q.DATA_EXPORTS_SQL, *a[:3]) or 0)
+    targets = thresholds.success_targets(await ps.tenant_get(ctx.conn, ps.REPORTS_SUCCESS_TARGETS, ctx.tenant_id))
     out = []
-    for key, (module, unit, target, comparator) in SUCCESS.items():
+    for key, (module, unit, comparator) in SUCCESS.items():
         if key in MONEY_METRICS and not sc.money:
             continue
         value = None if key in NOT_BUILT else values.get(key)
+        target = targets.get(key) if comparator is not None else None  # by measure key (app.thresholds maps ids)
         out.append(
             {
                 "key": key,
@@ -580,7 +604,7 @@ async def success_metrics(
                 "value": value,
                 "target": target,
                 "comparator": comparator,
-                "status": _status(key, value),
+                "status": _status(key, value, target),
             }
         )
     return out
@@ -604,6 +628,9 @@ async def summary(ctx: TenantContext, period: str, owner: str | None) -> dict[st
         "lead_sources": lead_sources(rows),
         "cycle": await cycle_time(ctx, sc),
         "open_trips": await open_trips(ctx, sc),
+        # AA-1341 (crm-097): the numbers the page writes into its help text ("stalled: more than {days} days").
+        "stalled_after_days": int(await ps.tenant_get(ctx.conn, ps.PIPELINE_STALLED_DAYS, ctx.tenant_id)),
+        "quiet_after_days": int(await ps.tenant_get(ctx.conn, ps.PIPELINE_QUIET_DAYS, ctx.tenant_id)),
         "picks": picks_,
         "money": money,
         "top_products": money["top_products"] if money else await top_products_by_lines(ctx, sc),

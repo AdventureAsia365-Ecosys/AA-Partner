@@ -149,6 +149,30 @@ MEMBER_TRIP_SOURCES = "crm.intake.member_trip_sources"
 # AA-1384 (crm-096): the role mailboxes of the AA system e-mail the CRM sends (Reply-To per mail role, business owner
 # decision D16); read by app/mail_roles.py.
 MAIL_ROLE_MAILBOXES = "crm.platform.mail_role_mailboxes"
+# AA-1341 (crm-097, S300 UI audit CRM batches 2, 3, 5, 7, 8): the pipeline, report, duty-of-care, list-cap and staff
+# console thresholds that were code constants. Readers: app/stages.py, app/reports/service.py, app/intake/process.py,
+# app/workflows/tick.py, app/tags/model.py, app/duty/service.py, app/observability/reveal_meter.py,
+# app/travel_ops/departures.py, app/proposals/pricing.py, app/proposals/inclusions.py, app/travel_ops/visas.py,
+# app/ops_release/staff.py, app/support/sessions.py; the JSON shapes in app/thresholds.py.
+PIPELINE_QUIET_DAYS = "crm.pipeline.quiet_days"
+PIPELINE_STALLED_DAYS = "crm.pipeline.stalled_days"
+PIPELINE_FIRST_REPLY_HOURS = "crm.pipeline.first_reply_hours"
+PIPELINE_DIGEST_HOUR = "crm.pipeline.digest_hour"
+REPORTS_SUCCESS_TARGETS = "crm.reports.success_targets"
+REPORTS_READY_AGAIN_MONTHS = "crm.reports.ready_again_months"
+DUTY_REVEAL_REASON_THRESHOLD = "crm.duty.reveal_reason_threshold"
+DUTY_REVEAL_HOURLY_LIMIT = "crm.duty.reveal_hourly_limit"
+DUTY_WINDOW_CHOICES = "crm.duty.window_choices_days"
+DUTY_WINDOW_DEFAULT = "crm.duty.window_default_days"
+LIMIT_PRICE_RULES = "crm.limits.price_rules_max"
+LIMIT_INCLUSION_LINES = "crm.limits.inclusion_lines_max"
+LIMIT_INCLUSION_LIBRARY = "crm.limits.inclusion_library_max"
+LIMIT_VISA_DOCUMENTS = "crm.limits.visa_documents_max"
+STAFF_BOARD_WINDOW_CHOICES = "crm.staff_console.board_window_choices_days"
+STAFF_BOARD_WINDOW_DEFAULT = "crm.staff_console.board_window_default_days"
+STAFF_BOARD_PAST_DAYS = "crm.staff_console.board_past_days"
+STAFF_PURGE_WARNING_DAYS = "crm.staff_console.purge_warning_days"
+STAFF_BREAKGLASS_DEFAULT_MINUTES = "crm.staff_console.breakglass_default_minutes"
 
 # The platform ranges of the agency-owner settings: (new-agency default, lowest an owner may pick, highest). The
 # registry service refuses a change that would break min <= default <= max (422 range_inconsistent);

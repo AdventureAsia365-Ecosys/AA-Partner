@@ -198,6 +198,8 @@ export interface RosterView {
   }[];
   manifest_fields: ManifestField[];
   manifest_default: ManifestField[];
+  /** AA-1341: above this many travellers the export needs a reason (the agency's setting). */
+  reason_threshold?: number;
 }
 
 export const DEPARTURE_REF = /^[A-Za-z0-9:_.-]{1,80}$/;
@@ -242,12 +244,12 @@ export function visaOverdue(app: Pick<VisaApplication, "status" | "deadline">, t
 
 /** Manifest columns with health codes: picking one always needs a reason (the API checks again). */
 export const MANIFEST_HEALTH_FIELDS: readonly ManifestField[] = ["dietary", "mobility"];
-/** Bulk reveals of more travellers than this need a reason (the duty reveal's threshold, card R). */
-export const MANIFEST_REASON_THRESHOLD = 5;
-
-/** Whether a manifest of ``travellers`` with ``fields`` needs the member to pick a reason. */
-export function manifestNeedsReason(travellers: number, fields: readonly ManifestField[]): boolean {
-  return travellers > MANIFEST_REASON_THRESHOLD || fields.some((f) => MANIFEST_HEALTH_FIELDS.includes(f));
+/** Whether a manifest of ``travellers`` with ``fields`` needs the member to pick a reason: above the agency's reason
+ *  threshold (AA-1341: the setting the departure view sends as ``reason_threshold``; unknown = always) or with a
+ *  health column. */
+export function manifestNeedsReason(travellers: number, fields: readonly ManifestField[], threshold: number | null | undefined): boolean {
+  const above = typeof threshold === "number" ? travellers > threshold : travellers > 0;
+  return above || fields.some((f) => MANIFEST_HEALTH_FIELDS.includes(f));
 }
 
 /** A draft room list -> the PUT body, or the first problem (the API checks again). */

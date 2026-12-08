@@ -29,6 +29,7 @@ from typing import Any
 import asyncpg
 import structlog
 
+from app import platform_settings as ps
 from app.audit_export import registry
 from app.auth.route_guard import Caller
 from app.errors import Conflict, Forbidden, NotFound
@@ -43,7 +44,17 @@ log = logging.getLogger(__name__)
 alerts = structlog.get_logger("crm.support")
 
 SUPPORT_SESSION_HOURS = 8  # a working day; the staff member starts again inside the same grant if needed
-BREAKGLASS_MINUTES_MIN, BREAKGLASS_MINUTES_MAX = 15, 60
+# The crm-033 CHECK (a security bound, not a setting); the length the form fills in is the platform setting
+# crm.staff_console.breakglass_default_minutes (AA-1341, crm-097).
+BREAKGLASS_MINUTES_MIN, BREAKGLASS_MINUTES_MAX = 15, 60  # technical-constant: the crm-033 CHECK on the session length
+
+
+def breakglass_default_minutes() -> int:
+    """AA-1341: the break-glass length the console fills in, clamped into the crm-033 bounds."""
+    value = int(ps.get(ps.STAFF_BREAKGLASS_DEFAULT_MINUTES))
+    return min(max(value, BREAKGLASS_MINUTES_MIN), BREAKGLASS_MINUTES_MAX)
+
+
 MY_SESSIONS_LIMIT = 10  # the console's "Your sessions in this agency": the live one and the last few that ended
 # Why a session the caller holds is over (AA-1019 D1), for the console's wording: the staff member ended it, the owner
 # ended AA support (grant revoked), its own window passed, or the owner's grant window passed first.
@@ -364,4 +375,9 @@ async def breakglass_agencies(pool: asyncpg.Pool, caller: Caller) -> dict[str, A
         except (NotFound, Conflict, Forbidden):
             continue  # trashed or offboarding (the E2E identity: not synthetic)
     items.sort(key=lambda i: ((i["agency_name"] or "").casefold(), i["tenant_id"]))
-    return {"items": items}
+    return {
+        "items": items,
+        "minutes_min": BREAKGLASS_MINUTES_MIN,
+        "minutes_max": BREAKGLASS_MINUTES_MAX,
+        "minutes_default": breakglass_default_minutes(),
+    }

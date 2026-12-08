@@ -48,7 +48,7 @@ def _admin_url(request: Request) -> str:
 
 @router.get("/ops-releases")
 async def get_board(
-    request: Request, caller: Ops, days: Annotated[int, Query(ge=1, le=staff.BOARD_HORIZON_DAYS)] = 60
+    request: Request, caller: Ops, days: Annotated[int | None, Query(ge=1, le=staff.BOARD_HORIZON_DAYS)] = None
 ) -> dict[str, Any]:
     pool = await request_pool(request)
     return await staff.board(pool, caller, horizon_days=days, booking_admin_url=_admin_url(request))

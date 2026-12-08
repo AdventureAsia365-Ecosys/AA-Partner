@@ -23,6 +23,7 @@ import { aaCancelFailedKey } from "@/lib/aa";
 import {
   CANCEL_REASONS,
   codeLabel,
+  gateBodyKey,
   gateOf,
   LOST_REASONS,
   moveErrorKey,
@@ -163,7 +164,7 @@ export function GateDialog({
       }
     >
       <p style={{ margin: 0, fontSize: 13.5, color: K.body }} data-testid="gate-dialog-body" data-gate={refusal.gate} data-s2={refusal.s2 ?? ""}>
-        {fmt(t(lang, `gate.body.${refusal.gate}` as MessageKey), { n: refusal.s2 ?? 0 })}
+        {fmt(t(lang, gateBodyKey(refusal.gate, refusal.needed)), { n: refusal.s2 ?? 0, gate: refusal.needed ?? 0 })}
       </p>
       {refusal.missing.length > 0 && (
         <p style={{ margin: 0, fontSize: 12.5, color: K.muted }} data-testid="gate-missing">

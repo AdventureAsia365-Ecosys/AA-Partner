@@ -21,6 +21,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import margin
+from app import platform_settings as ps
 from app.errors import Forbidden, Invalid
 from app.main import create_app
 from app.reports import export, insights, period, service
@@ -149,15 +150,19 @@ def test_tile_deltas_are_percent_for_amounts_and_points_for_rates() -> None:
 
 
 def test_success_status() -> None:
-    assert service._status("budget_band_share", 85) == "met"
-    assert service._status("budget_band_share", 79.9) == "below"
-    assert service._status("first_reply_median", 30) == "met"
-    assert service._status("quiet_leads", 2) == "below"
-    assert service._status("messages_sent", 4) == "info"
-    assert service._status("upgrade_rate", None) == "no_data"
-    assert service._status("commission_unclaimed", 0) == "met"  # AA-957: built (Module 13)
-    assert service._status("commission_unclaimed", 2) == "below"
-    assert service._status("ai_drafts_light_edit_share", 90) == "not_built"
+    # AA-1341: the targets are the setting crm.reports.success_targets (seeded with the values below).
+    t = service.thresholds.success_targets(ps.definition(ps.REPORTS_SUCCESS_TARGETS).default_value)
+    assert service._status("budget_band_share", 85, t["budget_band_share"]) == "met"
+    assert service._status("budget_band_share", 79.9, t["budget_band_share"]) == "below"
+    assert service._status("budget_band_share", 79.9, 75) == "met"  # an agency's own, lower target
+    assert service._status("first_reply_median", 30, t["first_reply_median"]) == "met"
+    assert service._status("quiet_leads", 2, t["quiet_leads"]) == "below"
+    assert service._status("messages_sent", 4, None) == "info"
+    assert service._status("budget_band_share", 85, None) == "info"  # a measure the setting gives no target
+    assert service._status("upgrade_rate", None, t["upgrade_rate"]) == "no_data"
+    assert service._status("commission_unclaimed", 0, t["commission_unclaimed"]) == "met"  # AA-957: built (Module 13)
+    assert service._status("commission_unclaimed", 2, t["commission_unclaimed"]) == "below"
+    assert service._status("ai_drafts_light_edit_share", 90, t["ai_drafts_light_edit_share"]) == "not_built"
 
 
 # ── the service over a scripted connection ─────────────────────────────────────────────────────────────────
@@ -605,5 +610,6 @@ def test_queries_bind_every_parameter_they_use() -> None:
                 q.PORTAL_SQL, q.SIGNED_SQL, q.MIXED_SQL):  # fmt: skip
         assert params(sql) == 4, sql[:60]
     assert params(q.REPORT_EXPORTS_SQL) == params(q.DATA_EXPORTS_SQL) == params(q.COLLECTED_SQL) == 3
-    assert params(q.OPEN_SQL) == params(q.OPEN_INVOICES_SQL) == params(q.SCHEDULE_DUE_SQL) == params(q.QUIET_SQL) == 2
+    assert params(q.OPEN_SQL) == params(q.QUIET_SQL) == 3  # AA-1341: + the stalled / quiet days setting
+    assert params(q.OPEN_INVOICES_SQL) == params(q.SCHEDULE_DUE_SQL) == 2
     assert params(q.UNASSIGNED_SQL) == params(q.UNANSWERED_SQL) == params(q.OVERDUE_BEFORE_DEPARTURE_SQL) == 1

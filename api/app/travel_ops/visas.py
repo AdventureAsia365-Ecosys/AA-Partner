@@ -35,6 +35,7 @@ from typing import Any
 
 import asyncpg
 
+from app import platform_settings as ps
 from app.catalog import currencies
 from app.errors import Conflict, Invalid, NotFound
 from app.intake import stage1
@@ -61,7 +62,6 @@ OVERDUE_TASK = "visa_deadline_overdue"
 DEADLINE_MARGIN_DAYS = 14
 MAX_DOCUMENTS = 30
 MAX_TEMPLATES = 200
-MAX_ITEMS = 40
 TABLE = "visa_application"
 _COUNTRY = re.compile(r"^[A-Z]{2}$")
 _CURRENCY = re.compile(r"^[A-Z]{3}$")
@@ -471,6 +471,11 @@ async def suggest(ctx: AnyContext, vault: Vault, trip_id: uuid.UUID) -> dict[str
             "suggestions": out}  # fmt: skip
 
 
+async def max_items(ctx: AnyContext) -> int:
+    """AA-1341 (crm-097): the most documents one visa may list (``crm.limits.visa_documents_max``)."""
+    return int(await ps.tenant_get(ctx.conn, ps.LIMIT_VISA_DOCUMENTS, ctx.tenant_id))
+
+
 async def create(ctx: AnyContext, vault: Vault, trip_id: uuid.UUID, body: dict[str, Any]) -> dict[str, Any]:
     trip = await _trip(ctx, trip_id)
     if trip["stage"] not in OPEN_STAGES:
@@ -503,13 +508,14 @@ async def create(ctx: AnyContext, vault: Vault, trip_id: uuid.UUID, body: dict[s
     elif not isinstance(deadline, dt.date):
         raise Invalid("invalid_deadline", "a date")
     app_id = uuid.uuid4()
+    limit = await max_items(ctx)
     try:
         async with ctx.conn.transaction():
             template_id = template["visa_template_id"] if template else None
             await ctx.conn.execute(APP_INSERT_SQL, app_id, trip_id, traveler_id, template_id, country, visa_type,
                                    deadline)  # fmt: skip
             documents = _documents_out(template["documents"]) if template else []
-            for sort, label in enumerate(documents[:MAX_ITEMS]):
+            for sort, label in enumerate(documents[:limit]):
                 await ctx.conn.execute(ITEM_INSERT_SQL, app_id, label, sort)
     except asyncpg.UniqueViolationError:
         raise Conflict("visa_application_exists", "this traveller already has a visa for this country") from None
@@ -607,8 +613,9 @@ async def add_item(ctx: AnyContext, app_id: uuid.UUID, label: Any) -> dict[str, 
     if await ctx.conn.fetchrow(APP_SQL, app_id) is None:
         raise NotFound("visa_application_not_found")
     count = int(await ctx.conn.fetchval(ITEM_COUNT_SQL, app_id) or 0)
-    if count >= MAX_ITEMS:
-        raise Conflict("too_many_items", f"at most {MAX_ITEMS} documents per visa")
+    limit = await max_items(ctx)
+    if count >= limit:
+        raise Conflict("too_many_items", f"at most {limit} documents per visa", limit=limit)
     item_id = await ctx.conn.fetchval(ITEM_INSERT_SQL, app_id, _label(label), min(count, 100))
     ctx.audit("create", "allowed", "visa_checklist_item", str(item_id))
     return {"visa_checklist_item_id": str(item_id), "visa_application_id": str(app_id)}

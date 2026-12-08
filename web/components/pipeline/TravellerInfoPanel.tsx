@@ -3,7 +3,7 @@
 // F2, spec §5): how complete each intake stage is and what is missing.
 //
 //   - Basics (Stage 1, from the inquiry);
-//   - Planning info (Stage 2): the percentage the Proposal gate reads (80 %), the missing answers, the planning-form
+//   - Planning info (Stage 2): the percentage the Proposal gate reads (the gate comes from the API), the missing answers, the planning-form
 //     link's state, [Send planning form] (a signed link through the dispatcher; held until a mail sender exists, so the
 //     link is shown once here to copy), [Fill in from call] (the same paged form, the agent typing), and the answers
 //     the client gave so far (bands and codes only, F2);
@@ -19,14 +19,15 @@ import { Panel } from "@/components/PageTitle";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { dictionary, fmt, type Lang, type MessageKey, t } from "@/lib/i18n";
-import { bookingDetailsKey, STAGE2_GATE, type SendResult, type Stage2View, type TripView } from "@/lib/pipeline";
+import { bookingDetailsKey, reachesGate, showsGateNote, stage2Gate, type SendResult, type Stage2View, type TripView } from "@/lib/pipeline";
 import { OPTION_PREFIX, type Answers } from "@/lib/planningForm";
 import { Dialog, missingLabel } from "./StageDialogs";
 import { toast, type ToastState } from "./UndoToast";
 
-export function percentTone(n: number | undefined): "success" | "warning" | "neutral" {
-  if (n === undefined) return "neutral";
-  return n >= STAGE2_GATE ? "success" : "warning";
+/** The badge tone of a percentage against the Stage 2 gate the API sends (AA-1341; unknown gate = neutral). */
+export function percentTone(n: number | undefined, gate: number | null): "success" | "warning" | "neutral" {
+  if (n === undefined || gate === null) return "neutral";
+  return reachesGate(n, gate) ? "success" : "warning";
 }
 
 /** One answer of the F2 profile worded for the panel ("Comfort", "Culture, Food", "Yes"). */
@@ -64,6 +65,7 @@ export function TravellerInfoPanel({
   const router = useRouter();
   const hydrated = useHydrated();
   const { trip } = view;
+  const gate = stage2Gate(trip);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<SendResult | null>(null);
@@ -101,14 +103,14 @@ export function TravellerInfoPanel({
   return (
     <Panel title={t(lang, "info.title")} testId="traveller-info">
       <div style={{ display: "grid", gap: 12, fontSize: 13.5 }}>
-        <Row label={t(lang, "info.basics")} percent={s1} testId="info-s1">
+        <Row label={t(lang, "info.basics")} percent={s1} gate={gate} testId="info-s1">
           {done && done.missing_s1.length > 0 && <Missing text={fmt(t(lang, "info.missing"), { list: missingLabel(lang, done.missing_s1, "s1") })} />}
         </Row>
-        <Row label={t(lang, "info.planning")} percent={s2} testId="info-s2">
+        <Row label={t(lang, "info.planning")} percent={s2} gate={gate} testId="info-s2">
           {done && done.missing_s2.length > 0 && (
             <Missing text={fmt(t(lang, "info.missing"), { list: missingLabel(lang, done.missing_s2) })} testId="info-s2-missing" />
           )}
-          {(s2 ?? 0) < STAGE2_GATE && (trip.stage === "inquiry" || trip.stage === "qualifying") && <Missing text={t(lang, "info.gateNote")} />}
+          {showsGateNote(trip.stage, s2, gate) && <Missing text={fmt(t(lang, "info.gateNote"), { n: gate })} />}
           {link && (
             <span style={{ fontSize: 12.5, color: K.muted }} data-testid="info-link" data-status={link.status}>
               {linkStatus(lang, locale, link)}
@@ -173,7 +175,7 @@ export function TravellerInfoPanel({
             stage2 && <span style={{ fontSize: 12.5, color: K.muted }}>{t(lang, "info.noAnswers")}</span>
           )}
         </Row>
-        <Row label={t(lang, "info.booking")} percent={tripClosed || trip.stage === "cancelled" ? undefined : s3} testId="info-s3">
+        <Row label={t(lang, "info.booking")} percent={tripClosed || trip.stage === "cancelled" ? undefined : s3} gate={gate} testId="info-s3">
           <span style={{ fontSize: 12.5, color: K.muted }} data-testid="info-s3-note">
             {t(lang, bookingDetailsKey(trip.stage, tripClosed))}
           </span>
@@ -216,17 +218,17 @@ function linkStatus(lang: Lang, locale: DateLocale, link: NonNullable<TripView["
   }
 }
 
-function Row({ label, percent, testId, children }: { label: string; percent: number | undefined; testId: string; children?: React.ReactNode }) {
+function Row({ label, percent, gate, testId, children }: { label: string; percent: number | undefined; gate: number | null; testId: string; children?: React.ReactNode }) {
   return (
     <div style={{ display: "grid", gap: 6 }} data-testid={testId} data-percent={percent ?? ""}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
         <strong style={{ fontSize: 13, fontWeight: 600, color: K.ink }}>{label}</strong>
-        <Badge tone={percentTone(percent)} dot={false}>
+        <Badge tone={percentTone(percent, gate)} dot={false}>
           {percent === undefined ? "—" : `${percent} %`}
         </Badge>
       </div>
       <div aria-hidden="true" style={{ height: 4, background: K.line, borderRadius: 2, overflow: "hidden" }}>
-        <div style={{ width: `${Math.max(0, Math.min(100, percent ?? 0))}%`, height: "100%", background: (percent ?? 0) >= STAGE2_GATE ? K.success : K.accent }} />
+        <div style={{ width: `${Math.max(0, Math.min(100, percent ?? 0))}%`, height: "100%", background: reachesGate(percent, gate) ? K.success : K.accent }} />
       </div>
       {children}
     </div>

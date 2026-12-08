@@ -210,7 +210,7 @@ def _settings_conn(**extra: Any) -> ScriptedConn:
 async def test_settings_read_and_defaults() -> None:
     out = await pricing.read(tenant_ctx(_settings_conn()))
     assert out["discount_owner_limit_pct"] == "10" and out["rules"][0]["adjust_pct"] == "-5"
-    assert out["kinds"] == list(pricing.RULE_KINDS) and out["max_rules"] == pricing.MAX_RULES
+    assert out["kinds"] == list(pricing.RULE_KINDS) and out["max_rules"] == 50  # the seeded crm.limits.price_rules_max
     assert await pricing.settings(tenant_ctx(ScriptedConn())) == Settings()  # no row yet
     assert await pricing.settings(tenant_ctx(ScriptedConn().on("SELECT child_age_max", "Asia/Bangkok"))) == Settings()
 
@@ -238,7 +238,7 @@ async def test_rule_create_update_delete() -> None:
     ctx = tenant_ctx(conn)
     await pricing.create_rule(ctx, {"name": "Peak", "kind": "group_size", "min_pax": 3, "adjust_pct": "10"})
     assert conn.sql("INSERT INTO crm.tenant_settings DEFAULT VALUES")  # the rule hangs on the settings row
-    full = _settings_conn().on("SELECT count(*) FROM crm.retail_price_rule", pricing.MAX_RULES)
+    full = _settings_conn().on("SELECT count(*) FROM crm.retail_price_rule", 50)
     with pytest.raises(Conflict) as err:
         await pricing.create_rule(tenant_ctx(full), {"name": "P", "kind": "group_size", "min_pax": 3,
                                                      "adjust_pct": "10"})  # fmt: skip

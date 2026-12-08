@@ -394,7 +394,7 @@ async def test_the_board_visits_every_registered_agency(monkeypatch: pytest.Monk
         async def __aexit__(self, *_: object) -> bool:
             return False
 
-    async def agency_board(tenant_id: uuid.UUID, _horizon: int) -> list[dict[str, Any]]:
+    async def agency_board(tenant_id: uuid.UUID, _horizon: int, _past_days: int) -> list[dict[str, Any]]:
         visited.append(tenant_id)
         return [{"start_date": None, "agency_name": "A", "trip_id": str(tenant_id)}]
 

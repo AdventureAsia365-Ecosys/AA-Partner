@@ -81,7 +81,7 @@ export function DepartureRoster({ departureRef, lang, locale }: { departureRef: 
   }
 
   const name = new Map(view.trips.map((x) => [x.trip_id, x.title]));
-  const reasonMissing = manifestNeedsReason(view.travellers.length, fields) && !reason;
+  const reasonMissing = manifestNeedsReason(view.travellers.length, fields, view.reason_threshold) && !reason;
   return (
     <div style={{ display: "grid", gap: 14 }} data-testid="departure-roster">
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -138,7 +138,7 @@ export function DepartureRoster({ departureRef, lang, locale }: { departureRef: 
           ))}
         </div>
         <div style={{ maxWidth: 320, marginTop: 10 }}>
-          <Field label={tr("duty.reveal.reason")} hint={tr("travel.manifest.reasonNote")}>
+          <Field label={tr("duty.reveal.reason")} hint={manifestReasonHint(view, tr)}>
             <Select
               size="sm"
               value={reason}
@@ -178,4 +178,9 @@ function RosterPending({ load, lang, onRetry }: { load: RosterLoad; lang: Lang; 
       <SkeletonBar w="70%" h={14} />
     </div>
   );
+}
+
+/** AA-1341: the reason hint names the agency's threshold the API sends; none from an API before it. */
+function manifestReasonHint(view: Pick<RosterView, "reason_threshold">, tr: (key: string) => string): string | undefined {
+  return view.reason_threshold === undefined ? undefined : fmt(tr("travel.manifest.reasonNote"), { n: view.reason_threshold });
 }
