@@ -1392,6 +1392,54 @@
     "when": "Giảm về gần 15 khi phiên khẩn cấp thường kết thúc sớm; dù thế nào chủ đại lý vẫn được e-mail cho mọi phiên.",
     "example": "Với mặc định 60, form bắt đầu ở 60 phút."
    }
+  },
+  "crm.ops.workqueue.serve_enabled": {
+   "en": {
+    "what": "Whether the CRM tells the CIS and Booking Today pages how many items wait for a person in the CRM. It shares counts only, never names, money, ids or text, and only with the CIS admin and Booking staff sign-in.",
+    "raise": "On: a person who also works in the CRM sees, on their CIS or Booking Today, how many CRM items wait for them, each counted as on the CRM page it opens.",
+    "lower": "Off: the CRM refuses every count request at once and the CIS and Booking Today show the CRM chip as unavailable, never as zero. Nothing else in the CRM changes.",
+    "when": "Keep it on in Dev. Turn it off at once if the counts look wrong, if the route is abused (many refusals in the logs) or while a security question about it is open.",
+    "example": "With the default on, the tech lead's CIS Today can show the CRM count next to the CIS rows. Switched off, the same page says \"CRM did not answer\" until it is on again."
+   },
+   "vi": {
+    "what": "CRM có báo cho trang Today của CIS và Booking biết bao nhiêu việc đang chờ một người trong CRM hay không. Chỉ chia sẻ con số, không bao giờ tên, tiền, mã hay nội dung, và chỉ cho đăng nhập CIS admin và staff Booking.",
+    "raise": "Bật: người cũng làm việc trong CRM thấy trên Today của CIS hoặc Booking số việc CRM đang chờ họ, đếm đúng như trang CRM mà ô đó mở ra.",
+    "lower": "Tắt: CRM từ chối ngay mọi yêu cầu đếm và Today của CIS, Booking hiện ô CRM là không có dữ liệu, không bao giờ hiện số không. Phần còn lại của CRM không đổi.",
+    "when": "Giữ bật trên Dev. Tắt ngay nếu con số có vẻ sai, nếu route bị lạm dụng (nhiều lần từ chối trong log) hoặc khi còn một câu hỏi bảo mật về nó chưa xong.",
+    "example": "Với mặc định bật, Today CIS của tech lead có thể hiện số đếm CRM cạnh các dòng CIS. Khi tắt, cùng trang đó hiện \"CRM không trả lời\" cho tới khi bật lại."
+   }
+  },
+  "crm.ops.workqueue.serve_per_minute": {
+   "en": {
+    "what": "The most count requests one person may send to the CRM in a minute from the CIS and Booking Today pages.",
+    "raise": "A person who refreshes their Today often is refused less often, and a runaway page or script can put a little more load on the shared database.",
+    "lower": "Abuse by one signed-in person stops sooner; a person who refreshes many times a minute sees the CRM chip as stale or unavailable for the rest of the minute.",
+    "when": "Raise it only if real staff meet the limit in normal work; lower it if the logs show one identity sending far more than a page would.",
+    "example": "With the default of 30, a person may refresh their CIS Today 30 times a minute (per CRM task) before the CRM answers 429."
+   },
+   "vi": {
+    "what": "Số yêu cầu đếm nhiều nhất một người được gửi tới CRM trong một phút từ trang Today của CIS và Booking.",
+    "raise": "Người hay bấm làm mới Today ít bị từ chối hơn, và một trang hay script chạy lỗi có thể đẩy thêm chút tải lên database dùng chung.",
+    "lower": "Lạm dụng của một người đã đăng nhập bị chặn sớm hơn; người bấm làm mới nhiều lần trong một phút thấy ô CRM cũ hoặc không có dữ liệu cho tới hết phút.",
+    "when": "Chỉ nâng khi staff thật chạm giới hạn trong công việc bình thường; hạ khi log cho thấy một danh tính gửi nhiều hơn hẳn một trang.",
+    "example": "Với mặc định 30, một người làm mới Today CIS 30 lần một phút (mỗi task CRM) trước khi CRM trả 429."
+   }
+  },
+  "crm.ops.workqueue.serve_per_client_per_minute": {
+   "en": {
+    "what": "The most count requests all staff of one calling app (CIS or Booking) together may send to the CRM in a minute.",
+    "raise": "More staff can open their Today at the same moment without a refusal; a fault in the calling app can put more load on the shared database.",
+    "lower": "A fault or abuse in one calling app is cut sooner; with many staff opening Today together some see the CRM chip as unavailable for the rest of the minute.",
+    "when": "Raise it when the team grows and real Today loads meet the limit; lower it if one app floods the CRM.",
+    "example": "With the default of 300, the CIS staff together may load the CRM counts 300 times a minute (per CRM task)."
+   },
+   "vi": {
+    "what": "Số yêu cầu đếm nhiều nhất mà toàn bộ staff của một app gọi tới (CIS hoặc Booking) được gửi tới CRM trong một phút.",
+    "raise": "Nhiều staff mở Today cùng lúc hơn mà không bị từ chối; một lỗi ở app gọi tới có thể đẩy thêm tải lên database dùng chung.",
+    "lower": "Lỗi hay lạm dụng ở một app gọi tới bị cắt sớm hơn; khi nhiều staff mở Today cùng lúc, vài người thấy ô CRM không có dữ liệu cho tới hết phút.",
+    "when": "Nâng khi đội lớn lên và lượt mở Today thật chạm giới hạn; hạ khi một app dội yêu cầu vào CRM.",
+    "example": "Với mặc định 300, staff CIS cộng lại được tải số đếm CRM 300 lần một phút (mỗi task CRM)."
+   }
   }
  }
 }

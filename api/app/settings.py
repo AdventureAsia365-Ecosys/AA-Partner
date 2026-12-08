@@ -37,6 +37,9 @@ class whose values are empty accepts no token at all (fail closed).
 - ``COGNITO_BREAKGLASS_CLIENT_ID``: the ``breakglass`` client. Accepted by **no** route class; known to the verifier
   only so that its tokens get a clear 403 instead of a 401 (the card's R test).
 - ``COGNITO_CRM_STAFF_CLIENT_ID``: the ``crm-staff`` client (``/crm/staff/v1``, created by AA-939).
+- ``COGNITO_BOOKING_STAFF_CLIENT_ID``: the AA-Booking ``booking-staff`` client, accepted only by the route class
+  ``workqueue`` (``GET /crm/workqueue/v1/counts``, AA-1389, root ADR 0025 decision 6); empty = that class takes
+  ``cis-admin`` only.
 - ``COGNITO_PARTNER_ISSUER`` / ``COGNITO_PARTNER_WEB_CLIENT_ID``: the partner pool and the AA-Partner web client
   (``/crm/v1``, created by AA-939).
 - ``COGNITO_EXTERNAL_ISSUER`` / ``COGNITO_CIS_PORTAL_CLIENT_ID``: **retired** (AA-979 P2b). They configured the Dev-only
@@ -279,6 +282,7 @@ class Settings:
     cognito_cis_admin_client_id: str = ""
     cognito_breakglass_client_id: str = ""
     cognito_crm_staff_client_id: str = ""
+    cognito_booking_staff_client_id: str = ""  # AA-1389: the workqueue route class only
     cognito_partner_issuer: str = ""
     cognito_partner_web_client_id: str = ""
     rate_limit_xff_hops: int = DEFAULT_XFF_HOPS
@@ -394,6 +398,7 @@ class Settings:
             "COGNITO_CIS_ADMIN_CLIENT_ID": self.cognito_cis_admin_client_id,
             "COGNITO_BREAKGLASS_CLIENT_ID": self.cognito_breakglass_client_id,
             "COGNITO_CRM_STAFF_CLIENT_ID": self.cognito_crm_staff_client_id,
+            "COGNITO_BOOKING_STAFF_CLIENT_ID": self.cognito_booking_staff_client_id,
             "COGNITO_PARTNER_WEB_CLIENT_ID": self.cognito_partner_web_client_id,
         }
         for name, client_id in clients.items():
@@ -402,7 +407,9 @@ class Settings:
         workforce = [v for k, v in clients.items() if k in _WORKFORCE_CLIENTS and v]
         if len(workforce) != len(set(workforce)):
             # One id in two classes would let a token of one class pass the other's audience check.
-            raise SettingsError("the WORKFORCE client ids (cis-admin, breakglass, crm-staff) must differ")
+            raise SettingsError(
+                "the WORKFORCE client ids (cis-admin, breakglass, crm-staff, booking-staff) must differ"
+            )
         if self.portal_otp_dev_echo and self.environment not in DEV_ONLY_ENVIRONMENTS:
             raise SettingsError("PORTAL_OTP_DEV_ECHO is a Dev-only aid: never on stg or prod")  # AA-946
         if self.kms_seal_key_id and not (
@@ -591,7 +598,12 @@ def _looks_like_key_id(value: str) -> bool:
 
 
 _WORKFORCE_CLIENTS = frozenset(
-    {"COGNITO_CIS_ADMIN_CLIENT_ID", "COGNITO_BREAKGLASS_CLIENT_ID", "COGNITO_CRM_STAFF_CLIENT_ID"}
+    {
+        "COGNITO_CIS_ADMIN_CLIENT_ID",
+        "COGNITO_BREAKGLASS_CLIENT_ID",
+        "COGNITO_CRM_STAFF_CLIENT_ID",
+        "COGNITO_BOOKING_STAFF_CLIENT_ID",
+    }
 )
 
 
@@ -649,6 +661,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         cognito_cis_admin_client_id=_text(env, "COGNITO_CIS_ADMIN_CLIENT_ID"),
         cognito_breakglass_client_id=_text(env, "COGNITO_BREAKGLASS_CLIENT_ID"),
         cognito_crm_staff_client_id=_text(env, "COGNITO_CRM_STAFF_CLIENT_ID"),
+        cognito_booking_staff_client_id=_text(env, "COGNITO_BOOKING_STAFF_CLIENT_ID"),
         cognito_partner_issuer=_text(env, "COGNITO_PARTNER_ISSUER"),
         cognito_partner_web_client_id=_text(env, "COGNITO_PARTNER_WEB_CLIENT_ID"),
         rate_limit_xff_hops=_int(env.get("RATE_LIMIT_XFF_HOPS"), DEFAULT_XFF_HOPS, "RATE_LIMIT_XFF_HOPS"),

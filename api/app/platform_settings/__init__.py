@@ -173,6 +173,11 @@ STAFF_BOARD_WINDOW_DEFAULT = "crm.staff_console.board_window_default_days"
 STAFF_BOARD_PAST_DAYS = "crm.staff_console.board_past_days"
 STAFF_PURGE_WARNING_DAYS = "crm.staff_console.purge_warning_days"
 STAFF_BREAKGLASS_DEFAULT_MINUTES = "crm.staff_console.breakglass_default_minutes"
+# AA-1389 (crm-098, root ADR 0025 6.7): the serve switch and limits of the cross-app open-item counts route
+# GET /crm/workqueue/v1/counts; read by app/auth/workqueue_guard.py.
+WORKQUEUE_SERVE_ENABLED = "crm.ops.workqueue.serve_enabled"
+WORKQUEUE_SERVE_PER_MINUTE = "crm.ops.workqueue.serve_per_minute"
+WORKQUEUE_SERVE_PER_CLIENT_PER_MINUTE = "crm.ops.workqueue.serve_per_client_per_minute"
 
 # The platform ranges of the agency-owner settings: (new-agency default, lowest an owner may pick, highest). The
 # registry service refuses a change that would break min <= default <= max (422 range_inconsistent);

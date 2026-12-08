@@ -246,7 +246,12 @@ def class_router(route_class: RouteClass, *, ops_route: type | None = None, **kw
         kwargs.setdefault("route_class", ops_route or OpsAllowListRoute)
     if ops_route is not None and route_class.name != "ops":
         raise TypeError("ops_route is for an OPS router only")
-    return APIRouter(prefix=route_class.prefix, dependencies=[Depends(guard_for(route_class))], **kwargs)
+    guard: Callable[..., Awaitable[Caller]] = guard_for(route_class)
+    if route_class.name == "workqueue":  # AA-1389: its own guard (no group refusal, person checks map to access)
+        from app.auth.workqueue_guard import workqueue_guard  # noqa: PLC0415 — it imports this module
+
+        guard = workqueue_guard
+    return APIRouter(prefix=route_class.prefix, dependencies=[Depends(guard)], **kwargs)
 
 
 def current_caller(request: Request) -> Caller:

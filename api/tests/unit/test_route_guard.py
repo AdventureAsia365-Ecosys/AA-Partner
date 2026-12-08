@@ -15,7 +15,7 @@ import pytest
 from fastapi import Depends
 from fastapi.testclient import TestClient
 
-from app.auth.identity_config import AGENCY, OPS, ROUTE_CLASSES, STAFF, identity_from_settings
+from app.auth.identity_config import AGENCY, OPS, ROUTE_CLASSES, STAFF, WORKQUEUE, identity_from_settings
 from app.auth.route_guard import Caller, class_router, current_caller, require_group
 from app.main import create_app
 from app.settings import Settings, SettingsError, load_settings
@@ -83,9 +83,11 @@ def test_every_served_path_is_public_or_in_a_route_class(client: TestClient) -> 
 @pytest.mark.parametrize("rc", ROUTE_CLASSES, ids=lambda rc: rc.name)
 def test_every_class_path_refuses_no_token_and_foreign_tokens(client: TestClient, pools: LocalPools, rc: Any) -> None:
     foreign = {
-        AGENCY.name: [pools.cis_admin(), pools.breakglass(), pools.crm_staff()],
-        OPS.name: [pools.partner_web(), pools.breakglass(), pools.crm_staff()],
-        STAFF.name: [pools.partner_web(), pools.cis_admin(), pools.breakglass()],
+        AGENCY.name: [pools.cis_admin(), pools.breakglass(), pools.crm_staff(), pools.booking_staff()],
+        OPS.name: [pools.partner_web(), pools.breakglass(), pools.crm_staff(), pools.booking_staff()],
+        STAFF.name: [pools.partner_web(), pools.cis_admin(), pools.breakglass(), pools.booking_staff()],
+        # AA-1389: the workqueue class refuses the CRM's own client, breakglass and the partner pool.
+        WORKQUEUE.name: [pools.partner_web(), pools.breakglass(), pools.crm_staff()],
     }[rc.name]
     paths = [(m, p) for m, p in _served_paths(client) if p.startswith(rc.prefix + "/")]
     assert paths, f"no path under {rc.prefix}"

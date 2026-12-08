@@ -27,6 +27,8 @@ CRM_STAFF_CLIENT = "crmstaffclient000000000001"
 PARTNER_WEB_CLIENT = "partnerwebclient0000000001"
 CIS_PORTAL_CLIENT = "cisportalclient00000000001"
 OTHER_WORKFORCE_CLIENT = "bookingstaffclient00000001"
+# AA-1389: the booking-staff client the workqueue class accepts (another id than OTHER_WORKFORCE_CLIENT, unknown).
+BOOKING_STAFF_CLIENT = "bookingstaffclient00000002"
 SUB = "3a1b0c9e-0000-4000-8000-00000000c0de"
 
 
@@ -90,6 +92,7 @@ class LocalPools:
             "cognito_cis_admin_client_id": CIS_ADMIN_CLIENT,
             "cognito_breakglass_client_id": BREAKGLASS_CLIENT,
             "cognito_crm_staff_client_id": CRM_STAFF_CLIENT,
+            "cognito_booking_staff_client_id": BOOKING_STAFF_CLIENT,
             "cognito_partner_issuer": PARTNER_ISSUER,
             "cognito_partner_web_client_id": PARTNER_WEB_CLIENT,
             **overrides,
@@ -114,6 +117,10 @@ class LocalPools:
 
     def crm_staff(self, groups: list[str] | None = None, **kw: Any) -> str:
         return self.workforce.token(CRM_STAFF_CLIENT, ["crm-ops"] if groups is None else groups, **kw)
+
+    def booking_staff(self, groups: list[str] | None = None, **kw: Any) -> str:
+        """AA-1389: a token of AA-Booking's staff client (accepted by the workqueue class only)."""
+        return self.workforce.token(BOOKING_STAFF_CLIENT, ["booking-sales"] if groups is None else groups, **kw)
 
     def partner_web(self, **kw: Any) -> str:
         return self.partner.token(PARTNER_WEB_CLIENT, **kw)

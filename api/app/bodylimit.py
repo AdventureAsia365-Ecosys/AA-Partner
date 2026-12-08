@@ -32,7 +32,8 @@ so every agency's upload got 503 for as long as the trickle lasted. Now:
 - **No pre-auth bytes on the agency budget.** On the class routes (``/crm/v1``, ``/crm/ops/v1``, ``/crm/staff/v1``) a
   body is read past :data:`SMALL_BODY_BYTES` only once the bearer token verifies (``app.state.verifier``, the same
   check the class guard makes next; it decides no access, only who is charged): no token is **401**
-  ``missing_bearer_token``, a bad one **401** ``invalid_token``, before the 65th KiB is buffered. Every other route
+  ``missing_bearer_token``, a bad one **401** ``invalid_token``, and a verified token of a client the path's class
+  does not accept **403** ``wrong_audience`` (AA-1389), before the 65th KiB is buffered. Every other route
   (the anonymous ``/crm/public/v1``: the passport scan) draws on a separate, smaller **anonymous** budget
   (:data:`ANONYMOUS_BUDGET_BYTES`).
 - **A cap per owner.** Each budget also caps what one owner holds at once: one verified identity (``iss`` + ``sub``)
@@ -125,6 +126,19 @@ def is_class_path(path: str) -> bool:
     return any(path == prefix or path.startswith(prefix + "/") for prefix in CLASS_PREFIXES)
 
 
+def _check_class_pair(state: Any, path: str, principal: Any) -> None:
+    """AA-1389 review: the shared verifier holds every class's clients (``booking-staff`` for the workqueue class only),
+    so a verified token is charged to a large body only when its ``(issuer kind, client kind)`` is one the path's own
+    class accepts; any other pair is **403** ``wrong_audience`` here, as the class guard would answer next."""
+    identity = getattr(state, "identity", None)
+    route_class = next((rc for rc in ROUTE_CLASSES if path == rc.prefix or path.startswith(rc.prefix + "/")), None)
+    if identity is None or route_class is None:
+        return
+    issuer_kind = identity.issuer_kind(principal.iss)
+    if (issuer_kind, identity.client_kind(issuer_kind or "", principal.client_id)) not in route_class.accepts:
+        raise HTTPException(status_code=403, detail="wrong_audience")
+
+
 def _bearer(scope: Scope) -> str | None:
     for name, value in scope.get("headers") or ():
         if name == _AUTHORIZATION:
@@ -207,6 +221,7 @@ class BodyLimitMiddleware:
                 raise _unauthorized("invalid_token") from None
             except AuthUnavailable:
                 raise HTTPException(status_code=503, detail="auth_unavailable") from None
+            _check_class_pair(state, scope.get("path") or "", principal)
             return self.budget, f"id:{principal.iss}|{principal.sub}"
         from app.ratelimit import client_address  # noqa: PLC0415 — ratelimit imports FastAPI deps; keep this lazy
 
