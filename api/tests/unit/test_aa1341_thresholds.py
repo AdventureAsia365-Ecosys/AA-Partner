@@ -18,7 +18,8 @@ import pytest
 from app import platform_settings as ps
 from app import stages, thresholds
 from app.duty import service as duty
-from app.errors import Conflict, Invalid, ServiceError
+from app.errors import Conflict, Invalid, NotFound, ServiceError
+from app.intake import process as intake_process
 from app.observability import reveal_meter
 from app.platform_settings import service as registry
 from app.proposals import inclusions, pricing
@@ -26,8 +27,9 @@ from app.reports import service as reports
 from app.support import sessions
 from app.tags import model as tags_model
 from app.travel_ops import departures, visas
+from app.workflows import tick
 from tests.unit.fakes import ScriptedConn
-from tests.unit.slice_fakes import MEMBER, TENANT, tenant_ctx
+from tests.unit.slice_fakes import MEMBER, TENANT, FakeVault, system_ctx, tenant_ctx
 
 AGENCY_SQL = "FROM crm.setting_value v WHERE v.tenant_id = $1"
 KEYS = (
@@ -149,9 +151,6 @@ def test_window_choices_merge_the_default_and_fall_back_on_a_broken_value() -> N
     assert thresholds.window_choices([14, 1], 7, ps.DUTY_WINDOW_CHOICES) == [1, 7, 14]
     assert thresholds.window_choices([1, 7], 7, ps.DUTY_WINDOW_CHOICES) == [1, 7]
     assert thresholds.window_choices("broken", 3, ps.DUTY_WINDOW_CHOICES) == [1, 3, 7, 14]
-    assert thresholds.pick_window(14, [1, 7, 14], 7) == 14
-    assert thresholds.pick_window(9, [1, 7, 14], 7) == 7
-    assert thresholds.pick_window(None, [1, 7, 14], 7) == 7
 
 
 def test_targets_fall_back_on_a_broken_value() -> None:
@@ -222,3 +221,58 @@ def test_breakglass_default_is_clamped_into_the_database_bounds(monkeypatch: pyt
     assert sessions.breakglass_default_minutes() == 60
     monkeypatch.setattr(ps, "get", lambda key, tenant_id=None: 5)
     assert sessions.breakglass_default_minutes() == sessions.BREAKGLASS_MINUTES_MIN
+
+
+# ── the enforcement paths with a value other than the default ─────────────────────────────────────────────────────
+@pytest.mark.asyncio
+async def test_bulk_reveal_asks_for_a_reason_at_the_agency_threshold() -> None:
+    ids = [uuid.uuid4() for _ in range(2)]
+    lowered = tenant_ctx(_conn({ps.DUTY_REVEAL_REASON_THRESHOLD: 1}))
+    with pytest.raises(Invalid) as err:
+        await duty.bulk_reveal(lowered, None, ids, ["phone"], None)  # type: ignore[arg-type]
+    assert err.value.code == "reason_required" and err.value.extra["threshold"] == 1
+    ps.forget_tenant(TENANT)
+    # Raised to 8: six travellers pass the reason check without one (and stop at the lookup of the fake rows).
+    raised = tenant_ctx(_conn({ps.DUTY_REVEAL_REASON_THRESHOLD: 8}))
+    with pytest.raises(NotFound):
+        await duty.bulk_reveal(raised, None, [uuid.uuid4() for _ in range(6)], ["phone"], None)  # type: ignore[arg-type]
+
+
+def test_manifest_reason_follows_the_threshold_it_is_given() -> None:
+    assert departures.manifest_reason(None, ("name",), 8, 8) == duty.DEFAULT_REASON
+    with pytest.raises(Invalid) as err:
+        departures.manifest_reason(None, ("name",), 3, 2)
+    assert err.value.extra["threshold"] == 2
+
+
+def _tick_conn(digest_hour: int) -> ScriptedConn:
+    conn = _conn({ps.PIPELINE_DIGEST_HOUR: digest_hour})
+    conn.on("SELECT timezone FROM crm.tenant_settings", "Asia/Ho_Chi_Minh")
+    conn.on("SELECT task_digest FROM crm.tenant_settings", True)
+    conn.on("INSERT INTO crm.job", "job")
+    return conn
+
+
+@pytest.mark.asyncio
+async def test_the_morning_email_is_queued_at_the_agency_hour() -> None:
+    # 07:10 local (the old fixed hour) with the agency's hour at 10: nothing queued.
+    seven = _tick_conn(10)
+    counts = await tick.run_agency(system_ctx(seven), FakeVault(), dt.datetime(2026, 11, 1, 0, 10, tzinfo=dt.UTC))  # type: ignore[arg-type]
+    assert counts["digest_queued"] == 0
+    ps.forget_tenant(TENANT)
+    # 10:10 local: queued once for the local date.
+    ten = _tick_conn(10)
+    counts = await tick.run_agency(system_ctx(ten), FakeVault(), dt.datetime(2026, 11, 1, 3, 10, tzinfo=dt.UTC))  # type: ignore[arg-type]
+    assert counts["digest_queued"] == 1
+    assert [args[2] for args in ten.sql("INSERT INTO crm.job")] == [f"crm_task_digest:{TENANT}:2026-11-01"]
+
+
+@pytest.mark.asyncio
+async def test_the_reply_task_is_due_after_the_agency_first_reply_hours() -> None:
+    conn = _conn({ps.PIPELINE_FIRST_REPLY_HOURS: 5})
+    before = dt.datetime.now(dt.UTC)
+    await intake_process._reply_task(system_ctx(conn), uuid.uuid4(), None)  # noqa: SLF001
+    after = dt.datetime.now(dt.UTC)
+    ((_, kind, _, due),) = conn.sql("INSERT INTO crm.task")
+    assert kind == intake_process.REPLY_TASK
+    assert before + dt.timedelta(hours=5) <= due <= after + dt.timedelta(hours=5)

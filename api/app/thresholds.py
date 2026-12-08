@@ -3,7 +3,9 @@ is an admin-editable setting) and the small pure helpers their readers share.
 
 - ``crm.duty.window_choices_days`` and ``crm.staff_console.board_window_choices_days``: a list of 1 to
   :data:`MAX_CHOICES` whole numbers inside the definition's bounds. :func:`window_choices` merges the default window
-  into the list (sorted, no repeats), so the page always offers the window it opens with.
+  into the list (sorted, no repeats), so the page always offers the window it opens with. The choices are what the
+  page offers as chips; the API still serves any window inside the route's bounds (as before this change), so a link
+  with another ``days`` keeps working.
 - ``crm.reports.success_targets``: ``{measure: number}`` over the measures of ``app.reports.service.SUCCESS``; a
   percentage measure is 0 to 100. A measure missing from the object has no target.
 
@@ -51,11 +53,6 @@ def window_choices(raw: Any, default: int, key: str) -> list[int]:
         log.warning("crm_setting_shape_refused key=%s", key)
         raw = ps.definition(key).default_value
     return sorted({int(v) for v in raw} | {int(default)})
-
-
-def pick_window(requested: int | None, choices: list[int], default: int) -> int:
-    """The window to show: the requested one when it is a choice, else the default."""
-    return requested if requested is not None and requested in choices else default
 
 
 def targets_problem(value: Any) -> str | None:

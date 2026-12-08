@@ -201,7 +201,9 @@ export function ReachList({
       <p style={{ margin: 0, fontSize: 12, color: K.muted }}>{tr("duty.reveal.logged")}</p>
       {error && (
         <p role="alert" data-testid="duty-reveal-error" style={{ margin: 0, fontSize: 13, color: K.danger }}>
-          {fmt(tr(error), { n: reasonThreshold ?? "" })}
+          {reasonThreshold === null && error === "duty.reveal.reasonRequired"
+            ? tr("duty.reveal.reasonRequiredAny")
+            : fmt(tr(error), { n: reasonThreshold ?? 0 })}
         </p>
       )}
     </div>

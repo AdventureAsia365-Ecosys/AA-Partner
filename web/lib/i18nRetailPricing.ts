@@ -105,7 +105,7 @@ export const retailPricingEn = {
   "pricingSettings.summary.early_booking": "{n} days or more before",
   "pricingSettings.summary.last_minute": "{n} days or fewer before",
   "pricingSettings.ruleError": "Check the rule: a name, a change other than 0, and the condition of its kind.",
-  "pricingSettings.tooMany": "An agency has at most 50 price rules.",
+  "pricingSettings.tooMany": "An agency has at most {n} price rules.",
 } as const;
 
 export const retailPricingVi: Record<keyof typeof retailPricingEn, string> = {
@@ -209,5 +209,5 @@ export const retailPricingVi: Record<keyof typeof retailPricingEn, string> = {
   "pricingSettings.summary.early_booking": "trước ít nhất {n} ngày",
   "pricingSettings.summary.last_minute": "trước tối đa {n} ngày",
   "pricingSettings.ruleError": "Kiểm tra lại quy tắc: cần tên, mức thay đổi khác 0 và điều kiện của loại quy tắc.",
-  "pricingSettings.tooMany": "Mỗi đại lý có tối đa 50 quy tắc giá.",
+  "pricingSettings.tooMany": "Mỗi đại lý có tối đa {n} quy tắc giá.",
 };

@@ -454,6 +454,12 @@ function numberOr(value: unknown): number | undefined {
   return typeof value === "number" ? value : undefined;
 }
 
+/** AA-1341: the gate dialog's body; the Stage 2 one leaves the percentage out when the API did not send `needed`. */
+export function gateBodyKey(gate: Gate, needed: number | undefined): MessageKey {
+  if (gate === "stage2" && needed === undefined) return "gate.bodyNoGate.stage2";
+  return `gate.body.${gate}`;
+}
+
 /** AA-1341: whether the trip page shows "A proposal needs planning info at n %" (a known gate, not reached, on an
  *  Inquiry or Qualifying trip). */
 export function showsGateNote(stage: Stage, s2: number | undefined, gate: number | null): gate is number {

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { MESSAGES } from "@/lib/i18n";
-import { reachesGate, stage2Gate } from "@/lib/pipeline";
+import { gateBodyKey, reachesGate, stage2Gate } from "@/lib/pipeline";
 import { digestTime } from "@/lib/workflows";
 
 describe("thresholds from the API", () => {
@@ -16,6 +16,12 @@ describe("thresholds from the API", () => {
     expect(reachesGate(69, 70)).toBe(false);
     expect(reachesGate(100, null)).toBe(false); // unknown gate: no green
     expect(reachesGate(undefined, 70)).toBe(false);
+  });
+
+  it("leaves the gate percentage out of the dialog when the API did not send it", () => {
+    expect(gateBodyKey("stage2", 80)).toBe("gate.body.stage2");
+    expect(gateBodyKey("stage2", undefined)).toBe("gate.bodyNoGate.stage2");
+    expect(gateBodyKey("booking", undefined)).toBe("gate.body.booking");
   });
 
   it("words the morning e-mail hour", () => {
@@ -37,6 +43,12 @@ describe("thresholds from the API", () => {
       expect(dict["staff.ops.subtitle"]).toContain("{days}");
       expect(dict["staff.breakglass.help"]).toContain("{min}");
       expect(dict["task.reply_inquiry"]).not.toMatch(/\d/);
+      // the price-rule cap is the setting crm.limits.price_rules_max, filled from max_rules or the refusal's limit
+      expect(dict["pricingSettings.tooMany"]).toContain("{n}");
+      expect(dict["pricingSettings.tooMany"]).not.toMatch(/\d/);
+      // an unknown number leaves the line without one, never "needs  %"
+      expect(dict["gate.bodyNoGate.stage2"]).not.toContain("{gate}");
+      expect(dict["duty.reveal.reasonRequiredAny"]).not.toMatch(/\{n\}|\d/);
     }
   });
 

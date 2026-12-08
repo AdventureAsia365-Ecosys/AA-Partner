@@ -51,13 +51,21 @@ export function PricingSettingsForm({ view, lang, locale }: { view: PricingSetti
     if (ok !== null) await call("DELETE", `settings/price-rules/${r.retail_price_rule_id}`);
   }
 
+  function tooManyText(body: unknown): string {
+    const limit = (body as { limit?: unknown } | undefined)?.limit;
+    const n = typeof limit === "number" ? limit : data.max_rules;
+    return fmt(tr("pricingSettings.tooMany"), { n });
+  }
+
   async function call(method: "PUT" | "POST" | "PATCH" | "DELETE", path: string, body?: unknown, failKey = "pricingSettings.error") {
     setBusy(true);
     setMessage(null);
     const res = await bffSend<PricingSettings>(method, path, body);
     setBusy(false);
     if (!res.ok) {
-      setMessage({ tone: "danger", text: tr(res.detail === "too_many_price_rules" ? "pricingSettings.tooMany" : failKey) });
+      // The cap is the setting crm.limits.price_rules_max: the refusal carries it as `limit`, the read as max_rules.
+      const text = res.detail === "too_many_price_rules" ? tooManyText(res.body) : tr(failKey);
+      setMessage({ tone: "danger", text });
       return false;
     }
     setData(res.data);

@@ -1187,14 +1187,14 @@
   },
   "crm.duty.reveal_hourly_limit": {
    "en": {
-    "what": "How many traveller records or files one member may open in a sliding hour, one-field reveals and bulk opens together. A bulk open that would pass it is refused before anything is decrypted, and crossing it sends AA operations one alert per member and hour. Travelling now shows how many are left.",
+    "what": "How many traveller records or files one member may open in a sliding hour, one-field reveals and bulk opens together. A bulk open that would pass it is refused before anything is decrypted, and crossing it sends AA operations one alert per member and hour. Travelling now shows how many are left; the count is kept by each API task, so with more than one task running that number is a close estimate, not exact.",
     "raise": "A higher limit lets busy members open more records in an hour; fewer refusals and alerts, more exposure if an account is misused.",
     "lower": "A lower limit stops bulk reading sooner and alerts AA operations earlier; members preparing many bookings may be refused.",
     "when": "Change it only after looking at the alert history: raise it when real work keeps hitting it, lower it when no agency comes close.",
     "example": "With the default of 60, a member who opened 55 records in the last hour can open 5 more before the next request is refused."
    },
    "vi": {
-    "what": "Một thành viên được mở bao nhiêu hồ sơ khách hoặc tệp trong một giờ trượt, tính cả mở từng trường và mở hàng loạt. Lượt mở hàng loạt vượt giới hạn bị từ chối trước khi giải mã bất cứ thứ gì, và vượt giới hạn gửi cho đội vận hành AA một cảnh báo mỗi thành viên mỗi giờ. Travelling now hiện số lượt còn lại.",
+    "what": "Một thành viên được mở bao nhiêu hồ sơ khách hoặc tệp trong một giờ trượt, tính cả mở từng trường và mở hàng loạt. Lượt mở hàng loạt vượt giới hạn bị từ chối trước khi giải mã bất cứ thứ gì, và vượt giới hạn gửi cho đội vận hành AA một cảnh báo mỗi thành viên mỗi giờ. Travelling now hiện số lượt còn lại; mỗi tác vụ API tự đếm, nên khi chạy hơn một tác vụ con số đó là ước tính gần đúng, không chính xác tuyệt đối.",
     "raise": "Giới hạn cao hơn cho thành viên bận mở nhiều hồ sơ hơn trong một giờ; ít từ chối và cảnh báo hơn, rủi ro lớn hơn nếu tài khoản bị lạm dụng.",
     "lower": "Giới hạn thấp hơn chặn đọc hàng loạt sớm hơn và báo đội vận hành AA sớm hơn; thành viên chuẩn bị nhiều booking có thể bị từ chối.",
     "when": "Chỉ đổi sau khi xem lịch sử cảnh báo: tăng khi công việc thật thường xuyên chạm giới hạn, giảm khi không đại lý nào tới gần.",
