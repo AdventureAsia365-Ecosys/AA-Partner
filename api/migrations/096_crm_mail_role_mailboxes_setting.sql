@@ -1,12 +1,11 @@
--- Migration crm-098: the role mailboxes of AA system e-mail sent by the CRM, as a CRM setting the tech lead edits on the
+-- Migration crm-096: the role mailboxes of AA system e-mail sent by the CRM, as a CRM setting the tech lead edits on the
 -- CIS Platform > Settings page (CRM tab) (business owner decision D16 of the owner meeting of 04/12/2026: technical mail
 -- answers to admin@, agency mail to sales@, supplier / DMC mail to info@; tech lead S279: a policy value is an
 -- admin-editable setting, never a code literal).
 --
--- Owner: AA-Partner (api/migrations/098_crm_mail_role_mailboxes_setting.sql). AA-CIS-Infra db/migrations/crm/ holds the
--- byte copy Migration Apply runs. Key crm-098 (crm-096 and crm-097 are held by other S308 lanes); if the numbers move,
--- renumber: file name, this header, Guard 0 and the registration below, and the tests that name it (git grep '098_'
--- and 'crm-098').
+-- Owner: AA-Partner (api/migrations/096_crm_mail_role_mailboxes_setting.sql). AA-CIS-Infra db/migrations/crm/ holds the
+-- byte copy Migration Apply runs. Key crm-096; if the numbers move, renumber: file name, this header, Guard 0 and the
+-- registration below, and the tests that name it (git grep '096_' and 'crm-096').
 --
 -- What:
 --   1. One crm.setting_definition row, area "platform" (settings-seed block, read by api/scripts/gen_settings_defaults.py
@@ -18,14 +17,14 @@
 --                                          mailbox alerts, task digests) goes to agency members, so it answers to the
 --                                          agency mailbox; the other two are there for the kinds a later change routes
 --                                          (same shape as the CIS key cis.platform.mail_role_mailboxes, CIS 529).
---   2. Register crm-098.
+--   2. Register crm-096.
 --
 -- Behaviour on apply: none for running code (the reader serves the compiled default, the same value, until a value is
 -- approved).
 --
 -- Class: contract (INSERT of a config row into an existing table; no '-- migrate:' directive). Shipped with its reader
 -- in the code PR like crm-084, crm-088, crm-090, crm-092 and crm-095: the reader falls back to the compiled default and
--- readiness does not wait for crm-098 (root ADR 0017a). No new table (no DM-7.1 row), no personal data (company role
+-- readiness does not wait for crm-096 (root ADR 0017a). No new table (no DM-7.1 row), no personal data (company role
 -- mailboxes), no crm.erase_subject change.
 --
 -- Rollback (a new forward migration, after the code is reverted): DELETE FROM crm.setting_value /
@@ -43,14 +42,14 @@ SET LOCAL statement_timeout = '1min';
 DO $$
 BEGIN
     IF current_user <> 'crm_owner' THEN
-        RAISE EXCEPTION 'crm-098: must run as crm_owner (Migration Apply live-owner switch), runs as %', current_user;
+        RAISE EXCEPTION 'crm-096: must run as crm_owner (Migration Apply live-owner switch), runs as %', current_user;
     END IF;
     IF NOT EXISTS (SELECT 1 FROM shared.schema_versions WHERE version = 'crm-064') THEN
-        RAISE EXCEPTION 'crm-098: crm-064 (the settings registry) lands first';
+        RAISE EXCEPTION 'crm-096: crm-064 (the settings registry) lands first';
     END IF;
     IF EXISTS (SELECT 1 FROM shared.schema_versions
-                WHERE version = 'crm-098' AND description NOT LIKE 'Role mailboxes setting:%') THEN
-        RAISE EXCEPTION 'crm-098: the key crm-098 is already held by another migration: renumber one';
+                WHERE version = 'crm-096' AND description NOT LIKE 'Role mailboxes setting:%') THEN
+        RAISE EXCEPTION 'crm-096: the key crm-096 is already held by another migration: renumber one';
     END IF;
 END $$;
 
@@ -78,12 +77,12 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM crm.setting_definition
                     WHERE key = 'crm.platform.mail_role_mailboxes' AND value_type = 'json'
                       AND default_value ? 'technical' AND default_value ? 'agency' AND default_value ? 'supplier') THEN
-        RAISE EXCEPTION 'crm-098: the role mailboxes setting is not defined';
+        RAISE EXCEPTION 'crm-096: the role mailboxes setting is not defined';
     END IF;
 END $$;
 
 INSERT INTO shared.schema_versions (version, applied_at, description)
-VALUES ('crm-098', now(), 'Role mailboxes setting: crm.platform.mail_role_mailboxes (Reply-To of the AA system e-mail the CRM sends)')
+VALUES ('crm-096', now(), 'Role mailboxes setting: crm.platform.mail_role_mailboxes (Reply-To of the AA system e-mail the CRM sends)')
 ON CONFLICT (version) DO NOTHING;
 
 COMMIT;

@@ -1,5 +1,5 @@
 """AA-1384 (S308; business owner decision D16) — role mailboxes of the AA system e-mail the CRM sends (setting
-crm.platform.mail_role_mailboxes, crm-098): the shape check of the settings API, the fallback to the compiled default,
+crm.platform.mail_role_mailboxes, crm-096): the shape check of the settings API, the fallback to the compiled default,
 the kind -> role table, and Reply-To on the SES request of every kind (no copy). Invented values only."""
 
 from __future__ import annotations

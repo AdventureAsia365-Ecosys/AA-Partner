@@ -1,7 +1,7 @@
 """Role mailboxes of the AA system e-mail the CRM sends (AA-1384, business owner decision D16 of the owner meeting of
 04/12/2026: technical mail answers to admin@, agency mail to sales@, supplier / DMC mail to info@).
 
-Setting ``crm.platform.mail_role_mailboxes`` (crm-098; CIS Platform > Settings, CRM tab; maker-checker):
+Setting ``crm.platform.mail_role_mailboxes`` (crm-096; CIS Platform > Settings, CRM tab; maker-checker):
 ``{"technical", "agency", "supplier"}``, one plain e-mail address each. The CIS and Booking e-mail read their own key
 (``cis.platform.mail_role_mailboxes``, CIS tab); the CRM keeps its settings in schema ``crm`` (root ADR 0008a), so the
 two are set side by side on the same page.
