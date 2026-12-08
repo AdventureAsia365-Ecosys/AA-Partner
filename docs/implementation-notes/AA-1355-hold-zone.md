@@ -20,6 +20,8 @@ passed no zone to `BuilderAaFinal`). Slice "hold time zone" of S308, with the Bo
 - `web/components/proposals/BuilderPage.tsx`: the header notice uses the view's zone.
 - `web/components/proposals/ProposalPanel.tsx`, `web/components/ledger/LinesPanel.tsx`: resolve the zone once and pass it
   to the builder rows and AA supplier notes (they used a hard "UTC" fallback).
+- `web/components/proposals/ClientBuilderProposal.tsx` (the agency's client's proposal page): the hold end in the
+  reader's own zone, now with the zone label (it had none).
 - `web/app/(crm)/pipeline/[tripId]/page.tsx`: `holdZone` (null when the invoices read fails) for those two panels;
   the other panels keep `agencyZone`.
 
