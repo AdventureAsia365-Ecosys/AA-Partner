@@ -40,7 +40,7 @@ MAX_PER_MEMBER = 10_000
 
 
 def hourly_limit() -> int:
-    """AA-1341 (crm-101): the reveals one member may make in an hour, and the count that raises the alert (platform
+    """AA-1341 (crm-097): the reveals one member may make in an hour, and the count that raises the alert (platform
     setting ``crm.duty.reveal_hourly_limit``, seeded 60: a member who opens 60 fields or files in an hour is far
     beyond preparing a few bookings by hand)."""
     return int(ps.get(ps.DUTY_REVEAL_HOURLY_LIMIT))

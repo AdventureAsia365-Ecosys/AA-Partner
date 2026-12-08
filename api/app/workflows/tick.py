@@ -31,7 +31,7 @@ counts a queued row as busy; not deploy-gate exempt). Per agency, in one :func:`
    "ready to travel again" (R36) at :data:`SPECIAL_HOURS`; a new system tag starts the tag workflows (in a savepoint:
    a failure is counted ``system_tags_failed``, the tick goes on).
 7. **Digest**: an agency with ``task_digest`` on gets one ``crm_task_digest`` job per local day at
-   the agency's ``crm.pipeline.digest_hour`` (AA-1341, crm-101; idempotency key per agency and date).
+   the agency's ``crm.pipeline.digest_hour`` (AA-1341, crm-097; idempotency key per agency and date).
 
 Payload and result are ids and counts only. A locked or offboarding agency is skipped.
 """

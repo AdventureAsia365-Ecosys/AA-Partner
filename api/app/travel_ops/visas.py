@@ -472,7 +472,7 @@ async def suggest(ctx: AnyContext, vault: Vault, trip_id: uuid.UUID) -> dict[str
 
 
 async def max_items(ctx: AnyContext) -> int:
-    """AA-1341 (crm-101): the most documents one visa may list (``crm.limits.visa_documents_max``)."""
+    """AA-1341 (crm-097): the most documents one visa may list (``crm.limits.visa_documents_max``)."""
     return int(await ps.tenant_get(ctx.conn, ps.LIMIT_VISA_DOCUMENTS, ctx.tenant_id))
 
 

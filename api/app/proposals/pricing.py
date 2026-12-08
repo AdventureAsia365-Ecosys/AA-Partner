@@ -256,7 +256,7 @@ def _rule_args(r: Mapping[str, Any]) -> tuple[Any, ...]:
 
 
 async def max_rules(ctx: AnyContext) -> int:
-    """AA-1341 (crm-101): the most price rules the agency may keep (``crm.limits.price_rules_max``)."""
+    """AA-1341 (crm-097): the most price rules the agency may keep (``crm.limits.price_rules_max``)."""
     return int(await ps.tenant_get(ctx.conn, ps.LIMIT_PRICE_RULES, ctx.tenant_id))
 
 

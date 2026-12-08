@@ -1,4 +1,4 @@
-"""AA-1341 (crm-101): the CRM thresholds, targets, windows and caps that were code constants are settings.
+"""AA-1341 (crm-097): the CRM thresholds, targets, windows and caps that were code constants are settings.
 
 Each reader follows the agency's own value (a ``platform+tenant`` key read in its context) or the platform's; the JSON
 shapes are refused by the registry (422) and replaced by the seeded default in a reader; the pages get the numbers

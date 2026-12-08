@@ -45,7 +45,7 @@ alerts = structlog.get_logger("crm.support")
 
 SUPPORT_SESSION_HOURS = 8  # a working day; the staff member starts again inside the same grant if needed
 # The crm-033 CHECK (a security bound, not a setting); the length the form fills in is the platform setting
-# crm.staff_console.breakglass_default_minutes (AA-1341, crm-101).
+# crm.staff_console.breakglass_default_minutes (AA-1341, crm-097).
 BREAKGLASS_MINUTES_MIN, BREAKGLASS_MINUTES_MAX = 15, 60  # technical-constant: the crm-033 CHECK on the session length
 
 

@@ -373,13 +373,13 @@ REQUEST_LINES_MAX = 200  # technical-constant: request body bound, the setting's
 
 
 async def max_items(ctx: AnyContext) -> int:
-    """AA-1341 (crm-101): the most library lines per agency, archived ones counted
+    """AA-1341 (crm-097): the most library lines per agency, archived ones counted
     (``crm.limits.inclusion_library_max``)."""
     return int(await ps.tenant_get(ctx.conn, ps.LIMIT_INCLUSION_LIBRARY, ctx.tenant_id))
 
 
 async def max_lines(ctx: AnyContext) -> int:
-    """AA-1341 (crm-101): the most lines one version picks or types (``crm.limits.inclusion_lines_max``)."""
+    """AA-1341 (crm-097): the most lines one version picks or types (``crm.limits.inclusion_lines_max``)."""
     return int(await ps.tenant_get(ctx.conn, ps.LIMIT_INCLUSION_LINES, ctx.tenant_id))
 
 

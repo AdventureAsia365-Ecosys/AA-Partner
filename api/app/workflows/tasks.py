@@ -205,7 +205,7 @@ async def listing(
         "status": status,
         "timezone": tz.key,
         "digest": bool(await ctx.conn.fetchval(DIGEST_SQL)),
-        # AA-1341 (crm-101): the agency hour of the morning e-mail, for the hint under the switch.
+        # AA-1341 (crm-097): the agency hour of the morning e-mail, for the hint under the switch.
         "digest_hour": int(await ps.tenant_get(ctx.conn, ps.PIPELINE_DIGEST_HOUR, ctx.tenant_id)),
         "can_set_digest": ctx.member_role == "owner",
     }

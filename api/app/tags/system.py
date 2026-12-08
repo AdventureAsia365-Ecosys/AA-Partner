@@ -231,7 +231,7 @@ async def histories(ctx: AnyContext) -> dict[uuid.UUID, model.ClientHistory]:
 
 
 async def ready_after_months(ctx: AnyContext) -> int:
-    """AA-1341 (crm-101): the months home after which a client is ready to travel again, as the agency sees it."""
+    """AA-1341 (crm-097): the months home after which a client is ready to travel again, as the agency sees it."""
     return int(await ps.tenant_get(ctx.conn, ps.REPORTS_READY_AGAIN_MONTHS, ctx.tenant_id))
 
 

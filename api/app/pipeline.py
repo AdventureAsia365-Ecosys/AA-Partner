@@ -336,7 +336,7 @@ async def board(ctx: TenantContext, vault: Vault, flt: BoardFilter) -> dict[str,
         "waiting_on_counts": {w: waiting.get(w, 0) for w in WAITING_ON},
         "total": sum(waiting.values()),
         "filter": {"waiting_on": flt.waiting_on, "owner": flt.owner, "issue": flt.issue},
-        # AA-1341: the numbers the page writes into its copy (crm-101 setting; the Stage 2 gate is crm-012's trigger).
+        # AA-1341: the numbers the page writes into its copy (crm-097 setting; the Stage 2 gate is crm-012's trigger).
         "quiet_after_days": quiet_after,
         "stage2_gate": STAGE2_GATE,
     }

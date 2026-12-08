@@ -1,4 +1,4 @@
-"""The JSON shapes of the crm-101 threshold settings (AA-1341; tech lead S279: every threshold, target, window and cap
+"""The JSON shapes of the crm-097 threshold settings (AA-1341; tech lead S279: every threshold, target, window and cap
 is an admin-editable setting) and the small pure helpers their readers share.
 
 - ``crm.duty.window_choices_days`` and ``crm.staff_console.board_window_choices_days``: a list of 1 to

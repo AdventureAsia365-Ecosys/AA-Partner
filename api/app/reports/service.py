@@ -490,7 +490,7 @@ async def team(
 
 # ── Spec §6 success metrics ─────────────────────────────────────────────────────────────────────────────────
 # key -> (module, unit, comparator). Modules not built yet are listed with status "not_built". The targets are the
-# setting crm.reports.success_targets (AA-1341, crm-101; app.thresholds checks its shape): a measure with a comparator
+# setting crm.reports.success_targets (AA-1341, crm-097; app.thresholds checks its shape): a measure with a comparator
 # and no target there shows its value only.
 SUCCESS: dict[str, tuple[str, str, str | None]] = {
     "budget_band_share": ("1", "pct", "gte"),
@@ -611,7 +611,7 @@ async def summary(ctx: TenantContext, period: str, owner: str | None) -> dict[st
         "lead_sources": lead_sources(rows),
         "cycle": await cycle_time(ctx, sc),
         "open_trips": await open_trips(ctx, sc),
-        # AA-1341 (crm-101): the numbers the page writes into its help text ("stalled: more than {days} days").
+        # AA-1341 (crm-097): the numbers the page writes into its help text ("stalled: more than {days} days").
         "stalled_after_days": int(await ps.tenant_get(ctx.conn, ps.PIPELINE_STALLED_DAYS, ctx.tenant_id)),
         "quiet_after_days": int(await ps.tenant_get(ctx.conn, ps.PIPELINE_QUIET_DAYS, ctx.tenant_id)),
         "picks": picks_,

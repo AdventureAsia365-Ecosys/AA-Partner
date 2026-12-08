@@ -1,12 +1,12 @@
--- Migration crm-101: the CRM thresholds, targets and windows that were still code constants become CRM settings the
+-- Migration crm-097: the CRM thresholds, targets and windows that were still code constants become CRM settings the
 -- tech lead edits on the CIS Platform > Settings page (CRM tab), for every agency or (most of them) for one agency
 -- (tech lead S279: every threshold, limit, target, interval and cap is an admin-editable setting, never a code literal;
 -- S300 UI audit: CRM batches 2, 3, 5, 7 and 8 found the remaining ones).
 --
--- Owner: AA-Partner (api/migrations/101_crm_thresholds_settings.sql). AA-CIS-Infra db/migrations/crm/ holds the byte
--- copy Migration Apply runs. Key crm-101 (assigned by the session coordinator; crm-096 .. crm-100 belong to other
--- open PRs); if the numbers move, renumber: file name, this header, Guard 0 and the registration below, and the tests
--- that name it (git grep '101_' and 'crm-101').
+-- Owner: AA-Partner (api/migrations/097_crm_thresholds_settings.sql). AA-CIS-Infra db/migrations/crm/ holds the byte
+-- copy Migration Apply runs. Key crm-097 (renumbered from crm-101 by the session coordinator; crm-096, the mail role
+-- mailboxes setting, lands first); if the numbers move, renumber: file name, this header, Guard 0 and the
+-- registration below, and the tests that name it (git grep '097_' and 'crm-097').
 --
 -- What:
 --   1. Nineteen crm.setting_definition rows (settings-seed block, read by api/scripts/gen_settings_defaults.py into
@@ -24,14 +24,14 @@
 --                            crm.staff_console.board_window_default_days (60), crm.staff_console.board_past_days (14),
 --                            crm.staff_console.purge_warning_days (7), crm.staff_console.breakglass_default_minutes
 --                            (60) (all platform only: the AA staff console is not an agency's).
---   2. Register crm-101.
+--   2. Register crm-097.
 --
 -- Behaviour on apply: none for running code (the readers serve the compiled defaults, the same values, until a value
 -- is approved).
 --
 -- Class: contract (INSERT of config rows into an existing table; no '-- migrate:' directive). Shipped with its readers
 -- in the code PR like crm-088, crm-090, crm-092 and crm-095: the readers fall back to the compiled defaults and
--- readiness does not wait for crm-101 (root ADR 0017a). No new table (no DM-7.1 row), no personal data, no
+-- readiness does not wait for crm-097 (root ADR 0017a). No new table (no DM-7.1 row), no personal data, no
 -- crm.erase_subject change.
 --
 -- Rollback (a new forward migration, after the code is reverted): DELETE FROM crm.setting_value /
@@ -49,14 +49,14 @@ SET LOCAL statement_timeout = '1min';
 DO $$
 BEGIN
     IF current_user <> 'crm_owner' THEN
-        RAISE EXCEPTION 'crm-101: must run as crm_owner (Migration Apply live-owner switch), runs as %', current_user;
+        RAISE EXCEPTION 'crm-097: must run as crm_owner (Migration Apply live-owner switch), runs as %', current_user;
     END IF;
     IF NOT EXISTS (SELECT 1 FROM shared.schema_versions WHERE version = 'crm-064') THEN
-        RAISE EXCEPTION 'crm-101: crm-064 (the settings registry) lands first';
+        RAISE EXCEPTION 'crm-097: crm-064 (the settings registry) lands first';
     END IF;
     IF EXISTS (SELECT 1 FROM shared.schema_versions
-                WHERE version = 'crm-101' AND description NOT LIKE 'CRM thresholds settings:%') THEN
-        RAISE EXCEPTION 'crm-101: the key crm-101 is already held by another migration: renumber one';
+                WHERE version = 'crm-097' AND description NOT LIKE 'CRM thresholds settings:%') THEN
+        RAISE EXCEPTION 'crm-097: the key crm-097 is already held by another migration: renumber one';
     END IF;
 END $$;
 
@@ -109,12 +109,12 @@ BEGIN
                        'crm.staff_console.board_window_choices_days', 'crm.staff_console.board_window_default_days',
                        'crm.staff_console.board_past_days', 'crm.staff_console.purge_warning_days',
                        'crm.staff_console.breakglass_default_minutes')) <> 19 THEN
-        RAISE EXCEPTION 'crm-101: the threshold settings are not all defined';
+        RAISE EXCEPTION 'crm-097: the threshold settings are not all defined';
     END IF;
 END $$;
 
 INSERT INTO shared.schema_versions (version, applied_at, description)
-VALUES ('crm-101', now(), 'CRM thresholds settings: pipeline quiet / stalled days, first reply hours, digest hour, report targets, ready-again months, traveller reveal threshold / hourly limit / windows, list caps (price rules, inclusion lines and library, visa documents), staff console windows and break-glass default')
+VALUES ('crm-097', now(), 'CRM thresholds settings: pipeline quiet / stalled days, first reply hours, digest hour, report targets, ready-again months, traveller reveal threshold / hourly limit / windows, list caps (price rules, inclusion lines and library, visa documents), staff console windows and break-glass default')
 ON CONFLICT (version) DO NOTHING;
 
 COMMIT;

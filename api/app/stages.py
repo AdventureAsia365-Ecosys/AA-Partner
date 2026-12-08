@@ -90,7 +90,7 @@ WAITING_ON = ("agency", "client", "aa", "supplier", "none")
 
 
 def quiet_after_days(tenant_id: Any) -> int:
-    """AA-1341 (crm-101): the days without activity after which an open trip is quiet, as the agency sees it
+    """AA-1341 (crm-097): the days without activity after which an open trip is quiet, as the agency sees it
     (``crm.pipeline.quiet_days``, its own value from the per-agency cache a request warmed with
     :func:`app.platform_settings.tenant_refresh`, else the platform's)."""
     return int(ps.get(ps.PIPELINE_QUIET_DAYS, tenant_id))

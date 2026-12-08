@@ -45,7 +45,7 @@ from app.vault import KeyProvider, Vault
 
 log = logging.getLogger(__name__)
 
-# AA-1341 (crm-101): the board's windows, its look-back and the "deleted soon" warning are platform settings
+# AA-1341 (crm-097): the board's windows, its look-back and the "deleted soon" warning are platform settings
 # (crm.staff_console.*); the horizon below is the widest window a setting may name.
 BOARD_HORIZON_DAYS = 120  # technical-constant: one read's span (the window-choices setting's upper bound)
 BOARD_MAX_PER_AGENCY = 200  # technical-constant: rows read per agency per board load

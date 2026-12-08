@@ -346,7 +346,7 @@ async def _after(
 
 
 async def _reply_task(ctx: AnyContext, trip_id: uuid.UUID, owner: uuid.UUID | None) -> None:
-    # AA-1341 (crm-101): due after the agency's crm.pipeline.first_reply_hours.
+    # AA-1341 (crm-097): due after the agency's crm.pipeline.first_reply_hours.
     hours = int(await ps.tenant_get(ctx.conn, ps.PIPELINE_FIRST_REPLY_HOURS, ctx.tenant_id))
     await ctx.conn.execute(OPEN_REPLY_TASK_SQL, trip_id, REPLY_TASK, owner, datetime.now(UTC) + timedelta(hours=hours))
 

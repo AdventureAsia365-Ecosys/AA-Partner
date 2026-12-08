@@ -47,7 +47,7 @@ SHOWN_STAGES = (*LIVE_STAGES, "completed")
 MAX_TRIPS = 500
 # Bulk reveal (card R): up to crm.duty.reveal_reason_threshold travellers a reason code is taken as "duty_of_care";
 # above it the member picks. Travellers a member may open in an hour: crm.duty.reveal_hourly_limit (the reveal meter's
-# alarm threshold). The windows of Travelling now: crm.duty.window_choices_days / _default_days (AA-1341, crm-101).
+# alarm threshold). The windows of Travelling now: crm.duty.window_choices_days / _default_days (AA-1341, crm-097).
 MAX_BULK = 50  # technical-constant: one request's decrypt work (the reason threshold's upper bound)
 BULK_FIELDS = ("display_name", "phone", "email", "emergency_contact")
 BULK_COLUMNS = {
