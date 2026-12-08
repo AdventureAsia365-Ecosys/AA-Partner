@@ -45,6 +45,7 @@ import json
 import uuid
 from decimal import Decimal
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from app import cancellation, stages
 from app.cancel_policy import service as cancel_policy
@@ -249,6 +250,16 @@ UPDATE crm.proposal SET selection_seq = selection_seq + 1 WHERE proposal_id = $1
 
 
 # ── Small helpers ────────────────────────────────────────────────────────────────────────────────
+
+
+def agency_zone(name: Any) -> str | None:
+    """AA-1355: the agency's IANA zone (``tenant_settings.timezone``) when it names a known zone, else None (pure)."""
+    if not isinstance(name, str) or not name:
+        return None
+    try:
+        return str(ZoneInfo(name))
+    except (ZoneInfoNotFoundError, ValueError):
+        return None
 
 
 def _iso(value: Any) -> str | None:
@@ -604,6 +615,8 @@ async def view(ctx: TenantContext, vault: Vault, proposal_id: uuid.UUID, *, audi
         "price_hash": bytes(row["price_hash"]).hex() if row["price_hash"] else None,
         "published_at": _iso(row["published_at"]),
         "hold_final_status": row.get("hold_final_status"),  # AA-1362: the header's AA final price notice (crm-094)
+        # AA-1355 (S307 finding): the agency's zone for AA's hold end (null: none set, the page uses the browser's).
+        "agency_timezone": agency_zone(await ctx.conn.fetchval(AGENCY_TZ_SQL)),
         "based_on": base,
         "days": await day_map_points(ctx, proposal_id, days),  # AA-948: each day's map points (CRM-20)
         "rules": [

@@ -22,6 +22,7 @@ import { DiscountBox } from "@/components/proposals/DiscountBox";
 import { ScheduleEditor } from "@/components/proposals/ScheduleEditor";
 import { OptionPricesEditor } from "@/components/proposals/OptionPricesEditor";
 import { OptionTitle } from "@/components/proposals/OptionTitle";
+import { useDisplayZone } from "@/components/useDisplayZone";
 import { bffSend } from "@/lib/bffClient";
 import {
   allOptions,
@@ -93,6 +94,8 @@ export function BuilderPage({
   const hydrated = useHydrated();
   const tr = (key: string) => t(lang, key as MessageKey);
   const [view, setView] = useState<BuilderView>(initial);
+  // AA-1355 (S307 finding: "3:32 am UTC"): AA's hold end in the agency's zone, else the browser's, labelled.
+  const zone = useDisplayZone(view.agency_timezone);
   const [dayId, setDayId] = useState<string>(initial.days.find((d) => d.day_no === 1)?.proposal_day_id ?? initial.days[0]?.proposal_day_id ?? "");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: BuilderTone; text: string } | null>(null);
@@ -418,7 +421,7 @@ export function BuilderPage({
           <span>{fmt(tr("builder.totals.deposit"), { amount: money(view.totals.deposit) })}</span>
           <span style={{ color: K.muted }}>{view.currency}</span>
           {/* AA-1362: AA's final price notice, as on the trip's builder row (the net and margin are the first quote) */}
-          <BuilderAaFinal p={{ ...view, hold_final_status: view.hold_final_status ?? null }} closed={view.trip_stage === "cancelled"} tr={tr} locale={locale} />
+          <BuilderAaFinal p={{ ...view, hold_final_status: view.hold_final_status ?? null }} closed={view.trip_stage === "cancelled"} tr={tr} locale={locale} timeZone={zone} />
         </p>
         {(view.checks.blocking.length > 0 || view.checks.warnings.length > 0) && (
           <ul style={{ margin: "8px 0 0", padding: 0, listStyle: "none", display: "flex", gap: 6, flexWrap: "wrap" }} data-testid="builder-checks">

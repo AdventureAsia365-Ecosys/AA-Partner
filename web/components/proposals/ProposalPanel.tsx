@@ -43,6 +43,7 @@ import {
 } from "@/lib/proposals";
 import { lineLabel, liveTone } from "@/lib/retailPayments";
 import { canRenderText } from "@/lib/textProposal";
+import { useDisplayZone } from "@/components/useDisplayZone";
 
 const field: React.CSSProperties = {
   font: "inherit",
@@ -69,7 +70,7 @@ export function ProposalPanel({
   lang,
   locale,
   clientOrigin,
-  timeZone = "UTC",
+  timeZone,
   closed: closedProp = false,
   currencies = null,
 }: {
@@ -83,8 +84,8 @@ export function ProposalPanel({
   lang: Lang;
   locale: DateLocale;
   clientOrigin: string | null;
-  /** The agency's IANA zone (AA hold end times; S262, AA-957). */
-  timeZone?: string;
+  /** The agency's IANA zone (AA hold end times; S262, AA-957); AA-1355: none = the browser's zone (labelled). */
+  timeZone?: string | null;
   /** S262 (C12 §2.7): the trip is cancelled (or its cancellation waits for AA): read-only, nothing billed again. */
   closed?: boolean;
   /** AA-1191: the enabled currencies (GET /currencies); null = USD only. A picker shows only when there is a choice. */
@@ -93,6 +94,7 @@ export function ProposalPanel({
   const router = useRouter();
   const hydrated = useHydrated();
   const closed = useTripClosed(closedProp);
+  const zone = useDisplayZone(timeZone); // AA-1355: AA's hold ends in the agency's zone, else the browser's
   const updating = useTripUpdating();
   const tr = (key: string) => t(lang, key as MessageKey);
   // AA-949: builder versions live in the day-list builder (their own section below); this form handles text versions.
@@ -351,7 +353,7 @@ export function ProposalPanel({
                   busy={busy}
                   tr={tr}
                   locale={locale}
-                  timeZone={timeZone}
+                  timeZone={zone}
                   onLink={(path) => setCopies([{ label: tr("proposal.clientLink"), url: clientUrl(clientOrigin, path) }])}
                   onDone={(text) => {
                     setMessage({ tone: "success", text });

@@ -731,3 +731,13 @@ async def test_retired_terms_block_only_a_draft() -> None:
             assert v["terms_status"] == terms_status
     draft = await _run(builder.view, P, conn=_conn(proposal=_proposal(terms_doc_id=BASE, terms_status="retired")))
     assert "terms_retired" in draft["checks"]["blocking"]
+
+
+async def test_the_view_names_the_agency_zone_for_aa_hold_times() -> None:
+    """AA-1355 (S307 finding: the builder printed AA's hold end as "3:32 am UTC"): the view carries the agency's zone
+    (Settings > Pipeline), or null when none is set or it names no known zone (the page then uses the browser's)."""
+    conn = _conn(proposal=_proposal()).on("SELECT timezone FROM crm.tenant_settings", "Asia/Bangkok")
+    assert (await _run(builder.view, P, conn=conn))["agency_timezone"] == "Asia/Bangkok"
+    assert (await _run(builder.view, P, conn=_conn(proposal=_proposal())))["agency_timezone"] is None
+    assert builder.agency_zone("Mars/Olympus") is None and builder.agency_zone("") is None
+    assert builder.agency_zone("UTC") == "UTC"
