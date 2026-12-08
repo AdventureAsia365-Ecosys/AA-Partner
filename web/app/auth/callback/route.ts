@@ -3,12 +3,22 @@
 // AA-1386 (iOS installed-app spike): every outcome of a sign-in started from the installed app is logged with
 // `launch: "app"` (read from the state's prefix, so a callback that arrives without the attempt cookie, as in another
 // cookie jar, is still attributed); a browser sign-in logs as before, plus the reason of a refused callback.
+// AA-1276 (root ADR 0006f): an attempt sealed with `p: "password"` is the step-up sign-in of Settings > Your password
+// (lib/passwordStepUp.ts): it never touches the everyday session, and a refused step-up goes back to the password page
+// instead of signing the person out, whatever the refusal: Cognito's `error` (e.g. `invalid_scope` before the Infra
+// change is applied), a missing or expired attempt cookie (recognised by the step-up state prefix), a state mismatch,
+// or a refused token. An everyday sign-in whose token carries the self-service scope is refused.
 import type { NextRequest } from "next/server";
 import { launchOfState } from "@/lib/agencyApp";
-import { requestConfig } from "@/lib/config";
-import { accessClaims, exchangeCode, idTokenEmail, OAuthError } from "@/lib/oauth";
+import { requestConfig, type WebConfig } from "@/lib/config";
+import { accessClaims, exchangeCode, idTokenEmail, OAuthError, revoke, type TokenSet } from "@/lib/oauth";
+import {
+  everydayRefusal, isStepUpState, PASSWORD_PAGE, PASSWORD_PAGE_FAILED, stepUpCookie, stepUpRefusal,
+} from "@/lib/passwordStepUp";
 import { redirectTo, withCookies } from "@/lib/respond";
-import { clearedCookies, cookieNames, readTx, refreshCookie, sessionCookie } from "@/lib/session";
+import {
+  clearedCookies, cookieNames, readSession, readTx, refreshCookie, sessionCookie, type CookieReader, type OAuthTx,
+} from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -22,14 +32,35 @@ export async function GET(request: NextRequest) {
   const launch = launchOfState(state);
   const failed = () => withCookies(redirectTo(cfg, "/signed-out?reason=failed"), clearedCookies(cfg));
   const refused = refusal(tx, code, state, params.get("error"));
+  // A step-up attempt (sealed `p`, or the step-up state when the attempt cookie is gone) never signs the person out.
+  const stepUp = tx?.p === "password" || isStepUpState(state);
   if (refused) {
+    if (stepUp) return stepUpBack(cfg, refused, tx?.p === "password");
     console.warn(JSON.stringify({ event: "crm_web_sign_in_failed", code: refused, launch }));
     return failed();
   }
   if (!tx || !code) return failed(); // narrowed by refusal() above
+  if (tx.p === "password") return stepUpCallback(cfg, request.cookies, tx, code);
+  return everydayCallback(cfg, tx, code, launch, failed);
+}
+
+/** The everyday sign-in: exchange the code, open the session (agency picked later), expire the attempt. */
+async function everydayCallback(
+  cfg: WebConfig,
+  tx: OAuthTx,
+  code: string,
+  launch: ReturnType<typeof launchOfState>,
+  failed: () => Response,
+) {
   try {
     const tokens = await exchangeCode(cfg, code, tx.verifier);
     const claims = accessClaims(cfg, tokens.accessToken);
+    const scopeRefused = everydayRefusal(claims);
+    if (scopeRefused) {
+      console.warn(JSON.stringify({ event: "crm_web_sign_in_failed", code: scopeRefused, launch }));
+      if (tokens.refreshToken) await revoke(cfg, tokens.refreshToken);
+      return failed();
+    }
     const cookies = [
       sessionCookie(cfg, {
         at: tokens.accessToken,
@@ -56,6 +87,64 @@ export async function GET(request: NextRequest) {
     }
     throw err;
   }
+}
+
+/**
+ * The end of a step-up callback: one log line with the outcome code, then the password page (`?confirm=failed` unless
+ * "ok"). The everyday session is left as it is; the attempt cookie is expired only when it was the step-up's own (a
+ * stray step-up state must not end an everyday attempt in progress).
+ */
+function stepUpBack(cfg: WebConfig, outcome: string, clearTx: boolean) {
+  console.info(JSON.stringify({ event: "crm_web_password_step_up", outcome }));
+  const res = redirectTo(cfg, outcome === "ok" ? PASSWORD_PAGE : PASSWORD_PAGE_FAILED);
+  return clearTx ? withCookies(res, [txCleared(cfg)]) : res;
+}
+
+/** The attempt cookie, expired (the attempt is used up). */
+function txCleared(cfg: WebConfig) {
+  return clearedCookies(cfg).find((c) => c.name === cookieNames(cfg).tx)!;
+}
+
+/**
+ * AA-1276: finish the step-up sign-in of Settings > Your password. The everyday session must be live and belong to the
+ * same person; the token must carry the self-service scope and come from a fresh sign-in. On success only the sealed
+ * step-up cookie (Path /auth/password) is set; on any refusal the tokens just issued are revoked and the person goes
+ * back to the page, still signed in. One log line with the outcome code only.
+ */
+async function stepUpCallback(cfg: WebConfig, jar: CookieReader, tx: OAuthTx, code: string) {
+  const back = (outcome: string) => stepUpBack(cfg, outcome, true);
+  const session = readSession(cfg, jar);
+  let tokens: TokenSet;
+  try {
+    tokens = await exchangeCode(cfg, code, tx.verifier);
+  } catch (err) {
+    if (err instanceof OAuthError) return back(err.code);
+    throw err;
+  }
+  let claims;
+  try {
+    claims = accessClaims(cfg, tokens.accessToken);
+  } catch (err) {
+    if (tokens.refreshToken) await revoke(cfg, tokens.refreshToken);
+    if (err instanceof OAuthError) return back(err.code);
+    throw err;
+  }
+  const refused = stepUpRefusal(claims, session?.sub ?? null, tx.t);
+  if (refused) {
+    if (tokens.refreshToken) await revoke(cfg, tokens.refreshToken);
+    return back(refused);
+  }
+  const res = back("ok");
+  return withCookies(res, [
+    stepUpCookie(cfg, {
+      at: tokens.accessToken,
+      atExp: claims.exp,
+      rt: tokens.refreshToken,
+      sub: claims.sub,
+      iss: claims.iss,
+      authTime: claims.authTime!,
+    }),
+  ]);
 }
 
 function emailOf(cfg: Parameters<typeof idTokenEmail>[0], idToken: string | null, sub: string): { em?: string } {

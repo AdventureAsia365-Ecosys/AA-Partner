@@ -279,3 +279,34 @@ def record_sign_in(ctx: TenantContext) -> dict[str, Any]:
     """Design §4.9 "sign-ins": the web calls this once when a session opens an agency (picked or switched)."""
     ctx.audit("sign_in", "allowed", "member", str(ctx.member_id))
     return {"recorded": True}
+
+
+# AA-1276: what a Settings > Your password attempt ended with (web/lib/passwordChange.ts PasswordAuditOutcome): the
+# refusals are the audit reason of a ``denied`` row.
+PASSWORD_REFUSALS = (
+    "wrong_password",
+    "password_rejected",
+    "password_common",
+    "try_later",
+    "confirm_again",
+    "unavailable",
+)
+PASSWORD_OUTCOMES = frozenset({"changed", *PASSWORD_REFUSALS})
+
+
+def record_password_change(ctx: TenantContext, outcome: str) -> dict[str, Any]:
+    """AA-1276: the web records each attempt of a member to change their own password (Cognito ChangePassword after
+    a step-up sign-in, root ADR 0006f): ``password_change`` on the member, ``allowed`` when changed, else ``denied``
+    with the outcome as the reason. Only the member's own row: a member can add rows about themselves only, like
+    ``sign_in``; the web calls it server side (no browser route)."""
+    if outcome not in PASSWORD_OUTCOMES:
+        raise Invalid("invalid_outcome")
+    changed = outcome == "changed"
+    ctx.audit(
+        "password_change",
+        "allowed" if changed else "denied",
+        "member",
+        str(ctx.member_id),
+        reason=None if changed else outcome,
+    )
+    return {"recorded": True}

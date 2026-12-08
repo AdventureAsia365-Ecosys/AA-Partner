@@ -6,11 +6,13 @@ Route                                           What                            
 ``GET  /audit/events``                          the agency's audit, newest first, filtered, paged  owner
 ``GET  /audit/events/export?format=csv|jsonl``  the same rows as a file (at most 50,000)           owner
 ``POST /audit/sign-in``                         records that the caller opened this agency         every role
+``POST /audit/password-change``                 records the caller's own password change attempt   every role
 ==============================================  =================================================  ================
 
 A non-owner reading the log gets 403 ``role_forbidden`` from the permission matrix (``tenant_tx(action=)``, AA-939;
 ``audit_log.require_owner`` checks again with ``owner_only``) and leaves a ``denied`` event. The web calls
-``sign-in`` from its ``/auth/agency`` route each time a session picks an agency (design §4.9 "sign-ins").
+``sign-in`` from its ``/auth/agency`` route each time a session picks an agency (design §4.9 "sign-ins"), and
+``password-change`` from ``/auth/password/change`` after each Settings > Your password attempt (AA-1276).
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import Depends, Query, Request, Response
+from pydantic import BaseModel, ConfigDict
 
 from app import audit_log
 from app.auth.identity_config import AGENCY
@@ -103,3 +106,31 @@ async def record_sign_in(request: Request, caller: CallerDep, tenant_id: TenantD
     pool = await request_pool(request)
     async with tenant_tx(pool, caller, tenant_id, action=Action.SESSION_VIEW, lapsed_ok=True) as ctx:
         return audit_log.record_sign_in(ctx)
+
+
+class PasswordChangeEvent(BaseModel):
+    """AA-1276: the outcome code of one password change attempt (never a password)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    outcome: Literal[
+        "changed",
+        "wrong_password",
+        "password_rejected",
+        "password_common",
+        "try_later",
+        "confirm_again",
+        "unavailable",
+    ]
+
+
+@router.post("/audit/password-change")
+async def record_password_change(
+    request: Request, caller: CallerDep, tenant_id: TenantDep, body: PasswordChangeEvent
+) -> dict[str, Any]:
+    pool = await request_pool(request)
+    # Exempt from a lapsed plan (app.plan_lapse.EXEMPT_ROUTES), like ``sign-in``: the web's /auth/password/* routes are
+    # not CRM pages and stay open on a lapsed plan (changing one's own password is security upkeep), so the attempt
+    # must still leave its access-log row.
+    async with tenant_tx(pool, caller, tenant_id, action=Action.SESSION_VIEW, lapsed_ok=True) as ctx:
+        return audit_log.record_password_change(ctx, body.outcome)

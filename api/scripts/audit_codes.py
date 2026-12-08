@@ -40,6 +40,7 @@ AI_REF = "ai:"
 # Closed sets a ``reason=`` is checked against before it is written: (module, constant, prefix the audit adds, part).
 # ``part``: "members" (a tuple / set, or a dict's keys) or "values" (a dict of tuples, flattened).
 REASON_SETS: tuple[tuple[str, str, str, str], ...] = (
+    ("app.audit_log", "PASSWORD_REFUSALS", "", "members"),  # AA-1276: a refused own password change
     ("app.booking.extra_nights", "CLOSE_REASONS", "", "members"),  # extra nights request closed
     ("app.cis.addons", "REASONS", "cis_", "members"),  # routers/addons.py: f"cis_{refused.reason}"
     ("app.cis.tripplanner", "REASONS", "cis_", "members"),  # routers/tripplanner_module.py: f"cis_{exc.reason}"

@@ -17,6 +17,7 @@ export type Outcome = (typeof OUTCOMES)[number];
 /** Actions the filter offers (every code the API writes today, design §4.9); unknown codes still display. */
 export const ACTIONS = [
   "sign_in",
+  "password_change",
   "view",
   "list_view",
   "reveal",

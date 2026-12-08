@@ -23,6 +23,12 @@ export interface OAuthClient {
 }
 
 export const SCOPES = "openid email profile";
+/**
+ * AA-1276 (root ADR 0006f): the Cognito self-service scope. Only the "Your password" step-up sign-in asks for it
+ * (authorizeUrl `stepUp`); the everyday session never holds it (the callback refuses an everyday token that carries
+ * it, and a step-up token that does not).
+ */
+export const SELF_SERVICE_SCOPE = "aws.cognito.signin.user.admin";
 const TOKEN_TIMEOUT_MS = 10_000;
 
 export type Fetch = typeof fetch;
@@ -42,6 +48,10 @@ export interface AccessClaims {
   exp: number;
   /** cognito:groups (strings only). Shown by the staff console; the API decides on its own copy of the token. */
   groups: string[];
+  /** AA-1276: the token's `scope` claim split on spaces (empty when absent). */
+  scopes: string[];
+  /** AA-1276: `auth_time` (epoch seconds of the sign-in that produced the token), or null when absent. */
+  authTime: number | null;
 }
 
 export class OAuthError extends Error {
@@ -65,21 +75,27 @@ export function callbackUrl(cfg: OAuthClient): string {
   return `${cfg.publicOrigin}${cfg.callbackPath ?? "/auth/callback"}`;
 }
 
+/**
+ * The managed-login authorize URL. `stepUp` (AA-1276, root ADR 0006f) asks for the self-service scope as well and for
+ * a fresh sign-in (`prompt=login`: password and authenticator code again, even with a live managed-login session).
+ * `prompt=login` is only a request to Cognito: the callback also checks the token's `auth_time`.
+ */
 export function authorizeUrl(
   cfg: OAuthClient,
-  p: { state: string; verifier: string; nonce: string; lang: "en" | "vi" },
+  p: { state: string; verifier: string; nonce: string; lang: "en" | "vi"; stepUp?: boolean },
 ): string {
   const q = new URLSearchParams({
     response_type: "code",
     client_id: cfg.cognitoClientId,
     redirect_uri: callbackUrl(cfg),
-    scope: SCOPES,
+    scope: p.stepUp ? `${SCOPES} ${SELF_SERVICE_SCOPE}` : SCOPES,
     state: p.state,
     nonce: p.nonce,
     code_challenge: pkceChallenge(p.verifier),
     code_challenge_method: "S256",
     lang: p.lang,
   });
+  if (p.stepUp) q.set("prompt", "login");
   return `${cfg.cognitoDomain}/oauth2/authorize?${q.toString()}`;
 }
 
@@ -174,9 +190,18 @@ export function accessClaims(cfg: OAuthClient, token: string): AccessClaims {
   if (typeof sub !== "string" || typeof iss !== "string" || typeof exp !== "number") {
     throw new OAuthError("token_malformed");
   }
+  return { sub, iss, clientId, exp, ...optionalClaims(payload) };
+}
+
+/** The claims a token may lack: groups, the AA-1276 scope list and auth_time (empty / null when absent). */
+function optionalClaims(payload: Record<string, unknown>): Pick<AccessClaims, "groups" | "scopes" | "authTime"> {
   const raw = payload["cognito:groups"];
   const groups = Array.isArray(raw) ? raw.filter((g): g is string => typeof g === "string") : [];
-  return { sub, iss, clientId, exp, groups };
+  const scope = payload.scope;
+  const scopes = typeof scope === "string" ? scope.split(" ").filter(Boolean) : [];
+  const at = payload.auth_time;
+  const authTime = typeof at === "number" && Number.isFinite(at) ? at : null;
+  return { groups, scopes, authTime };
 }
 
 const MAX_EMAIL = 254;
