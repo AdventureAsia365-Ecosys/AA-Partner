@@ -12,7 +12,7 @@
 import { useMemo, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Globe2, Search, X } from "lucide-react";
-import { Button, EmptyState, ErrorState, K, alpha, sans, useLang, useT, useToast } from "@/app/_kit";
+import { Button, EmptyState, ErrorState, K, sans, useLang, useT, useToast } from "@/app/_kit";
 import { fmtCount } from "@/lib/studio/format";
 import { MARKET_MESSAGES } from "./marketplace.messages";
 import { MY_VERSIONS_KEY } from "@/app/_kit/local/studio/useShellData";
@@ -199,7 +199,7 @@ export function CatalogBrowse({ externalSearch = "", meter }: { externalSearch?:
         <div data-testid="marketplace-bulk-bar" style={{
           display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", padding: "10px 14px",
           background: K.card, border: `1px solid ${K.accentSoft}`, borderRadius: 10,
-          position: "sticky", top: 8, zIndex: 5, boxShadow: `0 4px 14px ${alpha(K.ink, 12)}`,
+          position: "sticky", top: 8, zIndex: 5, boxShadow: K.elev2, // AA-1391: a sticky bar, elevation level 2
         }}>
           <span style={{ fontSize: 13, fontWeight: 600, color: K.accentDeep }}>
             {t("selected", checked.size)}{bulkIds.length < checked.size ? t("alreadyWriting", checked.size - bulkIds.length) : ""}

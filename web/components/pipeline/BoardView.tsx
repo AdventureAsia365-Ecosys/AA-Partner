@@ -7,6 +7,8 @@
 // the API's Undo routes); each column's menu moves its trips at once (dry run -> preview count -> confirm); cards show
 // who the trip waits on, a quiet flag after the agency's quiet days (setting) and the Stage 2 percentage on Inquiry / Qualifying; the Closed group
 // (completed / lost / cancelled) sits under the board.
+// AA-1391 (visual refresh v2): the trip cards and the closed cards lift off their column with the kit elevation level 1
+// (K.elev1); the column menu is a popover, level 2 (K.elev2).
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Badge, K, ListButton } from "@/app/_kit";
@@ -266,7 +268,7 @@ function ColumnMenu({ lang, stage, targets, onPick }: { lang: Lang; stage: Board
       <summary aria-label={t(lang, "pipeline.bulkMenu")} title={t(lang, "pipeline.bulkMenu")} style={{ listStyle: "none", cursor: "pointer", color: K.muted, fontSize: 14, padding: "0 4px", lineHeight: 1 }}>
         ⋯
       </summary>
-      <div role="menu" style={{ position: "absolute", right: 0, top: "100%", zIndex: 10, background: K.card, border: `1px solid ${K.line}`, borderRadius: 8, padding: 4, display: "grid", minWidth: 180, boxShadow: K.shadowMd }}>
+      <div role="menu" style={{ position: "absolute", right: 0, top: "100%", zIndex: 10, background: K.card, border: `1px solid ${K.line}`, borderRadius: 8, padding: 4, display: "grid", minWidth: 180, boxShadow: K.elev2 }}>
         {targets.map((to) => (
           <ListButton
             key={to}
@@ -310,7 +312,7 @@ function ClosedGroup({ closed, lang, locale }: { closed: NonNullable<Board["clos
 function ClosedTripCard({ card, lang, locale }: { card: ClosedCard; lang: Lang; locale: DateLocale }) {
   const when = whenLabel(card, locale);
   return (
-    <a href={`/pipeline/${card.trip_id}`} data-testid="closed-card" data-stage={card.stage} style={{ display: "grid", gap: 4, background: K.card, border: `1px solid ${K.line}`, borderRadius: 8, padding: "8px 10px", textDecoration: "none", color: K.ink }}>
+    <a href={`/pipeline/${card.trip_id}`} data-testid="closed-card" data-stage={card.stage} style={{ display: "grid", gap: 4, background: K.card, border: `1px solid ${K.line}`, borderRadius: 8, boxShadow: K.elev1, padding: "8px 10px", textDecoration: "none", color: K.ink }}>
       <strong style={{ fontSize: 13, fontWeight: 600, overflowWrap: "anywhere" }}>{card.title}</strong>
       <span style={{ fontSize: 12, color: K.body }}>{[partyLabel(card), when].filter(Boolean).join(" · ")}</span>
       <span>
@@ -354,7 +356,7 @@ function TripCard({ card, lang, locale, now, gate, missing = [], onDrag }: { car
       data-trip-id={card.trip_id}
       data-waiting={card.waiting_on}
       data-quiet={quiet !== null ? "true" : undefined}
-      style={{ display: "grid", gap: 4, background: K.card, border: `1px solid ${K.line}`, borderRadius: 8, padding: "9px 10px", textDecoration: "none", color: K.ink, cursor: "grab" }}
+      style={{ display: "grid", gap: 4, background: K.card, border: `1px solid ${K.line}`, borderRadius: 8, boxShadow: K.elev1, padding: "9px 10px", textDecoration: "none", color: K.ink, cursor: "grab" }}
     >
       <strong style={{ fontSize: 13.5, fontWeight: 600, overflowWrap: "anywhere" }}>{card.title}</strong>
       <span style={{ fontSize: 12.5, color: K.body, overflowWrap: "anywhere" }} data-testid="trip-card-party">

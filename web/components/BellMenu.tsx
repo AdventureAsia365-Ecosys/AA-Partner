@@ -27,7 +27,7 @@ function panelStyle(placement: Placement): CSSProperties {
     placement.mode === "screen"
       ? { position: "fixed", top: placement.top, left: placement.left, right: placement.right }
       : { position: "absolute", right: 0, top: 40, width: `min(${BELL_PANEL_WIDTH}px, calc(100vw - ${2 * BELL_PANEL_MARGIN}px))` };
-  return { ...box, zIndex: 30, maxHeight: 420, overflowY: "auto", display: "grid", gap: 6, padding: 10, borderRadius: 10, border: `1px solid ${K.line}`, background: K.card, boxShadow: K.shadowMd };
+  return { ...box, zIndex: 30, maxHeight: 420, overflowY: "auto", display: "grid", gap: 6, padding: 10, borderRadius: 10, border: `1px solid ${K.line}`, background: K.card, boxShadow: K.elev2 };
 }
 
 export function BellMenu({ dict }: { dict: Record<MessageKey, string> }) {
