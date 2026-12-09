@@ -167,14 +167,20 @@ export function decideLanding(input: {
     const t = targetIn(entry, next, remembered);
     return t ? { kind: "open", entry, area: t.area, path: t.path } : { kind: "choose" };
   };
-  const remembered = input.last && !isStudioDeepLink(next) ? input.last : null;
-  const last = remembered ? candidates.find((a) => a.tenantId === remembered.tenantId) : undefined;
-  if (last && remembered) return open(last, remembered.area);
+  const last = rememberedIn(candidates, input.last, next);
+  if (last) return open(last.entry, last.area);
   if (candidates.length === 1) return open(candidates[0], null);
   // Rule 3 only for the plain entry: a deep link (a studio page of some agency) asks which agency once instead.
   const crm = candidates.filter((a) => areasOf(a).includes("crm"));
   if (!next && crm.length === 1) return open(crm[0], null);
   return candidates.length === 0 ? nothingFor(input, next) : { kind: "choose" };
+}
+
+/** Rule 1: the remembered place when it is among the candidates, never for a studio page of one agency. */
+function rememberedIn(candidates: readonly AgencyEntry[], last: LastPlace | null, next: string | null): { entry: AgencyEntry; area: Area } | null {
+  if (!last || isStudioDeepLink(next)) return null;
+  const entry = candidates.find((a) => a.tenantId === last.tenantId);
+  return entry ? { entry, area: last.area } : null;
 }
 
 /** No agency has the asked page's area: a deep link falls back to the plain entry; else there is no agency. */

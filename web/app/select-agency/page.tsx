@@ -38,11 +38,7 @@ export default async function SelectAgencyPage({
   if (!accessValid(session)) redirect(`/auth/refresh?next=${encodeURIComponent(self)}`);
   const view = await loadAgencies(cfg, session);
   if (!view.crm.ok && view.agencies.length === 0) return <ApiError status={view.crm.status} retried={params._rf === "1"} self={self} lang={lang} />;
-  const { area, open, rows, widened } = chooserRows(view.agencies, next);
-  // No agency has the asked page's area: the one entry with no page asked for (a locked agency keeps its notice here).
-  if (widened && params.locked !== "1") redirect(START_PATH);
-  const asked = widened ? null : next;
-  if (open.length === 1 && !params.manual) redirect(asked ? start : START_PATH);
+  const { area, open, rows, asked } = chooserFor(view.agencies, next, params, start);
   if (rows.length === 0) {
     // AA-1261: no agency of either kind. No redirect to the studio any more (the one entry decided already).
     return (
@@ -66,6 +62,17 @@ export default async function SelectAgencyPage({
       </div>
     </CenteredCard>
   );
+}
+
+/** The rows to show (lib/landing.ts chooserRows), or a redirect to the one entry: one agency and no ?manual, or no
+ *  agency has the asked page's area (a studio-only person following a CRM link; a locked agency keeps its notice here,
+ *  with the widened list). `asked`: the page the picks go to (none once widened). */
+function chooserFor(agencies: readonly AgencyEntry[], next: string | null, params: { manual?: string; locked?: string }, start: string) {
+  const { area, open, rows, widened } = chooserRows(agencies, next);
+  if (widened && params.locked !== "1") redirect(START_PATH);
+  const asked = widened ? null : next;
+  if (open.length === 1 && !params.manual) redirect(asked ? start : START_PATH);
+  return { area, open, rows, asked };
 }
 
 /** The page asked for (or none), this chooser's own address, and the one entry for it. */
