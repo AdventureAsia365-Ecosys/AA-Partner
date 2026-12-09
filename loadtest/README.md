@@ -8,7 +8,7 @@ SLO** (`docs/operations/slo.md`). Only the orchestrating agent or the tech lead 
 |---|---|
 | `crm_load.js` | the k6 script: scenario `calm` (48 agencies, round robin, constant rate, the SLO thresholds) and `noisy` (the first two agencies, alternating, from minute 2 to one minute before the end; `--noisy-agencies 1` for a single one) |
 | `crm_loadtest.py` | the runner: pre-checks, starts k6, re-checks the guards every 30 s, stops k6 on any abort condition |
-| `get_token.py` | signs the load-test identity in (password + authenticator) and writes its access token to a 0600 file |
+| `get_token.py` | signs the load-test identity in (password + authenticator) and writes its access token to a 0600 file; `--identity studio` signs in the E2E Content studio user instead, for the root load test of CIS and TripPlanner (root `docs/ops/runbooks/load-test-cis-tp.md`) |
 
 ## Why it is safe on the shared database
 
