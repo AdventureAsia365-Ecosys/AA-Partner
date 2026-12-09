@@ -10,7 +10,7 @@ import Link from "next/link";
 import { AccessCard, linkStyle, SupportContact } from "../AccessCard";
 import { SignedInAs } from "../SignedInAs";
 import { SignOutButton } from "../SignOutButton";
-import { BRAND } from "@/app/_kit/core/brand";
+import { K } from "@/app/_kit/core/tokens";
 import { translator } from "@/app/_kit";
 import { fetchMemberships } from "@/lib/crmApi";
 import { CRM_HOME_PATH } from "@/lib/nav";
@@ -35,11 +35,11 @@ export default async function NoAccessPage({ searchParams }: { searchParams: Pro
   return (
     <AccessCard title={unavailable ? t("unavailableTitle") : t("noAccessTitle")} testId="portal-no-access">
       <SignedInAs />
-      <p style={{ margin: 0, fontSize: 13.5, color: BRAND.muted }}>
+      <p style={{ margin: 0, fontSize: 13.5, color: K.muted }}>
         {unavailable ? t("unavailableBody") : t("noAccessBody")}
       </p>
       {crm && (
-        <p style={{ margin: 0, fontSize: 13.5, color: BRAND.ink }} data-testid="portal-no-access-crm">
+        <p style={{ margin: 0, fontSize: 13.5, color: K.ink }} data-testid="portal-no-access-crm">
           {t("crmReady")}
         </p>
       )}

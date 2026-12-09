@@ -42,7 +42,8 @@ describe("AA-1201 kit scale rules", () => {
     const base = async (f: string): Promise<Cfg> => ({ rules: { R: [2], ...(f === "app/b.tsx" ? { M: [0] } : { M: [2] }) } });
     expect(await newRules(supp, head, base)).toEqual(["M", "N"]);
     const baseOnForA = async (f: string): Promise<Cfg> => ({ rules: f === "app/a.tsx" ? { N: [2], R: [2] } : {} });
-    expect(await newRules(supp, head, baseOnForA)).toEqual(["M"]);
+    // AA-1228: N ran at the base for a.tsx only, so it is new for b.tsx alone (rule@file), not as a whole.
+    expect(await newRules(supp, head, baseOnForA)).toEqual(["M", "N@app/b.tsx"]);
     expect(await newRules(supp, async () => ({ rules: { N: [0] } }), async () => ({ rules: {} }))).toEqual([]);
   });
 });

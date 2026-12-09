@@ -7,7 +7,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { config } from "@/lib/config";
 import { memberships, partnerSession, safeStudioNext } from "@/lib/studio/tenantSession";
-import { BRAND } from "@/app/_kit/core/brand";
+import { K } from "@/app/_kit/core/tokens";
 import { CRM_HOME_PATH } from "@/lib/nav";
 import { Button, translator } from "@/app/_kit";
 import { serverContext } from "@/lib/serverContext";
@@ -37,12 +37,12 @@ export default async function SelectTenantPage({ searchParams }: { searchParams:
     <AccessCard title={t("chooseTitle")} testId="portal-select-tenant">
       <SignedInAs />
       {params.error && (
-        <p role="alert" style={{ margin: 0, fontSize: 13.5, color: BRAND.danger }}>
+        <p role="alert" style={{ margin: 0, fontSize: 13.5, color: K.danger }}>
           {t("chooseError")}
         </p>
       )}
       {list === null ? (
-        <p role="alert" style={{ margin: 0, fontSize: 13.5, color: BRAND.danger }}>
+        <p role="alert" style={{ margin: 0, fontSize: 13.5, color: K.danger }}>
           {t("unreachable")}
         </p>
       ) : (
@@ -51,11 +51,11 @@ export default async function SelectTenantPage({ searchParams }: { searchParams:
             <li
               key={m.tenant_id}
               data-testid="studio-option"
-              style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 12px", border: `1px solid ${BRAND.line}`, borderRadius: 8 }}
+              style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 12px", border: `1px solid ${K.line}`, borderRadius: 8 }}
             >
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 600, color: BRAND.ink, overflowWrap: "anywhere" }}>{m.tenant_name}</div>
-                <div style={{ fontSize: 12, color: BRAND.muted }}>{(() => { const k = roleKey(m.content_studio_role); return k ? t(k) : m.content_studio_role; })()}</div>
+                <div style={{ fontWeight: 600, color: K.ink, overflowWrap: "anywhere" }}>{m.tenant_name}</div>
+                <div style={{ fontSize: 12, color: K.muted }}>{(() => { const k = roleKey(m.content_studio_role); return k ? t(k) : m.content_studio_role; })()}</div>
               </div>
               <form method="post" action="/api/auth/tenant-select">
                 <input type="hidden" name="tenant_id" value={m.tenant_id} />

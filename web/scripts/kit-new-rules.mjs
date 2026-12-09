@@ -7,9 +7,13 @@
 // that already ran at the base still only shrinks.
 //
 // A rule is new when, for every file the head suppressions file lists it under, it is on at the head and off at the
-// base. The base config is rebuilt from git (eslint.config.mjs + the kit core folder at <base-sha>) in a scratch folder
-// inside node_modules/.cache, so its package imports resolve from this app's node_modules; ESLint computes both configs
-// per file (calculateConfigForFile). Prints the comma-separated rule list (empty line when none).
+// base: it is printed by name. AA-1228 (lint scope widened to new paths, same as the CIS original): when the rule is
+// new only for some of those files (a rule that already ran on the pages, switched on for the shell), each such file
+// is printed as `<rule>@<file>`, so check-kit-copy.mjs lets that file's entries for that rule start their baseline
+// once, and the rule's other entries still only shrink. The base config is rebuilt from git (eslint.config.mjs + the
+// kit core folder at <base-sha>) in a scratch folder inside node_modules/.cache, so its package imports resolve from
+// this app's node_modules; ESLint computes both configs per file (calculateConfigForFile). Prints the comma-separated
+// list (empty line when none).
 // Fails closed: any error exits 2 and prints nothing on stdout, and the caller passes no --new-rules.
 //
 // Run from web/:   node scripts/kit-new-rules.mjs <base-sha> [eslint-suppressions.json]
@@ -44,16 +48,15 @@ async function switchedOn(rule, file, headCfg, baseCfg) {
   return Boolean(head) && on(head) && !(base && on(base));
 }
 
-/** Rules switched on at the head and off at the base for every file that lists them in `supp` ({file: {rule: …}}).
- *  (Split in three small functions for the code-health complexity limit; same result as the CIS original.) */
+/** What this change switches on, from `supp` ({file: {rule: …}}): a rule on at the head and off at the base for every
+ *  file that lists it, by name; else `<rule>@<file>` for each file where it is (AA-1228: a rule's scope widened). */
 export async function newRules(supp, headCfg, baseCfg) {
   const out = [];
   for (const [rule, files] of Object.entries(filesByRule(supp))) {
-    let fresh = true;
-    for (const file of files) {
-      if (!(await switchedOn(rule, file, headCfg, baseCfg))) { fresh = false; break; }
-    }
-    if (fresh) out.push(rule);
+    const fresh = [];
+    for (const file of files) if (await switchedOn(rule, file, headCfg, baseCfg)) fresh.push(file);
+    if (fresh.length === files.length) out.push(rule);
+    else out.push(...fresh.map((file) => `${rule}@${file}`));
   }
   return out.sort();
 }

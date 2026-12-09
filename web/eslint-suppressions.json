@@ -53,6 +53,9 @@
     "aa-kit/no-raw-font-size": {
       "count": 6
     },
+    "aa-kit/no-raw-form-control": {
+      "count": 1
+    },
     "aa-kit/no-raw-spacing": {
       "count": 12
     }
@@ -402,6 +405,9 @@
     "aa-kit/no-raw-font-size": {
       "count": 9
     },
+    "aa-kit/no-raw-form-control": {
+      "count": 3
+    },
     "aa-kit/no-raw-spacing": {
       "count": 7
     }
@@ -434,6 +440,9 @@
     "aa-kit/no-raw-font-size": {
       "count": 26
     },
+    "aa-kit/no-raw-form-control": {
+      "count": 1
+    },
     "aa-kit/no-raw-spacing": {
       "count": 57
     }
@@ -449,6 +458,9 @@
   "app/(studio)/portal/_components/BrandFacts.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 8
+    },
+    "aa-kit/no-raw-form-control": {
+      "count": 7
     },
     "aa-kit/no-raw-spacing": {
       "count": 13
@@ -473,6 +485,9 @@
   "app/(studio)/portal/_components/CatalogDrawer.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 13
+    },
+    "aa-kit/no-raw-form-control": {
+      "count": 2
     },
     "aa-kit/no-raw-spacing": {
       "count": 28
@@ -521,6 +536,9 @@
   "app/(studio)/portal/_components/FacebookConnect.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 7
+    },
+    "aa-kit/no-raw-form-control": {
+      "count": 2
     },
     "aa-kit/no-raw-spacing": {
       "count": 24
@@ -618,6 +636,9 @@
     "aa-kit/no-raw-font-size": {
       "count": 4
     },
+    "aa-kit/no-raw-form-control": {
+      "count": 1
+    },
     "aa-kit/no-raw-spacing": {
       "count": 8
     }
@@ -625,6 +646,9 @@
   "app/(studio)/portal/_components/ReviewList.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 9
+    },
+    "aa-kit/no-raw-form-control": {
+      "count": 8
     },
     "aa-kit/no-raw-spacing": {
       "count": 13
@@ -700,6 +724,9 @@
     "aa-kit/no-raw-font-size": {
       "count": 8
     },
+    "aa-kit/no-raw-form-control": {
+      "count": 3
+    },
     "aa-kit/no-raw-spacing": {
       "count": 20
     }
@@ -721,6 +748,9 @@
     "aa-kit/no-raw-font-size": {
       "count": 4
     },
+    "aa-kit/no-raw-form-control": {
+      "count": 6
+    },
     "aa-kit/no-raw-spacing": {
       "count": 8
     }
@@ -741,6 +771,9 @@
   "app/(studio)/portal/_components/marketplace/TourCard.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 10
+    },
+    "aa-kit/no-raw-form-control": {
+      "count": 1
     },
     "aa-kit/no-raw-spacing": {
       "count": 16
@@ -845,6 +878,9 @@
   "app/_kit/local/studio/PortalCommandPalette.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 8
+    },
+    "aa-kit/no-raw-form-control": {
+      "count": 1
     },
     "aa-kit/no-raw-spacing": {
       "count": 13
@@ -1101,6 +1137,9 @@
     "aa-kit/no-raw-font-size": {
       "count": 4
     },
+    "aa-kit/no-raw-form-control": {
+      "count": 1
+    },
     "aa-kit/no-raw-spacing": {
       "count": 2
     }
@@ -1108,6 +1147,9 @@
   "components/LocaleSwitch.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 2
+    },
+    "aa-kit/no-raw-form-control": {
+      "count": 1
     },
     "aa-kit/no-raw-spacing": {
       "count": 2
@@ -1223,6 +1265,9 @@
     "aa-kit/no-raw-font-size": {
       "count": 12
     },
+    "aa-kit/no-raw-form-control": {
+      "count": 1
+    },
     "aa-kit/no-raw-spacing": {
       "count": 12
     }
@@ -1287,6 +1332,9 @@
     "aa-kit/no-raw-font-size": {
       "count": 23
     },
+    "aa-kit/no-raw-form-control": {
+      "count": 7
+    },
     "aa-kit/no-raw-spacing": {
       "count": 28
     }
@@ -1294,6 +1342,9 @@
   "components/clients/DocumentsPanel.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 12
+    },
+    "aa-kit/no-raw-form-control": {
+      "count": 4
     },
     "aa-kit/no-raw-spacing": {
       "count": 12
@@ -1303,6 +1354,9 @@
     "aa-kit/no-raw-font-size": {
       "count": 2
     },
+    "aa-kit/no-raw-form-control": {
+      "count": 3
+    },
     "aa-kit/no-raw-spacing": {
       "count": 3
     }
@@ -1311,6 +1365,9 @@
     "aa-kit/no-raw-font-size": {
       "count": 4
     },
+    "aa-kit/no-raw-form-control": {
+      "count": 3
+    },
     "aa-kit/no-raw-spacing": {
       "count": 9
     }
@@ -1318,6 +1375,9 @@
   "components/clients/RevealField.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 6
+    },
+    "aa-kit/no-raw-form-control": {
+      "count": 1
     },
     "aa-kit/no-raw-spacing": {
       "count": 2
@@ -1423,6 +1483,9 @@
     "aa-kit/no-raw-font-size": {
       "count": 15
     },
+    "aa-kit/no-raw-form-control": {
+      "count": 15
+    },
     "aa-kit/no-raw-spacing": {
       "count": 21
     }
@@ -1430,6 +1493,9 @@
   "components/intake/PlanningForm.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 13
+    },
+    "aa-kit/no-raw-form-control": {
+      "count": 4
     },
     "aa-kit/no-raw-spacing": {
       "count": 15
@@ -1503,6 +1569,9 @@
     "aa-kit/no-raw-font-size": {
       "count": 5
     },
+    "aa-kit/no-raw-form-control": {
+      "count": 7
+    },
     "aa-kit/no-raw-spacing": {
       "count": 6
     }
@@ -1516,6 +1585,9 @@
     "aa-kit/no-raw-font-size": {
       "count": 4
     },
+    "aa-kit/no-raw-form-control": {
+      "count": 2
+    },
     "aa-kit/no-raw-spacing": {
       "count": 6
     }
@@ -1523,6 +1595,9 @@
   "components/ledger/LinesPanel.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 31
+    },
+    "aa-kit/no-raw-form-control": {
+      "count": 9
     },
     "aa-kit/no-raw-spacing": {
       "count": 37
@@ -1532,6 +1607,9 @@
     "aa-kit/no-raw-font-size": {
       "count": 16
     },
+    "aa-kit/no-raw-form-control": {
+      "count": 6
+    },
     "aa-kit/no-raw-spacing": {
       "count": 19
     }
@@ -1540,6 +1618,9 @@
     "aa-kit/no-raw-font-size": {
       "count": 11
     },
+    "aa-kit/no-raw-form-control": {
+      "count": 7
+    },
     "aa-kit/no-raw-spacing": {
       "count": 14
     }
@@ -1547,6 +1628,9 @@
   "components/mail/MailImport.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 6
+    },
+    "aa-kit/no-raw-form-control": {
+      "count": 1
     },
     "aa-kit/no-raw-spacing": {
       "count": 14
@@ -1564,6 +1648,9 @@
     "aa-kit/no-raw-font-size": {
       "count": 19
     },
+    "aa-kit/no-raw-form-control": {
+      "count": 4
+    },
     "aa-kit/no-raw-spacing": {
       "count": 15
     }
@@ -1571,6 +1658,9 @@
   "components/mail/MessagesPanel.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 11
+    },
+    "aa-kit/no-raw-form-control": {
+      "count": 3
     },
     "aa-kit/no-raw-spacing": {
       "count": 10
@@ -1580,6 +1670,9 @@
     "aa-kit/no-raw-font-size": {
       "count": 8
     },
+    "aa-kit/no-raw-form-control": {
+      "count": 4
+    },
     "aa-kit/no-raw-spacing": {
       "count": 11
     }
@@ -1587,6 +1680,9 @@
   "components/mail/UnmatchedInbox.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 7
+    },
+    "aa-kit/no-raw-form-control": {
+      "count": 1
     },
     "aa-kit/no-raw-spacing": {
       "count": 9
@@ -1724,6 +1820,9 @@
     "aa-kit/no-raw-font-size": {
       "count": 22
     },
+    "aa-kit/no-raw-form-control": {
+      "count": 13
+    },
     "aa-kit/no-raw-spacing": {
       "count": 31
     }
@@ -1748,6 +1847,9 @@
     "aa-kit/no-raw-font-size": {
       "count": 32
     },
+    "aa-kit/no-raw-form-control": {
+      "count": 4
+    },
     "aa-kit/no-raw-spacing": {
       "count": 20
     }
@@ -1764,6 +1866,9 @@
     "aa-kit/no-raw-font-size": {
       "count": 11
     },
+    "aa-kit/no-raw-form-control": {
+      "count": 1
+    },
     "aa-kit/no-raw-spacing": {
       "count": 9
     }
@@ -1771,6 +1876,9 @@
   "components/pipeline/TripPanel.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 24
+    },
+    "aa-kit/no-raw-form-control": {
+      "count": 7
     },
     "aa-kit/no-raw-spacing": {
       "count": 33
@@ -1820,6 +1928,9 @@
     "aa-kit/no-raw-font-size": {
       "count": 32
     },
+    "aa-kit/no-raw-form-control": {
+      "count": 5
+    },
     "aa-kit/no-raw-spacing": {
       "count": 18
     }
@@ -1827,6 +1938,9 @@
   "components/portal/PortalPerson.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 14
+    },
+    "aa-kit/no-raw-form-control": {
+      "count": 5
     },
     "aa-kit/no-raw-spacing": {
       "count": 19
@@ -1844,6 +1958,9 @@
     "aa-kit/no-raw-font-size": {
       "count": 16
     },
+    "aa-kit/no-raw-form-control": {
+      "count": 4
+    },
     "aa-kit/no-raw-spacing": {
       "count": 14
     }
@@ -1860,6 +1977,9 @@
     "aa-kit/no-raw-font-size": {
       "count": 7
     },
+    "aa-kit/no-raw-form-control": {
+      "count": 1
+    },
     "aa-kit/no-raw-spacing": {
       "count": 10
     }
@@ -1867,6 +1987,9 @@
   "components/proposals/BuilderAaDrawer.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 10
+    },
+    "aa-kit/no-raw-form-control": {
+      "count": 14
     },
     "aa-kit/no-raw-spacing": {
       "count": 13
@@ -1913,6 +2036,9 @@
     "aa-kit/no-raw-font-size": {
       "count": 32
     },
+    "aa-kit/no-raw-form-control": {
+      "count": 18
+    },
     "aa-kit/no-raw-spacing": {
       "count": 56
     }
@@ -1920,6 +2046,9 @@
   "components/proposals/ClientBuilderProposal.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 48
+    },
+    "aa-kit/no-raw-form-control": {
+      "count": 4
     },
     "aa-kit/no-raw-spacing": {
       "count": 34
@@ -1990,6 +2119,9 @@
     "aa-kit/no-raw-font-size": {
       "count": 14
     },
+    "aa-kit/no-raw-form-control": {
+      "count": 2
+    },
     "aa-kit/no-raw-spacing": {
       "count": 9
     }
@@ -1997,6 +2129,9 @@
   "components/proposals/ProposalPanel.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 25
+    },
+    "aa-kit/no-raw-form-control": {
+      "count": 6
     },
     "aa-kit/no-raw-spacing": {
       "count": 32
@@ -2022,6 +2157,9 @@
     "aa-kit/no-raw-font-size": {
       "count": 7
     },
+    "aa-kit/no-raw-form-control": {
+      "count": 2
+    },
     "aa-kit/no-raw-spacing": {
       "count": 6
     }
@@ -2030,6 +2168,9 @@
     "aa-kit/no-raw-font-size": {
       "count": 20
     },
+    "aa-kit/no-raw-form-control": {
+      "count": 3
+    },
     "aa-kit/no-raw-spacing": {
       "count": 23
     }
@@ -2037,6 +2178,9 @@
   "components/proposals/TripAgreementsPanel.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 14
+    },
+    "aa-kit/no-raw-form-control": {
+      "count": 1
     },
     "aa-kit/no-raw-spacing": {
       "count": 9
@@ -2070,6 +2214,9 @@
     "aa-kit/no-raw-font-size": {
       "count": 7
     },
+    "aa-kit/no-raw-form-control": {
+      "count": 1
+    },
     "aa-kit/no-raw-spacing": {
       "count": 12
     }
@@ -2077,6 +2224,9 @@
   "components/settings/AccessLogView.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 8
+    },
+    "aa-kit/no-raw-form-control": {
+      "count": 4
     },
     "aa-kit/no-raw-spacing": {
       "count": 13
@@ -2093,6 +2243,9 @@
   "components/settings/AgreementsView.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 14
+    },
+    "aa-kit/no-raw-form-control": {
+      "count": 3
     },
     "aa-kit/no-raw-spacing": {
       "count": 15
@@ -2126,6 +2279,9 @@
     "aa-kit/no-raw-font-size": {
       "count": 17
     },
+    "aa-kit/no-raw-form-control": {
+      "count": 5
+    },
     "aa-kit/no-raw-spacing": {
       "count": 16
     }
@@ -2150,6 +2306,9 @@
     "aa-kit/no-raw-font-size": {
       "count": 9
     },
+    "aa-kit/no-raw-form-control": {
+      "count": 3
+    },
     "aa-kit/no-raw-spacing": {
       "count": 11
     }
@@ -2157,6 +2316,9 @@
   "components/settings/OffboardingPanel.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 16
+    },
+    "aa-kit/no-raw-form-control": {
+      "count": 1
     },
     "aa-kit/no-raw-spacing": {
       "count": 15
@@ -2181,6 +2343,9 @@
   "components/settings/PlannerPricesForm.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 5
+    },
+    "aa-kit/no-raw-form-control": {
+      "count": 2
     },
     "aa-kit/no-raw-spacing": {
       "count": 4
@@ -2333,6 +2498,9 @@
   "components/team/TeamAdmin.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 10
+    },
+    "aa-kit/no-raw-form-control": {
+      "count": 4
     },
     "aa-kit/no-raw-spacing": {
       "count": 12

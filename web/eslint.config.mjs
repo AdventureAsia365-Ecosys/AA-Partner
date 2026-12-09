@@ -2,7 +2,7 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
-import { LEGACY_MODULES, SCALE_RULES, kitConfig } from "./app/_kit/core/eslint-kit.mjs";
+import { BRAND_RULES, LEGACY_MODULES, SCALE_RULES, STAGED_RULES, brandConfig, kitConfig } from "./app/_kit/core/eslint-kit.mjs";
 
 // AA-994 S2b (root ADR 0016 decision 7) — the CRM web's first ESLint config: the Next rules plus the UI kit
 // conformance rules shipped with the vendored kit core (app/_kit/core/eslint-kit.mjs, byte-identical to AA-CIS-App
@@ -31,6 +31,12 @@ import { LEGACY_MODULES, SCALE_RULES, kitConfig } from "./app/_kit/core/eslint-k
 // existed when they were switched on are frozen in eslint-suppressions.json and only shrink (the codemod slices, kit
 // TYPE / TEXT / SPACE / space()). CI's "Suppressions do not grow" lets a rule this change switches on start its baseline
 // once (scripts/kit-new-rules.mjs).
+// AA-1227 / AA-1228 (S309, S300 UI audit P1-01 / P1-04): every path that renders UI is in the kit lint with every rule.
+// The staged rule 8 `no-raw-form-control` (STAGED_RULES) is on: a raw <input> / <select> / <textarea> is refused in new
+// code (the kit Field + Input, Select, Textarea, Checkbox, Radio, DateField); the 233 existing uses were frozen in
+// eslint-suppressions.json when it was switched on and only shrink (the form codemod slices). Rule 14 `no-brand-object`
+// (BRAND_RULES: no raw BRAND palette; the theme-aware K) is on with no use left, and alone (brandConfig) on lib/ and the
+// root .ts files. app/_kit/local/** (the shell) was already page code here; only the vendored core stays out.
 const STUDIO_LEGACY_MODULES = [
   ...LEGACY_MODULES,
   { path: "app/(studio)/portal/_components/ui", use: "the kit barrel (PageHeader, Button, Badge, DataTable…)" },
@@ -49,8 +55,11 @@ const eslintConfig = defineConfig([
     preset: "inline",
     files: ["app/**/*.{ts,tsx,js,jsx,mjs}", "components/**/*.{ts,tsx,js,jsx,mjs}"],
     ignores: ["app/_kit/core/**"],
-    rules: { "aa-kit/no-legacy-kit": ["error", { modules: STUDIO_LEGACY_MODULES }], ...SCALE_RULES },
+    rules: {
+      "aa-kit/no-legacy-kit": ["error", { modules: STUDIO_LEGACY_MODULES }], ...SCALE_RULES, ...STAGED_RULES, ...BRAND_RULES,
+    },
   }),
+  brandConfig({ files: ["lib/**/*.{ts,tsx,js,jsx,mjs}", "*.ts"] }),
 ]);
 
 export default eslintConfig;
