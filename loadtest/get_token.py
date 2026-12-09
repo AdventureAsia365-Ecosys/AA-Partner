@@ -3,7 +3,7 @@
 loadtest/crm_loadtest.py. Run from a workstation with a session of the Dev account (default profile:
 ``AA_AWS_PROFILE``, else ``aa365-sso``); needs boto3.
 
-    python3 loadtest/get_token.py --out <scratch>/lt-token [--profile aa365-sso] [--env dev]
+    python3 loadtest/get_token.py --out <scratch>/lt-token [--identity lt-agent|studio] [--profile aa365-sso] [--env dev]
 
 Read-only AWS calls plus the sign-in itself: the identity's sign-in material from Secrets Manager
 ``crm/<env>/e2e-test-crm/lt-agent`` (written by AA-CIS-Infra ``tools/identity/crm_dev_identity.py e2e-users``), the
@@ -11,6 +11,11 @@ partner pool and its ``partner-web`` client found by NAME (``aa-partner-<env>``,
 the client secret read from the client, then Cognito ``USER_AUTH`` with the password and the authenticator code (the
 partner pool requires MFA). Nothing is printed but the file name and the token's lifetime: no token, password, code
 or secret ever reaches the terminal. The token lives 30 minutes (identity_partner.tf ``access_minutes``).
+
+``--identity`` (AA-1117, go-live gate GL-12) picks one of the fixed e2e identities of :data:`IDENTITIES`, never a free
+secret name: ``lt-agent`` (default, this CRM load test) or ``studio``, the E2E Content studio user of the root load
+test of CIS and TripPlanner (``tools/ops/loadtest_cis_tp.py``), which exchanges the token for a Content studio
+session of its synthetic tenant.
 """
 
 from __future__ import annotations
@@ -29,6 +34,16 @@ from pathlib import Path
 from typing import Any
 
 REGION = "us-west-1"
+# The e2e identities this helper may sign in, by the suffix of their secret crm/<env>/<suffix> (AA-CIS-Infra
+# tools/identity/crm_e2e_users.json; the studio user is the one root tools/uat/lib/signin.cjs calls "studio").
+IDENTITIES = {"lt-agent": "e2e-test-crm/lt-agent", "studio": "e2e-test-studio/viewer"}
+
+
+def secret_id(identity: str, env: str) -> str:
+    """The Secrets Manager name of a known e2e identity; anything else stops."""
+    if identity not in IDENTITIES:
+        raise SystemExit(f"unknown identity {identity!r} (one of {', '.join(sorted(IDENTITIES))})")
+    return f"crm/{env}/{IDENTITIES[identity]}"
 
 
 def totp(secret_b32: str, at: float | None = None, step: int = 30) -> str:
@@ -109,12 +124,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     # AA-1004 (S305): AA_AWS_PROFILE, else the Identity Center profile aa365-sso (aa365-admin with MFA = fallback).
     p.add_argument("--profile", default=os.environ.get("AA_AWS_PROFILE", "").strip() or "aa365-sso")
     p.add_argument("--env", default="dev", choices=["dev"])
+    p.add_argument("--identity", default="lt-agent", choices=sorted(IDENTITIES))
     args = p.parse_args(sys.argv[1:] if argv is None else argv)
     import boto3  # noqa: PLC0415 — only this tool needs it
 
     session = boto3.Session(profile_name=args.profile, region_name=REGION)
     sm, idp = session.client("secretsmanager"), session.client("cognito-idp")
-    who = json.loads(sm.get_secret_value(SecretId=f"crm/{args.env}/e2e-test-crm/lt-agent")["SecretString"])
+    who = json.loads(sm.get_secret_value(SecretId=secret_id(args.identity, args.env))["SecretString"])
     pool_id = _find(
         idp.get_paginator("list_user_pools").paginate(MaxResults=60),
         "UserPools",
@@ -134,7 +150,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     ]
     token = sign_in(idp, client_id, client_secret, who)
     write_private(Path(args.out), token)
-    print(json.dumps({"token_file": args.out, "valid_minutes": 30}))
+    print(json.dumps({"token_file": args.out, "identity": args.identity, "valid_minutes": 30}))
     return 0
 
 

@@ -658,3 +658,13 @@ def test_token_helper_profile_default() -> None:
     text = (LOADTEST / "get_token.py").read_text(encoding="utf-8")
     assert 'default=os.environ.get("AA_AWS_PROFILE", "").strip() or "aa365-sso"' in text
     assert 'aa365-admin")' not in text
+
+
+def test_token_helper_identities_are_a_fixed_list() -> None:
+    # AA-1117 (GL-12): lt-agent stays the default; studio is the E2E Content studio user; nothing else.
+    assert tok.secret_id("lt-agent", "dev") == "crm/dev/e2e-test-crm/lt-agent"
+    assert tok.secret_id("studio", "dev") == "crm/dev/e2e-test-studio/viewer"
+    with pytest.raises(SystemExit, match="unknown identity"):
+        tok.secret_id("../other", "dev")
+    text = (LOADTEST / "get_token.py").read_text(encoding="utf-8")
+    assert 'p.add_argument("--identity", default="lt-agent", choices=sorted(IDENTITIES))' in text
