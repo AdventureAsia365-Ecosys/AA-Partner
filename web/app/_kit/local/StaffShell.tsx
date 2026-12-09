@@ -4,6 +4,9 @@
 // deployment, the sections the staff member's groups open, language, theme, sign-out of the staff console) over the kit PageFrame. Deliberately not the agency CrmShell:
 // no agency, no agency sidebar, no Content studio link, and its sign-out posts to /staff/auth/sign-out (the agency
 // session on the same host is left alone). Every value comes from the server; the shell holds no state but the theme.
+// S309 UAT (axe color-contrast): the title is brand text, so it takes the kit's text token accentDeep (5.83:1 on the
+// light card, the dark theme's light gold on the dark card), never the accent (#db9628 on white is 2.49:1); the lint
+// rule no-accent-text guards the staff console (eslint.config.mjs).
 
 import { LogOut, Moon, Sun, SunMoon } from "lucide-react";
 import Link from "next/link";
@@ -70,7 +73,7 @@ export function StaffShell({
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-            <span style={{ fontFamily: serif, fontSize: 17, color: K.accent }}>
+            <span style={{ fontFamily: serif, fontSize: 17, color: K.accentDeep }}>
               {dict["staff.title"]}
             </span>
             {envKey && (

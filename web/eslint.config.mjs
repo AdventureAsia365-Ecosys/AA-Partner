@@ -2,7 +2,7 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
-import { BRAND_RULES, LEGACY_MODULES, SCALE_RULES, STAGED_RULES, brandConfig, kitConfig } from "./app/_kit/core/eslint-kit.mjs";
+import { ACCENT_TEXT_RULES, BRAND_RULES, LEGACY_MODULES, SCALE_RULES, STAGED_RULES, brandConfig, kitConfig } from "./app/_kit/core/eslint-kit.mjs";
 
 // AA-994 S2b (root ADR 0016 decision 7) — the CRM web's first ESLint config: the Next rules plus the UI kit
 // conformance rules shipped with the vendored kit core (app/_kit/core/eslint-kit.mjs, byte-identical to AA-CIS-App
@@ -37,6 +37,10 @@ import { BRAND_RULES, LEGACY_MODULES, SCALE_RULES, STAGED_RULES, brandConfig, ki
 // eslint-suppressions.json when it was switched on and only shrink (the form codemod slices). Rule 14 `no-brand-object`
 // (BRAND_RULES: no raw BRAND palette; the theme-aware K) is on with no use left, and alone (brandConfig) on lib/ and the
 // root .ts files. app/_kit/local/** (the shell) was already page code here; only the vendored core stays out.
+// S309 UAT (axe color-contrast on every /staff page): rule 10 `no-accent-text` (ACCENT_TEXT_RULES, brand gold as text is
+// 2.49:1 on white) is on for the AA staff console (its shell and pages), which has no use left. The rest of the app
+// still has uses; switching it on there is a follow-up with its own frozen baseline.
+const STAFF_CONSOLE = ["app/_kit/local/StaffShell.tsx", "app/staff/**/*.{ts,tsx,js,jsx,mjs}"];
 const STUDIO_LEGACY_MODULES = [
   ...LEGACY_MODULES,
   { path: "app/(studio)/portal/_components/ui", use: "the kit barrel (PageHeader, Button, Badge, DataTable…)" },
@@ -60,6 +64,7 @@ const eslintConfig = defineConfig([
     },
   }),
   brandConfig({ files: ["lib/**/*.{ts,tsx,js,jsx,mjs}", "*.ts"] }),
+  { files: STAFF_CONSOLE, rules: { ...ACCENT_TEXT_RULES } },
 ]);
 
 export default eslintConfig;
