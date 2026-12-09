@@ -20,6 +20,7 @@
 // AWS credentials of the read-only mailbox role come from the job.
 import { expect, test, type Page } from "@playwright/test";
 import fs from "node:fs";
+import { copyPattern } from "../helpers/copy";
 import { submitIntake } from "../helpers/intake";
 import { landOnPartner, signIn } from "../helpers/signin";
 
@@ -107,7 +108,7 @@ test.describe("CRM-08 slice 1 on Dev", () => {
     await email.getByTestId("reveal-show-email").getByRole("button").click();
     await expect(page.getByTestId("revealed-email")).toHaveText(PROSPECT.email, { timeout: 10_000 });
     await expect(page.locator('[data-testid="trip-task"][data-kind="reply_inquiry"][data-status="open"]')).toHaveCount(1);
-    await expect(page.getByTestId("trip-tasks")).toContainText(/reply within 2 h/i); // English labels
+    await expect(page.getByTestId("trip-tasks")).toContainText(copyPattern("task.reply_inquiry")); // English labels
     await shot(page, "04-trip");
 
     // A move and its reverse through the workspace buttons (the DB enforces the edges).
