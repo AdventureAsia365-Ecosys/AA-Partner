@@ -222,7 +222,13 @@ def test_only_partner_tokens_bound_to_the_live_sign_in_are_used() -> None:
     step = gate[gate.index("export async function studioGate") :]
     assert "const ref = await partnerRef(session.iss, session.sub);" in step
     assert "if (bound && token && isPartnerToken(token) && !needsRenewal(token))" in step
-    assert 'const chosen = bound ? (request.cookies.get("cis_tenant_id")?.value ?? null) : null;' in step
+    # The studio choice of another sign-in is never sent. AA-1261: without one of this sign-in, the place this person
+    # last worked in (sealed, bound to iss + sub by lib/lastPlace.ts) or the live session's own CRM agency.
+    assert 'const own = bound ? (request.cookies.get("cis_tenant_id")?.value ?? null) : null;' in step
+    chosen = "const chosen = own ?? readLastPlace(cfg, request.cookies, session)?.tenantId ?? session.tid ?? null;"
+    assert chosen in step
+    last = _read("web/lib/lastPlace.ts")
+    assert "s.iss !== person.iss || s.sub !== person.sub" in last
     require = _strip_comments(_read("web/lib/studio/auth-server.ts"))
     require = require[require.index("export async function requireStudio") :]
     assert "if (!token || !isPartnerToken(token) || !bound || needsRenewal(token))" in require

@@ -117,7 +117,7 @@ describe("the other write routes behind the ALB", () => {
     f.set("next", "/");
     const pick = await agencyPost(behindAlb("/auth/agency", { headers: BROWSER_SAME_ORIGIN, cookie: signedIn(null), body: f }));
     expect(pick.status).toBe(303);
-    expect(pick.headers.get("location")).toBe(`${PUBLIC}/`);
+    expect(pick.headers.get("location")).toBe(`${PUBLIC}/home`); // AA-1261: "/" asked = the work page of the agency
     const p = { params: Promise.resolve({ path: ["me"] }) };
     // No POST is on the allow-list yet: past the guard it is the allow-list's 404, not the guard's 403.
     expect((await bffPost(behindAlb("/bff/me", { headers: BROWSER_SAME_ORIGIN, cookie: signedIn() }), p)).status).toBe(404);
