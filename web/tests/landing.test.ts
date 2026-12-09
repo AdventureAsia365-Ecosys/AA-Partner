@@ -18,7 +18,7 @@ import { readSession, sessionCookie } from "@/lib/session";
 import { STUDIO_CHOICE_COOKIES, STUDIO_COOKIES } from "@/lib/studioCookies";
 import { partnerRef } from "@/lib/studio/studioSession";
 import { agencyCount, resetStudioAccessMemo } from "@/lib/studioAccess";
-import { gate, proxy, rememberCrm } from "@/proxy";
+import { gate, proxy, rememberCrm, studioGate } from "@/proxy";
 import { cookieHeader, fakeAccessToken, testConfig } from "./helpers";
 
 const ORIGIN = "https://partner.example.test";
@@ -285,14 +285,47 @@ describe("GET /start (the one entry)", () => {
     expect(readLastPlace(cfg, jar, PERSON)).toEqual({ tenantId: QUILL, area: "studio" });
   });
 
-  it("stale studio cookies of another agency are cleared and the studio's choice names the agency opened", async () => {
+  it("a CRM landing clears studio cookies of another agency and writes no studio choice, even with a studio there", async () => {
     vi.stubGlobal("fetch", backends([crm(PEONY, "Peony Journeys")], [studio(PEONY, "Peony Journeys")]));
     const res = await startGet(request("/start", { cookie: signedIn(null, 1, `cis_tenant_token=t; cis_tenant_id=${QUILL}`) }));
+    expect(res.headers.get("location")).toBe(`${ORIGIN}/home`);
+    const cleared = res.headers.getSetCookie().filter((c) => /Max-Age=0/i.test(c)).map((c) => c.split("=")[0]);
+    expect(cleared.sort()).toEqual([...STUDIO_COOKIES].sort());
+    expect(res.headers.getSetCookie().some((c) => c.startsWith("cis_") && !/Max-Age=0/i.test(c))).toBe(false);
+  });
+
+  it("a studio landing clears another agency's token and the studio's choice names the agency opened", async () => {
+    vi.stubGlobal("fetch", backends([crm(PEONY, "Peony Journeys")], [studio(PEONY, "Peony Journeys")]));
+    const inStudio = lastPlaceCookie(cfg, PERSON, { tenantId: PEONY, area: "studio" });
+    const res = await startGet(
+      request("/start", { cookie: signedIn(null, 1, `cis_tenant_token=t; cis_tenant_id=${QUILL}; ${inStudio.name}=${inStudio.value}`) }),
+    );
+    expect(res.headers.get("location")).toBe(`${ORIGIN}/portal/dashboard`);
     const cleared = res.headers.getSetCookie().filter((c) => /Max-Age=0/i.test(c)).map((c) => c.split("=")[0]);
     expect(cleared.sort()).toEqual(STUDIO_COOKIES.filter((n) => !STUDIO_CHOICE_COOKIES.has(n)).sort());
     const jar = jarOf(cookieHeader(res));
     expect(jar.get("cis_tenant_id")?.value).toBe(PEONY);
     expect(jar.get("cis_partner_ref")?.value).toBe(await partnerRef("i", "sub-1"));
+  });
+
+  it("the one-CRM-two-studios owner lands on /home, then a studio deep link still asks which agency once", async () => {
+    vi.stubGlobal("fetch", backends([crm(PEONY, "Peony Journeys")], [studio(PEONY, "Peony Journeys"), studio(QUILL, "Quill Coast Travel")]));
+    const landed = await startGet(request("/start", { cookie: signedIn(null, 1) }));
+    expect(landed.headers.get("location")).toBe(`${ORIGIN}/home`);
+    const jar = jarOf(cookieHeader(landed));
+    expect(jar.get("cis_tenant_id")).toBeUndefined(); // no studio choice from a CRM landing
+    // the same sign-in follows an e-mailed review link of the other agency's studio
+    const asked: unknown[] = [];
+    const cis = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/auth/tenant-session")) {
+        asked.push(JSON.parse(String(init?.body)).tenant_id);
+        return Response.json({ detail: "choose_tenant" }, { status: 409 });
+      }
+      return Response.json({});
+    });
+    const res = await studioGate(request("/portal/content?piece=p-1", { cookie: cookieHeader(landed) }), cis as unknown as typeof fetch);
+    expect(asked).toEqual([null]);
+    expect(res.headers.get("location")).toBe(`${ORIGIN}/select-agency?next=%2Fportal%2Fcontent%3Fpiece%3Dp-1&manual=1`);
   });
 
   it("a CRM agency without a studio for this person clears every studio cookie (no studio choice left behind)", async () => {
@@ -306,9 +339,14 @@ describe("GET /start (the one entry)", () => {
 
   it("the same agency's studio cookies of another person: the token goes, the choice is this person's", async () => {
     vi.stubGlobal("fetch", backends([crm(PEONY, "Peony Journeys")], [studio(PEONY, "Peony Journeys")]));
-    const res = await startGet(
-      request("/start", { cookie: signedIn(null, 1, `cis_tenant_token=t; cis_tenant_id=${PEONY}; cis_partner_ref=0123456789abcdef`) }),
-    );
+    const otherPerson = `cis_tenant_token=t; cis_tenant_id=${PEONY}; cis_partner_ref=0123456789abcdef`;
+    // a CRM landing: every studio cookie of the other person goes, no choice is written
+    const crmLanding = await startGet(request("/start", { cookie: signedIn(null, 1, otherPerson) }));
+    const gone = crmLanding.headers.getSetCookie().filter((c) => /Max-Age=0/i.test(c)).map((c) => c.split("=")[0]);
+    expect(gone.sort()).toEqual([...STUDIO_COOKIES].sort());
+    // a studio landing: the token goes, the choice is this person's
+    const inStudio = lastPlaceCookie(cfg, PERSON, { tenantId: PEONY, area: "studio" });
+    const res = await startGet(request("/start", { cookie: signedIn(null, 1, `${otherPerson}; ${inStudio.name}=${inStudio.value}`) }));
     const cleared = res.headers.getSetCookie().filter((c) => /Max-Age=0/i.test(c)).map((c) => c.split("=")[0]);
     expect(cleared).toContain("cis_tenant_token");
     expect(jarOf(cookieHeader(res)).get("cis_partner_ref")?.value).toBe(await partnerRef("i", "sub-1"));
@@ -374,6 +412,7 @@ describe("the shared chooser's POST /auth/agency", () => {
     const res = await agencyPost(request("/auth/agency", { method: "POST", cookie: signedIn(null), origin: ORIGIN, body: form(PEONY, "/portal/brand") }));
     expect(res.headers.get("location")).toBe(`${ORIGIN}/portal/brand`);
     expect(readSession(cfg, jarOf(cookieHeader(res)))?.tid).toBe(PEONY);
+    expect(jarOf(cookieHeader(res)).get("cis_tenant_id")?.value).toBe(PEONY); // the studio's choice: the deep link opens it
     expect(signIns(api).length).toBe(1); // a chooser pick always records
   });
 
@@ -398,6 +437,7 @@ describe("the shared chooser's POST /auth/agency", () => {
       request("/auth/agency", { method: "POST", cookie: signedIn(ROWAN, undefined, `${inCrm.name}=${inCrm.value}`), origin: ORIGIN, body: form(PEONY) }),
     );
     expect(stay.headers.get("location")).toBe(`${ORIGIN}/home`);
+    expect(jarOf(cookieHeader(stay)).get("cis_tenant_id")).toBeUndefined(); // a CRM switch writes no studio choice
   });
 
   it("an agency the person cannot open, and a cross-site post, are refused", async () => {

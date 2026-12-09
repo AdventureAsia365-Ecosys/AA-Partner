@@ -228,10 +228,13 @@ def test_only_partner_tokens_bound_to_the_live_sign_in_are_used() -> None:
     assert 'const own = bound ? (request.cookies.get("cis_tenant_id")?.value ?? null) : null;' in step
     assert "if (own || isStudioDeepLink(request.nextUrl.pathname)) return own;" in step
     assert "return readLastPlace(cfg, request.cookies, session)?.tenantId ?? session.tid ?? null;" in step
-    # AA-1261: opening an agency writes the studio choice for THIS person (partnerRef of the live session) and never
-    # keeps another person's token under it.
+    # AA-1261: opening an agency IN THE STUDIO writes the studio choice for THIS person (partnerRef of the live session)
+    # and never keeps another person's token under it; a CRM open writes none (a choice left by a CRM landing would
+    # answer a later studio deep link of another agency with the wrong agency instead of asking once).
     opened = _strip_comments(_read("web/lib/openAgency.ts"))
     assert "const ref = await partnerRef(session.iss, session.sub);" in opened
+    assert 'if (area !== "studio" || !entry.studioRole) {' in opened
+    assert "studioFollows(cfg, jar, session, entry, area)" in opened
     assert "boundTo(jar.get(PARTNER_REF_COOKIE)?.value, ref)" in opened
     assert "studioCookiesCleared(cfg).filter((c) => !STUDIO_CHOICE_COOKIES.has(c.name))" in opened
     assert "studioChoiceCookies(cfg, entry.tenantId, ref)" in opened

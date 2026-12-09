@@ -24,10 +24,11 @@ export function studioCookiesCleared(cfg: Pick<WebConfig, "secureCookies">): Coo
   }));
 }
 
-/** AA-1261: the studio cookies that name the agency the person opened (the shared chooser, the one entry) before any
- *  studio token exists: the agency id and the person's reference (cis_partner_ref, lib/studio/studioSession.ts
- *  partnerRef), so the studio's exchange (proxy.ts studioGate, requireStudio) asks CIS for this agency, as for a studio
- *  choice of this sign-in. They live as long as the CRM session; the first exchange replaces them with the token's. */
+/** AA-1261: the studio cookies that name the agency the person opened in the studio area (the shared chooser, the
+ *  one entry; a CRM open writes none) before any studio token exists: the agency id and the person's reference
+ *  (cis_partner_ref, lib/studio/studioSession.ts partnerRef), so the studio's exchange (proxy.ts studioGate,
+ *  requireStudio) asks CIS for this agency, as for a studio choice of this sign-in. They live as long as the CRM
+ *  session; the first exchange replaces them with the token's. */
 export const STUDIO_CHOICE_COOKIES: ReadonlySet<string> = new Set(["cis_tenant_id", "cis_partner_ref"]);
 
 export function studioChoiceCookies(cfg: Pick<WebConfig, "secureCookies">, tenantId: string, ref: string): CookieSpec[] {

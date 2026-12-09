@@ -358,9 +358,10 @@ export async function studioGate(request: NextRequest, fetchImpl: typeof fetch =
 }
 
 /** AA-1261: the agency the studio exchange asks CIS for (see studioGate): the studio's choice of this sign-in (the
- *  shared chooser and the one entry set it too, lib/openAgency.ts); without one, for the studio's entry pages only,
- *  the remembered place, else the CRM session's agency. A studio page of one agency (a review link) with no choice asks
- *  CIS with none, so a person with several studios picks the agency once (lib/landing.ts isStudioDeepLink). */
+ *  shared chooser and the one entry set it too, only when they open the studio area, lib/openAgency.ts); without one,
+ *  for the studio's entry pages only, the remembered place, else the CRM session's agency. A studio page of one agency
+ *  (a review link) with no choice asks CIS with none, so a person with several studios picks the agency once
+ *  (lib/landing.ts isStudioDeepLink). */
 export function studioChoice(cfg: WebConfig, request: NextRequest, session: Session, bound: boolean): string | null {
   const own = bound ? (request.cookies.get("cis_tenant_id")?.value ?? null) : null;
   if (own || isStudioDeepLink(request.nextUrl.pathname)) return own;

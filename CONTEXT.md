@@ -849,8 +849,8 @@ studio rules. Deploy Web Dev verifies the studio paths and runs the studio smoke
   passes (handlers answer 401 JSON); the studio legal pages are public; `/portal*` needs the session, then `studioGate`
   makes sure a CIS studio token bound to this sign-in (`cis_partner_ref`) exists: CIS `POST /auth/tenant-session`
   (server side, `CIS_API_URL`; at most 15 min, `amr=partner`) for the agency the person is in (AA-1261: the studio's
-  own choice of this sign-in, which the shared chooser and `/start` set too; on `/portal` and `/portal/dashboard` only,
-  else the remembered place, else the CRM session's agency; a studio page of one agency never guesses; a CIS refusal
+  own choice of this sign-in, which the shared chooser and `/start` set too when they open the studio area; on
+  `/portal` and `/portal/dashboard` only, else the remembered place, else the CRM session's agency; a studio page of one agency never guesses; a CIS refusal
   of it asks again with no choice), several studios and none known -> the shared chooser `/select-agency?manual=1&next=<page>`, none ->
   `/portal-access/none` (which sends a CRM member to `/home`), CIS down or unset -> none (fail closed). Only
   `amr=partner` tokens are ever used. The studio
@@ -870,9 +870,10 @@ studio rules. Deploy Web Dev verifies the studio paths and runs the studio smoke
   `/portal/dashboard`), so a member without studio rights is never sent to a studio page. Opening an agency (the
   landing or the chooser's `POST /auth/agency`) sets the CRM session's agency when the person holds an active CRM role
   there (AA-940 sign-in event as before: a GET only with the one-shot `si` flag), clears studio cookies made for
-  another agency or person, makes the agency the studio's choice of this sign-in when the person has a studio there
-  (`cis_tenant_id` + `cis_partner_ref`, no token yet), and writes the remembered place. A chooser pick with no page
-  asked for opens the area the person is in now when the agency has it; both "Switch agency" links are
+  another agency or person, makes the agency the studio's choice of this sign-in only when it opens the studio area
+  and the person has a studio there (`cis_tenant_id` + `cis_partner_ref`, no token yet; a CRM open writes none, so a
+  later studio deep link of someone with several studios still asks once), and writes the remembered place. A
+  chooser pick with no page asked for opens the area the person is in now when the agency has it; both "Switch agency" links are
   `/select-agency?manual=1`. A studio-only person on a CRM link goes on to `/start` (no dead-end chooser). **Remembered place**: the sealed preference cookie
   `__Host-aa_last_place` (purpose `last-place`; the person's `iss` + `sub`, the agency, the area; one year like the
   language cookie; kept at sign-out; another person on the browser never reads it). The proxy writes it when a CRM
