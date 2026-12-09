@@ -7,8 +7,8 @@
 - Subagents never merge, push to `main`, create repos, apply Terraform, run DB Migrate or write secrets.
 - This repo is **public**: no AWS account ID, ARN, VPC/SG/subnet ID, Cognito pool ID or real personal data in any
   file, commit message or PR (DM-6.10; the Security Audit job fails on them).
-- Migrations: `api/migrations/NNN_*.sql` (key `crm-NNN`), run as `crm_owner` by AA-CIS-Infra DB Migrate only (byte copy
-  in `db/migrations/crm/`). Every tenant table follows `api/db/templates/tenant_table.sql` (the integration catalogue
+- Migrations: `api/migrations/NNN_*.sql` (key `crm-NNN`), run as `crm_owner` by AA-CIS-Infra only (byte copy in
+  `db/migrations/crm/`, then Migration Apply; DB Migrate only for a destructive file). Every tenant table follows `api/db/templates/tenant_table.sql` (the integration catalogue
   guard checks it). Never a password, LOGIN, role DDL or a grant outside schema `crm` in a migration.
 - Data access: request code goes through `app.tenancy.tenant_tx()`; job rows through `app.jobs.queue`. Job payloads
   and results are ids only (`app.jobs.payload_guard`). Table/column names only from the migrations or
