@@ -23,9 +23,11 @@
 //                              /legal/partner-terms, /legal/privacy  public (the studio's draft legal pages)
 //                              /portal*         needs the session (as any page); then {@link proxy} makes sure a CIS
 //                                               studio token exists for it and is fresh (POST /auth/tenant-session)
-//                                               for the agency the person is in (AA-1261: the studio's own cookie,
-//                                               else the remembered place, else the CRM session's agency): several
-//                                               studios and none known -> the shared chooser /select-agency (once),
+//                                               for the agency the person is in (AA-1261: the studio's own choice,
+//                                               which the shared chooser and /start set too; on the studio's entry
+//                                               pages only, else the remembered place, else the CRM session's agency;
+//                                               a studio page of one agency never guesses): several studios and none
+//                                               known -> the shared chooser /select-agency (once),
 //                                               none -> /portal-access/none,
 //                                               CIS refused the token -> /auth/refresh, CIS unreachable -> none (fail
 //                                               closed). Studio cookies made for another sign-in (cis_partner_ref) are
@@ -66,7 +68,7 @@ import {
   type HostKind,
 } from "./lib/hosts";
 import { formKey, frameAncestors, loadForm, viewerKey } from "./lib/intakeForms";
-import { areaOfPath, START_PATH, type LastPlace } from "./lib/landing";
+import { areaOfPath, isStudioDeepLink, START_PATH, type LastPlace } from "./lib/landing";
 import { readLastPlace, rememberPlace } from "./lib/lastPlace";
 import { accessValid, readSession, type Session } from "./lib/session";
 import { studioCookiesCleared } from "./lib/studioCookies";
@@ -355,11 +357,14 @@ export async function studioGate(request: NextRequest, fetchImpl: typeof fetch =
   return studioRefused(request, cfg, result.reason, !bound && Boolean(token), refresh);
 }
 
-/** AA-1261: the agency the studio exchange asks CIS for (see studioGate). */
-function studioChoice(cfg: WebConfig, request: NextRequest, session: Session, bound: boolean): string | null {
+/** AA-1261: the agency the studio exchange asks CIS for (see studioGate): the studio's choice of this sign-in (the
+ *  shared chooser and the one entry set it too, lib/openAgency.ts); without one, for the studio's entry pages only,
+ *  the remembered place, else the CRM session's agency. A studio page of one agency (a review link) with no choice asks
+ *  CIS with none, so a person with several studios picks the agency once (lib/landing.ts isStudioDeepLink). */
+export function studioChoice(cfg: WebConfig, request: NextRequest, session: Session, bound: boolean): string | null {
   const own = bound ? (request.cookies.get("cis_tenant_id")?.value ?? null) : null;
-  const chosen = own ?? readLastPlace(cfg, request.cookies, session)?.tenantId ?? session.tid ?? null;
-  return chosen;
+  if (own || isStudioDeepLink(request.nextUrl.pathname)) return own;
+  return readLastPlace(cfg, request.cookies, session)?.tenantId ?? session.tid ?? null;
 }
 
 /** Where a refused studio exchange goes; `stale` clears studio cookies of another sign-in. */

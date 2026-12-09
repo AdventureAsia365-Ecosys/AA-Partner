@@ -65,8 +65,24 @@ async function enter(page: Page, who: Credentials): Promise<number> {
   return clicks;
 }
 
+/**
+ * Sign out the way a person does: the app's same-origin POST /auth/sign-out (the CRM's and the chooser's sign-out
+ * form), which clears the app cookies and ends the managed-login session on the auth domain (its logout URL), so the
+ * next entry shows the managed login again. The remembered place (__Host-aa_last_place) is kept by design.
+ */
 async function signOut(page: Page) {
-  await page.context().clearCookies({ name: /aa_crm_s|aa_crm_r|cis_/ });
+  const before = (await page.context().cookies(PARTNER)).some((c) => c.name.endsWith("aa_last_place"));
+  await page.evaluate(() => {
+    const form = document.createElement("form");
+    form.method = "post";
+    form.action = "/auth/sign-out";
+    document.body.appendChild(form);
+    form.submit();
+  });
+  await page.waitForURL((u) => u.origin === PARTNER && u.pathname === "/signed-out", { timeout: 60_000 });
+  const after = await page.context().cookies(PARTNER);
+  expect(after.some((c) => /aa_crm_s|aa_crm_r|cis_tenant_token/.test(c.name))).toBe(false);
+  if (before) expect(after.some((c) => c.name.endsWith("aa_last_place"))).toBe(true);
 }
 
 test.describe("AA-1261 one entry for agencies on Dev", () => {
@@ -90,7 +106,8 @@ test.describe("AA-1261 one entry for agencies on Dev", () => {
     }
     await page.setViewportSize({ width: 1440, height: 900 });
 
-    // Signed out (the session cookies gone, the remembered place kept like the language): back with no click.
+    // Signed out for real (app cookies gone, managed-login session ended; the remembered place kept like the
+    // language): the managed login shows again, then back on the work page with no click.
     await signOut(page);
     const second = await enter(page, OWNER);
     expect(second).toBe(0);

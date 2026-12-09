@@ -6,9 +6,10 @@
 // Opening an agency:
 //   - the CRM session's agency (tid) becomes it when the person holds an active CRM role there (the API checks the
 //     membership again on every call); the AA-940 sign-in event is recorded as /auth/agency always did
-//   - the studio follows: studio cookies made for another agency (or another sign-in) are cleared, and the remembered
-//     place (lib/lastPlace.ts) names this agency, so the studio's exchange (proxy.ts studioGate) asks CIS for it
-//     instead of showing the studio chooser
+//   - the studio follows: studio cookies made for another agency (or another person) are cleared, and when the person
+//     has a studio in this agency it becomes the studio's choice of this sign-in (lib/studioCookies.ts
+//     studioChoiceCookies), so the studio's exchange (proxy.ts studioGate) asks CIS for it, a studio deep link
+//     included, instead of asking which agency again
 //   - the remembered place is written, so the next sign-in comes back here
 
 import type { WebConfig } from "./config";
@@ -16,8 +17,14 @@ import { fetchMemberships, recordSignIn, type Membership } from "./crmApi";
 import { mergeAgencies, type AgencyEntry, type Area } from "./landing";
 import { lastPlaceCookie } from "./lastPlace";
 import { sessionCookie, type CookieReader, type CookieSpec, type Session } from "./session";
-import { studioCookiesCleared } from "./studioCookies";
-import { memberships as studioMemberships, type Membership as StudioMembership } from "./studio/tenantSession";
+import { STUDIO_CHOICE_COOKIES, studioChoiceCookies, studioCookiesCleared } from "./studioCookies";
+import {
+  boundTo,
+  memberships as studioMemberships,
+  PARTNER_REF_COOKIE,
+  partnerRef,
+  type Membership as StudioMembership,
+} from "./studio/tenantSession";
 
 export interface AgencyView {
   /** The one list (both sources merged); empty when neither answered. */
@@ -68,9 +75,18 @@ export async function openAgency(
     if (record === "always" || si === 1) await recordSignIn(cfg, next, fetchImpl);
     cookies.push(sessionCookie(cfg, { ...rest, tid: entry.tenantId }));
   }
-  if (jar.get("cis_tenant_id")?.value !== entry.tenantId && jar.get("cis_tenant_token")?.value) {
-    cookies.push(...studioCookiesCleared(cfg));
-  }
+  cookies.push(...(await studioFollows(cfg, jar, session, entry)));
   cookies.push(lastPlaceCookie(cfg, session, { tenantId: entry.tenantId, area }));
   return { cookies, session: next };
+}
+
+/** The studio cookies that make the studio follow the opened agency (see the header); none when the studio already
+ *  has this agency open for this person. */
+async function studioFollows(cfg: WebConfig, jar: CookieReader, session: Session, entry: AgencyEntry): Promise<CookieSpec[]> {
+  const ref = await partnerRef(session.iss, session.sub);
+  if (jar.get("cis_tenant_id")?.value === entry.tenantId && boundTo(jar.get(PARTNER_REF_COOKIE)?.value, ref)) return [];
+  if (!entry.studioRole) return jar.get("cis_tenant_token")?.value || jar.get("cis_tenant_id")?.value ? studioCookiesCleared(cfg) : [];
+  // Another agency's (or another person's) token, name and plan go; the choice names this agency for this person.
+  const cleared = studioCookiesCleared(cfg).filter((c) => !STUDIO_CHOICE_COOKIES.has(c.name));
+  return [...cleared, ...studioChoiceCookies(cfg, entry.tenantId, ref)];
 }

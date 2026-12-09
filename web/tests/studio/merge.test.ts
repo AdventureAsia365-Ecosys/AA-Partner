@@ -184,9 +184,40 @@ describe("studio page step (proxy -> studioGate)", () => {
       }
       return Response.json({});
     });
-    const res = await studioGate(req("/portal/brand", { cookie: session() }), cis as unknown as typeof fetch);
+    const res = await studioGate(req("/portal/dashboard", { cookie: session() }), cis as unknown as typeof fetch);
     expect(calls).toEqual([TENANT, null]);
-    expect(res.headers.get("location")).toBe(`${ORIGIN}/select-agency?next=%2Fportal%2Fbrand&manual=1`);
+    expect(res.headers.get("location")).toBe(`${ORIGIN}/select-agency?next=%2Fportal%2Fdashboard&manual=1`);
+  });
+
+  it("AA-1261: a studio page of one agency never guesses: with no choice of this sign-in it asks once (several studios)", async () => {
+    const remembered = lastPlaceCookie(cfg, { iss: "i", sub: "sub-1" }, { tenantId: OTHER, area: "studio" });
+    const calls: unknown[] = [];
+    const cis = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/auth/tenant-session")) {
+        calls.push(JSON.parse(String(init?.body)).tenant_id);
+        return Response.json({ detail: "choose_tenant" }, { status: 409 });
+      }
+      return Response.json({});
+    });
+    // a remembered place AND a CRM agency (session tid), a review link of a studio page
+    const res = await studioGate(
+      req("/portal/content?piece=p-1", { cookie: `${session()}; ${remembered.name}=${remembered.value}` }),
+      cis as unknown as typeof fetch,
+    );
+    expect(calls).toEqual([null]);
+    expect(res.headers.get("location")).toBe(`${ORIGIN}/select-agency?next=%2Fportal%2Fcontent%3Fpiece%3Dp-1&manual=1`);
+  });
+
+  it("AA-1261: the agency picked in the shared chooser (choice cookies, no token yet) answers a studio deep link", async () => {
+    const ref = await partnerRef("i", "sub-1");
+    const cis = fakeCis(EXCHANGED());
+    const res = await studioGate(
+      req("/portal/content?piece=p-1", { cookie: `${session()}; cis_tenant_id=${OTHER}; cis_partner_ref=${ref}` }),
+      cis as unknown as typeof fetch,
+    );
+    expect(res.headers.get("x-middleware-next")).toBe("1");
+    const exchangeCall = cis.mock.calls.find((c) => String(c[0]).endsWith("/auth/tenant-session")) as unknown as [string, RequestInit];
+    expect(JSON.parse(String(exchangeCall[1].body))).toEqual({ tenant_id: OTHER });
   });
 
   it("a fresh, bound studio token verified by CIS goes through without a new exchange", async () => {
@@ -214,14 +245,17 @@ describe("studio page step (proxy -> studioGate)", () => {
 
   it("a token made for another sign-in is never used: re-exchanged without the old agency choice", async () => {
     const cis = fakeCis(EXCHANGED());
-    const res = await studioGate(
-      req("/portal/content", { cookie: `${session()}; cis_tenant_token=${studioToken()}; cis_partner_ref=0123456789abcdef; cis_tenant_id=${OTHER}` }),
-      cis as unknown as typeof fetch,
-    );
+    const stale = `cis_tenant_token=${studioToken()}; cis_partner_ref=0123456789abcdef; cis_tenant_id=${OTHER}`;
+    const res = await studioGate(req("/portal/dashboard", { cookie: `${session()}; ${stale}` }), cis as unknown as typeof fetch);
     expect(res.headers.get("x-middleware-next")).toBe("1");
     const exchangeCall = cis.mock.calls.find((c) => String(c[0]).endsWith("/auth/tenant-session")) as unknown as [string, RequestInit];
-    // The old person's studio choice (OTHER) is never sent; AA-1261: this person's own CRM agency is.
+    // The old person's studio choice (OTHER) is never sent; AA-1261: this person's own CRM agency is (the studio's entry).
     expect(JSON.parse(String(exchangeCall[1].body))).toEqual({ tenant_id: TENANT });
+    // On a studio page of one agency, no agency at all: CIS decides or asks.
+    const deep = fakeCis(EXCHANGED());
+    await studioGate(req("/portal/content", { cookie: `${session()}; ${stale}` }), deep as unknown as typeof fetch);
+    const deepCall = deep.mock.calls.find((c) => String(c[0]).endsWith("/auth/tenant-session")) as unknown as [string, RequestInit];
+    expect(JSON.parse(String(deepCall[1].body))).toEqual({ tenant_id: null });
   });
 
   it("an API-key token (no amr=partner) is never used, even when bound and fresh", async () => {

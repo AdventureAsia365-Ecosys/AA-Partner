@@ -8,13 +8,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as appsGet } from "@/app/api/studio/apps/route";
 import { GET as agencyGet, POST as agencyPost } from "@/app/auth/agency/route";
 import { GET as startGet } from "@/app/start/route";
+import { SWITCH_AGENCY_HREF } from "@/app/_kit/local/studio/studioApps";
 import {
-  areaOfPath, areasOf, canSwitch, choices, CRM_SEGMENTS, decideLanding, mergeAgencies, targetIn, workPage, WORK_PAGE,
-  type AgencyEntry,
+  areaOfPath, areasOf, canSwitch, choices, chooserRows, CRM_SEGMENTS, decideLanding, isStudioDeepLink, mergeAgencies, targetIn,
+  workPage, WORK_PAGE, type AgencyEntry,
 } from "@/lib/landing";
 import { lastPlaceCookie, lastPlaceCookieName, readLastPlace, rememberPlace } from "@/lib/lastPlace";
 import { readSession, sessionCookie } from "@/lib/session";
-import { STUDIO_COOKIES } from "@/lib/studioCookies";
+import { STUDIO_CHOICE_COOKIES, STUDIO_COOKIES } from "@/lib/studioCookies";
+import { partnerRef } from "@/lib/studio/studioSession";
 import { agencyCount, resetStudioAccessMemo } from "@/lib/studioAccess";
 import { gate, proxy, rememberCrm } from "@/proxy";
 import { cookieHeader, fakeAccessToken, testConfig } from "./helpers";
@@ -106,6 +108,55 @@ describe("the landing rule (decideLanding)", () => {
       entry: peony, area: "studio", path: "/portal/content?piece=x",
     });
     expect(decideLanding({ agencies: [peony], last: null, next: "/pipeline" })).toMatchObject({ area: "crm", path: "/pipeline" });
+  });
+
+  it("a remembered place never answers a studio page of one agency: with several studios it asks once", () => {
+    const quill2 = entry({ tenantId: SLATE, studioRole: "owner" });
+    const last = { tenantId: QUILL, area: "studio" as const };
+    // a review link of another agency's studio: the chooser, not the remembered studio
+    expect(decideLanding({ agencies: [peony, quill, quill2], last, next: "/portal/content?piece=x" })).toEqual({ kind: "choose" });
+    // the studio's entry pages belong to no agency: the remembered place still answers them
+    for (const next of ["/portal", "/portal/dashboard"]) {
+      expect(decideLanding({ agencies: [peony, quill, quill2], last, next }), next).toMatchObject({ kind: "open", entry: quill, path: next });
+    }
+    // one studio only: no question to ask
+    expect(decideLanding({ agencies: [quill, rowan], last, next: "/portal/content?piece=x" })).toMatchObject({ entry: quill });
+  });
+
+  it("studio deep links: every studio page but the entry and the dashboard", () => {
+    for (const p of ["/portal/content", "/portal/content?piece=x", "/portal/brand", "/portal/tours/abc"]) expect(isStudioDeepLink(p), p).toBe(true);
+    for (const p of [null, "/portal", "/portal/", "/portal/dashboard", "/home", "/clients/abc", "/select-agency"]) {
+      expect(isStudioDeepLink(p), String(p)).toBe(false);
+    }
+  });
+
+  it("the chooser for a CRM page of a studio-only person widens to every agency they can open (no dead end)", () => {
+    const narrowed = chooserRows([quill], "/home");
+    expect(narrowed).toMatchObject({ area: null, widened: true });
+    expect(narrowed.rows.map((a) => a.tenantId)).toEqual([QUILL]);
+    expect(narrowed.open.map((a) => a.tenantId)).toEqual([QUILL]);
+    // a locked CRM agency next to a studio: both rows (the locked one shown as locked), the studio openable
+    const locked = entry({ tenantId: SLATE, crmRole: "owner", crmStatus: "locked" });
+    const withLocked = chooserRows([quill, locked], "/clients");
+    expect(withLocked.widened).toBe(true);
+    expect(withLocked.rows.map((a) => a.tenantId).sort()).toEqual([QUILL, SLATE].sort());
+    expect(withLocked.open.map((a) => a.tenantId)).toEqual([QUILL]);
+    // nothing openable at all: no widening, the no-agency state
+    expect(chooserRows([locked], "/home")).toMatchObject({ widened: false, open: [] });
+    expect(chooserRows([], "/home")).toMatchObject({ widened: false, rows: [] });
+    // the asked area exists: narrowed as before
+    expect(chooserRows([peony, quill, rowan], "/portal/brand")).toMatchObject({ area: "studio", widened: false });
+  });
+
+  it("both switchers open the same list: every agency the person can open, a CRM-only one included", () => {
+    expect(SWITCH_AGENCY_HREF).toBe("/select-agency?manual=1");
+    const { rows, open } = chooserRows([peony, rowan], new URL(SWITCH_AGENCY_HREF, ORIGIN).searchParams.get("next"));
+    expect(rows.map((a) => a.tenantId)).toEqual([PEONY, ROWAN]);
+    expect(open.length).toBe(2);
+    expect(canSwitch([peony, rowan])).toBe(true);
+    // a pick from the studio stays in a studio when the agency has one, else its CRM work page
+    expect(targetIn(peony, null, "studio")).toEqual({ area: "studio", path: "/portal/dashboard" });
+    expect(targetIn(rowan, null, "studio")).toEqual({ area: "crm", path: "/home" });
   });
 
   it("no agency: the no-agency state, or the studio's unavailable page when CIS could not answer", () => {
@@ -234,11 +285,37 @@ describe("GET /start (the one entry)", () => {
     expect(readLastPlace(cfg, jar, PERSON)).toEqual({ tenantId: QUILL, area: "studio" });
   });
 
-  it("stale studio cookies of another agency are cleared so the studio follows the agency opened", async () => {
+  it("stale studio cookies of another agency are cleared and the studio's choice names the agency opened", async () => {
     vi.stubGlobal("fetch", backends([crm(PEONY, "Peony Journeys")], [studio(PEONY, "Peony Journeys")]));
     const res = await startGet(request("/start", { cookie: signedIn(null, 1, `cis_tenant_token=t; cis_tenant_id=${QUILL}`) }));
     const cleared = res.headers.getSetCookie().filter((c) => /Max-Age=0/i.test(c)).map((c) => c.split("=")[0]);
+    expect(cleared.sort()).toEqual(STUDIO_COOKIES.filter((n) => !STUDIO_CHOICE_COOKIES.has(n)).sort());
+    const jar = jarOf(cookieHeader(res));
+    expect(jar.get("cis_tenant_id")?.value).toBe(PEONY);
+    expect(jar.get("cis_partner_ref")?.value).toBe(await partnerRef("i", "sub-1"));
+  });
+
+  it("a CRM agency without a studio for this person clears every studio cookie (no studio choice left behind)", async () => {
+    vi.stubGlobal("fetch", backends([crm(ROWAN, "Rowan Trails", "agent")], [studio(QUILL, "Quill Coast Travel")]));
+    const known = lastPlaceCookie(cfg, PERSON, { tenantId: ROWAN, area: "crm" });
+    const res = await startGet(request("/start", { cookie: signedIn(null, 1, `cis_tenant_id=${QUILL}; ${known.name}=${known.value}`) }));
+    expect(res.headers.get("location")).toBe(`${ORIGIN}/home`);
+    const cleared = res.headers.getSetCookie().filter((c) => /Max-Age=0/i.test(c)).map((c) => c.split("=")[0]);
     expect(cleared.sort()).toEqual([...STUDIO_COOKIES].sort());
+  });
+
+  it("the same agency's studio cookies of another person: the token goes, the choice is this person's", async () => {
+    vi.stubGlobal("fetch", backends([crm(PEONY, "Peony Journeys")], [studio(PEONY, "Peony Journeys")]));
+    const res = await startGet(
+      request("/start", { cookie: signedIn(null, 1, `cis_tenant_token=t; cis_tenant_id=${PEONY}; cis_partner_ref=0123456789abcdef`) }),
+    );
+    const cleared = res.headers.getSetCookie().filter((c) => /Max-Age=0/i.test(c)).map((c) => c.split("=")[0]);
+    expect(cleared).toContain("cis_tenant_token");
+    expect(jarOf(cookieHeader(res)).get("cis_partner_ref")?.value).toBe(await partnerRef("i", "sub-1"));
+    // this person's own studio of this agency: nothing to change
+    const ref = await partnerRef("i", "sub-1");
+    const same = await startGet(request("/start", { cookie: signedIn(null, 1, `cis_tenant_token=t; cis_tenant_id=${PEONY}; cis_partner_ref=${ref}`) }));
+    expect(same.headers.getSetCookie().some((c) => c.startsWith("cis_"))).toBe(false);
   });
 
   it("several CRM agencies: the shared chooser once; a deep link is kept", async () => {
@@ -298,6 +375,29 @@ describe("the shared chooser's POST /auth/agency", () => {
     expect(res.headers.get("location")).toBe(`${ORIGIN}/portal/brand`);
     expect(readSession(cfg, jarOf(cookieHeader(res)))?.tid).toBe(PEONY);
     expect(signIns(api).length).toBe(1); // a chooser pick always records
+  });
+
+  it("a pick with no page asked for stays in the area the person is in (the remembered area) when the agency has it", async () => {
+    vi.stubGlobal("fetch", backends([crm(PEONY, "Peony Journeys"), crm(ROWAN, "Rowan Trails", "agent")], [studio(PEONY, "Peony Journeys"), studio(QUILL, "Quill Coast Travel")]));
+    const inStudio = lastPlaceCookie(cfg, PERSON, { tenantId: QUILL, area: "studio" });
+    const toStudio = await agencyPost(
+      request("/auth/agency", { method: "POST", cookie: signedIn(ROWAN, undefined, `${inStudio.name}=${inStudio.value}`), origin: ORIGIN, body: form(PEONY) }),
+    );
+    expect(toStudio.headers.get("location")).toBe(`${ORIGIN}/portal/dashboard`);
+    const jar = jarOf(cookieHeader(toStudio));
+    expect(readSession(cfg, jar)?.tid).toBe(PEONY); // the CRM follows too
+    expect(jar.get("cis_tenant_id")?.value).toBe(PEONY); // the studio's choice of this sign-in
+    // the agency has no studio: its CRM work page
+    const toCrm = await agencyPost(
+      request("/auth/agency", { method: "POST", cookie: signedIn(PEONY, undefined, `${inStudio.name}=${inStudio.value}`), origin: ORIGIN, body: form(ROWAN) }),
+    );
+    expect(toCrm.headers.get("location")).toBe(`${ORIGIN}/home`);
+    // from the CRM: the CRM
+    const inCrm = lastPlaceCookie(cfg, PERSON, { tenantId: ROWAN, area: "crm" });
+    const stay = await agencyPost(
+      request("/auth/agency", { method: "POST", cookie: signedIn(ROWAN, undefined, `${inCrm.name}=${inCrm.value}`), origin: ORIGIN, body: form(PEONY) }),
+    );
+    expect(stay.headers.get("location")).toBe(`${ORIGIN}/home`);
   });
 
   it("an agency the person cannot open, and a cross-site post, are refused", async () => {

@@ -6,6 +6,11 @@ import type { AppEntry } from "@/lib/apps";
 
 export const STUDIO_APPS_KEY = ["studio-apps"] as const;
 
+/** AA-1261: the account menu's "Switch agency": the shared chooser with every agency the person can open, the same
+ *  link as the CRM's (no page asked for: a studio page would narrow the list to the agencies with a studio, and a
+ *  CRM-only agency counted by switch_agency would be missing). */
+export const SWITCH_AGENCY_HREF = "/select-agency?manual=1";
+
 /** AA-1261: switchAgency: the person can open more than one agency (the account menu's "Switch agency"). */
 export interface StudioApps { apps: AppEntry[]; crmMember: boolean; switchAgency: boolean }
 

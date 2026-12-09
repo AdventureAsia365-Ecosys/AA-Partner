@@ -3,7 +3,9 @@
 // listed once with what the person holds there (CRM role, Content studio role; lib/landing.ts mergeAgencies), the
 // one in use marked "Current"; each "Open" is a same-origin POST to /auth/agency, which checks the id against the same
 // lists and opens the agency for both areas. A page asked for (`next`) narrows the list to the agencies that have its
-// area (a studio deep link lists only agencies with a studio). One agency and no ?manual -> the one entry (/start).
+// area (a studio deep link lists only agencies with a studio); when no agency has that area but one can be opened (a
+// studio-only person following a CRM link), the one entry decides instead, as for the plain entry (/start). One agency
+// and no ?manual -> the one entry (/start).
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { CenteredCard } from "@/components/CenteredCard";
@@ -36,8 +38,11 @@ export default async function SelectAgencyPage({
   if (!accessValid(session)) redirect(`/auth/refresh?next=${encodeURIComponent(self)}`);
   const view = await loadAgencies(cfg, session);
   if (!view.crm.ok && view.agencies.length === 0) return <ApiError status={view.crm.status} retried={params._rf === "1"} self={self} lang={lang} />;
-  const { area, open, rows } = chooserRows(view.agencies, next);
-  if (open.length === 1 && !params.manual) redirect(start);
+  const { area, open, rows, widened } = chooserRows(view.agencies, next);
+  // No agency has the asked page's area: the one entry with no page asked for (a locked agency keeps its notice here).
+  if (widened && params.locked !== "1") redirect(START_PATH);
+  const asked = widened ? null : next;
+  if (open.length === 1 && !params.manual) redirect(asked ? start : START_PATH);
   if (rows.length === 0) {
     // AA-1261: no agency of either kind. No redirect to the studio any more (the one entry decided already).
     return (
@@ -53,7 +58,7 @@ export default async function SelectAgencyPage({
       <ChooserHeader lang={lang} studio={area === "studio"} />
       <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: SPACE.sm }}>
         {rows.map((a) => (
-          <AgencyRow key={a.tenantId} entry={a} lang={lang} next={next} current={current.has(a.tenantId)} openable={open.includes(a)} />
+          <AgencyRow key={a.tenantId} entry={a} lang={lang} next={asked} current={current.has(a.tenantId)} openable={open.includes(a)} />
         ))}
       </ul>
       <div style={{ marginTop: SPACE.lg }}>

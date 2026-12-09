@@ -4,7 +4,8 @@
 //
 //   POST (form tenant_id, next)  same-origin only; the shared agency chooser (AA-1261): open that agency for the CRM
 //                                and the Content studio together (lib/openAgency.ts), on the page asked for or the
-//                                person's work page there (lib/landing.ts)
+//                                person's work page there (lib/landing.ts), in the area they are in now when the
+//                                agency has it (the remembered place: "Switch agency" from the studio stays in a studio)
 //   GET  ?next=…                 the CRM's own pick when its session has no agency (lib/crmContext.ts): the one active
 //                                CRM agency; AA-1261: with several, the one this person last worked in or the one the
 //                                studio has open, else the chooser
@@ -24,7 +25,7 @@ import type { NextRequest } from "next/server";
 import { requestConfig, type WebConfig } from "@/lib/config";
 import { fetchMemberships, recordSignIn } from "@/lib/crmApi";
 import { safeNext } from "@/lib/hosts";
-import { targetIn } from "@/lib/landing";
+import { targetIn, type Area } from "@/lib/landing";
 import { lastPlaceCookie, readLastPlace } from "@/lib/lastPlace";
 import { loadAgencies, openAgency } from "@/lib/openAgency";
 import { redirectTo, withCookies } from "@/lib/respond";
@@ -71,7 +72,9 @@ export async function POST(request: NextRequest) {
   const { tenantId, next } = readPick(await request.formData());
   const session = readSession(cfg, request.cookies);
   if (!cfg.authConfigured || !accessValid(session)) return redirectTo(cfg, `/auth/refresh?next=${encodeURIComponent("/select-agency")}`, 303);
-  const pick = await pickOf(cfg, session, tenantId, next);
+  // The area the person is in now (the remembered place): a switch from the studio stays in a studio, from the CRM
+  // in the CRM, when the picked agency has it.
+  const pick = await pickOf(cfg, session, tenantId, next, readLastPlace(cfg, request.cookies, session)?.area ?? null);
   if (!pick) return redirectTo(cfg, chooser(next ?? "/"), 303);
   const opened = await openAgency(cfg, request.cookies, session, pick.entry, pick.area, "always");
   return withCookies(redirectTo(cfg, pick.path, 303), opened.cookies);
@@ -84,9 +87,9 @@ function readPick(form: FormData): { tenantId: string; next: string | null } {
 }
 
 /** The agency picked, if the person can open it, and where to go in it; null otherwise. */
-async function pickOf(cfg: WebConfig, session: Session, tenantId: string, next: string | null) {
+async function pickOf(cfg: WebConfig, session: Session, tenantId: string, next: string | null, area: Area | null) {
   const view = await loadAgencies(cfg, session);
   const entry = view.agencies.find((a) => a.tenantId === tenantId);
-  const target = entry ? targetIn(entry, next, null) : null;
+  const target = entry ? targetIn(entry, next, area) : null;
   return entry && target ? { entry, ...target } : null;
 }
