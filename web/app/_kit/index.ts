@@ -19,7 +19,8 @@
 
 // ── kit core (byte copy of AA-CIS-App frontend/app/_kit/core) ───────────────────────────────────────────────
 export * from "./core/tokens";
-export { BRAND, FONT_DISPLAY, FONT_SANS, FONT_MONO, LOGO_SRC, SUPPORT_EMAIL, SITE_URL } from "./core/brand";
+// Not BRAND, the raw hex palette (AA-1227, kit rule 14 no-brand-object): pages read the theme-aware K tokens.
+export { FONT_DISPLAY, FONT_SANS, FONT_MONO, LOGO_SRC, SUPPORT_EMAIL, SITE_URL } from "./core/brand";
 export * from "./core/primitives";
 export * from "./core/Modal";
 export * from "./core/Drawer";
