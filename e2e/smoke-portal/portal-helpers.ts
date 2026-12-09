@@ -14,8 +14,8 @@ export const PORTAL_RESULTS_DIR = 'results/smoke-portal';
  * sharing the host with the CRM web; PORTAL_TARGET=fargate, what CI always sets since the P2b clean-up) or a local
  * web on localhost (default; the studio is part of the web, partner sign-in only since AA-1036). On the agency host a
  * signed-out page goes to the CRM web's /auth/refresh (partner sign-in), and the paths the studio does not own belong
- * to the CRM web. AA-1036 (R3 slice 2): there the studio IS the agency web (one app): "/" lands on Content and the
- * studio's draft legal pages live at /legal/*.
+ * to the CRM web. AA-1036 (R3 slice 2): there the studio IS the agency web (one app): "/" is the one entry (/start,
+ * AA-1261) and the studio's draft legal pages live at /legal/*.
  */
 export const FARGATE = process.env.PORTAL_TARGET === 'fargate';
 /** Where a signed-out /portal/* page is sent. */

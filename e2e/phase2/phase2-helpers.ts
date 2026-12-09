@@ -360,7 +360,7 @@ export async function pinnedHealth(cfg: Phase2Config, page: Page): Promise<Recor
 
 /**
  * /portal/dashboard on the agency host: the partner sign-in (password + authenticator) when the CRM web asks for it,
- * the chooser when the person has several studios (picks E2EP2TENANT), and "/portal-access/none" polled until the
+ * the shared chooser when the person has several studios (picks E2EP2TENANT), and "/portal-access/none" polled until the
  * activation lands (cfg.readyMs). Ends on the rendered dashboard.
  */
 export async function openStudio(cfg: Phase2Config, page: Page, creds: PersonCredentials): Promise<{ waitedForActivationMs: number }> {
@@ -384,9 +384,10 @@ export async function openStudio(cfg: Phase2Config, page: Page, creds: PersonCre
       await expect(page.getByTestId("portal-sidebar")).toBeVisible({ timeout: 30_000 });
       return { waitedForActivationMs: waited };
     }
-    if (u.pathname === "/portal-access/select") {
-      await page.getByTestId("studio-option").filter({ has: page.locator(`input[value="${cfg.tenant}"]`) }).getByRole("button").click();
-      await page.waitForURL((x) => x.pathname !== "/portal-access/select", { timeout: 30_000 });
+    if (u.pathname === "/select-agency") {
+      // AA-1261: the shared agency chooser (CRM and studio), narrowed to the agencies with a studio.
+      await page.getByTestId("agency-option").filter({ has: page.locator(`input[value="${cfg.tenant}"]`) }).getByRole("button").click();
+      await page.waitForURL((x) => x.pathname !== "/select-agency", { timeout: 30_000 });
       continue;
     }
     if (u.pathname === "/portal-access/none") {

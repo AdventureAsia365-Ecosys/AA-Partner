@@ -73,7 +73,7 @@ test.describe("CRM-34 reports on Dev", () => {
     await page.goto(`${PARTNER}/reports?period=30d`);
     await expect(page.getByTestId("crm-reports")).toBeVisible({ timeout: 20_000 });
 
-    // The CRM home is /home: with WEB_CONTENT_HOME on (root ADR 0019 d7) the bare "/" lands on the Content studio.
+    // The CRM home is /home (the bare "/" is the one entry /start, AA-1261, which lands a CRM member there too).
     await page.goto(`${PARTNER}/home`);
     await expect(page.getByTestId("crm-home-tiles")).toBeVisible({ timeout: 20_000 });
     await shot(page, "home-tiles");

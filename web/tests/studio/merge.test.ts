@@ -16,13 +16,14 @@ import {
   UNKNOWN_ADD_ONS,
 } from "@/lib/apps";
 import { loadConfig } from "@/lib/config";
-import { isApiKeySignIn, isPublicPartnerPath, isStudioAccessPage, isStudioBff, isStudioPage, STUDIO_HOME_PATH } from "@/lib/hosts";
+import { isApiKeySignIn, isPublicPartnerPath, isStudioAccessPage, isStudioBff, isStudioPage } from "@/lib/hosts";
 import { activeSection, CRM_HOME_PATH } from "@/lib/nav";
 import { sessionCookie } from "@/lib/session";
 import { STUDIO_COOKIES } from "@/lib/studioCookies";
 import { requireStudio, tenantVerifyCache } from "@/lib/studio/auth-server";
 import { LEGACY_LEGAL_REDIRECTS, PRIVACY_PATH, TERMS_PATH } from "@/lib/studio/legal";
 import { partnerRef } from "@/lib/studio/studioSession";
+import { lastPlaceCookie } from "@/lib/lastPlace";
 import { gate, proxy, studioGate } from "@/proxy";
 import { cookieHeader, ENV, fakeAccessToken, testConfig } from "../helpers";
 
@@ -121,13 +122,17 @@ describe("merged gate order (host -> /staff -> /c -> /portal -> CRM)", () => {
     }
   });
 
-  it("'/' is the CRM home until WEB_CONTENT_HOME, then it lands on Content", () => {
-    expect(gate(req("/")).status).toBe(307); // no session: the refresh, as before
-    expect(gate(req("/")).headers.get("location")).toContain("/auth/refresh?next=%2F");
-    testConfig({ ...STUDIO_ENV, WEB_CONTENT_HOME: "true" });
-    const res = gate(req("/"));
-    expect(res.status).toBe(307);
-    expect(res.headers.get("location")).toBe(`${ORIGIN}${STUDIO_HOME_PATH}`);
+  it("AA-1261: '/' is the one entry (/start) whatever WEB_CONTENT_HOME says, with or without a session", () => {
+    for (const env of [STUDIO_ENV, { ...STUDIO_ENV, WEB_CONTENT_HOME: "true" }]) {
+      testConfig(env);
+      for (const cookie of [undefined, session()]) {
+        const res = gate(req("/", { cookie }));
+        expect(res.status).toBe(307);
+        expect(res.headers.get("location")).toBe(`${ORIGIN}/start`);
+      }
+    }
+    // /start itself needs the session like any page (the sign-in comes back to it).
+    expect(gate(req("/start")).headers.get("location")).toBe(`${ORIGIN}/auth/refresh?next=%2Fstart`);
   });
 
   it("the staff console keeps its own gate before the studio", () => {
@@ -148,7 +153,40 @@ describe("studio page step (proxy -> studioGate)", () => {
     expect(res.headers.get("x-middleware-request-cookie") ?? res.headers.get("x-middleware-override-headers")).toBeTruthy();
     const [url, init] = cis.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe(`${CIS}/auth/tenant-session`);
-    expect(JSON.parse(String(init.body))).toEqual({ tenant_id: null });
+    // AA-1261: one agency for the CRM and the studio: the CRM session's agency is asked for, not the studio chooser.
+    expect(JSON.parse(String(init.body))).toEqual({ tenant_id: TENANT });
+    expect(set).toContain("__Host-aa_last_place="); // the studio of this agency is the remembered place now
+  });
+
+  it("AA-1261: without a CRM agency or a remembered place the exchange asks with no choice (CIS decides or asks)", async () => {
+    const cis = fakeCis(EXCHANGED());
+    await studioGate(req("/portal/dashboard", { cookie: session({ tid: null }) }), cis as unknown as typeof fetch);
+    const exchangeCall = cis.mock.calls.find((c) => String(c[0]).endsWith("/auth/tenant-session")) as unknown as [string, RequestInit];
+    expect(JSON.parse(String(exchangeCall[1].body))).toEqual({ tenant_id: null });
+  });
+
+  it("AA-1261: the remembered place of this person comes before the CRM session's agency", async () => {
+    const remembered = lastPlaceCookie(cfg, { iss: "i", sub: "sub-1" }, { tenantId: OTHER, area: "studio" });
+    const cis = fakeCis(EXCHANGED());
+    await studioGate(req("/portal/dashboard", { cookie: `${session()}; ${remembered.name}=${remembered.value}` }), cis as unknown as typeof fetch);
+    const exchangeCall = cis.mock.calls.find((c) => String(c[0]).endsWith("/auth/tenant-session")) as unknown as [string, RequestInit];
+    expect(JSON.parse(String(exchangeCall[1].body))).toEqual({ tenant_id: OTHER });
+  });
+
+  it("AA-1261: a CIS refusal of the CRM agency (no studio there) falls back to no choice", async () => {
+    const calls: unknown[] = [];
+    const cis = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/auth/tenant-session")) {
+        const body = JSON.parse(String(init?.body));
+        calls.push(body.tenant_id);
+        if (body.tenant_id) return Response.json({ detail: "tenant_not_member" }, { status: 403 });
+        return Response.json({ detail: "choose_tenant" }, { status: 409 });
+      }
+      return Response.json({});
+    });
+    const res = await studioGate(req("/portal/brand", { cookie: session() }), cis as unknown as typeof fetch);
+    expect(calls).toEqual([TENANT, null]);
+    expect(res.headers.get("location")).toBe(`${ORIGIN}/select-agency?next=%2Fportal%2Fbrand&manual=1`);
   });
 
   it("a fresh, bound studio token verified by CIS goes through without a new exchange", async () => {
@@ -161,8 +199,17 @@ describe("studio page step (proxy -> studioGate)", () => {
       cis as unknown as typeof fetch,
     );
     expect(res.headers.get("x-middleware-next")).toBe("1");
-    expect(res.headers.getSetCookie()).toEqual([]);
+    // AA-1261: only the remembered place is set (the studio of this agency), and only once.
+    expect(res.headers.getSetCookie().map((c) => c.split("=")[0])).toEqual(["__Host-aa_last_place"]);
     expect(cis.mock.calls.map((c) => String(c[0]))).toEqual([`${CIS}/auth/verify-tenant`]);
+    const known = lastPlaceCookie(cfg, { iss: "i", sub: "sub-1" }, { tenantId: TENANT, area: "studio" });
+    const again = await studioGate(
+      req("/portal/content", {
+        cookie: `${session()}; cis_tenant_token=${token}; cis_partner_ref=${ref}; cis_tenant_id=${TENANT}; ${known.name}=${known.value}`,
+      }),
+      cis as unknown as typeof fetch,
+    );
+    expect(again.headers.getSetCookie()).toEqual([]);
   });
 
   it("a token made for another sign-in is never used: re-exchanged without the old agency choice", async () => {
@@ -173,7 +220,8 @@ describe("studio page step (proxy -> studioGate)", () => {
     );
     expect(res.headers.get("x-middleware-next")).toBe("1");
     const exchangeCall = cis.mock.calls.find((c) => String(c[0]).endsWith("/auth/tenant-session")) as unknown as [string, RequestInit];
-    expect(JSON.parse(String(exchangeCall[1].body))).toEqual({ tenant_id: null });
+    // The old person's studio choice (OTHER) is never sent; AA-1261: this person's own CRM agency is.
+    expect(JSON.parse(String(exchangeCall[1].body))).toEqual({ tenant_id: TENANT });
   });
 
   it("an API-key token (no amr=partner) is never used, even when bound and fresh", async () => {
@@ -188,7 +236,8 @@ describe("studio page step (proxy -> studioGate)", () => {
 
   it("several studios -> the chooser, none -> the no-access page, CIS refusal -> refresh, CIS down -> unavailable", async () => {
     const cases: [{ status: number; body: unknown }, string][] = [
-      [{ status: 409, body: { detail: "choose_tenant" } }, "/portal-access/select?next=%2Fportal%2Fbrand"],
+      // AA-1261: the shared chooser, with the studio page asked for (it lists the agencies with a studio).
+      [{ status: 409, body: { detail: "choose_tenant" } }, "/select-agency?next=%2Fportal%2Fbrand&manual=1"],
       [{ status: 403, body: { detail: "no_membership" } }, "/portal-access/none?next=%2Fportal%2Fbrand"],
       [{ status: 401, body: { detail: "invalid_token" } }, "/auth/refresh?next=%2Fportal%2Fbrand"],
       [{ status: 503, body: {} }, "/portal-access/none?next=%2Fportal%2Fbrand&reason=unavailable"],

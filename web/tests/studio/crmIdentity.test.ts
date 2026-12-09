@@ -103,7 +103,8 @@ test("fetchCrmIdentity never throws (network error, HTML answer)", async () => {
 });
 
 test("the access pages label the support address as a contact and show the CRM sign-in", () => {
-  for (const rel of ["app/(studio)/portal-access/none/page.tsx", "app/(studio)/portal-access/select/page.tsx"]) {
+  // AA-1261: the studio chooser is the shared /select-agency now; /portal-access/select only redirects there.
+  for (const rel of ["app/(studio)/portal-access/none/page.tsx"]) {
     const code = fs.readFileSync(path.join(ROOT, rel), "utf8");
     assert.match(code, /<SupportContact \/>/, `${rel}: support address via SupportContact`);
     assert.match(code, /<SignedInAs \/>/, `${rel}: CRM sign-in shown`);

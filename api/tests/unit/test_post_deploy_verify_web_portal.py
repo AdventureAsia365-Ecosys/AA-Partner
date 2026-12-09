@@ -265,7 +265,9 @@ def _edge_good(app: str) -> dict:
             "/pipeline": {"status": 307, "location": f"{BASE}/auth/refresh?next=%2Fpipeline"},
             "/legal/terms": {"status": 307, "location": f"{BASE}/auth/refresh?next=%2Flegal%2Fterms"},
             # AA-1036: the studio inside the web on the agency host.
-            "/": {"status": 307, "location": f"{BASE}/portal/dashboard"},
+            # AA-1261: "/" is the one entry (/start), which needs the session.
+            "/": {"status": 307, "location": f"{BASE}/start"},
+            "/start": {"status": 307, "location": f"{BASE}/auth/refresh?next=%2Fstart"},
             "/portal/dashboard": {"status": 307, "location": STUDIO_NEXT},
             "/tenant-login": {"status": 308, "location": STUDIO_NEXT},
             "/terms": {"status": 308, "location": f"{BASE}/legal/partner-terms"},
@@ -311,7 +313,8 @@ def test_edge_all_good_is_green(run_edge, app: str) -> None:
         {
             "signin-redirect",
             "crm-terms",
-            "content-home",
+            "one-entry",
+            "one-entry-signin",
             "studio-signin",
             "api-key-signin-off",
             "studio-legal",
@@ -345,12 +348,19 @@ def _edge_break(app: str, path: str, **route: Any) -> dict:
         ("crm-web", _edge_break("crm-web", "/pipeline", status=307, location=f"{BASE}/login"), {"signin-redirect"}),
         # AA-1033: the CRM terms answered by another service (the studio's own page) instead of the CRM web's gate.
         ("crm-web", _edge_break("crm-web", "/legal/terms", status=200, body="<html>"), {"crm-terms"}),
-        # AA-1036: WEB_CONTENT_HOME off ("/" is still the CRM home behind the sign-in).
+        # AA-1261: a web from before the one entry ("/" still lands on the Content studio, or on the CRM home).
+        (
+            "crm-web",
+            _edge_break("crm-web", "/", status=307, location=f"{BASE}/portal/dashboard"),
+            {"one-entry"},
+        ),
         (
             "crm-web",
             _edge_break("crm-web", "/", status=307, location=f"{BASE}/auth/refresh?next=%2F"),
-            {"content-home"},
+            {"one-entry"},
         ),
+        # /start served without the session gate (or missing: 404).
+        ("crm-web", _edge_break("crm-web", "/start", status=404, body=""), {"one-entry-signin"}),
         # A studio rule still forwarding to the old studio service: its /terms page instead of the web's 308.
         ("crm-web", _edge_break("crm-web", "/terms", status=200, body="<html>"), {"studio-legal"}),
         ("crm-web", _edge_break("crm-web", "/tenant-login", status=200, body="<html>"), {"api-key-signin-off"}),
