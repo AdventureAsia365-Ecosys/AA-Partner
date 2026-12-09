@@ -16,7 +16,7 @@ import { usePathname } from "next/navigation";
 import { ChevronDown, LogOut, Menu, Monitor, Moon, Search, Settings, Sun, CreditCard } from "lucide-react";
 import { signOutEverywhere } from "@/lib/studio/signOut";
 import {
-  Breadcrumb, IconButton, K, ListButton, Pressable, SkeletonBar, SkeletonStyle, alpha, sans, serif, useT, useThemeChoice,
+  Breadcrumb, IconButton, K, ListButton, Pressable, SkeletonBar, SkeletonStyle, sans, serif, useT, useThemeChoice,
   type ThemeChoice, type Translator,
 } from "@/app/_kit";
 import { LocaleSwitch } from "@/components/LocaleSwitch";
@@ -189,7 +189,7 @@ function AccountMenu({ t, tenantName, planTier }: { t: T; tenantName: string; pl
         <div role="menu" aria-label={t("account")} style={{
           position: "absolute", top: "100%", right: 0, marginTop: 6, width: 220, zIndex: 100,
           background: K.card, border: `1px solid ${K.line}`, borderRadius: 10,
-          boxShadow: `0 12px 32px ${alpha(K.ink, 18)}`, overflow: "hidden",
+          boxShadow: K.elev2, overflow: "hidden", // AA-1391: a menu, elevation level 2
         }}>
           <div style={{ padding: "10px 14px", borderBottom: `1px solid ${K.line}` }}>
             <div style={{ fontSize: 13, fontWeight: 600, color: K.ink, fontFamily: serif, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{tenantName}</div>

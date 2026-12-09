@@ -1,5 +1,7 @@
 // web/components/PageTitle.tsx
 // AA-935 — the page heading of every agency page (display font, muted subtitle), server component.
+// AA-1391 (visual refresh v2): Panel, the agency card, lifts off the page canvas with the kit elevation level 1 (K.elev1),
+// as the kit Section does.
 import { K, serif } from "@/app/_kit";
 
 export function PageTitle({ title, subtitle }: { title: string; subtitle?: string }) {
@@ -27,7 +29,7 @@ export function Panel({ title, children, testId }: { title?: string; children: R
   return (
     <section
       data-testid={testId}
-      style={{ background: K.card, border: `1px solid ${K.line}`, borderRadius: 10, padding: "14px 16px", minWidth: 0 }}
+      style={{ background: K.card, border: `1px solid ${K.line}`, borderRadius: 10, boxShadow: K.elev1, padding: "14px 16px", minWidth: 0 }}
     >
       {title && (
         <h2

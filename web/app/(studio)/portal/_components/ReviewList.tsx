@@ -685,7 +685,7 @@ const menuStyle: React.CSSProperties = {
   background: K.card,
   border: `1px solid ${K.line}`,
   borderRadius: 10,
-  boxShadow: K.shadowMd,
+  boxShadow: K.elev2,
   padding: 4,
   display: "flex",
   flexDirection: "column",

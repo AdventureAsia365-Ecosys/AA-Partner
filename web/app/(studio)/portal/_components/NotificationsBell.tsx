@@ -329,7 +329,7 @@ export default function NotificationsBell({ activity }: { activity: Activity[] }
       {open && (
         <div role="region" aria-label={t("title")} style={{
           position: "absolute", right: 0, top: 44, width: "min(360px, calc(100vw - 32px))", background: K.card,
-          border: `1px solid ${K.line}`, borderRadius: 12, boxShadow: K.shadowLg, zIndex: 50, overflow: "hidden", fontFamily: sans,
+          border: `1px solid ${K.line}`, borderRadius: 12, boxShadow: K.elev2, zIndex: 50, overflow: "hidden", fontFamily: sans,
         }}>
           <div style={{ padding: "12px 16px", borderBottom: `1px solid ${K.line2}`, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <span style={{ fontSize: 13, fontWeight: 600, color: K.ink }}>{t("title")}</span>
