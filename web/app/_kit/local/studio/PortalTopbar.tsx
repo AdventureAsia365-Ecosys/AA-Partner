@@ -9,11 +9,16 @@
 // AA-1008 (S6f): every button is a kit button (IconButton for the icons, Pressable for the search pill and the account
 // trigger, ListButton for the menu row); the responsive show / hide hooks sit on a wrapper span where the kit button
 // sets its own display.
+// AA-1261: the account menu's "Switch agency" opens the one chooser the CRM shares (/select-agency, the same link as the
+// CRM's: every agency the person can open, so the list matches switch_agency), shown when the person can open more
+// than one agency (GET /api/studio/apps switch_agency). A pick stays in the studio when that agency has one
+// (POST /auth/agency, the remembered area), else opens its CRM work page.
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronDown, LogOut, Menu, Monitor, Moon, Search, Settings, Sun, CreditCard } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowLeftRight, ChevronDown, LogOut, Menu, Monitor, Moon, Search, Settings, Sun, CreditCard } from "lucide-react";
 import { signOutEverywhere } from "@/lib/studio/signOut";
 import {
   Breadcrumb, IconButton, K, ListButton, Pressable, SkeletonBar, SkeletonStyle, sans, serif, useT, useThemeChoice,
@@ -26,6 +31,7 @@ import type { ShellActivityView } from "@/app/(studio)/portal/_components/Portal
 import { ROUTES, pageGroup, pageTitle } from "./portalNav";
 import { STUDIO_MESSAGES, type StudioKey } from "./studio.messages";
 import { useStudioLocale } from "./StudioLang";
+import { STUDIO_APPS_KEY, SWITCH_AGENCY_HREF, fetchStudioApps } from "./studioApps";
 
 type T = Translator<typeof STUDIO_MESSAGES.en>;
 
@@ -131,6 +137,8 @@ function AccountMenu({ t, tenantName, planTier }: { t: T; tenantName: string; pl
   const pathname = usePathname();
   const locale = useStudioLocale();
   const ref = useRef<HTMLDivElement>(null);
+  // The same query (key and options) as the sidebar's app switcher: one call for both.
+  const { data: apps } = useQuery({ queryKey: STUDIO_APPS_KEY, queryFn: fetchStudioApps, staleTime: 5 * 60_000, retry: false });
   // Initials from the words that start with a letter or digit ("Atlas & Hearth" → "AH", not "A&").
   const initials = tenantName.split(/\s+/).filter((w) => /^[\p{L}\p{N}]/u.test(w)).map((w) => w[0])
     .join("").slice(0, 2).toUpperCase() || "P";
@@ -197,6 +205,13 @@ function AccountMenu({ t, tenantName, planTier }: { t: T; tenantName: string; pl
           </div>
           <MenuLink href={ROUTES.settings} icon={<Settings size={15} />} label={t("navSettings")} onClick={() => setOpen(false)} />
           <MenuLink href={ROUTES.billing} icon={<CreditCard size={15} />} label={t("navBilling")} onClick={() => setOpen(false)} />
+          {apps?.switchAgency && (
+            // A plain <a>: the chooser is outside the studio shell (a full page load).
+            <a href={SWITCH_AGENCY_HREF} role="menuitem" data-testid="portal-switch-agency" style={menuRow}>
+              <span style={{ color: K.muted2, display: "flex" }}><ArrowLeftRight size={15} /></span>
+              {t("switchAgency")}
+            </a>
+          )}
           <ListButton role="menuitem" onClick={logout} style={{ gap: 10, padding: "9px 14px", color: K.ink3, fontSize: 13 }}>
             <span style={{ color: K.muted2, display: "flex" }}><LogOut size={15} /></span>
             {t("signOut")}

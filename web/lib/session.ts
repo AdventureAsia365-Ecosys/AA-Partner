@@ -19,7 +19,7 @@ import type { WebConfig } from "./config";
 import { nowSeconds, open, seal } from "./seal";
 
 export const SESSION_DAYS = 7; // = the cis-portal refresh token lifetime (168 h, AA-CIS-Infra identity.tf)
-const SESSION_MAX_AGE = SESSION_DAYS * 24 * 3600;
+export const SESSION_MAX_AGE = SESSION_DAYS * 24 * 3600;
 const TX_MAX_AGE = 600;
 /** Renew the access token this long before it expires, so a page render never carries a token that dies mid-flight. */
 export const ACCESS_SKEW_S = 60;

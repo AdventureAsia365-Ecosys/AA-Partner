@@ -63,7 +63,8 @@ export interface WebConfig {
   /** AA-979 P2b: the CIS API origin of the client-host trip page; "" = not configured. AA-1036: also the CIS API the
    *  merged Content studio exchanges tokens with and proxies to (empty = the studio says it is unavailable). */
   cisApiUrl: string;
-  /** AA-1036: "/" lands on the Content studio (WEB_CONTENT_HOME). */
+  /** AA-1036: "/" landed on the Content studio (WEB_CONTENT_HOME). AA-1261: read but no longer used: "/" is the one
+   *  entry (/start, lib/landing.ts) whatever its value; the variable goes when AA-CIS-Infra stops setting it. */
   contentHome: boolean;
   version: string;
   gitSha: string;

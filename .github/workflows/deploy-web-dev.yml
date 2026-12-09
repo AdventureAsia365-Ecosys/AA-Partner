@@ -34,7 +34,7 @@ name: Deploy Web Dev
 #
 # AA-1036 (R3 slice 2, root ADR 0019 d6): the Content studio is part of this app and the agency host's studio paths
 # (/portal*, /api/*, /tenant-login*, /terms, /privacy, /assets/*) reach it, so the verify also checks the studio
-# (crm-web.rows studio-healthz; edge_verify.sh content-home, studio-signin, api-key-signin-off, studio-legal,
+# (crm-web.rows studio-healthz; edge_verify.sh one-entry (AA-1261), studio-signin, api-key-signin-off, studio-legal,
 # studio-page, web-assets) and `smoke` runs the studio's Playwright smoke (ui-smoke-portal.yml) on the agency host
 # with the e2e studio user's sign-in required, as the retired Deploy Portal Dev did.
 # AA-1119: a red `verify` or `smoke` after a successful deploy rolls the service back to the revision it ran

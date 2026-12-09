@@ -731,7 +731,8 @@ registry the CIS alerts catalogue reads: every check with its setting keys and v
   (`signed_out` / `no_agency` / `agency` with only `display_name` + `member_role` / `unknown`), because the studio
   page must not log a console error; `/bff/me` keeps its 401 / 409 for the CRM pages.
 - **Agency picker**: `GET /crm/v1/memberships` -> one active agency is picked automatically, several -> the chooser;
-  `/auth/agency` checks the id against the caller's own list before it goes into the session.
+  `/auth/agency` checks the id against the caller's own list before it goes into the session. AA-1261: the chooser
+  (`/select-agency`) is the one the CRM and the Content studio share (section "One entry for agencies").
 - **EN/VI and dates** (`web/lib/i18n.ts`, `web/lib/dates.ts`, R32): date locale en-AU, en-GB, en-US or vi-VN, UI
   language from it. **English by default** (owner rule S249, AA-936): the person's own choice (cookie `aa_crm_locale`,
   the language switch) -> a language set explicitly on the page's record (only a public form's `locale` today) ->
@@ -847,12 +848,42 @@ studio rules. Deploy Web Dev verifies the studio paths and runs the studio smoke
   `/auth/refresh?next=/portal/dashboard` (no people-facing API-key sign-in, no `PORTAL_API_KEY_SIGNIN`); `/api/*`
   passes (handlers answer 401 JSON); the studio legal pages are public; `/portal*` needs the session, then `studioGate`
   makes sure a CIS studio token bound to this sign-in (`cis_partner_ref`) exists: CIS `POST /auth/tenant-session`
-  (server side, `CIS_API_URL`; at most 15 min, `amr=partner`), several studios -> `/portal-access/select`, none ->
-  `/portal-access/none`, CIS down or unset -> none (fail closed). Only `amr=partner` tokens are ever used. The studio
+  (server side, `CIS_API_URL`; at most 15 min, `amr=partner`) for the agency the person is in (AA-1261: the studio's
+  own choice of this sign-in, which the shared chooser and `/start` set too when they open the studio area; on
+  `/portal` and `/portal/dashboard` only, else the remembered place, else the CRM session's agency; a studio page of one agency never guesses; a CIS refusal
+  of it asks again with no choice), several studios and none known -> the shared chooser `/select-agency?manual=1&next=<page>`, none ->
+  `/portal-access/none` (which sends a CRM member to `/home`), CIS down or unset -> none (fail closed). Only
+  `amr=partner` tokens are ever used. The studio
   reads the app's own `lib/session.ts`: no byte copy of `session.ts` / `seal.ts`. `/terms`, `/privacy` and the old
   T-number slugs answer 308 (`next.config.ts`).
-- **Content is home** (d7): with `WEB_CONTENT_HOME=true` the bare host "/" answers 307 to `/portal/dashboard`; the CRM
-  home is also `/home` (the sidebar's Home). On since the slice 2 cut-over; the studio's CRM entry links `/home`.
+- **Content is home** (d7, until AA-1261): with `WEB_CONTENT_HOME=true` the bare host "/" answered 307 to
+  `/portal/dashboard`. Replaced by the one entry below; the variable is still read (`lib/config.ts`) but changes nothing.
+- **One entry for agencies** (AA-1261, S309 decision D1 option A; `lib/landing.ts`, `lib/lastPlace.ts`,
+  `lib/openAgency.ts`, `app/start/route.ts`): "/" answers 307 to `/start` (needs the session like any page, so every
+  sign-in from the bare host ends there). `/start[?next=]` reads both membership lists (CRM `GET /crm/v1/memberships`,
+  CIS `GET /auth/tenant-memberships`), merges them into one agency list (each tenant once, with the CRM role and the
+  studio role), and applies the landing rule: the remembered place if still open to the person (not for a studio page
+  of one agency, `isStudioDeepLink`); else the only agency;
+  else (no page asked for) the only agency with an active CRM role; no agency -> the no-agency state (or the studio's
+  "unavailable" page when CIS did not answer); else the shared chooser once. Inside an agency: the remembered area if
+  the agency has it, else the work page by role (`WORK_PAGE`: every CRM role -> `/home`, a studio-only role ->
+  `/portal/dashboard`), so a member without studio rights is never sent to a studio page. Opening an agency (the
+  landing or the chooser's `POST /auth/agency`) sets the CRM session's agency when the person holds an active CRM role
+  there (AA-940 sign-in event as before: a GET only with the one-shot `si` flag), clears studio cookies made for
+  another agency or person, makes the agency the studio's choice of this sign-in only when it opens the studio area
+  and the person has a studio there (`cis_tenant_id` + `cis_partner_ref`, no token yet; a CRM open writes none, so a
+  later studio deep link of someone with several studios still asks once), and writes the remembered place. A
+  chooser pick with no page asked for opens the area the person is in now when the agency has it; both "Switch agency" links are
+  `/select-agency?manual=1`. A studio-only person on a CRM link goes on to `/start` (no dead-end chooser). **Remembered place**: the sealed preference cookie
+  `__Host-aa_last_place` (purpose `last-place`; the person's `iss` + `sub`, the agency, the area; one year like the
+  language cookie; kept at sign-out; another person on the browser never reads it). The proxy writes it when a CRM
+  page is served with the session's agency (`CRM_SEGMENTS`, kept in step with `app/(crm)` by a test) or a studio page
+  with its studio agency, only when it changed. `GET /auth/agency` (the CRM's own pick) takes the remembered agency,
+  then the studio's open agency, among several before asking. **Shared chooser** `/select-agency`: each agency once
+  ("CRM · role", "Content studio · role", "Current"), narrowed by `next` to the agencies that have that page's area
+  (a studio deep link lists studios only); `/portal-access/select` redirects there. "Switch agency" shows in the CRM
+  sidebar and the studio's account menu (`GET /api/studio/apps` `switch_agency`) when the person can open more than
+  one agency (CRM agencies and studios together, `studioTenantIds` memoised like `studioAccess`).
 - **App switcher** (`lib/apps.ts`): Content, CRM, Trip planner. An add-on the tenant holds opens; any other leads to
   **Account › Add-ons** (`/portal/account/add-ons`, AA-1036 R3), labelled by its CIS state (request / requested / on).
   The CRM entry comes from `GET /crm/v1/me` for the studio's tenant (`crm_entitled`, `app.entitlements.crm_entitled`:

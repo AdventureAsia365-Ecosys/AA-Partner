@@ -36,17 +36,12 @@ async function partnerSignIn(page: Page): Promise<void> {
       await expect(page.getByTestId('portal-sidebar')).toBeVisible({ timeout: 30_000 });
       return;
     }
-    if (u.pathname === '/portal-access/select') {
-      // Several studios: the first one (the e2e user is meant to have one, on the E2E tenant).
-      await page.getByTestId('studio-option').first().getByRole('button').click();
-      await page.waitForURL((x) => x.pathname !== '/portal-access/select', { timeout: 30_000 });
-      continue;
-    }
     if (u.pathname === '/portal-access/none') {
       throw new Error('the e2e studio user has no active Content studio membership (invite it on the E2E tenant)');
     }
     if (u.pathname === '/select-agency') {
-      // The CRM web asks which agency when the person belongs to several (plain form POST).
+      // AA-1261: the one agency chooser the CRM and the studio share, asked when the person has several agencies with a
+      // studio and none remembered; it lists only those for a studio page (plain form POST).
       await page.getByTestId('agency-option').first().getByRole('button').click();
       await page.waitForURL((x) => x.pathname !== '/select-agency', { timeout: 30_000 });
       continue;

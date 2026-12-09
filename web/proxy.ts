@@ -22,13 +22,22 @@
 //                              /api/*           the studio BFF: through (the handlers answer 401 JSON themselves)
 //                              /legal/partner-terms, /legal/privacy  public (the studio's draft legal pages)
 //                              /portal*         needs the session (as any page); then {@link proxy} makes sure a CIS
-//                                               studio token exists for it and is fresh (POST /auth/tenant-session):
-//                                               several studios -> /portal-access/select, none -> /portal-access/none,
+//                                               studio token exists for it and is fresh (POST /auth/tenant-session)
+//                                               for the agency the person is in (AA-1261: the studio's own choice,
+//                                               which the shared chooser and /start set too; on the studio's entry
+//                                               pages only, else the remembered place, else the CRM session's agency;
+//                                               a studio page of one agency never guesses): several studios and none
+//                                               known -> the shared chooser /select-agency (once),
+//                                               none -> /portal-access/none,
 //                                               CIS refused the token -> /auth/refresh, CIS unreachable -> none (fail
 //                                               closed). Studio cookies made for another sign-in (cis_partner_ref) are
 //                                               never used (AA-1025)
-//                              "/"              with WEB_CONTENT_HOME on: 307 to /portal/dashboard (a tenant lands on
-//                                               Content, root ADR 0019 d7); the CRM home is /home
+//                              "/"              AA-1261 (S309 decision D1, one entry for agencies; replaces the
+//                                               WEB_CONTENT_HOME landing on Content of root ADR 0019 d7): 307 to /start,
+//                                               which sends each person to their own work page (lib/landing.ts)
+//   remembered place         AA-1261: a served CRM page (with the session's agency) or studio page writes the agency and
+//                            area to the sealed preference cookie of lib/lastPlace.ts when it changed, so the next
+//                            sign-in lands there
 //   academy host             AA-1105 (root ADR 0022 decision 6), decided by the HOST before anything else (lib/hosts.ts):
 //                            "/" -> 307 /academy; only /academy/*, /verify/<code>, /prefs/locale and static files are
 //                            served, every other path (agency, studio, staff console, client, /crm/*) is 404. Inside:
@@ -59,7 +68,9 @@ import {
   type HostKind,
 } from "./lib/hosts";
 import { formKey, frameAncestors, loadForm, viewerKey } from "./lib/intakeForms";
-import { accessValid, readSession } from "./lib/session";
+import { areaOfPath, isStudioDeepLink, START_PATH, type LastPlace } from "./lib/landing";
+import { readLastPlace, rememberPlace } from "./lib/lastPlace";
+import { accessValid, readSession, type Session } from "./lib/session";
 import { studioCookiesCleared } from "./lib/studioCookies";
 import { TENANT_TOKEN_COOKIE, verifyTenantToken } from "./lib/studio/auth-server";
 import {
@@ -195,7 +206,7 @@ export function gate(request: NextRequest): NextResponse {
   if (isStaffPath(pathname)) return staffGate(request, cfg);
   // AA-1036: the Content studio's routes before the agency rule (see the header).
   if (isApiKeySignIn(pathname)) return redirectOn(cfg, request, `/auth/refresh?next=${encodeURIComponent(STUDIO_HOME_PATH)}`, 308);
-  if (pathname === "/" && cfg.contentHome) return redirectOn(cfg, request, STUDIO_HOME_PATH, 307);
+  if (pathname === "/") return redirectOn(cfg, request, START_PATH, 307);
   if (isStudioBff(pathname)) return pass(request, kind, cfg.cognitoDomain);
   if (isPublicPartnerPath(pathname) || pathname.startsWith("/prefs/") || pathname.startsWith("/bff/")) {
     return pass(request, kind, cfg.cognitoDomain);
@@ -280,8 +291,9 @@ function academyGate(request: NextRequest, cfg: WebConfig): NextResponse {
 
 // ── AA-1036 (R3 slice 1): the Content studio's page step, after the gate let a signed-in /portal* page through ───────
 
-/** Through, with renewed studio cookies on the response AND on the request the page renders with. */
-function passStudio(request: NextRequest, cfg: WebConfig, renewed: StudioCookie[]): NextResponse {
+/** Through, with renewed studio cookies on the response AND on the request the page renders with; AA-1261: and the
+ *  remembered place (the studio of this agency) when it changed. */
+function passStudio(request: NextRequest, cfg: WebConfig, renewed: StudioCookie[], session?: Session, tenantId?: string | null): NextResponse {
   const h = forwardHeaders(request, "partner");
   if (renewed.length > 0) {
     const jar = new Map(request.cookies.getAll().map((c) => [c.name, c.value]));
@@ -291,7 +303,15 @@ function passStudio(request: NextRequest, cfg: WebConfig, renewed: StudioCookie[
   const res = NextResponse.next({ request: { headers: h } });
   for (const c of renewed) res.cookies.set(c.name, c.value, cookieOptions(c.maxAge, cfg.secureCookies));
   if (renewed.length > 0) res.headers.set("Cache-Control", "no-store");
+  if (session && tenantId) remember(cfg, request, res, session, { tenantId, area: "studio" });
   return secure(request, res, cfg.cognitoDomain);
+}
+
+/** AA-1261: set the remembered place on this response when it changed (lib/lastPlace.ts). */
+function remember(cfg: WebConfig, request: NextRequest, res: NextResponse, session: Session, place: LastPlace): void {
+  const spec = rememberPlace(cfg, request.cookies, session, place);
+  if (!spec) return;
+  res.cookies.set(spec.name, spec.value, { httpOnly: spec.httpOnly, secure: spec.secure, sameSite: spec.sameSite, path: spec.path, maxAge: spec.maxAge });
 }
 
 /** A studio access page (choose / none) with the asked path as `next`; `clear` drops studio cookies of another sign-in. */
@@ -325,19 +345,43 @@ export async function studioGate(request: NextRequest, fetchImpl: typeof fetch =
   const token = request.cookies.get(TENANT_TOKEN_COOKIE)?.value;
   if (bound && token && isPartnerToken(token) && !needsRenewal(token)) {
     const verified = await verifyTenantToken(cfg.cisApiUrl, token, fetchImpl);
-    if (verified.ok) return passStudio(request, cfg, []);
+    if (verified.ok) return passStudio(request, cfg, [], session, request.cookies.get("cis_tenant_id")?.value);
   }
-  // The agency choice of a stale session belongs to the previous person: never send it.
-  const chosen = bound ? (request.cookies.get("cis_tenant_id")?.value ?? null) : null;
+  // The agency choice of a stale session belongs to the previous person: never send it. AA-1261: one agency for the
+  // CRM and the studio: without a studio choice of this sign-in, the place this person last worked in, else the CRM
+  // session's agency (a CIS refusal of it falls back to no choice below).
+  const chosen = studioChoice(cfg, request, session, bound);
   let result = await exchange(cfg.cisApiUrl, session.at, chosen, fetchImpl);
   if (!result.ok && result.reason === "tenant_not_member" && chosen) result = await exchange(cfg.cisApiUrl, session.at, null, fetchImpl);
-  if (result.ok) return passStudio(request, cfg, studioCookies(result.session, ref));
-  const stale = !bound && Boolean(token);
-  if (result.reason === "choose_tenant" || result.reason === "tenant_not_member") {
-    return toStudioAccess(request, cfg, "/portal-access/select", {}, stale);
+  if (result.ok) return passStudio(request, cfg, studioCookies(result.session, ref), session, result.session.tenant_id);
+  return studioRefused(request, cfg, result.reason, !bound && Boolean(token), refresh);
+}
+
+/** AA-1261: the agency the studio exchange asks CIS for (see studioGate): the studio's choice of this sign-in (the
+ *  shared chooser and the one entry set it too, only when they open the studio area, lib/openAgency.ts); without one,
+ *  for the studio's entry pages only, the remembered place, else the CRM session's agency. A studio page of one agency
+ *  (a review link) with no choice asks CIS with none, so a person with several studios picks the agency once
+ *  (lib/landing.ts isStudioDeepLink). */
+export function studioChoice(cfg: WebConfig, request: NextRequest, session: Session, bound: boolean): string | null {
+  const own = bound ? (request.cookies.get("cis_tenant_id")?.value ?? null) : null;
+  if (own || isStudioDeepLink(request.nextUrl.pathname)) return own;
+  return readLastPlace(cfg, request.cookies, session)?.tenantId ?? session.tid ?? null;
+}
+
+/** Where a refused studio exchange goes; `stale` clears studio cookies of another sign-in. */
+function studioRefused(
+  request: NextRequest,
+  cfg: WebConfig,
+  reason: "choose_tenant" | "no_membership" | "tenant_not_member" | "unauthorized" | "unavailable",
+  stale: boolean,
+  refresh: () => NextResponse,
+): NextResponse {
+  if (reason === "choose_tenant" || reason === "tenant_not_member") {
+    // AA-1261: the shared agency chooser (CRM and studio), narrowed to the agencies with a studio by `next`.
+    return toStudioAccess(request, cfg, "/select-agency", { manual: "1" }, stale);
   }
-  if (result.reason === "no_membership") return toStudioAccess(request, cfg, "/portal-access/none", {}, stale);
-  if (result.reason === "unauthorized") return refresh(); // the access token was refused: renew it
+  if (reason === "no_membership") return toStudioAccess(request, cfg, "/portal-access/none", {}, stale);
+  if (reason === "unauthorized") return refresh(); // the access token was refused: renew it
   return toStudioAccess(request, cfg, "/portal-access/none", { reason: "unavailable" }); // CIS unreachable: fail closed
 }
 
@@ -352,6 +396,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 async function route(request: NextRequest): Promise<NextResponse> {
   const res = gate(request);
   if (res.headers.get("x-middleware-next") === "1" && isStudioPage(request.nextUrl.pathname)) return studioGate(request);
+  if (res.headers.get("x-middleware-next") === "1") rememberCrm(request, res);
   const key = formKey(request.nextUrl.pathname);
   if (!key || res.headers.get("x-middleware-next") !== "1") return res;
   const cfg = webConfig();
@@ -360,6 +405,16 @@ async function route(request: NextRequest): Promise<NextResponse> {
   const ancestors = frameAncestors(found && found.ok ? found.form : null);
   res.headers.set("Content-Security-Policy", contentSecurityPolicy(cfg.cognitoDomain, ancestors, "", nonceFor(request)));
   return res;
+}
+
+/** AA-1261: a CRM page served for the session's agency is the place this person now works in (lib/lastPlace.ts). */
+export function rememberCrm(request: NextRequest, res: NextResponse): void {
+  if (areaOfPath(request.nextUrl.pathname) !== "crm") return;
+  const cfg = forHost(webConfig(), request.headers.get("host"));
+  if (!cfg.authConfigured || classifyHost(request.headers.get("host"), cfg) !== "partner") return;
+  const session = readSession(cfg, request.cookies);
+  if (!accessValid(session) || !session.tid) return;
+  remember(cfg, request, res, session, { tenantId: session.tid, area: "crm" });
 }
 
 /** AA-1111 (S284, ZAP baseline): a response the gate answered without a CSP (a 404, a sign-in redirect) gets one too. */

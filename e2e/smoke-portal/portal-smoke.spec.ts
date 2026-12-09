@@ -80,7 +80,7 @@ test.describe('UI smoke — portal pages', () => {
       const link = page.locator('[data-testid="portal-crm-link"], [data-testid="portal-app-crm"]');
       await expect(link).toHaveCount(1, { timeout: 15000 });
       await expect(link).toBeVisible({ timeout: 15000 });
-      // One agency host for both apps: the CRM home is a same-origin path ("/" lands on Content since AA-1036).
+      // One agency host for both apps: the CRM home is a same-origin path ("/" is the one entry /start since AA-1261).
       if ((await link.getAttribute('data-testid')) === 'portal-crm-link') {
         expect(await link.getAttribute('href')).toBe('/home');
       } else {

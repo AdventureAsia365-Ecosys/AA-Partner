@@ -109,7 +109,7 @@ export interface ShellSearch {
 }
 
 function isActive(section: Section, pathname: string): boolean {
-  // AA-1036: the CRM home is /home, and "/" too while it still serves the CRM home (WEB_CONTENT_HOME off).
+  // AA-1036: the CRM home is /home ("/" is the one entry /start since AA-1261, which lands CRM roles on /home).
   if (section.key === "home") return pathname === "/" || pathname === section.path;
   return pathname === section.path || pathname.startsWith(`${section.path}/`);
 }

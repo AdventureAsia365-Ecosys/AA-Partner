@@ -10,7 +10,8 @@
 //   • the draft legal pages (AA-886: 200, draft banner, noindex): /legal/privacy and /legal/partner-terms on the agency
 //     host, where the studio is part of the agency web since AA-1036 (/privacy and /terms answer 308 there); /privacy
 //     and /terms on a local studio app;
-//   • AA-1036 (root ADR 0019 d7): on the agency host "/" lands on Content (/portal/dashboard);
+//   • AA-1261 (S309 decision D1): on the agency host "/" is the one entry (/start), replacing the AA-1036 landing on
+//     Content (/portal/dashboard);
 //   • after the tenant login, cis_tenant_token is host-only (no parent Domain), httpOnly and Secure.
 import { test, expect, request as pwRequest, type APIRequestContext } from '@playwright/test';
 import fs from 'fs';
@@ -79,14 +80,14 @@ test.describe('AA-885 — portal host', () => {
     }
   });
 
-  // AA-1036 (root ADR 0019 d7): a tenant lands on Content on the agency host too (WEB_CONTENT_HOME); the CRM home is /home.
-  test('/ redirects into /portal/dashboard', async () => {
+  // AA-1261: "/" is the one entry (/start), which sends each person to their own work page after the sign-in.
+  test('/ redirects into the one entry /start', async () => {
     const ctx = await apiContext();
     try {
       const res = await ctx.get('/', { maxRedirects: 0, timeout: 15000 });
       expect(res.status()).toBeGreaterThanOrEqual(300);
       expect(res.status()).toBeLessThan(400);
-      expect(pathOf(res.headers()['location'] ?? '')).toBe('/portal/dashboard');
+      expect(pathOf(res.headers()['location'] ?? '')).toBe('/start');
     } finally {
       await ctx.dispose();
     }

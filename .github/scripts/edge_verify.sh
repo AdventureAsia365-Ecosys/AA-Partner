@@ -11,7 +11,9 @@
 #               crm-terms         GET /legal/terms without a session -> 307 to <BASE>/auth/refresh?next=%2Flegal%2Fterms
 #                                 (AA-1033: the CRM terms reach the CRM web on the agency host; /terms is the studio's)
 #               AA-1036 (R3 slice 2): the Content studio is part of the web and the agency host's studio paths reach it
-#               content-home      GET / -> 307 to <BASE>/portal/dashboard (WEB_CONTENT_HOME, root ADR 0019 d7)
+#               one-entry         GET / -> 307 to <BASE>/start (AA-1261, S309 decision D1: the one entry for agencies,
+#                                 which sends each person to their own work page; replaced content-home of ADR 0019 d7)
+#               one-entry-signin  GET /start without a session -> 307 to <BASE>/auth/refresh?next=%2Fstart
 #               studio-signin     GET /portal/dashboard without a session -> 307 to
 #                                 <BASE>/auth/refresh?next=%2Fportal%2Fdashboard
 #               api-key-signin-off  GET /tenant-login -> 308 to <BASE>/auth/refresh?next=%2Fportal%2Fdashboard
@@ -121,7 +123,8 @@ else
     crm-web)
       retry signin-redirect check_redirect /pipeline "${BASE}/auth/refresh?next=%2Fpipeline"
       retry crm-terms check_redirect /legal/terms "${BASE}/auth/refresh?next=%2Flegal%2Fterms"
-      retry content-home check_redirect / "${BASE}/portal/dashboard"
+      retry one-entry check_redirect / "${BASE}/start"
+      retry one-entry-signin check_redirect /start "${BASE}/auth/refresh?next=%2Fstart"
       retry studio-signin check_redirect /portal/dashboard "${BASE}/auth/refresh?next=%2Fportal%2Fdashboard"
       retry api-key-signin-off check_redirect /tenant-login "${BASE}/auth/refresh?next=%2Fportal%2Fdashboard" 308
       retry studio-legal check_redirect /terms "${BASE}/legal/partner-terms" 308

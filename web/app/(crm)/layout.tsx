@@ -4,6 +4,8 @@
 // instead of the shell.
 // AA-1025 (S264): the "Open Content studio" link shows only when CIS lists the current agency among the person's studio
 // memberships (lib/studioAccess.ts; kept when CIS cannot answer).
+// AA-1261: "Switch agency" shows when the person can open more than one agency in the CRM or the Content studio (the
+// one shared chooser, /select-agency).
 // AA-1036 (R3): the amber "AI paused" banner when Adventure Asia switched the CRM's AI off for the whole app (/me
 // ai_paused, from crm.llm_app_profile); the Trip planner entry opens the CRM's own Settings > Add-ons page for the
 // owner (S269: a CRM-only owner has no studio; lib/addOns.ts).
@@ -20,7 +22,7 @@ import { EnabledCurrenciesProvider, ErrorState, PageFrame } from "@/app/_kit";
 import { MailboxBanner } from "@/components/mail/MailboxBanner";
 import { SupportBanner } from "@/components/support/SupportBanner";
 import { RecoveryBanner } from "@/components/team/RecoveryBanner";
-import { crmCall } from "@/lib/crmApi";
+import { crmCall, type Membership } from "@/lib/crmApi";
 import { CURRENCIES_PATH, enabledFrom, type CurrenciesView } from "@/lib/currencies";
 import { crmContext } from "@/lib/crmContext";
 import { dictionary, t } from "@/lib/i18n";
@@ -28,7 +30,7 @@ import { contentStudioHref } from "@/lib/nav";
 import { serverContext } from "@/lib/serverContext";
 import type { WebConfig } from "@/lib/config";
 import type { Session } from "@/lib/session";
-import { studioAccess, studioLink } from "@/lib/studioAccess";
+import { agencyCount, studioAccess, studioLink, studioTenantIds } from "@/lib/studioAccess";
 import { disconnected, type MailboxView } from "@/lib/mail";
 import { bannerState, type SupportAccess } from "@/lib/supportAccess";
 import type { Recovery } from "@/lib/team";
@@ -62,7 +64,6 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
       </AppLang>
     );
   }
-  const active = ctx.memberships.filter((m) => m.tenant_status === "active").length;
   // AA-939 (Q1 6.3): a pending owner recovery is shown to every member, with Cancel. A failed read shows no banner.
   const { session } = await serverContext();
   const pending = session ? await crmCall<{ recovery: Recovery | null }>(ctx.cfg, session, "GET", "recovery") : null;
@@ -77,6 +78,7 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
   const studioHref = contentStudioHref(ctx.cfg.contentStudioUrl, ctx.cfg.publicOrigin);
   const studio = studioHref && session ? await studioAccess(ctx.cfg.cisApiUrl, session) : "unknown";
   const contentHref = studioLink(studioHref, studio);
+  const agencies = await switchCount(ctx.cfg, session, ctx.memberships);
   const search = await shellSearch(ctx.cfg, session, { tenantId: ctx.me.tenant_id, lang: ctx.lang, studio });
   const currencies = await enabledOf(ctx.cfg, session);
   return (
@@ -85,7 +87,7 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
         dict={dictionary(ctx.lang)}
         role={ctx.role}
         agencyName={ctx.me.display_name ?? ctx.me.tenant_id}
-        agencyCount={active}
+        agencyCount={agencies}
         contentStudioHref={contentHref}
         plannerHref={plannerHref(ctx.role)}
         locale={ctx.locale}
@@ -104,6 +106,12 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
       </CrmShell>
     </AppLang>
   );
+}
+
+/** AA-1261: the shared agency switcher counts the CRM agencies and the Content studios together (each agency once). */
+async function switchCount(cfg: WebConfig, session: Session | null, memberships: Membership[]): Promise<number> {
+  const active = memberships.filter((m) => m.tenant_status === "active").map((m) => m.tenant_id);
+  return agencyCount(active, session ? await studioTenantIds(cfg.cisApiUrl, session) : null);
 }
 
 /** AA-1219: the enabled currencies for every kit CurrencySelect on the page; null (USD only) without a session or
