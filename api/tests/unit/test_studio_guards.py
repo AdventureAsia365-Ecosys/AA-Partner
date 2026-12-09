@@ -233,7 +233,7 @@ def test_only_partner_tokens_bound_to_the_live_sign_in_are_used() -> None:
     # answer a later studio deep link of another agency with the wrong agency instead of asking once).
     opened = _strip_comments(_read("web/lib/openAgency.ts"))
     assert "const ref = await partnerRef(session.iss, session.sub);" in opened
-    assert 'if (area !== "studio" || !entry.studioRole) {' in opened
+    assert 'if (area !== "studio" || !entry.studioRole) return everyStudioCookieCleared(cfg, jar);' in opened
     assert "studioFollows(cfg, jar, session, entry, area)" in opened
     assert "boundTo(jar.get(PARTNER_REF_COOKIE)?.value, ref)" in opened
     assert "studioCookiesCleared(cfg).filter((c) => !STUDIO_CHOICE_COOKIES.has(c.name))" in opened
