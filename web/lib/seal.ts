@@ -15,8 +15,10 @@ import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:cr
 // "staff-*": the AA staff console's own cookies (AA-1019, lib/staffSession.ts), sealed with STAFF_SESSION_SECRET.
 // "academy-*": the AA Academy's own cookies (AA-1105, lib/academySession.ts), sealed with ACADEMY_SESSION_SECRET.
 // "password-step-up": the "Your password" step-up sign-in's tokens (AA-1276, lib/passwordStepUp.ts).
+// "last-place": the agency and area a person last worked in, for the one entry (AA-1261, lib/lastPlace.ts).
 export type Purpose =
   | "session"
+  | "last-place"
   | "password-step-up"
   | "refresh"
   | "oauth-tx"

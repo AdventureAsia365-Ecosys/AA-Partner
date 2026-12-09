@@ -31,6 +31,7 @@ const memo = new Map<string, { until: number; value: StudioAccess }>();
 /** Test hook: forget every memoised answer. */
 export function resetStudioAccessMemo(): void {
   memo.clear();
+  tenantsMemo.clear();
 }
 
 function memoKey(session: Pick<Session, "iss" | "sub" | "tid">): string {
@@ -74,6 +75,35 @@ export async function studioAccess(
   if (memo.size >= MEMO_MAX) memo.clear();
   memo.set(key, { until: now + (value === "unknown" ? UNKNOWN_TTL_MS : ANSWER_TTL_MS), value });
   return value;
+}
+
+const tenantsMemo = new Map<string, { until: number; value: string[] | null }>();
+
+/**
+ * AA-1261: the ids of the person's Content studios (for the shared agency switcher: it shows when the CRM agencies and
+ * the studios together are more than one). null = CIS did not answer. Memoised per person like studioAccess (5 min for
+ * an answer, 30 s for no answer); the memo holds tenant ids only, never a token.
+ */
+export async function studioTenantIds(
+  cisApiUrl: string,
+  session: Pick<Session, "at" | "iss" | "sub">,
+  fetchImpl: typeof fetch = fetch,
+  now: number = Date.now(),
+): Promise<string[] | null> {
+  if (!cisApiUrl) return null;
+  const key = memoKey({ ...session, tid: null });
+  const hit = tenantsMemo.get(key);
+  if (hit && hit.until > now) return hit.value;
+  const list = await read(cisApiUrl, session.at, fetchImpl);
+  const value = list === null ? null : list.map((m) => m.tenant_id).filter((id): id is string => typeof id === "string");
+  if (tenantsMemo.size >= MEMO_MAX) tenantsMemo.clear();
+  tenantsMemo.set(key, { until: now + (value === null ? UNKNOWN_TTL_MS : ANSWER_TTL_MS), value });
+  return value;
+}
+
+/** AA-1261: how many agencies the person can open: active CRM agencies and Content studios, each agency once. */
+export function agencyCount(activeCrmIds: readonly string[], studioIds: readonly string[] | null): number {
+  return new Set([...activeCrmIds, ...(studioIds ?? [])]).size;
 }
 
 /** The link to render: none when CIS said the agency has no studio for this person. */

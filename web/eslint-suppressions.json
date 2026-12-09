@@ -387,18 +387,10 @@
   },
   "app/(studio)/portal-access/none/page.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 2
+      "count": 1
     },
     "aa-kit/no-raw-spacing": {
       "count": 1
-    }
-  },
-  "app/(studio)/portal-access/select/page.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 3
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 4
     }
   },
   "app/(studio)/portal/_components/AccountActivity.tsx": {
@@ -1027,9 +1019,6 @@
   "app/select-agency/page.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 5
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 8
     }
   },
   "app/signed-out/page.tsx": {

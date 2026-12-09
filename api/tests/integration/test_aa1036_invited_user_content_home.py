@@ -13,7 +13,8 @@ End to end through the existing invitation flow on PostgreSQL 15 (crm_app, real 
    ``crm_entitled`` false, still "request".
 4. CIS attaches ``crm.core`` (the entitlement feed projects it): ``crm_entitled`` true, the CRM opens.
 
-The web half (proxy "/" -> /portal/dashboard, the switcher states, the Add-ons page) is in web/tests/studio.
+The web half (the switcher states, the Add-ons page) is in web/tests/studio; since AA-1261 "/" is the one entry
+(/start, web/tests/landing.test.ts): a studio-only invitee lands on the studio dashboard.
 """
 
 from __future__ import annotations

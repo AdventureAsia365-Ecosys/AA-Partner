@@ -5,11 +5,15 @@
 // requireStudio; a renewed token's cookies are set on this answer). Display only, so it ALWAYS answers 200 (a 4xx would
 // log a console error on every studio page, AA-1025): {apps: AppEntry[], crm_member: boolean}. crm_member: the person
 // holds a CRM membership in the agency (GET /crm/v1/me answered 200); the Add-ons page shows "Open CRM" only then.
+// AA-1261: switch_agency: the person can open more than one agency (active CRM agencies and Content studios together,
+// each once), so the account menu shows "Switch agency" to the shared chooser (/select-agency).
 import type { NextRequest } from "next/server";
 import { cisAddOns, crmAccess, crmMember, studioApps, UNKNOWN_ADD_ONS, type AddOnStates, type CrmAccess } from "@/lib/apps";
-import { requestConfig } from "@/lib/config";
+import { requestConfig, type WebConfig } from "@/lib/config";
+import { fetchMemberships } from "@/lib/crmApi";
+import { agencyCount, studioTenantIds } from "@/lib/studioAccess";
 import { json } from "@/lib/respond";
-import { accessValid, readSession } from "@/lib/session";
+import { accessValid, readSession, type Session } from "@/lib/session";
 import { requireStudio, withRenewed } from "@/lib/studio/auth-server";
 
 export const dynamic = "force-dynamic";
@@ -20,10 +24,21 @@ export async function GET(request: NextRequest) {
   const tenantId = request.cookies.get("cis_tenant_id")?.value ?? null;
   let crm: CrmAccess = "unknown";
   let addOns: AddOnStates = UNKNOWN_ADD_ONS;
-  if (!accessValid(session)) return json({ apps: studioApps(crm, addOns), crm_member: false });
-  const [access, studio] = await Promise.all([crmAccess(cfg, session, tenantId), requireStudio(request)]);
+  if (!accessValid(session)) return json({ apps: studioApps(crm, addOns), crm_member: false, switch_agency: false });
+  const [access, studio, many] = await Promise.all([crmAccess(cfg, session, tenantId), requireStudio(request), canSwitch(cfg, session)]);
   crm = access;
   if (studio.ok) addOns = await cisAddOns(studio.cfg.cisApiUrl, studio.token);
-  const res = json({ apps: studioApps(crm, addOns), crm_member: crmMember(crm) });
+  const res = json({ apps: studioApps(crm, addOns), crm_member: crmMember(crm), switch_agency: many });
   return studio.ok ? withRenewed(res, studio.renewed, studio.cfg) : res;
+}
+
+/** AA-1261: more than one agency to open (CRM memberships and Content studios together). Any failure: false. */
+async function canSwitch(cfg: WebConfig, session: Session): Promise<boolean> {
+  try {
+    const [crm, studios] = await Promise.all([fetchMemberships(cfg, session), studioTenantIds(cfg.cisApiUrl, session)]);
+    const active = crm.ok ? crm.data.filter((m) => m.tenant_status === "active").map((m) => m.tenant_id) : [];
+    return agencyCount(active, studios) > 1;
+  } catch {
+    return false;
+  }
 }

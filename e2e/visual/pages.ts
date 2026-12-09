@@ -131,14 +131,14 @@ export function selectPages(pages: VisualPage[], opts: { auth: "public" | "signe
 
 /** Routes with a page.tsx that the run does not open, each with its reason. */
 export const EXCLUDED: Record<string, string> = {
-  "/": "redirects: to /portal/dashboard on the agency host (WEB_CONTENT_HOME), else the CRM home (/home, listed)",
+  "/": "redirects: the one entry /start (AA-1261), which sends each person to their work page (/home or /portal/dashboard, listed)",
   "/[section]": "the CRM's placeholder route for a section not built yet (an unknown section answers 404)",
   "/portal": "redirects to /portal/dashboard (listed)",
   "/portal/account": "redirects to the first account tab (the tabs are listed)",
   "/portal/create": "redirects to the first create tab (the tabs are listed)",
   "/portal-access/none": "a sign-in step shown only to a person with no studio membership (the e2e user has one)",
-  "/portal-access/select": "a sign-in step (pick one of several studios) that redirects once one is picked",
-  "/select-agency": "a sign-in step (pick one of several agencies) that redirects once one is picked",
+  "/portal-access/select": "redirects to the shared agency chooser /select-agency (AA-1261)",
+  "/select-agency": "the shared agency chooser (CRM and studio): shown only to a person with several agencies and none remembered (e2e/tests/one-entry.spec.ts)",
   "/join/accept": "an invitation step: needs a signed-in person holding a live invitation",
   "/join/invite": "an invitation landing: needs a real invitation token in the link",
   "/clients/[travelerId]": "one traveller of the agency: opened from the client list (agency data, no stable id)",

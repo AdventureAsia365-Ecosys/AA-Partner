@@ -4,9 +4,12 @@
 // CRM home: for a person without a CRM agency the CRM sends them here again; signing out is the way on.
 // AA-1129 (P1, S283 audit row 1): a person who IS a member of an active CRM agency (a CRM-only owner lands here from
 // "/", which opens the Content studio) gets "Open the CRM" to /home; the rule above still holds for everyone else.
+// AA-1261 (S309 decision D1): a CRM member never sees this refusal: the page sends them to their CRM work page
+// instead (a studio link they followed, a bookmark). It stays for a person with no agency at all and for "unavailable".
 // AA-1025 (S264): the CRM sign-in is shown (SignedInAs, live from the CRM web) and the support address is labelled as
 // a contact (SupportContact): a bare info@ link here read as the signed-in account's address.
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { AccessCard, linkStyle, SupportContact } from "../AccessCard";
 import { SignedInAs } from "../SignedInAs";
 import { SignOutButton } from "../SignOutButton";
@@ -31,25 +34,14 @@ export default async function NoAccessPage({ searchParams }: { searchParams: Pro
   const unavailable = reason === "unavailable";
   const base = await serverContext();
   const t = translator(ACCESS_MESSAGES, base.lang);
-  const crm = !unavailable && (await hasCrmAgency(base));
+  if (!unavailable && (await hasCrmAgency(base))) redirect(CRM_HOME_PATH);
   return (
     <AccessCard title={unavailable ? t("unavailableTitle") : t("noAccessTitle")} testId="portal-no-access">
       <SignedInAs />
       <p style={{ margin: 0, fontSize: 13.5, color: K.muted }}>
         {unavailable ? t("unavailableBody") : t("noAccessBody")}
       </p>
-      {crm && (
-        <p style={{ margin: 0, fontSize: 13.5, color: K.ink }} data-testid="portal-no-access-crm">
-          {t("crmReady")}
-        </p>
-      )}
       <div style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
-        {crm && (
-          // A plain <a>: a full page load between the studio and the CRM (the studio stylesheet stays with the studio).
-          <a href={CRM_HOME_PATH} style={linkStyle} data-testid="portal-no-access-open-crm">
-            {t("openCrm")}
-          </a>
-        )}
         {unavailable && (
           <Link href="/portal/dashboard" style={linkStyle}>
             {t("tryAgain")}

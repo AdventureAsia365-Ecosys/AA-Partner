@@ -112,9 +112,9 @@ describe("P1: next group departures", () => {
 });
 
 describe("P1: a CRM-only owner is not stuck on 'No Content studio access'", () => {
-  it("the page links the CRM home for a person with an active CRM agency", () => {
+  it("the page sends a person with an active CRM agency to the CRM home (AA-1261: never shows them the refusal)", () => {
     const page = read("app/(studio)/portal-access/none/page.tsx");
-    expect(page).toContain("href={CRM_HOME_PATH}");
+    expect(page).toContain("redirect(CRM_HOME_PATH)");
     expect(page).toContain("fetchMemberships(base.cfg, base.session)");
     expect(page).toContain('m.tenant_status === "active"');
   });
