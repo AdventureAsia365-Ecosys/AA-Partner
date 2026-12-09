@@ -11,7 +11,7 @@ import { Badge, EmptyState, ErrorState, K, Button, SPACE } from "@/app/_kit";
 import { lockedNotice } from "@/lib/crmApi";
 import { safeNext, withRefreshMarker } from "@/lib/hosts";
 import { t, type Lang, type MessageKey } from "@/lib/i18n";
-import { areaOfPath, choices, START_PATH, type AgencyEntry } from "@/lib/landing";
+import { chooserRows, START_PATH, type AgencyEntry } from "@/lib/landing";
 import { loadAgencies } from "@/lib/openAgency";
 import { serverContext } from "@/lib/serverContext";
 import { accessValid } from "@/lib/session";
@@ -30,75 +30,100 @@ export default async function SelectAgencyPage({
   searchParams: Promise<{ next?: string; manual?: string; _rf?: string; locked?: string }>;
 }) {
   const params = await searchParams;
-  const next = params.next ? safeNext(params.next) : null;
+  const { next, self, start } = pathsOf(params.next);
   const { cfg, session, lang } = await serverContext();
   if (!cfg.authConfigured) redirect("/signed-out?reason=unavailable");
-  const self = `/select-agency?manual=1${next ? `&next=${encodeURIComponent(next)}` : ""}`;
   if (!accessValid(session)) redirect(`/auth/refresh?next=${encodeURIComponent(self)}`);
   const view = await loadAgencies(cfg, session);
-  if (!view.crm.ok && view.agencies.length === 0) {
-    // A 401 right after a refresh (one-shot marker) shows the error instead of looping through /auth/refresh.
-    const refused = view.crm.status === 401 && params._rf === "1";
-    if (view.crm.status === 401 && !refused) redirect(`/auth/refresh?next=${encodeURIComponent(withRefreshMarker(self))}`);
+  if (!view.crm.ok && view.agencies.length === 0) return <ApiError status={view.crm.status} retried={params._rf === "1"} self={self} lang={lang} />;
+  const { area, open, rows } = chooserRows(view.agencies, next);
+  if (open.length === 1 && !params.manual) redirect(start);
+  if (rows.length === 0) {
+    // AA-1261: no agency of either kind. No redirect to the studio any more (the one entry decided already).
     return (
       <CenteredCard testId="crm-select-agency">
-        <ErrorState message={t(lang, refused ? "error.session" : "error.api")} />
+        <EmptyState title={t(lang, "select.none")} description={t(lang, "select.noneHelp")} action={<SignOutForm lang={lang} />} />
       </CenteredCard>
     );
   }
-  const area = next ? areaOfPath(next.split("?")[0]) : null;
-  const open = choices(view.agencies, next);
-  // A locked CRM agency stays listed (as locked) unless the page asked for is a studio page.
-  const rows = view.agencies.filter((a) => open.includes(a) || (area !== "studio" && a.crmRole && a.crmStatus !== "active"));
-  if (open.length === 1 && !params.manual) redirect(`${START_PATH}${next ? `?next=${encodeURIComponent(next)}` : ""}`);
-  const signOut = (
+  const current = await currentAgencies(session.tid);
+  return (
+    <CenteredCard testId="crm-select-agency" wide>
+      <LockedNotice lang={lang} show={lockedNotice(view.crm.ok ? view.crm.data : [], session.tid, params.locked)} />
+      <ChooserHeader lang={lang} studio={area === "studio"} />
+      <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: SPACE.sm }}>
+        {rows.map((a) => (
+          <AgencyRow key={a.tenantId} entry={a} lang={lang} next={next} current={current.has(a.tenantId)} openable={open.includes(a)} />
+        ))}
+      </ul>
+      <div style={{ marginTop: SPACE.lg }}>
+        <SignOutForm lang={lang} />
+      </div>
+    </CenteredCard>
+  );
+}
+
+/** The page asked for (or none), this chooser's own address, and the one entry for it. */
+function pathsOf(asked: string | undefined) {
+  const next = asked ? safeNext(asked) : null;
+  const query = next ? `next=${encodeURIComponent(next)}` : "";
+  return { next, self: `/select-agency?manual=1${query ? `&${query}` : ""}`, start: `${START_PATH}${query ? `?${query}` : ""}` };
+}
+
+/** The agency in use: the CRM session's and the studio's (marked "Current"). */
+async function currentAgencies(tid: string | null): Promise<Set<string>> {
+  const studio = (await cookies()).get("cis_tenant_id")?.value;
+  return new Set([tid, studio].filter((id): id is string => Boolean(id)));
+}
+
+function ChooserHeader({ lang, studio }: { lang: Lang; studio: boolean }) {
+  return (
+    <>
+      <h1 style={{ margin: `0 0 ${SPACE.xs}`, fontSize: 18, color: K.ink }}>{t(lang, "select.title")}</h1>
+      <p style={{ margin: `0 0 ${SPACE.lg}`, fontSize: 13, color: K.muted }}>{t(lang, studio ? "select.subtitleStudio" : "select.subtitle")}</p>
+    </>
+  );
+}
+
+/** The CRM API did not answer and no agency is known. A 401 right after a refresh (one-shot marker) shows the error
+ *  instead of looping through /auth/refresh. */
+function ApiError({ status, retried, self, lang }: { status: number; retried: boolean; self: string; lang: Lang }) {
+  const refused = status === 401 && retried;
+  if (status === 401 && !refused) redirect(`/auth/refresh?next=${encodeURIComponent(withRefreshMarker(self))}`);
+  return (
+    <CenteredCard testId="crm-select-agency">
+      <ErrorState message={t(lang, refused ? "error.session" : "error.api")} />
+    </CenteredCard>
+  );
+}
+
+function SignOutForm({ lang }: { lang: Lang }) {
+  return (
     <form action="/auth/sign-out" method="post">
       <Button type="submit" variant="ghost">
         {t(lang, "shell.signOut")}
       </Button>
     </form>
   );
-  if (rows.length === 0) {
-    // AA-1261: no agency of either kind. No redirect to the studio any more (the one entry decided already).
-    return (
-      <CenteredCard testId="crm-select-agency">
-        <EmptyState title={t(lang, "select.none")} description={t(lang, "select.noneHelp")} action={signOut} />
-      </CenteredCard>
-    );
-  }
-  const jar = await cookies();
-  const current = new Set([session.tid, jar.get("cis_tenant_id")?.value].filter(Boolean));
-  const crmList = view.crm.ok ? view.crm.data : [];
-  const locked = lockedNotice(crmList, session.tid, params.locked);
+}
+
+/** AA-941: the agency the session had open is locked by AA. */
+function LockedNotice({ lang, show }: { lang: Lang; show: boolean }) {
+  if (!show) return null;
   return (
-    <CenteredCard testId="crm-select-agency" wide>
-      {locked && (
-        <div
-          role="status"
-          data-testid="crm-agency-locked"
-          style={{ margin: `0 0 ${SPACE.lg}`, padding: `${SPACE.sm} ${SPACE.md}`, borderRadius: 8, border: `1px solid ${K.line}`, background: K.accentTint }}
-        >
-          <div style={{ fontWeight: 600, color: K.danger }}>{t(lang, "locked.title")}</div>
-          <div style={{ fontSize: 13, color: K.muted }}>{t(lang, "locked.help")}</div>
-        </div>
-      )}
-      <h1 style={{ margin: `0 0 ${SPACE.xs}`, fontSize: 18, color: K.ink }}>{t(lang, "select.title")}</h1>
-      <p style={{ margin: `0 0 ${SPACE.lg}`, fontSize: 13, color: K.muted }}>
-        {t(lang, area === "studio" ? "select.subtitleStudio" : "select.subtitle")}
-      </p>
-      <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: SPACE.sm }}>
-        {rows.map((a) => (
-          <AgencyRow key={a.tenantId} entry={a} lang={lang} next={next} current={current.has(a.tenantId)} openable={open.includes(a)} />
-        ))}
-      </ul>
-      <div style={{ marginTop: SPACE.lg }}>{signOut}</div>
-    </CenteredCard>
+    <div
+      role="status"
+      data-testid="crm-agency-locked"
+      style={{ margin: `0 0 ${SPACE.lg}`, padding: `${SPACE.sm} ${SPACE.md}`, borderRadius: 8, border: `1px solid ${K.line}`, background: K.accentTint }}
+    >
+      <div style={{ fontWeight: 600, color: K.danger }}>{t(lang, "locked.title")}</div>
+      <div style={{ fontSize: 13, color: K.muted }}>{t(lang, "locked.help")}</div>
+    </div>
   );
 }
 
 /** One agency: its name, what the person holds there (CRM role, Content studio role), "Current", and Open. */
 function AgencyRow({ entry, lang, next, current, openable }: { entry: AgencyEntry; lang: Lang; next: string | null; current: boolean; openable: boolean }) {
-  const studioRole = entry.studioRole && Object.hasOwn(STUDIO_ROLE, entry.studioRole) ? t(lang, STUDIO_ROLE[entry.studioRole]) : entry.studioRole;
   return (
     <li
       data-testid="agency-option"
@@ -115,41 +140,55 @@ function AgencyRow({ entry, lang, next, current, openable }: { entry: AgencyEntr
       }}
     >
       <div style={{ flex: "1 1 220px", minWidth: 0, display: "grid", gap: SPACE.xs }}>
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: SPACE.sm }}>
-          <span style={{ fontWeight: 600, color: K.ink, overflowWrap: "anywhere" }}>{entry.name}</span>
-          {current && (
-            <span data-testid="agency-current">
-              <Badge tone="accent" dot={false}>
-                {t(lang, "select.current")}
-              </Badge>
-            </span>
-          )}
-        </div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: SPACE.sm, fontSize: 12, color: K.muted }} data-testid="agency-areas">
-          {entry.crmRole && (
-            <span>
-              {t(lang, "select.areaCrm")} · {t(lang, `role.${entry.crmRole}` as MessageKey)}
-            </span>
-          )}
-          {entry.crmRole && entry.studioRole && <span aria-hidden>|</span>}
-          {entry.studioRole && (
-            <span>
-              {t(lang, "select.areaStudio")} · {studioRole}
-            </span>
-          )}
-        </div>
+        <AgencyName name={entry.name} current={current} lang={lang} />
+        <AgencyAreas entry={entry} lang={lang} />
       </div>
-      {openable ? (
-        <form action="/auth/agency" method="post">
-          <input type="hidden" name="tenant_id" value={entry.tenantId} />
-          <input type="hidden" name="next" value={next ?? ""} />
-          <Button type="submit" variant="primary">
-            {t(lang, "select.open")}
-          </Button>
-        </form>
-      ) : (
-        <span style={{ fontSize: 12, color: K.danger, fontWeight: 600 }}>{t(lang, "select.locked")}</span>
-      )}
+      <OpenAgency tenantId={entry.tenantId} next={next} openable={openable} lang={lang} />
     </li>
+  );
+}
+
+function AgencyName({ name, current, lang }: { name: string; current: boolean; lang: Lang }) {
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: SPACE.sm }}>
+      <span style={{ fontWeight: 600, color: K.ink, overflowWrap: "anywhere" }}>{name}</span>
+      {current && (
+        <span data-testid="agency-current">
+          <Badge tone="accent" dot={false}>
+            {t(lang, "select.current")}
+          </Badge>
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** "CRM · Owner | Content studio · Editor": what the person holds in this agency. */
+function AgencyAreas({ entry, lang }: { entry: AgencyEntry; lang: Lang }) {
+  const parts: string[] = [];
+  if (entry.crmRole) parts.push(`${t(lang, "select.areaCrm")} · ${t(lang, `role.${entry.crmRole}` as MessageKey)}`);
+  if (entry.studioRole) parts.push(`${t(lang, "select.areaStudio")} · ${studioRoleLabel(entry.studioRole, lang)}`);
+  return (
+    <div style={{ fontSize: 12, color: K.muted }} data-testid="agency-areas">
+      {parts.join(" | ")}
+    </div>
+  );
+}
+
+function studioRoleLabel(role: string, lang: Lang): string {
+  return Object.hasOwn(STUDIO_ROLE, role) ? t(lang, STUDIO_ROLE[role]) : role;
+}
+
+/** Open: a same-origin POST to /auth/agency with the page asked for ("" = the work page); a locked agency has none. */
+function OpenAgency({ tenantId, next, openable, lang }: { tenantId: string; next: string | null; openable: boolean; lang: Lang }) {
+  if (!openable) return <span style={{ fontSize: 12, color: K.danger, fontWeight: 600 }}>{t(lang, "select.locked")}</span>;
+  return (
+    <form action="/auth/agency" method="post">
+      <input type="hidden" name="tenant_id" value={tenantId} />
+      <input type="hidden" name="next" value={next ?? ""} />
+      <Button type="submit" variant="primary">
+        {t(lang, "select.open")}
+      </Button>
+    </form>
   );
 }

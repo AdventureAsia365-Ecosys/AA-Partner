@@ -160,19 +160,28 @@ export function decideLanding(input: {
   // Rule 3 only for the plain entry: a deep link (a studio page of some agency) asks which agency once instead.
   const crm = candidates.filter((a) => areasOf(a).includes("crm"));
   if (!next && crm.length === 1) return open(crm[0], null);
-  if (candidates.length === 0) {
-    // A deep link to an area the person holds nowhere: their work page in any agency they can open.
-    const any = input.agencies.filter(openable);
-    if (next && any.length > 0) return decideLanding({ ...input, next: null });
-    return { kind: "none", studioUnknown: Boolean(input.studioUnknown) };
-  }
-  return { kind: "choose" };
+  return candidates.length === 0 ? nothingFor(input, next) : { kind: "choose" };
+}
+
+/** No agency has the asked page's area: a deep link falls back to the plain entry; else there is no agency. */
+function nothingFor(input: Parameters<typeof decideLanding>[0], next: string | null): Landing {
+  if (next && input.agencies.some(openable)) return decideLanding({ ...input, next: null });
+  return { kind: "none", studioUnknown: Boolean(input.studioUnknown) };
 }
 
 /** The agencies the chooser offers for a page: every openable one, or, for a page of one area, those that have it. */
 export function choices(agencies: readonly AgencyEntry[], next: string | null): AgencyEntry[] {
   const area = next ? areaOfPath(next.split("?")[0]) : null;
   return agencies.filter((a) => (area ? areasOf(a).includes(area) : openable(a)));
+}
+
+/** The shared chooser's rows for a page asked for: the agencies it can open there, and a locked CRM agency (shown as
+ *  locked) unless the page is a studio page. `area`: the asked page's area, if any. */
+export function chooserRows(agencies: readonly AgencyEntry[], next: string | null) {
+  const area = next ? areaOfPath(next.split("?")[0]) : null;
+  const open = choices(agencies, next);
+  const rows = agencies.filter((a) => open.includes(a) || (area !== "studio" && a.crmRole !== null && a.crmStatus !== "active"));
+  return { area, open, rows };
 }
 
 /** Whether the shared agency switcher shows: the person can open more than one agency. */

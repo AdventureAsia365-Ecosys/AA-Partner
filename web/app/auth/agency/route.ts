@@ -21,7 +21,7 @@
 //   - POST (a person picking or switching agency in the chooser, behind refuseForeignWrite) always records.
 // Either way the new session cookie drops the flag. The browser has no BFF route to the sign-in endpoint.
 import type { NextRequest } from "next/server";
-import { requestConfig } from "@/lib/config";
+import { requestConfig, type WebConfig } from "@/lib/config";
 import { fetchMemberships, recordSignIn } from "@/lib/crmApi";
 import { safeNext } from "@/lib/hosts";
 import { targetIn } from "@/lib/landing";
@@ -68,16 +68,25 @@ export async function POST(request: NextRequest) {
   const cfg = requestConfig(request);
   const refused = refuseForeignWrite(cfg, request);
   if (refused) return refused;
-  const form = await request.formData();
-  const asked = String(form.get("next") ?? "");
-  const next = asked ? safeNext(asked) : null;
-  const tenantId = String(form.get("tenant_id") ?? "");
+  const { tenantId, next } = readPick(await request.formData());
   const session = readSession(cfg, request.cookies);
   if (!cfg.authConfigured || !accessValid(session)) return redirectTo(cfg, `/auth/refresh?next=${encodeURIComponent("/select-agency")}`, 303);
+  const pick = await pickOf(cfg, session, tenantId, next);
+  if (!pick) return redirectTo(cfg, chooser(next ?? "/"), 303);
+  const opened = await openAgency(cfg, request.cookies, session, pick.entry, pick.area, "always");
+  return withCookies(redirectTo(cfg, pick.path, 303), opened.cookies);
+}
+
+/** The chooser form: the agency id and the page asked for ("" = the work page). */
+function readPick(form: FormData): { tenantId: string; next: string | null } {
+  const asked = String(form.get("next") ?? "");
+  return { tenantId: String(form.get("tenant_id") ?? ""), next: asked ? safeNext(asked) : null };
+}
+
+/** The agency picked, if the person can open it, and where to go in it; null otherwise. */
+async function pickOf(cfg: WebConfig, session: Session, tenantId: string, next: string | null) {
   const view = await loadAgencies(cfg, session);
   const entry = view.agencies.find((a) => a.tenantId === tenantId);
   const target = entry ? targetIn(entry, next, null) : null;
-  if (!entry || !target) return redirectTo(cfg, chooser(next ?? "/"), 303);
-  const opened = await openAgency(cfg, request.cookies, session, entry, target.area, "always");
-  return withCookies(redirectTo(cfg, target.path, 303), opened.cookies);
+  return entry && target ? { entry, ...target } : null;
 }

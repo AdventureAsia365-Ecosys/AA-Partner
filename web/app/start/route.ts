@@ -9,7 +9,7 @@
 import type { NextRequest } from "next/server";
 import { requestConfig } from "@/lib/config";
 import { REFRESH_MARKER, safeNext, withRefreshMarker } from "@/lib/hosts";
-import { decideLanding, START_PATH } from "@/lib/landing";
+import { decideLanding, START_PATH, type Landing } from "@/lib/landing";
 import { readLastPlace } from "@/lib/lastPlace";
 import { loadAgencies, openAgency } from "@/lib/openAgency";
 import { redirectTo, withCookies } from "@/lib/respond";
@@ -26,10 +26,8 @@ export async function GET(request: NextRequest) {
   const session = readSession(cfg, request.cookies);
   if (!accessValid(session)) return redirectTo(cfg, `/auth/refresh?next=${encodeURIComponent(self)}`);
   const view = await loadAgencies(cfg, session);
-  if (!view.crm.ok && view.crm.status === 401) {
-    // The API refused a token this web accepts: renew once, then show the chooser's error state instead of looping.
-    if (request.nextUrl.searchParams.get(REFRESH_MARKER) !== "1") return redirectTo(cfg, `/auth/refresh?next=${encodeURIComponent(withRefreshMarker(self))}`);
-  }
+  // The API refused a token this web accepts: renew once, then show the chooser's error state instead of looping.
+  if (refusedOnce(view.crm, request)) return redirectTo(cfg, `/auth/refresh?next=${encodeURIComponent(withRefreshMarker(self))}`);
   if (!view.crm.ok && view.agencies.length === 0) return redirectTo(cfg, chooser(next));
   const landing = decideLanding({
     agencies: view.agencies,
@@ -37,13 +35,21 @@ export async function GET(request: NextRequest) {
     next,
     studioUnknown: view.studioUnknown,
   });
-  if (landing.kind === "choose") return redirectTo(cfg, chooser(next));
-  if (landing.kind === "none") {
-    // CIS could not answer and the CRM lists nothing: the studio's "unavailable" page (fail closed); else no agency.
-    return redirectTo(cfg, landing.studioUnknown ? "/portal-access/none?reason=unavailable" : "/select-agency?manual=1");
-  }
+  if (landing.kind !== "open") return redirectTo(cfg, elsewhere(landing, next));
   const opened = await openAgency(cfg, request.cookies, session, landing.entry, landing.area, "first");
   return withCookies(redirectTo(cfg, landing.path), opened.cookies);
+}
+
+/** The CRM API answered 401 and this request is not already the one back from a refresh. */
+function refusedOnce(crm: { ok: boolean; status?: number }, request: NextRequest): boolean {
+  return !crm.ok && crm.status === 401 && request.nextUrl.searchParams.get(REFRESH_MARKER) !== "1";
+}
+
+/** No agency to open directly: the chooser, the no-agency state, or (CIS could not answer and the CRM lists nothing)
+ *  the studio's "unavailable" page (fail closed). */
+function elsewhere(landing: Exclude<Landing, { kind: "open" }>, next: string | null): string {
+  if (landing.kind === "choose") return chooser(next);
+  return landing.studioUnknown ? "/portal-access/none?reason=unavailable" : "/select-agency?manual=1";
 }
 
 /** The shared chooser, with the page the person asked for (if any). */

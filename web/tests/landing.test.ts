@@ -190,7 +190,7 @@ function jarOf(cookie: string) {
 
 /** The CRM API (memberships, the sign-in audit) and CIS (studio memberships) of one person. */
 function backends(crmList: unknown[], studios: unknown[] | null) {
-  return vi.fn(async (url: string, _init?: RequestInit) => {
+  return vi.fn(async (url: string) => {
     if (url.endsWith("/crm/v1/memberships")) return Response.json({ memberships: crmList });
     if (url.endsWith("/crm/v1/audit/sign-in")) return Response.json({ recorded: true });
     if (url.endsWith("/auth/tenant-memberships")) {

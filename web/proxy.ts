@@ -343,23 +343,39 @@ export async function studioGate(request: NextRequest, fetchImpl: typeof fetch =
   const token = request.cookies.get(TENANT_TOKEN_COOKIE)?.value;
   if (bound && token && isPartnerToken(token) && !needsRenewal(token)) {
     const verified = await verifyTenantToken(cfg.cisApiUrl, token, fetchImpl);
-    if (verified.ok) return passStudio(request, cfg, [], session, request.cookies.get("cis_tenant_id")?.value ?? null);
+    if (verified.ok) return passStudio(request, cfg, [], session, request.cookies.get("cis_tenant_id")?.value);
   }
   // The agency choice of a stale session belongs to the previous person: never send it. AA-1261: one agency for the
   // CRM and the studio: without a studio choice of this sign-in, the place this person last worked in, else the CRM
   // session's agency (a CIS refusal of it falls back to no choice below).
-  const own = bound ? (request.cookies.get("cis_tenant_id")?.value ?? null) : null;
-  const chosen = own ?? readLastPlace(cfg, request.cookies, session)?.tenantId ?? session.tid ?? null;
+  const chosen = studioChoice(cfg, request, session, bound);
   let result = await exchange(cfg.cisApiUrl, session.at, chosen, fetchImpl);
   if (!result.ok && result.reason === "tenant_not_member" && chosen) result = await exchange(cfg.cisApiUrl, session.at, null, fetchImpl);
   if (result.ok) return passStudio(request, cfg, studioCookies(result.session, ref), session, result.session.tenant_id);
-  const stale = !bound && Boolean(token);
-  if (result.reason === "choose_tenant" || result.reason === "tenant_not_member") {
+  return studioRefused(request, cfg, result.reason, !bound && Boolean(token), refresh);
+}
+
+/** AA-1261: the agency the studio exchange asks CIS for (see studioGate). */
+function studioChoice(cfg: WebConfig, request: NextRequest, session: Session, bound: boolean): string | null {
+  const own = bound ? (request.cookies.get("cis_tenant_id")?.value ?? null) : null;
+  const chosen = own ?? readLastPlace(cfg, request.cookies, session)?.tenantId ?? session.tid ?? null;
+  return chosen;
+}
+
+/** Where a refused studio exchange goes; `stale` clears studio cookies of another sign-in. */
+function studioRefused(
+  request: NextRequest,
+  cfg: WebConfig,
+  reason: "choose_tenant" | "no_membership" | "tenant_not_member" | "unauthorized" | "unavailable",
+  stale: boolean,
+  refresh: () => NextResponse,
+): NextResponse {
+  if (reason === "choose_tenant" || reason === "tenant_not_member") {
     // AA-1261: the shared agency chooser (CRM and studio), narrowed to the agencies with a studio by `next`.
     return toStudioAccess(request, cfg, "/select-agency", { manual: "1" }, stale);
   }
-  if (result.reason === "no_membership") return toStudioAccess(request, cfg, "/portal-access/none", {}, stale);
-  if (result.reason === "unauthorized") return refresh(); // the access token was refused: renew it
+  if (reason === "no_membership") return toStudioAccess(request, cfg, "/portal-access/none", {}, stale);
+  if (reason === "unauthorized") return refresh(); // the access token was refused: renew it
   return toStudioAccess(request, cfg, "/portal-access/none", { reason: "unavailable" }); // CIS unreachable: fail closed
 }
 
