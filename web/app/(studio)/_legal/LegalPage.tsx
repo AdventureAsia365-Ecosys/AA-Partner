@@ -3,8 +3,8 @@
 // /portal/* and /tenant-login), light theme like /tenant-login, and a draft banner that is ALWAYS shown
 // while counsel has not approved the text. Portal-owned (not a vendored kit file).
 // Ink + underline, not gold: the old light gold text was 4.47:1 on white and 4.05:1 on the gold tint (below WCAG AA).
-// AA-1227 (kit rule 14): the colours are the theme-aware K tokens, not the light-only BRAND hex, so the text follows the
-// page's own surfaces (--bg-primary / --bg-card, which are dark in the dark theme) instead of staying dark on dark.
+// AA-1227 (kit rule 14): the colours are the K tokens, not the BRAND hex. The content pins the light theme
+// (data-theme="light" below: --bg-card is white there), so K resolves to the light values inside it in either app theme.
 // AA-1036 (R3): the page renders a structured document (legalDoc.ts) in the UI language (the app's one setting, read
 // per request); the frame's words are legal.messages.ts. The Vietnamese document is a translation for reading and says
 // so; the English one applies.
