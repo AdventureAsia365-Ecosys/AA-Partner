@@ -68,10 +68,6 @@
 --   5. crm.erasure_request.export_built_at (when the offboarding export was built, shown on the receipt) and
 --      crm.erasure_request.export_accounting_digest (item 4 at build time). NULL for a request whose export was built
 --      before crm-100 (the code treats it as stale when the agency holds accounting records) or waived.
---   6. The CRM setting crm.retention.accounting_years (settings-seed block; default 10, floor 10, platform scope,
---      maker-checker): the years the agency is told to keep its accounting export (Accounting Law Art. 41(5)(b),
---      the longest class). The web words every retention sentence with it and the offboarding receipt records it;
---      a code literal never says the period.
 --
 -- Order with crm-101 (same batch, one Migration Apply run): crm-101 makes every live scope of crm.erase_subject name
 -- itself in app.erase_scope; until then an erase with no scope named counts as the agency erase (item 3).
@@ -84,16 +80,17 @@
 -- among the items due in the trash on Dev (10/12/2026). Nothing is deleted or rewritten by the file.
 --
 -- Class: contract (replaces crm.trip_delete_blockers, adds delete triggers to nine existing tables and truncate
--- triggers to eight, two columns to crm.erasure_request and a config row to crm.setting_definition; no '-- migrate:'
--- directive). MIG-4: this migration-only PR, applied on Dev by Infra Migration Apply once every job table is idle, then
--- the code PR (the readiness raise, the trash pre-check for lines and suppliers, the web). No new table (no DM-7.1
--- row), no personal data, no crm.erase_subject change (crm-101 relaxes the client erase, CRM12).
+-- triggers to eight, two columns to crm.erasure_request; no '-- migrate:' directive). MIG-4: this migration-only PR,
+-- applied on Dev by Infra Migration Apply once every job table is idle, then the code PR (the readiness raise, the
+-- trash pre-check for lines and suppliers, the web; it also seeds the setting crm.retention.accounting_years with its
+-- reader in crm-102, like crm-099). No new table (no DM-7.1 row), no personal data, no crm.erase_subject change
+-- (crm-101 relaxes the client erase, CRM12).
 --
 -- Rollback (a NEW forward migration): the crm-010 text of crm.trip_delete_blockers; DROP TRIGGER
 -- <table>_accounting_guard ON each of the nine tables and <table>_accounting_no_truncate ON the eight; DROP FUNCTION
 -- crm.guard_accounting_erase(), crm.guard_accounting_truncate(), crm.accounting_delete_blockers(text, uuid),
 -- crm.accounting_digest(); ALTER TABLE crm.erasure_request DROP COLUMN export_built_at, DROP COLUMN
--- export_accounting_digest; DELETE the setting crm.retention.accounting_years (value, then definition).
+-- export_accounting_digest.
 --
 -- Runs as crm_owner (Migration Apply live-owner switch), one BEGIN … COMMIT block, no role DDL. Re-runnable (CREATE OR
 -- REPLACE FUNCTION / TRIGGER, ON CONFLICT DO NOTHING).
@@ -113,9 +110,6 @@ BEGIN
     END IF;
     IF NOT EXISTS (SELECT 1 FROM shared.schema_versions WHERE version = 'crm-058') THEN
         RAISE EXCEPTION 'crm-100: crm-058 (AA-1085 hold guards of one agency) lands first';
-    END IF;
-    IF NOT EXISTS (SELECT 1 FROM shared.schema_versions WHERE version = 'crm-064') THEN
-        RAISE EXCEPTION 'crm-100: crm-064 (the settings registry) lands first';
     END IF;
     IF to_regclass('crm.invoice') IS NULL OR to_regclass('crm.invoice_line') IS NULL
        OR to_regclass('crm.payment') IS NULL OR to_regclass('crm.refund_request') IS NULL
@@ -372,30 +366,11 @@ ALTER TABLE crm.erasure_request ADD COLUMN IF NOT EXISTS export_accounting_diges
 COMMENT ON COLUMN crm.erasure_request.export_built_at IS 'AA-1398 (crm-100): when the offboarding export was built (the job transaction''s time), shown on the receipt. NULL: waived, not built yet, or built before crm-100.';
 COMMENT ON COLUMN crm.erasure_request.export_accounting_digest IS 'AA-1398 (crm-100): crm.accounting_digest() taken by the export job before it read the tables; the erase refuses (accounting_export_stale) when the current digest differs. NULL: waived, not built yet, or built before crm-100 (stale when the agency holds accounting records).';
 
--- ── 6. The accounting retention period, a setting ────────────────────────────────────────────────
--- settings-seed:begin (api/scripts/gen_settings_defaults.py reads the JSON array of the dollar-quoted seed)
-INSERT INTO crm.setting_definition
-    (key, app, area, label, description, value_type, unit, min_value, max_value, allowed_values, default_value,
-     scope_kind, impact, approval, evidence_required, env_override, cache_s, enforced)
-SELECT s.key, s.app, s.area, s.label, s.description, s.value_type, s.unit, s.min_value, s.max_value, s.allowed_values,
-       s.default_value, s.scope_kind, s.impact, s.approval, s.evidence_required, s.env_override, s.cache_s, s.enforced
-  FROM jsonb_to_recordset($seed$
-[
-{"key": "crm.retention.accounting_years", "app": "crm", "area": "retention", "label": "Accounting records: years the agency keeps its export", "description": "How many years from the end of the fiscal year an agency is told to keep its accounting records (invoices with a number, payments, refunds, cancellation charges, commissions, supplier bills): the trip page, the line and supplier refusals, Settings > Data and privacy, the offboarding steps and the plan-ended page word the period with this value, and the offboarding receipt records it. The floor is the longest period of the Vietnamese accounting law (Accounting Law 88/2015 Art. 41(5)(b), 10 years); raise it only when an agency's law asks for longer. It never shortens how long the CRM keeps a record: a record leaves only with its agency. Read by app/lifecycle/window.py.", "value_type": "int", "unit": "years", "min_value": 10, "max_value": 30, "allowed_values": null, "default_value": 10, "scope_kind": "platform", "impact": "high", "approval": "maker_checker", "evidence_required": false, "env_override": null, "cache_s": 30, "enforced": true}
-]
-$seed$::jsonb) AS s (key text, app text, area text, label text, description text, value_type text, unit text,
-                      min_value numeric, max_value numeric, allowed_values jsonb, default_value jsonb, scope_kind text,
-                      impact text, approval text, evidence_required boolean, env_override text, cache_s integer,
-                      enforced boolean)
-ON CONFLICT (key) DO NOTHING;
--- settings-seed:end
-
 -- ── Post-check ────────────────────────────────────────────────────────────────────────────────────
 DO $$
 BEGIN
     IF to_regprocedure('crm.accounting_delete_blockers(text, uuid)') IS NULL
        OR to_regprocedure('crm.accounting_digest()') IS NULL
-       OR NOT EXISTS (SELECT 1 FROM crm.setting_definition WHERE key = 'crm.retention.accounting_years')
        OR NOT EXISTS (SELECT 1 FROM pg_attribute
                        WHERE attrelid = 'crm.erasure_request'::regclass AND attname = 'export_accounting_digest'
                          AND NOT attisdropped)
@@ -410,7 +385,7 @@ BEGIN
 END $$;
 
 INSERT INTO shared.schema_versions (version, applied_at, description)
-VALUES ('crm-100', now(), 'CRM accounting delete block: accounting records block the trash and every delete but the agency erase at offboarding, export digest, accounting years setting (AA-1398)')
+VALUES ('crm-100', now(), 'CRM accounting delete block: accounting records block the trash and every delete but the agency erase at offboarding, export digest (AA-1398)')
 ON CONFLICT (version) DO NOTHING;
 
 COMMIT;

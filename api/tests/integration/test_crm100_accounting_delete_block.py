@@ -8,8 +8,8 @@ trash.
 - ``crm.accounting_digest``: an invoice issued, a payment recorded or a bill deleted changes it; a reminder on an
   invoice (updated_at only) and a draft do not; a write committed by a transaction that started before the digest was
   taken changes it too (the timestamp race of the review).
-- ``crm.erasure_request.export_built_at`` / ``export_accounting_digest`` and the setting
-  ``crm.retention.accounting_years`` (default 10, floor 10).
+- ``crm.erasure_request.export_built_at`` / ``export_accounting_digest`` (the setting
+  ``crm.retention.accounting_years`` is crm-102, shipped with its reader in the code PR).
 - ``crm.accounting_delete_blockers``: the scopes booking_line, agency_supplier and tenant; the margin-role policies do
   not hide a bill from an assistant (definer); no tenant context raises.
 - ``crm.erase_subject``: a blocked trip is refused (CRM11, dry run too); a plain trip still erases; a booking line or a
@@ -401,7 +401,7 @@ async def test_a_record_of_a_transaction_older_than_the_export_changes_the_diges
     assert await _digest(app_pool, tenant) != built
 
 
-async def test_the_export_build_time_and_the_accounting_years_setting(admin: asyncpg.Connection) -> None:
+async def test_the_export_build_time_and_digest_columns(admin: asyncpg.Connection) -> None:
     columns = {
         r["attname"]: r["type"]
         for r in await admin.fetch(
@@ -411,10 +411,3 @@ async def test_the_export_build_time_and_the_accounting_years_setting(admin: asy
         )
     }
     assert columns == {"export_built_at": "timestamp with time zone", "export_accounting_digest": "text"}
-    row = await admin.fetchrow(
-        "SELECT default_value, min_value, scope_kind, approval FROM crm.setting_definition"
-        " WHERE key = 'crm.retention.accounting_years'"
-    )
-    assert row is not None
-    assert (json.loads(row["default_value"]), int(row["min_value"])) == (10, 10)
-    assert (row["scope_kind"], row["approval"]) == ("platform", "maker_checker")

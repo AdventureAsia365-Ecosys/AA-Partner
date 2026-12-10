@@ -468,9 +468,9 @@ BEGIN
         -- (terms_acceptance, signature_event) stays (DM-7 claim-period exception) and the receipt counts it.
         -- crm-038: the client's own tasks (special dates) and workflow runs, the tasks first.
         -- crm-101: the closed trips that keep a record stay (crm.client_erase_kept_trips). The client's own rows go
-        -- here (a proposal of a kept trip lets go of their link; an accounting voucher of theirs on a kept trip stays,
-        -- its traveller link cleared); then each kept trip's content goes below (sole: its trip-level content; shared:
-        -- what is rendered from the party).
+        -- here (a proposal of a kept trip loses their link with the link row; an accounting voucher of theirs on a
+        -- kept trip stays, its traveller link cleared); then each kept trip's content goes below (sole: its trip-level
+        -- content; shared: what is rendered from the party).
         SELECT coalesce(array_agg(k.trip_id), '{}'), coalesce(array_agg(k.trip_id) FILTER (WHERE NOT k.shared), '{}'),
                coalesce(array_agg(k.trip_id) FILTER (WHERE k.shared), '{}')
           INTO v_kept, v_sole, v_shared
@@ -484,15 +484,20 @@ BEGIN
             'kept_vouchers', (SELECT count(*) FROM crm.document d
                                WHERE d.trip_id = ANY (v_kept) AND crm.document_is_accounting_voucher(d.document_id)));
         -- crm-101: an accounting voucher of theirs on a kept trip stays: its traveller link is cleared first, so the
-        -- document step below (the list of crm.client_erase_document_ids, which app/lifecycle/erase.py deletes the S3
-        -- objects of) never reaches it.
+        -- document step below (traveler_id = $1) never reaches it. The trip-level documents of the kept trips that
+        -- the erase removes (traveller NULL) go here, while the client's trip rows still name the kept trips. Together
+        -- the two are the list of crm.client_erase_document_ids, which app/lifecycle/erase.py deletes the S3 objects
+        -- of; the step list below stays the crm-038 list (app/portability/tables.py exports the same rows).
         v_counts := v_counts || jsonb_build_object('document_unlinked',
             crm.erase_rows('document', 'traveler_id = $1 AND document_id NOT IN '
                                        '(SELECT unnest(crm.client_erase_document_ids($1)))',
                            p_subject, NULL, p_dry_run, 'traveler_id = NULL'));
+        v_n := crm.erase_rows('document', 'traveler_id IS NULL AND document_id IN '
+                                          '(SELECT unnest(crm.client_erase_document_ids($1)))',
+                              p_subject, NULL, p_dry_run);
         FOREACH v_step SLICE 1 IN ARRAY ARRAY[
-            ['proposal', 'link_id IN (SELECT l.link_id FROM crm.client_link l WHERE l.traveler_id = $1)',
-             'accepted_name_erased_at = coalesce(accepted_name_erased_at, CASE WHEN accepted_name_enc IS NOT NULL THEN now() END), accepted_name_enc = NULL, link_id = NULL'],
+            ['proposal', 'accepted_name_enc IS NOT NULL AND link_id IN (SELECT l.link_id FROM crm.client_link l '
+                         'WHERE l.traveler_id = $1)', 'accepted_name_enc = NULL, accepted_name_erased_at = now()'],
             ['signature_request', 'traveler_id = $1 OR signer_traveler_id = $1', ''],
             ['otp_challenge', 'traveler_id = $1', ''],
             ['traveler_access', 'traveler_id = $1', ''],
@@ -505,7 +510,7 @@ BEGIN
                         'WHERE c.traveler_id = $1)', ''],
             ['conversation', 'traveler_id = $1', ''],
             ['traveler_health', 'traveler_id = $1', ''],
-            ['document', 'document_id IN (SELECT unnest(crm.client_erase_document_ids($1)))', ''],
+            ['document', 'traveler_id = $1', ''],
             ['note', 'traveler_id = $1', ''],
             ['task', 'traveler_id = $1', ''],
             ['workflow_run', 'traveler_id = $1', ''],
@@ -520,13 +525,18 @@ BEGIN
             ['traveler', 'referrer_traveler_id = $1', 'referrer_traveler_id = NULL'],
             ['traveler', 'traveler_id = $1', '']
         ] LOOP
-            -- crm-101: the proposal step also lets go of the client's link (a proposal of a kept trip stays; the
-            -- acceptance name goes as before): its count keeps the crm-016 key.
+            -- crm-101: the steps are the crm-038 list (app/portability/tables.py exports the same rows). A proposal of
+            -- a kept trip stays: its accepted name goes here, and the client_link step lets go of the client's link
+            -- (crm-016 proposal_link_fk ON DELETE SET NULL; link_id is outside the proposal seals).
             v_counts := v_counts || jsonb_build_object(
                 v_step[1] || CASE WHEN v_step[3] = '' THEN '' WHEN v_step[1] = 'proposal' THEN '_acceptance_name_erased'
                                   ELSE '_referrer_unlinked' END,
                 crm.erase_rows(v_step[1], v_step[2], p_subject, p_profile_token, p_dry_run, NULLIF(v_step[3], '')));
         END LOOP;
+        -- crm-101: 'document' counts every document the erase deletes (the trip-level ones above too). A dry run
+        -- clears no voucher link, so its document step also counted the kept vouchers of the client (document_unlinked).
+        v_counts := v_counts || jsonb_build_object('document', (v_counts->>'document')::bigint + v_n
+            - CASE WHEN p_dry_run THEN (v_counts->>'document_unlinked')::bigint ELSE 0 END);
         -- crm-101: a kept trip the client was the only traveller of: the trip-scope steps minus the accounting
         -- records (invoices, lines, payments, refund requests, schedule rows, cancellation charges, commissions,
         -- booking lines and their money, AA requests, supplier bill lines), the signed evidence and the trip's stage

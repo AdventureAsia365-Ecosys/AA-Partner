@@ -369,22 +369,6 @@
     "example": "Với mặc định 60 mỗi phút, yêu cầu công khai thứ 61 từ một địa chỉ trong cùng một phút bị từ chối."
    }
   },
-  "crm.retention.accounting_years": {
-   "en": {
-    "what": "How many years from the end of the fiscal year an agency is told to keep its accounting records (numbered invoices, payments, refunds, cancellation charges, commissions, supplier bills). Every sentence about that period in the CRM uses this value: the trip page when Delete is refused, the line and supplier refusals, Settings > Data and privacy, the offboarding steps, the plan-ended page and the offboarding receipt.",
-    "raise": "Agencies are told to keep their export longer. Raise it only when an agency's own accounting law asks for a longer period than the Vietnamese one.",
-    "lower": "It cannot go below the floor, the longest period of the Vietnamese accounting law. The CRM itself never deletes an accounting record earlier because of this value: a record leaves only with its agency.",
-    "when": "Keep the default unless counsel or the agency's accountant confirms a longer legal period for the agencies on the platform.",
-    "example": "With the default of 10, the offboarding steps tell the owner to keep the export 10 years, and the receipt records 10."
-   },
-   "vi": {
-    "what": "Số năm, tính từ cuối năm tài chính, mà đại lý được báo phải giữ chứng từ kế toán của mình (hoá đơn đã có số, khoản thanh toán, hoàn tiền, phí huỷ, hoa hồng, hoá đơn nhà cung cấp). Mọi câu nói về thời hạn này trong CRM dùng giá trị này: trang chuyến đi khi nút Xoá bị từ chối, thông báo từ chối của dòng dịch vụ và nhà cung cấp, Cài đặt > Dữ liệu và quyền riêng tư, các bước rời nền tảng, trang hết gói và biên nhận rời nền tảng.",
-    "raise": "Đại lý được báo giữ bản xuất lâu hơn. Chỉ tăng khi luật kế toán của đại lý yêu cầu thời hạn dài hơn luật Việt Nam.",
-    "lower": "Không thể thấp hơn mức sàn, là thời hạn dài nhất của luật kế toán Việt Nam. CRM không bao giờ xoá chứng từ kế toán sớm hơn vì giá trị này: chứng từ chỉ rời đi cùng đại lý.",
-    "when": "Giữ mặc định trừ khi luật sư hoặc kế toán của đại lý xác nhận một thời hạn pháp lý dài hơn cho các đại lý trên nền tảng.",
-    "example": "Với mặc định 10, các bước rời nền tảng báo chủ đại lý giữ bản xuất 10 năm, và biên nhận ghi 10."
-   }
-  },
   "crm.retention.audit_dry_run": {
    "en": {
     "what": "On: the daily audit retention only reports which monthly audit partitions older than 12 months it would drop, and both locked copies stay. Off: it drops them, but only while the Terraform floor AUDIT_RETENTION_DRY_RUN is off too.",
