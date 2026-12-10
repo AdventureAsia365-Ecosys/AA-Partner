@@ -86,9 +86,9 @@ export interface FromPrice {
   valid_to: string | null;
 }
 
-/** "$235" / "€1,200": Intl en-US currency in whole units, exactly as the TripPlanner tour page formats it
- *  (frontend/lib/fromPrice.ts there), so a tour reads the same price on both. Null for a missing or unusable price
- *  (no amount, not positive, not an ISO code). */
+/** "235 USD" / "1,200 EUR": the kit money rule (`formatMoney`, form "whole": whole units, the amount then the ISO
+ *  code; AA-1248). It no longer matches the TripPlanner tour page (frontend/lib/fromPrice.ts there still formats
+ *  "$235" with Intl currency). Null for a missing or unusable price (no amount, not positive, not an ISO code). */
 export function fmtFromPrice(p: FromPrice | null | undefined): string | null {
   if (!p) return null;
   const n = Number(p.amount);
