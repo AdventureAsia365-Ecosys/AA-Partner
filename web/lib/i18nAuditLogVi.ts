@@ -571,6 +571,7 @@ export const auditLogVi: Record<keyof typeof auditLogEn, string> = {
   "why.revoked": "đã rút",
   "why.schedule_void": "đã huỷ đợt thanh toán",
   "why.scheduled": "đã lên lịch",
+  "why.scope_not_granted": "chưa cấp quyền lịch",
   "why.seal_rejected": "con dấu không được chấp nhận",
   "why.search_not_enabled": "chưa bật tìm kiếm",
   "why.send_uncertain": "chưa xác nhận đã gửi",

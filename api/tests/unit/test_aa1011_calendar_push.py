@@ -549,10 +549,13 @@ def test_routes_reach_their_helpers(pools: LocalPools, monkeypatch: pytest.Monke
     monkeypatch.setattr(router, "Vault", lambda keys, ctx: MailVault())
     monkeypatch.setattr(router, "require_keys", lambda keys: keys)
     calls: list[str] = []
+    starts: list[tuple[Any, ...]] = []
 
     def stub(name: str) -> Any:
         async def fn(*args: Any, **kwargs: Any) -> Any:
             calls.append(name)
+            if name == "start":
+                starts.append(args[-3:])
             if name == "complete":
                 return oauth_sync.Completed("google", "mine", {"refresh_token": "x", "address": "a@example.test"})
             return {"ok": name}
@@ -573,4 +576,11 @@ def test_routes_reach_their_helpers(pools: LocalPools, monkeypatch: pytest.Monke
         assert client.post(f"/crm/v1/calendar/connections/{CONN}/disconnect", headers=headers).status_code == 200
         bad = client.post("/crm/v1/calendar/connections/oauth/start", json={"provider": "apple"}, headers=headers)
         assert bad.status_code == 422
-    assert calls == ["view", "start", "complete", "connect", "disconnect"]
+        # S310: the CRM's Settings > Your calendar asks the consent to come back to the CRM.
+        crm = {"provider": "google", "scope": "mine", "return_to": "crm"}
+        assert client.post("/crm/v1/calendar/connections/oauth/start", json=crm, headers=headers).status_code == 200
+        elsewhere = {"provider": "google", "return_to": "https://evil.example.test"}
+        refused = client.post("/crm/v1/calendar/connections/oauth/start", json=elsewhere, headers=headers)
+        assert refused.status_code == 422
+    assert calls == ["view", "start", "complete", "connect", "disconnect", "start"]
+    assert starts == [("google", "mine", "studio"), ("google", "mine", "crm")]
