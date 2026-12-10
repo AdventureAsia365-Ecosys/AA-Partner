@@ -12,7 +12,7 @@ of theirs keeps its accounting records.
   ``crm.client_erase_document_ids``), its supplier conversation and message, its ops release, its voucher details, the
   proposal body and the free-text title go; the invoice and its bill-to snapshot stay.
 - A kept trip shared with another traveller: the party documents, the ops release and the voucher details go; the
-  trip-level note, the supplier thread and the proposal body stay with the other traveller.
+  trip-level note, the supplier thread, a trip-level ticket and the proposal body stay with the other traveller.
 - ``crm.invoice.bill_to_name_enc``: only on a numbered invoice, set once; ``crm.proposal.body_enc`` is nullable.
 - The crm-038 behaviour of every other scope is untouched (the trip erase of a plain trip still runs).
 - Registered; the file runs again as a no-op.
@@ -312,6 +312,7 @@ async def test_a_kept_trip_shared_with_another_traveller_loses_what_names_the_pa
         admin, tenant, "INSERT INTO crm.trip_traveler (trip_id, traveler_id, role) VALUES ($1, $2, 'companion')",
         trip, companion["traveler"],
     )  # fmt: skip
+    ticket = await _document(admin, tenant, trip, "ticket")  # trip-level, may list the whole party
     assert await _doc_ids(app_pool, tenant, client["traveler"]) == {content["confirmation_pdf"]}
 
     done = await _erase(app_pool, tenant, "traveler", client["traveler"], client["token"], dry_run=False)
@@ -334,6 +335,8 @@ async def test_a_kept_trip_shared_with_another_traveller_loses_what_names_the_pa
     )
     for table, column, key in stays:
         assert await _exists(admin, tenant, table, column, content[key]), table
+    # A trip-level ticket stays too (the receipt's shared_content_kept names documents: app/portability/subject.py).
+    assert await _exists(admin, tenant, "document", "document_id", ticket)
     assert await _as_owner(
         admin, tenant, "SELECT body_enc IS NOT NULL FROM crm.proposal WHERE proposal_id = $1", content["proposal"]
     )

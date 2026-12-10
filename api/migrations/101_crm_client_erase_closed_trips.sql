@@ -45,8 +45,11 @@
 --         supplier manifest), trip-level notes, tasks and workflow runs, the documents of item 4, the public booking
 --         attempts, and the trip title is reset to a code title ('Trip ' and 8 characters of its id; the title is
 --         pii:travel and free text). On a SHARED kept trip only what is rendered from the party list goes: the
---         documents of item 4, the ops release, AI drafts and the voucher details; trip-level notes, messages and
---         proposal bodies stay with the other travellers and the receipt says so (shared_trip_content). Why not
+--         documents of item 4, the ops release, AI drafts and the voucher details; every other trip-level item
+--         stays with the other travellers (the title, notes, tasks, conversations and messages, the other trip
+--         documents such as tickets, visa letters or waivers, proposal bodies and day notes, the trip's form
+--         submissions, call slots, dispatch rows and workflow runs) and the receipt names each kind
+--         (shared_trip_content, shared_content_kept in app/portability/subject.py). Why not
 --         refuse on a shared trip: the owner has no way out (a closed kept trip cannot be deleted, and removing a
 --         companion from a closed trip is not offered), so the client would never be erased; the generated documents
 --         and the manifest are the content that lists every traveller. Stays on every kept trip: the trip row and
@@ -568,8 +571,8 @@ BEGIN
         END LOOP;
         -- crm-101: a kept trip with other travellers: what is rendered from the party list goes (the party documents
         -- went with crm.client_erase_document_ids above): the supplier manifest (ops release), the AI drafts and the
-        -- voucher details (pick-up, drop-off, time, PNR, note). Trip-level notes, messages and proposal bodies stay
-        -- with the other travellers; the receipt names them (shared_trip_content).
+        -- voucher details (pick-up, drop-off, time, PNR, note). Every other trip-level item stays with the other
+        -- travellers; the receipt names each kind (shared_trip_content, shared_content_kept).
         FOREACH v_trip IN ARRAY v_shared LOOP
             FOREACH v_step SLICE 1 IN ARRAY ARRAY[
                 ['booking_line_voucher', 'trip_id = $1 AND num_nonnulls(pickup_enc, dropoff_enc, service_time, '
