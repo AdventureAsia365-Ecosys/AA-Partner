@@ -87,11 +87,11 @@ from app.jobs.queue import Job
 from app.lifecycle import erase, saga_store
 from app.lifecycle import saga_rules as rules
 from app.lifecycle.offboarding import (
-    export_is_current,
     CANARY,
     HOLD_SQL,
     _canary_unreadable,
     accounting_records,
+    export_is_current,
 )
 from app.platform_settings import flag
 from app.portability import exports as portability_exports

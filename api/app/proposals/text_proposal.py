@@ -34,7 +34,6 @@ from decimal import Decimal
 from typing import Any
 
 from app import cancellation
-from app.proposals.body import open_body
 from app.cancel_policy import service as cancel_policy
 from app.errors import Conflict, Invalid, NotFound
 from app.esign import terms as esign_terms
@@ -44,6 +43,7 @@ from app.payments import schedule_plan
 from app.permissions import Action, require
 from app.proposals import builder, client_page, inclusions, prep_packs, rules, service
 from app.proposals import text_render as tr
+from app.proposals.body import open_body
 from app.tenancy import TenantContext
 from app.vault import Vault
 

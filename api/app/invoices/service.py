@@ -868,9 +868,7 @@ SELECT invoice_id FROM crm.invoice
 SEAL_SQL = "UPDATE crm.invoice SET bill_to_name_enc = $2 WHERE invoice_id = $1 AND bill_to_name_enc IS NULL"
 
 
-async def seal_bill_to(
-    ctx: AnyContext, vault: Vault, trip_id: uuid.UUID, invoice_id: uuid.UUID | None = None
-) -> int:
+async def seal_bill_to(ctx: AnyContext, vault: Vault, trip_id: uuid.UUID, invoice_id: uuid.UUID | None = None) -> int:
     """AA-1398 (crm-101): seal the lead's display name on the trip's numbered invoices that have no bill-to yet (one
     invoice: ``invoice_id``). Called at issue and by the client erase before the lead goes, so a kept invoice still
     names the buyer it was issued to. No lead or no name: nothing is sealed. Returns the invoices sealed."""

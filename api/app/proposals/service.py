@@ -34,7 +34,6 @@ from typing import Any
 import asyncpg
 
 from app import cancellation, stages
-from app.proposals.body import open_body
 from app.cancel_policy import service as cancel_policy
 from app.catalog import currencies
 from app.dispatch import queue as dispatch
@@ -42,6 +41,7 @@ from app.errors import Conflict, Invalid, NotFound
 from app.esign import terms as esign_terms
 from app.portal import access, progress
 from app.proposals import holds
+from app.proposals.body import open_body
 from app.tenancy import AnyContext, TenantContext
 from app.vault import Vault
 
@@ -403,11 +403,7 @@ async def update_draft(
     if row["status"] != "draft":
         raise Conflict("proposal_not_draft", "only a draft is edited; draft a new version")
     await cancellation.ensure_not_cancelled(ctx, row["trip_id"])  # S262: read-only once the trip is cancelled
-    text = (
-        _body(changes["body"])
-        if "body" in changes
-        else await open_body(vault, proposal_id, row["body_enc"])
-    )
+    text = _body(changes["body"]) if "body" in changes else await open_body(vault, proposal_id, row["body_enc"])
     currency = changes.get("currency", row["currency"])
     if currency.strip() != row["currency"].strip():
         currencies.refuse_unless_enabled(currency, allowed)

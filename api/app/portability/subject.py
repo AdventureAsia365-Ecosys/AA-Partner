@@ -27,7 +27,8 @@ its delete-block codes and whether it is shared; the exceptions are ``closed_tri
 name, payments, executed refunds, cancellation charges with an amount, commissions, supplier bills, the invoice PDFs
 and billed supplier confirmations, and the free text kept with them), ``shared_trip_content`` (trip-level notes,
 messages and proposal text of a shared trip stay with the other travellers). Before the live erase the bill-to name of
-the kept trips' numbered invoices is sealed on the invoice when it is not yet (:func:`app.invoices.service.seal_bill_to`).
+the kept trips' numbered invoices is sealed on the invoice when it is not yet
+(:func:`app.invoices.service.seal_bill_to`).
 """
 
 from __future__ import annotations
@@ -38,8 +39,8 @@ import uuid
 from typing import Any
 
 from app.documents.store import DocumentStore
-from app.invoices import service as invoices
 from app.errors import Conflict, Forbidden, NotFound, Unavailable
+from app.invoices import service as invoices
 from app.lifecycle import erase
 from app.lifecycle.rules import BACKUP_PURGE_DAYS
 from app.lifecycle.window import accounting_years

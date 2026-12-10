@@ -50,7 +50,6 @@ from typing import Any
 import asyncpg
 
 from app import stages
-from app.proposals.body import open_body
 from app.booking import proposal_lines
 from app.booking.client import BookingClient
 from app.cancel_policy import service as cancel_policy
@@ -61,6 +60,7 @@ from app.intake import stage1
 from app.payments import claims, gateway, schedule_plan
 from app.portal.public import check_origin
 from app.proposals import builder, client_page, events, holds, inclusions, prep_packs
+from app.proposals.body import open_body
 from app.settings import Settings
 from app.tenancy import AnyContext, client_link_tx
 from app.vault import KeyProvider, Vault

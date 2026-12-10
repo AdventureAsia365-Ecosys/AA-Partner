@@ -40,16 +40,16 @@ The crm-011 trigger (CRM18) holds the same rules in the database: AA can never a
 **Accounting records** (AA-1398, Accounting Law 88/2015 Art. 41(5), Decree 174/2016 Art. 12-15: the agency keeps its
 accounting vouchers for years from the end of the fiscal year; the erase deletes AA's copy): while the agency has one
 (``crm.accounting_delete_blockers('tenant')``: a numbered invoice, a payment, an executed refund, a cancellation charge,
-a commission, a supplier bill), the export cannot be waived (409 ``accounting_export_required``, request and accept)
-and the erase waits until the owner downloaded an export that holds every record (409
-``accounting_export_not_downloaded``, or ``accounting_export_stale`` when ``crm.accounting_digest()`` differs from the
-``export_accounting_digest`` the export job took before it read the tables: the agency works on during the cool-off
-and may issue an invoice after the export was built; the confirmation and the erase job both check; a digest, not a
-timestamp, so a write of a transaction older than the export is seen too). The period is the CRM setting ``crm.retention.accounting_years``
+a commission, a supplier bill), the export cannot be waived (409 ``accounting_export_required``, request and accept) and
+the erase waits until the owner downloaded an export that holds every record (409 ``accounting_export_not_downloaded``,
+or ``accounting_export_stale`` when ``crm.accounting_digest()`` differs from the ``export_accounting_digest`` the export
+job took before it read the tables: the agency works on during the cool-off and may issue an invoice after the export
+was built; the confirmation and the erase job both check; a digest, not a timestamp, so a write of a transaction older
+than the export is seen too). The period is the CRM setting ``crm.retention.accounting_years``
 (:func:`accounting_years`, never a literal). The receipt records it under ``accounting`` (the record kinds, the export's
 SHA-256, build and download times, ``notice`` = ``keep_accounting_export`` and ``years``) and the web shows the owner,
-in writing, how long the export is theirs to keep (``accounting_records`` and ``accounting_retention_years`` in
-``GET /lifecycle/offboarding``).
+in writing, how long the export is theirs to keep (``accounting_records`` and ``accounting_retention_years`` in ``GET
+/lifecycle/offboarding``).
 
 The audit is not erased: it has no personal data, the hourly export keeps running for an offboarded agency until its
 partitions drop (crm-007 offboarding path), and the Object Lock archive keeps it 7 years.

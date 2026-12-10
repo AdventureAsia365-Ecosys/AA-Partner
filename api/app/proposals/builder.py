@@ -47,7 +47,6 @@ from decimal import Decimal
 from typing import Any
 
 from app import cancellation, stages
-from app.proposals.body import open_body
 from app.cancel_policy import service as cancel_policy
 from app.catalog import store as catalog
 from app.catalogue import service as catalogue
@@ -58,6 +57,7 @@ from app.ledger import agency_items
 from app.margin import sees_margin
 from app.payments import schedule_plan
 from app.proposals import aa_days, discount, inclusions, option_fields, prep_packs, pricing, retail, rounding, rules
+from app.proposals.body import open_body
 from app.proposals.day_map import with_points as day_map_points
 from app.proposals.option_fields import rules_json as _rules_json
 from app.proposals.service import (
