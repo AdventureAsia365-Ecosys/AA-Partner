@@ -30,8 +30,9 @@ Failures map to :mod:`app.mail.providers`: 401 / ``invalid_grant`` -> :class:`Au
 ``permission_missing`` (a Google rate-limit / quota 403 is :class:`Transient` ``rate_limited``; ``accessNotConfigured``
 is :class:`Rejected` ``vendor_rejected``: AA's project, not the member, must fix it), 400 / 422 -> :class:`Rejected`
 ``vendor_rejected``, 429 / 5xx / network -> :class:`Transient`. Each failure carries the provider's reason code and
-the HTTP status (:func:`provider_reason`: a short letters-only code, never the message, the body or a token; S310,
-the first live push failed with a bare 403).
+the HTTP status (:func:`provider_reasons`: short letters-only codes, never the message, the body or a token; every
+reason of a 403 classifies it, the first is reported; S310, the first live push failed with a bare 403). A refused
+token refresh carries the OAuth ``error`` code too (:mod:`app.mail.providers.oauth_mail`).
 """
 
 from __future__ import annotations
@@ -40,7 +41,6 @@ import base64
 import datetime as dt
 import hashlib
 import json
-import re
 import secrets
 import time
 import urllib.parse
@@ -51,7 +51,7 @@ from typing import Any
 from app.errors import Conflict, Invalid, Unavailable
 from app.mail import oauth as mail_oauth
 from app.mail.oauth import PURPOSE as MAIL_PURPOSE
-from app.mail.providers import AuthRevoked, ProviderError, Rejected, Transient
+from app.mail.providers import UNKNOWN_REASON, AuthRevoked, ProviderError, Rejected, Transient, safe_reasons
 from app.mail.providers.http import HttpClient, HttpResponse, Transport
 from app.mail.providers.oauth_mail import GOOGLE, MICROSOFT, OAuthEndpoints, OAuthMailProvider
 from app.settings import Settings
@@ -233,51 +233,58 @@ def event_id(connection_id: uuid.UUID, key: str) -> str:
     return "aacrm" + out
 
 
-# AA-1011 S310: the provider's own reason of an error answer, kept for the job result and the log. Only a short code
-# of letters and underscores (insufficientPermissions, ErrorAccessDenied, PERMISSION_DENIED) passes: never the
-# message, the request, a token or an address (none of them fits the pattern: no digit, dot, dash, '@' or space).
-REASON_TOKEN = re.compile(r"^[A-Za-z][A-Za-z_]{1,63}$")
-UNKNOWN_REASON = "unknown"  # the answer carried no reason code that passes REASON_TOKEN
-# A 403 for a quota (Google answers 403, not 429, for its usage limits): retried later, no reconnect asked.
+# AA-1011 S310: the provider's own reasons of an error answer (only letters-and-underscore codes,
+# :data:`app.mail.providers.REASON_TOKEN`); the first one is reported, every one classifies a 403.
+# A 403 for a quota (Google answers 403, not 429, for its usage limits; Graph ErrorQuotaExceeded): retried later.
 RATE_LIMIT_REASONS = frozenset(
-    {"ratelimitexceeded", "userratelimitexceeded", "quotaexceeded", "dailylimitexceeded", "applicationthrottled"}
+    {
+        "ratelimitexceeded",
+        "userratelimitexceeded",
+        "quotaexceeded",
+        "dailylimitexceeded",
+        "applicationthrottled",
+        "errorquotaexceeded",
+    }
 )
 # A 403 the member cannot fix by reconnecting (the Calendar API is off in AA's Google Cloud project): recorded as
 # vendor_rejected, so the card does not ask for a reconnect; ops reads the reason in crm.job and the log.
 PROJECT_REASONS = frozenset({"accessnotconfigured", "servicedisabled", "projectnotlinked"})
 
 
-def provider_reason(body: dict[str, Any]) -> str:
-    """The provider's reason code of an error body, or :data:`UNKNOWN_REASON`. Google: ``error.errors[0].reason``,
-    then the ``ErrorInfo`` detail's reason, then ``error.status``; Graph: ``error.code``; an OAuth error: ``error``."""
+def provider_reasons(body: dict[str, Any]) -> list[str]:
+    """Every reason code of an error body, most specific first. Google: each ``error.errors[].reason``, the
+    ``ErrorInfo`` details' reasons, then ``error.status``; Graph: ``error.code``; an OAuth body: ``error``."""
     err = body.get("error")
-    candidates: list[Any] = []
-    if isinstance(err, dict):
-        errors = err.get("errors")
-        if isinstance(errors, list) and errors and isinstance(errors[0], dict):
-            candidates.append(errors[0].get("reason"))
-        details = err.get("details") if isinstance(err.get("details"), list) else []
-        candidates += [d.get("reason") for d in details if isinstance(d, dict) and "ErrorInfo" in str(d.get("@type"))]
-        candidates += [err.get("code"), err.get("status")]
-    else:
-        candidates.append(err)
-    return next((c for c in candidates if isinstance(c, str) and REASON_TOKEN.match(c)), UNKNOWN_REASON)
+    if not isinstance(err, dict):
+        return safe_reasons([err])
+    errors = err.get("errors") if isinstance(err.get("errors"), list) else []
+    details = err.get("details") if isinstance(err.get("details"), list) else []
+    candidates = [e.get("reason") for e in errors if isinstance(e, dict)]
+    candidates += [d.get("reason") for d in details if isinstance(d, dict) and "ErrorInfo" in str(d.get("@type"))]
+    return safe_reasons([*candidates, err.get("code"), err.get("status")])
 
 
-def _forbidden(reason: str, status: int) -> ProviderError:
-    key = reason.lower().replace("_", "")
-    if key in RATE_LIMIT_REASONS:
-        return Transient("rate_limited", provider_reason=reason, provider_status=status)
-    if key in PROJECT_REASONS:
-        return Rejected("vendor_rejected", provider_reason=reason, provider_status=status)
-    return AuthRevoked("permission_missing", provider_reason=reason, provider_status=status)
+def provider_reason(body: dict[str, Any]) -> str:
+    """The reported reason: the first of :func:`provider_reasons`, or :data:`UNKNOWN_REASON`."""
+    return next(iter(provider_reasons(body)), UNKNOWN_REASON)
+
+
+def _forbidden(reasons: list[str], status: int) -> ProviderError:
+    keys = {r.lower().replace("_", "") for r in reasons}
+    why = {"provider_reason": next(iter(reasons), UNKNOWN_REASON), "provider_status": status}
+    if keys & RATE_LIMIT_REASONS:
+        return Transient("rate_limited", **why)
+    if keys & PROJECT_REASONS:
+        return Rejected("vendor_rejected", **why)
+    return AuthRevoked("permission_missing", **why)
 
 
 def _failure(resp: HttpResponse) -> ProviderError:
     """A typed failure carrying the provider's reason code and status (never the body itself)."""
-    status, reason = resp.status, provider_reason(resp.json())
+    status, reasons = resp.status, provider_reasons(resp.json())
     if status == 403:
-        return _forbidden(reason, status)
+        return _forbidden(reasons, status)
+    reason = next(iter(reasons), UNKNOWN_REASON)
     if status == 401:
         return AuthRevoked("auth_revoked", provider_reason=reason, provider_status=status)
     if status == 429:

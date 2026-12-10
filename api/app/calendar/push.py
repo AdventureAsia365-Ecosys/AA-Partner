@@ -90,6 +90,9 @@ UPDATE crm.calendar_connection
 """
 DELETE_CREDENTIAL_SQL = "DELETE FROM crm.integration_credential WHERE integration_credential_id = $1"
 FAILURE_CLASSES = frozenset({"auth_revoked", "permission_missing", "vendor_rejected", "rate_limited", "unreachable"})
+# AA's own OAuth client refused at the token endpoint (a configuration of AA, not the member's grant): the refresh
+# raises Transient (the mailbox keeps that class); the push records vendor_rejected so the card asks no reconnect.
+AA_CLIENT_REASONS = frozenset({"invalid_client", "unauthorized_client"})
 IDS_CAP = 50  # technical-constant: CRM ids listed per action in a job result (the counts give the totals)
 # The CRM event key -> the id key of the job result: departure-<trip id>, task-<task id> (events.py ``id``).
 KEY_IDS = {"departure": "trip_ids", "task": "task_ids"}
@@ -322,6 +325,8 @@ async def _failed(
 ) -> dict[str, Any]:
     transient = isinstance(exc, Transient)
     code = exc.code if exc.code in FAILURE_CLASSES else ("unreachable" if transient else "vendor_rejected")
+    if exc.provider_reason in AA_CLIENT_REASONS:
+        code = "vendor_rejected"
     log.warning("calendar_push_provider_error connection_id=%s provider=%s reason_code=%s provider_status=%s "
                 "provider_reason=%s removal=%s final=%s done=%d", loaded.row["calendar_connection_id"],
                 loaded.row["provider"], code, exc.provider_status, exc.provider_reason, loaded.remove, final,

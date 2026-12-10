@@ -6,7 +6,8 @@ A payload or a result is a JSON object whose keys are all either
 - an **id key**: ``<name>_id`` or ``<name>_ids``, with a UUID / integer value (or a list of them), or
 - a **control key** from :data:`CONTROL_KEYS` or ending in ``_count`` / ``_at`` / ``_days``, with a short token value
   (letters, digits, ``_ . : -``; at most :data:`MAX_TOKEN_CHARS`), a number, a boolean or null; a nested object is
-  checked by the same rules.
+  checked by the same rules. A key of :data:`KEY_RULES` (``outcome``, ``provider``, ``provider_reason``,
+  ``provider_status``) takes only its own shape (a lowercase code, a letters-only reason, an HTTP status).
 
 Anything else — a column name tagged ``pii:`` such as ``email``, ``phone`` or ``passport_number``, a free-text value
 with a space or an ``@`` — raises :class:`PersonalDataInPayload`. The check runs at enqueue time
@@ -31,11 +32,12 @@ CONTROL_KEYS = frozenset(
         "kind",
         "limit",
         "mode",
-        "outcome",  # AA-1011 S310: a calendar push run's outcome (pushed, removed, failed); before it, every
-        # connect / disconnect row ended failed here although the push had run
-        "provider",  # AA-1011: google | microsoft (a calendar push result)
-        "provider_reason",  # AA-1011: a provider's error reason code (insufficientPermissions), letters and _ only
-        "provider_status",  # AA-1011: the provider's HTTP status of that error
+        # AA-1011 S310 (calendar push results), each held to its own value rule in KEY_RULES: before ``outcome``
+        # was listed, every connect / disconnect row ended failed here although the push had run.
+        "outcome",
+        "provider",
+        "provider_reason",
+        "provider_status",
         "purpose",
         "reason_code",
         "region",  # AA-962: the ISO country code of an import's local phone numbers (VN, AU)
@@ -49,6 +51,14 @@ CONTROL_KEYS = frozenset(
 )
 TOKEN_VALUE = re.compile(r"^[A-Za-z0-9_.:-]*$")
 MAX_TOKEN_CHARS = 64
+# Control keys with a stricter value rule than a short token (None always passes): a pattern for a string, or
+# ``"http_status"`` for an integer 100..599. A UUID, a run of digits or a dotted handle never passes these patterns.
+KEY_RULES: dict[str, re.Pattern[str] | str] = {
+    "outcome": re.compile(r"^[a-z][a-z_]{0,63}$"),  # pushed, removed_with_error
+    "provider": re.compile(r"^[a-z]{2,32}$"),  # google, microsoft
+    "provider_reason": re.compile(r"^[A-Za-z][A-Za-z_]{1,63}$"),  # insufficientPermissions, PERMISSION_DENIED
+    "provider_status": "http_status",
+}
 MAX_DEPTH = 4
 MAX_LIST = 1000
 
@@ -72,6 +82,8 @@ def _check_object(obj: dict[str, Any], path: str, depth: int) -> None:
             raise PersonalDataInPayload(f"{path}: non-string key")
         if ID_KEY.match(key):
             _check_id_value(value, where)
+        elif key in KEY_RULES:
+            _check_ruled_value(KEY_RULES[key], value, where)
         elif key in CONTROL_KEYS or CONTROL_SUFFIX.match(key):
             _check_control_value(value, where, depth)
         else:
@@ -96,6 +108,18 @@ def _check_id_value(value: Any, where: str) -> None:
                 raise PersonalDataInPayload(f"{where}: an id must be a UUID or an integer") from None
         return
     raise PersonalDataInPayload(f"{where}: an id must be a UUID or an integer")
+
+
+def _check_ruled_value(rule: re.Pattern[str] | str, value: Any, where: str) -> None:
+    if value is None:
+        return
+    if rule == "http_status":
+        if isinstance(value, int) and not isinstance(value, bool) and 100 <= value <= 599:
+            return
+        raise PersonalDataInPayload(f"{where}: an HTTP status (an integer 100-599)")
+    if isinstance(value, str) and isinstance(rule, re.Pattern) and rule.match(value):
+        return
+    raise PersonalDataInPayload(f"{where}: not a code of the expected shape")
 
 
 def _check_control_value(value: Any, where: str, depth: int) -> None:

@@ -2255,9 +2255,13 @@ design's fallback, §5.10). Implementation notes: `docs/implementation-notes/AA-
   Google event ids and Graph `transactionId`s are derived from (connection, key), so a retried create never doubles
   (idempotent by external event id; nothing about the events is stored in the CRM). A rotated refresh token is stored
   again. A refused token / permission keeps the connection active with its `failure_class` (the card asks for a
-  reconnect). A provider failure carries the provider's reason code and HTTP status (`provider_reason`
-  `insufficientPermissions`, `provider_status` 403: a letters-only code, never the message; `accessNotConfigured` is
-  `vendor_rejected`, no reconnect asked) into the job result and the log line. The job result is ids, codes and counts
+  reconnect). Each calendar API failure and each refused token refresh carries the provider's reason code and HTTP
+  status (`provider_reason` `insufficientPermissions` / `invalid_grant`, `provider_status` 403: a letters-and-underscore
+  code, never the message, else `unknown`) into the job result and the log line. Every reason of a 403 classifies it
+  (quota / rate limit -> `rate_limited`; `accessNotConfigured` / `SERVICE_DISABLED` -> `vendor_rejected`), the first
+  is reported; AA's own OAuth client refused (`invalid_client`, `unauthorized_client`) is `vendor_rejected` too, so the
+  card asks no reconnect for what only AA can fix. The payload guard holds `outcome`, `provider`, `provider_reason`
+  and `provider_status` to their own value shapes (`KEY_RULES`). The job result is ids, codes and counts
   only: connection id, provider, outcome, created / updated / deleted counts and the CRM trip / task ids of those
   events (50 each at most), `left_count`, and on a failure `reason_code` + `provider_reason` + `provider_status`. Disconnect (or a member who is no longer active): every CRM event of the connection is deleted, the
   credential is deleted and the connection goes with it; the grant is never revoked at the provider (the calendar

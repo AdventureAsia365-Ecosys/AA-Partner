@@ -294,6 +294,31 @@ async def test_a_403_records_the_provider_reason_in_the_result_and_the_log_never
     assert conn.sql("UPDATE crm.calendar_connection")[0] == (CONN, "permission_missing", None)
 
 
+@pytest.mark.parametrize(
+    ("token", "outcome", "code", "reason"),
+    [
+        (HttpResponse(400, b'{"error": "invalid_grant", "error_description": "lan@example.test"}'), "auth_failed",
+         "auth_revoked", "invalid_grant"),
+        (HttpResponse(401, b'{"error": "invalid_client"}'), "failed", "vendor_rejected", "invalid_client"),
+        (HttpResponse(400, b'{"error": "unauthorized_client"}'), "failed", "vendor_rejected", "unauthorized_client"),
+    ],
+)  # fmt: skip
+@pytest.mark.asyncio
+async def test_a_refused_token_refresh_records_the_oauth_error_code(
+    monkeypatch: pytest.MonkeyPatch, token: HttpResponse, outcome: str, code: str, reason: str
+) -> None:
+    """Review S310: the member's refused grant asks a reconnect (auth_revoked); AA's own client refused does not
+    (vendor_rejected: the card asks only for auth_revoked / permission_missing)."""
+    conn, _ = _setup(monkeypatch, _row(), [DEPARTURE])
+    script = Script([("POST", "oauth2.googleapis.com/token", token)])
+    client = oauth_sync.GoogleCalendar(oauth_sync.CAL_GOOGLE, ("gid", "gs"), HttpClient(script))
+    out = await push.sync_connection(conn, _runtime(client), TENANT, CONN, now=NOW)  # type: ignore[arg-type]
+    assert (out["outcome"], out["reason_code"], out["provider_reason"]) == (outcome, code, reason)
+    assert out["provider_status"] == token.status and "example.test" not in json.dumps(out)
+    check_payload(out, what="result")
+    assert conn.sql("UPDATE crm.calendar_connection")[0] == (CONN, code, None)
+
+
 @pytest.mark.asyncio
 async def test_a_run_stopped_half_way_keeps_what_it_wrote_and_lists_at_most_the_cap(
     monkeypatch: pytest.MonkeyPatch,

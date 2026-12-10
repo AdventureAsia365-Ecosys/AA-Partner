@@ -293,6 +293,17 @@ LEAKY_MESSAGE = "Request had insufficient scopes for lan@example.test token ya29
          AuthRevoked, "permission_missing", "ACCESS_TOKEN_SCOPE_INSUFFICIENT"),
         (403, {"error": {"errors": [{"reason": "rateLimitExceeded"}]}}, Transient, "rate_limited", "rateLimitExceeded"),
         (403, {"error": {"errors": [{"reason": "quotaExceeded"}]}}, Transient, "rate_limited", "quotaExceeded"),
+        # every reason classifies, the first is reported (review S310)
+        (403, {"error": {"code": 403, "status": "PERMISSION_DENIED", "errors": [{"reason": "forbidden"}], "details": [
+            {"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "RATE_LIMIT_EXCEEDED"}]}},
+         Transient, "rate_limited", "forbidden"),
+        (403, {"error": {"code": 403, "status": "PERMISSION_DENIED", "errors": [{"reason": "forbidden"}], "details": [
+            {"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "SERVICE_DISABLED"}]}},
+         Rejected, "vendor_rejected", "forbidden"),
+        (403, {"error": {"errors": [{"reason": "lan@example.test"}, {"reason": "userRateLimitExceeded"}]}},
+         Transient, "rate_limited", "userRateLimitExceeded"),
+        (403, {"error": {"code": "ErrorQuotaExceeded", "message": LEAKY_MESSAGE}}, Transient, "rate_limited",
+         "ErrorQuotaExceeded"),  # Microsoft Graph
         (403, {"error": {"errors": [{"reason": "accessNotConfigured", "message": LEAKY_MESSAGE}]}},
          Rejected, "vendor_rejected", "accessNotConfigured"),
         (403, {"error": {"code": "ErrorAccessDenied", "message": LEAKY_MESSAGE}}, AuthRevoked, "permission_missing",
