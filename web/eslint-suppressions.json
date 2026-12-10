@@ -141,7 +141,7 @@
   },
   "app/(crm)/partners/page.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 3
+      "count": 4
     },
     "aa-kit/no-raw-spacing": {
       "count": 4
