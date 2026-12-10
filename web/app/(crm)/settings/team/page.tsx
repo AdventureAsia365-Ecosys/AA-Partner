@@ -1,9 +1,9 @@
 // web/app/(crm)/settings/team/page.tsx — A-18 Settings > Team & roles (AA-939, card CRM-11; design v3 §4.6). Owner
-// only (the permission matrix: team_view / team_manage / reassign are the owner's); an agent or assistant sees who
-// manages the team instead of the page. Members, invitations, the plan and the reassign queue come from /crm/v1.
+// only (the permission matrix: team_view / team_manage / reassign are the owner's); an agent or assistant sees the kit
+// lock note (AA-1240) instead of the page. Members, invitations, the plan and the reassign queue come from /crm/v1.
 import Link from "next/link";
-import { ErrorState, K } from "@/app/_kit";
-import { PageTitle, Panel } from "@/components/PageTitle";
+import { ErrorState, RoleLockNote } from "@/app/_kit";
+import { PageTitle } from "@/components/PageTitle";
 import { TeamAdmin } from "@/components/team/TeamAdmin";
 import { crmCall } from "@/lib/crmApi";
 import { crmContext } from "@/lib/crmContext";
@@ -26,11 +26,7 @@ export default async function TeamSettingsPage() {
       <div data-testid="crm-settings-team" style={{ display: "grid", gap: 14, maxWidth: 900 }}>
         {back}
         <PageTitle title={t(ctx.lang, "team.title")} />
-        <Panel>
-          <p style={{ margin: 0, fontSize: 13.5, color: K.muted }} data-testid="team-owner-only">
-            {t(ctx.lang, "team.ownerOnly")}
-          </p>
-        </Panel>
+        <RoleLockNote need="see" role={t(ctx.lang, "roleGate.agencyOwner")} testId="team-owner-only" />
       </div>
     );
   }

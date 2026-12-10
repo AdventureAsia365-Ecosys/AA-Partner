@@ -1,8 +1,8 @@
 // web/app/(crm)/settings/travel/page.tsx — Settings > Travel (AA-1070, crm-054 / crm-055): the passport rule (months a
 // passport must outlast the trip) and the agency's own visa guidance per country and visa type. Every role reads it;
-// only the owner changes it (the API refuses the others).
+// only the owner changes it (the API refuses the others). AA-1240: other roles read it under the kit lock note.
 import Link from "next/link";
-import { ErrorState } from "@/app/_kit";
+import { ErrorState, RoleGate } from "@/app/_kit";
 import { PageTitle } from "@/components/PageTitle";
 import { TravelSettingsView } from "@/components/travelOps/TravelSettingsView";
 import { crmCall } from "@/lib/crmApi";
@@ -28,9 +28,11 @@ export default async function TravelSettingsPage() {
       <Link href="/settings" style={{ fontSize: 13 }}>
         ← {t(ctx.lang, "settings.title")}
       </Link>
-      <PageTitle title={t(ctx.lang, "travel.settings.title")} subtitle={t(ctx.lang, isOwner ? "travel.settings.subtitle" : "travel.settings.ownerOnly")} />
+      <PageTitle title={t(ctx.lang, "travel.settings.title")} subtitle={t(ctx.lang, "travel.settings.subtitle")} />
       {settings.ok && templates.ok ? (
-        <TravelSettingsView months={settings.data.passport_valid_months} templates={templates.data.templates} isOwner={isOwner} lang={ctx.lang} />
+        <RoleGate allowed={isOwner} role={t(ctx.lang, "roleGate.agencyOwner")} fields="live" testId="travel-gate">
+          <TravelSettingsView months={settings.data.passport_valid_months} templates={templates.data.templates} isOwner={isOwner} lang={ctx.lang} />
+        </RoleGate>
       ) : (
         <ErrorState message={t(ctx.lang, "error.api")} />
       )}

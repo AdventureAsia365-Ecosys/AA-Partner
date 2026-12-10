@@ -4,7 +4,7 @@
 // GET /crm/v1/add-ons is the owner's only (the API refuses the others, and CIS is never asked); the request is the
 // view's POST through the BFF. The requests live in CIS, so the studio's Account › Add-ons page shows the same ones.
 import Link from "next/link";
-import { ErrorState } from "@/app/_kit";
+import { ErrorState, RoleLockNote } from "@/app/_kit";
 import { PageTitle } from "@/components/PageTitle";
 import { AddOnsView } from "@/components/settings/AddOnsView";
 import { type AddOnList, loadErrorKey } from "@/lib/addOns";
@@ -29,9 +29,7 @@ export default async function AddOnsPage() {
       </Link>
       <PageTitle title={t(ctx.lang, "addons.title")} subtitle={t(ctx.lang, "addons.subtitle")} />
       {!owner || !list ? (
-        <p data-testid="addons-owner-only" style={{ margin: 0, fontSize: 13 }}>
-          {t(ctx.lang, "addons.ownerOnly")}
-        </p>
+        <RoleLockNote need="see" role={t(ctx.lang, "roleGate.agencyOwner")} testId="addons-owner-only" />
       ) : !list.ok ? (
         <ErrorState message={t(ctx.lang, loadErrorKey(list.status, list.detail))} />
       ) : (

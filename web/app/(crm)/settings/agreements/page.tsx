@@ -1,9 +1,10 @@
 // web/app/(crm)/settings/agreements/page.tsx — Settings > Agreements (AA-946, card CRM-18; AA-955 CRM-25: the
 // insurance declination and the merge fields): the agency's booking terms, traveller waiver and insurance declination
 // versions. Every member reads them (the trip's Proposal tab picks the terms); only the owner
-// drafts and publishes (the API checks TERMS_PUBLISH), other roles see the list and why they cannot change it.
+// drafts and publishes (the API checks TERMS_PUBLISH), other roles see the published list under the kit lock note
+// (AA-1240, RoleLockNote need="change": they may read, not change).
 import Link from "next/link";
-import { ErrorState, K } from "@/app/_kit";
+import { ErrorState, RoleLockNote } from "@/app/_kit";
 import { PageTitle } from "@/components/PageTitle";
 import { AgreementsView } from "@/components/settings/AgreementsView";
 import { crmCall } from "@/lib/crmApi";
@@ -32,9 +33,7 @@ export default async function AgreementsSettingsPage() {
         <AgreementsView docs={docs.data.agreements} mergeFields={docs.data.merge_fields ?? []} lang={ctx.lang} locale={ctx.locale} />
       ) : (
         <div style={{ display: "grid", gap: 8 }}>
-          <p style={{ margin: 0, fontSize: 13, color: K.muted }} data-testid="agreements-owner-only">
-            {t(ctx.lang, "agreements.ownerOnly")}
-          </p>
+          <RoleLockNote role={t(ctx.lang, "roleGate.agencyOwner")} testId="agreements-owner-only" />
           {docs.data.agreements
             .filter((d) => d.status === "published")
             .map((d) => (
