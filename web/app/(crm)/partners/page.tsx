@@ -3,7 +3,7 @@
 // commissions of booked trips (a cost in each trip's P&L). Every member sees the partner names; owner and agent see
 // the terms, the amounts and the commissions; only the owner manages partners, links and approvals (the API and the
 // database refuse anyone else). The commission filter is its own URL (/partners?status=...).
-import { ErrorState, K, KpiTile, Tabs, formatMoney } from "@/app/_kit";
+import { ErrorState, K, KpiTile, RoleLockNote, Tabs, formatMoney } from "@/app/_kit";
 import { PageTitle } from "@/components/PageTitle";
 import type { FormRow } from "@/components/pipeline/FormsAdmin";
 import { PartnerCommissionsTable } from "@/components/partners/PartnerCommissionsTable";
@@ -65,7 +65,8 @@ export default async function PartnersPage({ searchParams }: { searchParams: Pro
               {commissions.data.unconverted > 0 && (
                 <p style={{ margin: 0, fontSize: 12.5, color: K.muted }}>{fmt(tr("partners.commissions.unconverted"), { n: commissions.data.unconverted })}</p>
               )}
-              {!owner && <p style={{ margin: 0, fontSize: 12.5, color: K.muted }}>{tr("partners.ownerOnly")}</p>}
+              {/* AA-1240: an agent reads the commissions; only the owner approves and pays them (the kit lock note). */}
+              {!owner && <RoleLockNote role={tr("roleGate.agencyOwner")} testId="partners-owner-only" />}
               <Tabs
                 variant="links"
                 testId="partner-commission-filters"
