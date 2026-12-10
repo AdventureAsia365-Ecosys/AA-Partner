@@ -27,6 +27,11 @@ from app.tenancy import LifecycleContext, TenantContext, as_eraser
 from app.vault import Vault
 
 ERASE_SQL = "SELECT crm.erase_subject($1, $2, $3, $4)"
+# AA-1398 (crm-101 ship gap guard): this caller handles a client's kept closed trips (the document keys below by
+# crm.client_erase_document_ids, the bill-to sealed first), so crm.erase_subject may erase the client of one; without
+# the flag it keeps the crm-038 refusal (CRM12). Transaction-local, set inside the eraser savepoint; only the traveller
+# scope reads it.
+KEPT_TRIPS_SQL = "SELECT set_config('app.erase_kept_trips', 'on', true)"
 PURGE_EXPIRED_SQL = "SELECT crm.lifecycle_purge_expired($1)"
 SCOPES = ("trip", "traveler", "task", "note", "document", "relation", "booking_line", "agency_supplier", "tenant")
 POINTER_SQL = "SELECT profile_token_enc FROM crm.traveler WHERE traveler_id = $1"
@@ -96,6 +101,7 @@ async def erase(
             raise Unavailable("documents_not_configured", "the documents bucket is needed to delete their files")
     try:
         async with as_eraser(ctx):
+            await ctx.conn.execute(KEPT_TRIPS_SQL)
             raw = await ctx.conn.fetchval(ERASE_SQL, scope, subject, token, dry_run)
     except asyncpg.PostgresError as exc:
         mapped = refusal(exc)

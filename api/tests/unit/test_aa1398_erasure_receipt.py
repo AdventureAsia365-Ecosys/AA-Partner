@@ -73,3 +73,19 @@ async def test_every_live_client_erase_seals_the_kept_invoices_first() -> None:
     dry = ScriptedConn().on("crm.erase_subject", erased)
     await erase.erase(tenant_ctx(dry), "traveler", CLIENT, dry_run=True, vault=FakeVault())
     assert not dry.sql("client_erase_kept_trips") and not dry.sql("SET bill_to_name_enc")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("dry_run", [False, True])
+async def test_the_erase_states_it_handles_kept_trips_inside_the_eraser_savepoint(dry_run: bool) -> None:
+    """crm-101 ship gap guard: crm.erase_subject erases a client of a kept trip only for a caller that set
+    app.erase_kept_trips (this module, which lists the documents by crm.client_erase_document_ids and seals the
+    bill-to); it is set as crm_eraser, after the document keys and before the erase."""
+    conn = ScriptedConn().on("crm.erase_subject", json.dumps({"counts": {"traveler": 1}}))
+    await erase.erase(tenant_ctx(conn), "traveler", CLIENT, dry_run=dry_run, vault=FakeVault())
+    flat = [sql for sql, _ in conn.calls]
+    keys = next(i for i, s in enumerate(flat) if "crm.client_erase_document_ids" in s)
+    role = flat.index("SET LOCAL ROLE crm_eraser")
+    flag = flat.index("SELECT set_config('app.erase_kept_trips', 'on', true)")
+    call = next(i for i, s in enumerate(flat) if "crm.erase_subject" in s)
+    assert keys < role < flag < call
