@@ -101,8 +101,11 @@ The code PR keeps its notes in `AA-1398.md`; this file covers the migration-only
   the trip is open (inquiry .. travelling) the client erase waits, as before: the owner finishes or cancels the trip
   first. A closed trip kept this way stays with no lead traveller; the screens that need a lead already answer
   `no_lead_traveller`.
-- On a kept trip shared with other travellers, trip-level notes, messages and proposal bodies stay (they are the other
-  travellers' record too); the receipt names them so the owner can review them. Generated party documents, the
+- On a kept trip shared with other travellers, every trip-level item but the party documents, the manifest, AI drafts
+  and voucher details stays (the title, notes, tasks, messages, other documents such as tickets or visa letters,
+  proposal bodies and day notes, the trip's forms, call slots, dispatch rows and workflow runs: the other travellers'
+  record too); the receipt lists each kind (`shared_content_kept`, code PR) so the owner can review them. Third
+  review: the header comment names them all and the shared-trip test keeps a trip-level ticket. Generated party documents, the
   manifest and voucher details go.
 - A kept sole trip loses its notes, threads and proposal text for good: the trip page of a closed trip shows its
   money and a code title, nothing else written about the client.
