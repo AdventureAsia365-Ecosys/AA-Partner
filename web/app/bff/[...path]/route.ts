@@ -105,28 +105,35 @@ async function forward(
       redirect: "manual",
       signal: AbortSignal.timeout(route.timeoutMs ?? UPSTREAM_TIMEOUT_MS),
     });
-    if (upstream.status === 401 && (await revokedAnswer(upstream))) {
-      console.info(JSON.stringify({ event: "crm_web_session_revoked", where: "bff" }));
-      return withCookies(json({ detail: SESSION_REVOKED }, 401), revokedCookies(cfg, session.em));
-    }
-    const res = streamUpstream(upstream);
-    res.headers.set("Cache-Control", "no-store");
-    // AA-1030: a download route passes the API's file name on (a plain CSV name only, rebuilt, never copied as is).
-    const name = route.download ? attachmentName(upstream.headers.get("content-disposition")) : null;
-    if (name) res.headers.set("Content-Disposition", `attachment; filename="${name}"`);
-    const after = passedRetryAfter(upstream);
-    if (after) res.headers.set("Retry-After", after);
-    return res;
+    return (await revokedSession(upstream, cfg, session.em)) ?? passOn(upstream, route);
   } catch (err) {
     const timedOut = err instanceof DOMException && err.name === "TimeoutError";
     return json({ detail: timedOut ? "api_timeout" : "api_unreachable" }, timedOut ? 504 : 502);
   }
 }
 
-/** AA-1399: is this API 401 the `session_revoked` refusal? (Read from a clone: the body is never passed on here.) */
-async function revokedAnswer(upstream: Response): Promise<boolean> {
+/** The API's answer as the browser gets it: body and Content-Type, plus the download name and Retry-After. */
+function passOn(upstream: Response, route: BffRoute) {
+  const res = streamUpstream(upstream);
+  res.headers.set("Cache-Control", "no-store");
+  // AA-1030: a download route passes the API's file name on (a plain CSV name only, rebuilt, never copied as is).
+  const name = route.download ? attachmentName(upstream.headers.get("content-disposition")) : null;
+  if (name) res.headers.set("Content-Disposition", `attachment; filename="${name}"`);
+  const after = passedRetryAfter(upstream);
+  if (after) res.headers.set("Retry-After", after);
+  return res;
+}
+
+/**
+ * AA-1399: the API's 401 `session_revoked` (read from a clone) -> the same 401 with every CRM session cookie cleared
+ * and the "reauth" marker set; any other answer -> null.
+ */
+async function revokedSession(upstream: Response, cfg: WebConfig, em: string | undefined) {
+  if (upstream.status !== 401) return null;
   const body = (await upstream.clone().json().catch(() => null)) as { detail?: unknown } | null;
-  return body?.detail === SESSION_REVOKED;
+  if (body?.detail !== SESSION_REVOKED) return null;
+  console.info(JSON.stringify({ event: "crm_web_session_revoked", where: "bff" }));
+  return withCookies(json({ detail: SESSION_REVOKED }, 401), revokedCookies(cfg, em));
 }
 
 export const GET = handle;

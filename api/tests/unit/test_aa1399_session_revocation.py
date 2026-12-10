@@ -24,7 +24,8 @@ from app.auth.identity_verifier import _epoch
 from app.auth.route_guard import Caller
 from app.errors import Unauthorized
 from app.main import create_app
-from app.tenancy import caller_memberships, refuse_revoked, tenant_tx
+from app.session_revocation import refuse_revoked
+from app.tenancy import caller_memberships, tenant_tx
 from tests.tokens import PARTNER_ISSUER, SUB, LocalPools
 from tests.unit.fakes import ScriptedConn
 from tests.unit.test_tenancy import MEMBERSHIP_ROW, FakeDatabase

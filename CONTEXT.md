@@ -697,7 +697,7 @@ registry the CIS alerts catalogue reads: every check with its setting keys and v
   cookies `__Host-aa_crm_s` (access token, identity, agency picked) and `__Secure-aa_crm_r` (refresh token, Path
   `/auth` only); no token reaches page JavaScript. The proxy sends a page without a valid access token to
   `/auth/refresh`, which renews it or falls back to sign-in.
-- **Ended sessions** (AA-1399, `web/lib/reauth.ts`, api `app.tenancy.refuse_revoked`): an authenticator reset by the
+- **Ended sessions** (AA-1399, `web/lib/reauth.ts`, api `app.session_revocation.refuse_revoked`): an authenticator reset by the
   owner or AA support records the person in `crm.session_revocation` (crm-102, per `(iss, sub)`, every agency) besides
   Cognito's global sign-out; `tenant_tx()` and the memberships lookup refuse a token whose `auth_time` is before it
   (401 `session_revoked`; no `auth_time` = refused once a revocation exists). The web clears its session cookies and

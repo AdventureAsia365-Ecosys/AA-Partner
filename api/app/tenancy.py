@@ -5,10 +5,8 @@ One transaction on one pooled connection:
 1. ``SET LOCAL`` ``app.tenant_id`` (``set_config(..., true)``): from here on every ``crm`` tenant table shows this
    agency's rows only (FORCE RLS policy ``tenant_isolation``, crm-002); before it, none at all;
 2. the agency must exist and be ``active`` (a locked agency gets 403 ``tenant_locked``);
-3. the membership check: an ``active``, not trashed ``crm.member`` row for the caller's token identity
-   ``(iss, sub)`` — never an e-mail lookup (ADR 0006b decision 5). None -> 403 ``not_a_member``; AA-1399: a token
-   signed in before the person's sessions were ended (``crm.session_revocation``, an authenticator reset) -> 401
-   ``session_revoked`` (:func:`refuse_revoked`; :func:`caller_memberships` checks it too);
+3. the membership check: an ``active``, not trashed ``crm.member`` row for the token's ``(iss, sub)`` (never by e-mail,
+   ADR 0006b d5). None -> 403 ``not_a_member``; AA-1399: an ended session -> 401 ``session_revoked``;
 4. ``SET LOCAL`` ``app.member_role`` (owner / agent / assistant, read by the margin RLS of later cards) and
    ``app.actor`` (``member:<id>``, the ``created_by`` default); AA-1189 D6: then the CRM plan lapse (app.plan_lapse);
 5. optionally ``SET LOCAL ROLE`` to one of the four NOLOGIN readers (``crm_app`` is NOINHERIT and reaches them only
@@ -105,10 +103,11 @@ from app import plan_lapse, tenant_gate, tenant_status
 from app.audit import INSERT_SQL, AuditEvent, current_request_id, queue_event
 from app.auth import e2e_staff
 from app.auth.route_guard import Caller
-from app.errors import RETRY_AFTER_DB_BUSY_S, Conflict, DatabaseBusy, Forbidden, NotFound, Unauthorized
+from app.errors import RETRY_AFTER_DB_BUSY_S, Conflict, DatabaseBusy, Forbidden, NotFound
 from app.margin import current_member_role
 from app.observability import reveal_meter
 from app.permissions import Action, may
+from app.session_revocation import refuse_revoked
 
 log = logging.getLogger(__name__)
 
@@ -116,22 +115,17 @@ READER_ROLES = frozenset({"crm_ai_reader", "crm_insights", "crm_support_reader",
 MEMBER_ROLES = frozenset({"owner", "agent", "assistant"})
 
 TENANT_SQL = "SELECT status FROM crm.tenant WHERE tenant_id = $1 AND deleted_at IS NULL"
-# AA-1399 (crm-102): with the person's last session revocation, rounded UP to whole seconds (a token's auth_time is
-# whole seconds; a sign-in in the same second as the revocation is refused too: the person signs in once more).
 MEMBER_SQL = """
-SELECT m.member_id, m.role, ceil(extract(epoch FROM r.revoked_at))::bigint AS revoked_after
-  FROM crm.member m
+SELECT m.member_id, m.role, ceil(extract(epoch FROM r.revoked_at))::bigint AS revoked_after FROM crm.member m
   LEFT JOIN crm.session_revocation r ON r.cognito_iss = m.cognito_iss AND r.cognito_sub = m.cognito_sub
- WHERE m.tenant_id = $1 AND m.cognito_iss = $2 AND m.cognito_sub = $3 AND m.status = 'active'
-   AND m.deleted_at IS NULL
+ WHERE m.tenant_id = $1 AND m.cognito_iss = $2 AND m.cognito_sub = $3 AND m.status = 'active' AND m.deleted_at IS NULL
 """
 
 
 MEMBERSHIPS_SQL = """
 SELECT t.tenant_id, t.display_name, t.default_locale, t.status AS tenant_status, m.member_id, m.role,
        ceil(extract(epoch FROM r.revoked_at))::bigint AS revoked_after
-  FROM crm.member m
-  JOIN crm.tenant t ON t.tenant_id = m.tenant_id
+  FROM crm.member m JOIN crm.tenant t ON t.tenant_id = m.tenant_id
   LEFT JOIN crm.session_revocation r ON r.cognito_iss = m.cognito_iss AND r.cognito_sub = m.cognito_sub
  WHERE m.cognito_iss = $1 AND m.cognito_sub = $2 AND m.status = 'active' AND m.deleted_at IS NULL
    AND t.deleted_at IS NULL
@@ -402,19 +396,6 @@ async def _gated(
     these paths never queue in the pool ahead of an agency's ``tenant_tx()`` and never hold more than their share."""
     async with tenant_gate.GATE.hold(key, busy=busy), _acquire(pool) as conn:
         yield conn
-
-
-def refuse_revoked(caller: Caller, revoked_after: int | None) -> None:
-    """AA-1399: 401 ``session_revoked`` when the person's sessions were ended (an authenticator reset by the agency
-    owner or AA support, ``crm.session_revocation``) after the sign-in this token comes from (``auth_time``). The
-    Cognito sign-out of the reset revokes refresh tokens only: an access token already issued would live until it
-    expires, and an older browser was seen renewing (S310). A token without ``auth_time`` is refused once a revocation
-    exists (fail closed). The web clears its cookies and asks for a full sign-in (``prompt=login``)."""
-    if revoked_after is None:
-        return
-    if caller.auth_time is None or caller.auth_time < revoked_after:
-        log.info("crm_session_revoked issuer_kind=%s", caller.issuer_kind)
-        raise Unauthorized("session_revoked", "your sessions were ended; sign in again")
 
 
 @asynccontextmanager
@@ -1728,8 +1709,7 @@ async def caller_memberships(pool: asyncpg.Pool, caller: Caller) -> list[Members
         await conn.execute("SELECT set_config('app.caller_iss', $1, true)", caller.iss)
         await conn.execute("SELECT set_config('app.caller_sub', $1, true)", caller.sub)
         rows = await conn.fetch(MEMBERSHIPS_SQL, caller.iss, caller.sub, MAX_MEMBERSHIPS)
-    for r in rows:  # AA-1399: the same person on every row; one refusal ends the lookup (401 session_revoked)
-        refuse_revoked(caller, r.get("revoked_after"))
+    refuse_revoked(caller, rows[0].get("revoked_after") if rows else None)  # AA-1399: one person, the same on every row
     return [
         Membership(
             tenant_id=r["tenant_id"],

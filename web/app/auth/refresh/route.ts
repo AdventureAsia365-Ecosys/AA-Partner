@@ -13,7 +13,9 @@ import { safeNext } from "@/lib/hosts";
 import { accessClaims, idTokenEmail, OAuthError, refreshTokens, revoke } from "@/lib/oauth";
 import { isRevoked, REVOKED_FLAG, revokedCookies } from "@/lib/reauth";
 import { redirectTo, withCookies } from "@/lib/respond";
-import { clearedCookies, readRefresh, readSession, refreshCookie, sessionCookie, type Session } from "@/lib/session";
+import {
+  clearedCookies, readRefresh, readSession, refreshCookie, sessionCookie, type RefreshState, type Session,
+} from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -22,47 +24,58 @@ export async function GET(request: NextRequest) {
   if (!cfg.authConfigured) return redirectTo(cfg, "/signed-out?reason=unavailable", 307, request.nextUrl.origin);
   const next = safeNext(request.nextUrl.searchParams.get("next"));
   const signInPath = `/auth/sign-in?next=${encodeURIComponent(next)}`;
-  const signIn = () => withCookies(redirectTo(cfg, signInPath), clearedCookies(cfg));
   const refresh = readRefresh(cfg, request.cookies);
   const session = readSession(cfg, request.cookies);
-  // AA-1399: the session ended (refused refresh, or the API refuses the renewed token): clear it, full sign-in next.
-  const reauth = (reason: string) => {
-    console.info(JSON.stringify({ event: "crm_web_session_revoked", where: "refresh", reason }));
-    return withCookies(redirectTo(cfg, signInPath), revokedCookies(cfg, session?.em));
-  };
-  if (!refresh || (session && session.sub !== refresh.sub)) return signIn();
+  if (!refresh || (session && session.sub !== refresh.sub)) return signIn(cfg, signInPath);
   try {
-    const tokens = await refreshTokens(cfg, refresh.rt);
-    const claims = accessClaims(cfg, tokens.accessToken);
-    if (claims.sub !== refresh.sub) return signIn();
-    const renewed: Omit<Session, "v" | "exp"> = {
-      at: tokens.accessToken,
-      atExp: claims.exp,
-      iss: claims.iss,
-      sub: claims.sub,
-      cid: claims.clientId,
-      tid: session?.tid ?? null,
-      // AA-1036: a new id token's e-mail, else the one the session already had for this person.
-      ...keptEmail(idTokenEmail(cfg, tokens.idToken, claims.sub) ?? (session?.sub === claims.sub ? session.em : undefined)),
-    };
-    const rt = tokens.refreshToken ?? refresh.rt;
-    if (request.nextUrl.searchParams.get(REVOKED_FLAG) === "1" && (await stillRevoked(cfg, renewed))) {
-      await revoke(cfg, rt);
-      return reauth("api_refused");
-    }
-    const cookies = [
-      sessionCookie(cfg, renewed),
-      // Refresh-token rotation (identity.tf) returns a new refresh token; keep the old one when it does not.
-      refreshCookie(cfg, rt, claims.sub),
-    ];
-    return withCookies(redirectTo(cfg, next), cookies);
+    const checkApi = request.nextUrl.searchParams.get(REVOKED_FLAG) === "1";
+    return await renew(cfg, { refresh, session, next, signInPath, checkApi });
   } catch (err) {
     if (err instanceof OAuthError) {
       console.warn(JSON.stringify({ event: "crm_web_refresh_failed", code: err.code, status: err.status }));
-      return reauth("refresh_refused");
+      return ended(cfg, signInPath, session, "refresh_refused");
     }
     throw err;
   }
+}
+
+/** A plain sign-in again (no refresh token, or another person's): every session cookie expired. */
+function signIn(cfg: WebConfig, signInPath: string) {
+  return withCookies(redirectTo(cfg, signInPath), clearedCookies(cfg));
+}
+
+/** AA-1399: the session ended (refused refresh, or the API refuses the renewed token): clear it, full sign-in next. */
+function ended(cfg: WebConfig, signInPath: string, session: Session | null, reason: string) {
+  console.info(JSON.stringify({ event: "crm_web_session_revoked", where: "refresh", reason }));
+  return withCookies(redirectTo(cfg, signInPath), revokedCookies(cfg, session?.em));
+}
+
+/** Renew with the refresh token (OAuthError when Cognito refuses it) and go back with the new cookies. */
+async function renew(
+  cfg: WebConfig,
+  p: { refresh: RefreshState; session: Session | null; next: string; signInPath: string; checkApi: boolean },
+) {
+  const { refresh, session } = p;
+  const tokens = await refreshTokens(cfg, refresh.rt);
+  const claims = accessClaims(cfg, tokens.accessToken);
+  if (claims.sub !== refresh.sub) return signIn(cfg, p.signInPath);
+  const renewed: Omit<Session, "v" | "exp"> = {
+    at: tokens.accessToken,
+    atExp: claims.exp,
+    iss: claims.iss,
+    sub: claims.sub,
+    cid: claims.clientId,
+    tid: session?.tid ?? null,
+    // AA-1036: a new id token's e-mail, else the one the session already had for this person.
+    ...keptEmail(idTokenEmail(cfg, tokens.idToken, claims.sub) ?? (session?.sub === claims.sub ? session.em : undefined)),
+  };
+  const rt = tokens.refreshToken ?? refresh.rt;
+  if (p.checkApi && (await stillRevoked(cfg, renewed))) {
+    await revoke(cfg, rt);
+    return ended(cfg, p.signInPath, session, "api_refused");
+  }
+  // Refresh-token rotation (identity.tf) returns a new refresh token; keep the old one when it does not.
+  return withCookies(redirectTo(cfg, p.next), [sessionCookie(cfg, renewed), refreshCookie(cfg, rt, claims.sub)]);
 }
 
 /** AA-1399: does the CRM API still refuse the renewed token as `session_revoked`? (Any other answer: no.) */

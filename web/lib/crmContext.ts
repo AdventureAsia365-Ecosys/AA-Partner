@@ -41,6 +41,13 @@ export function elsewhere(me: Me, back: string): string | null {
   return planEnded(me) ? PLAN_ENDED_PATH : null;
 }
 
+/** The API refused the token: renew once through /auth/refresh (AA-1399: with `revoked=1` when the person's sessions
+ *  were ended, so the refresh ends this one too). Returns only when this page is already the one back from a renewal. */
+function refreshOnce(path: string, detail: string): void {
+  if (detail === SESSION_REVOKED) redirect(refreshPath(path, SESSION_REVOKED));
+  if (!hasRefreshMarker(path)) redirect(`/auth/refresh?next=${encodeURIComponent(withRefreshMarker(path))}`);
+}
+
 export const crmContext = cache(async (): Promise<CrmContext> => {
   const base = await serverContext();
   const { cfg, session, path } = base;
@@ -51,10 +58,8 @@ export const crmContext = cache(async (): Promise<CrmContext> => {
   const me = await fetchMe(cfg, session);
   if (!me.ok) {
     if (me.status === 401) {
-      // AA-1399: the person's sessions were ended (authenticator reset): /auth/refresh?revoked=1 ends this one too.
-      if (me.detail === SESSION_REVOKED) redirect(refreshPath(path, SESSION_REVOKED));
-      if (hasRefreshMarker(path)) return { apiDown: true, reason: "refused", cfg, lang: base.lang, locale: base.locale };
-      redirect(`/auth/refresh?next=${encodeURIComponent(withRefreshMarker(path))}`);
+      refreshOnce(path, me.detail);
+      return { apiDown: true, reason: "refused", cfg, lang: base.lang, locale: base.locale };
     }
     // AA-941: AA locked the agency (L1 console) -> the chooser says so instead of a bare list.
     if (me.status === 403 && me.detail === "tenant_locked") redirect(`/select-agency?next=${back}&manual=1&locked=1`);

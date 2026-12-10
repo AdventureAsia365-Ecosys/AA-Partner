@@ -67,15 +67,21 @@ export default async function JoinInvitePage({ searchParams }: { searchParams: P
 /** What the page shows: the problem (error, no invitation, AA-1399: used or expired), this invitation's claim answer,
  *  and (AA-1399) before the claim the "{agency} invites you to join as {role}" line of the read-only preview. */
 async function invitationState(cfg: WebConfig, lang: Lang, error: string | undefined) {
-  const jar = await cookies();
-  const token = cfg.authConfigured ? openInvite(cfg, jar.get(inviteCookieNames(cfg).token)?.value) : null;
-  // Only an answer of THIS invitation (S263: a stale cookie of an earlier link showed another address).
-  const claim = cfg.authConfigured ? shownAnswer(cfg, jar, token) : null;
+  const { token, claim } = await invitationCookies(cfg);
   // AA-1399: read only, and only while nothing is shown yet (no error, no claim answer).
   const preview = token && !error && !claim ? await previewInvitation(cfg, token) : null;
   const closed = preview && !preview.ok ? preview.detail : null;
   const problem = error ? joinError(error) : !token ? "no_invitation" : closed;
   return { problem, claim, invited: preview?.ok ? invitedLine(lang, preview) : null };
+}
+
+/** The invitation token of this browser and, only for THIS invitation, its claim answer (S263: a stale cookie of an
+ *  earlier link showed another address). Nothing when sign-in is not configured. */
+async function invitationCookies(cfg: WebConfig) {
+  if (!cfg.authConfigured) return { token: null, claim: null };
+  const jar = await cookies();
+  const token = openInvite(cfg, jar.get(inviteCookieNames(cfg).token)?.value);
+  return { token, claim: shownAnswer(cfg, jar, token) };
 }
 
 /** Before the claim: AA-1399 who invites the person (when known), then "Open invitation" (posts the claim once). */
