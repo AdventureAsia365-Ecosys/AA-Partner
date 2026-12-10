@@ -5,6 +5,7 @@ platform value into the reader's snapshot (as a refresh would) and checks the co
 
 from __future__ import annotations
 
+import importlib
 import uuid
 from decimal import Decimal
 from typing import Any
@@ -18,7 +19,6 @@ from app.lifecycle import policy, rules, window
 from app.llm import budget_limits
 from app.llm.providers.bedrock import BedrockConverseProvider
 from app.payments import reminders
-from app.payments import service as payments
 from app.platform_settings.reader import _Row
 from app.proposals import pricing, retail
 from tests.unit.fakes import ScriptedConn
@@ -48,6 +48,12 @@ def test_reminder_cadence() -> None:
 
 
 def test_agency_defaults_without_a_settings_row() -> None:
+    # app.payments.service -> app.proposals.service -> holds -> builder -> app.proposals.service is an import cycle
+    # that resolves only when app.proposals.builder loads first (as in the app and the full suite); run alone (the
+    # pre-push selection) this file failed to collect. Load the builder first, then the payments service.
+    importlib.import_module("app.proposals.builder")
+    payments = importlib.import_module("app.payments.service")
+
     approved(ps.REFUND_THRESHOLD_DEFAULT, 2500)
     approved(ps.PRICE_CHECKS_DEFAULT, 90)
     approved(ps.AI_BUDGET_DEFAULT, 1.5)
