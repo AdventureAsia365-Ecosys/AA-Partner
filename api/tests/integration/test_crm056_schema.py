@@ -69,7 +69,9 @@ async def _as_agency_erase(admin: asyncpg.Connection, tenant: uuid.UUID, sql: st
         await admin.execute("SELECT set_config('app.tenant_id', $1, true)", str(tenant))
         await admin.execute("SELECT set_config('app.actor', 'seed:test', true)")
         await admin.execute("UPDATE crm.tenant SET status = 'offboarding' WHERE tenant_id = $1", tenant)
-        await admin.execute("SELECT set_config('app.erasing', 'on', true), set_config('app.erase_scope', 'tenant', true)")
+        await admin.execute(
+            "SELECT set_config('app.erasing', 'on', true), set_config('app.erase_scope', 'tenant', true)"
+        )
         return await admin.fetchval(sql, *args)
 
 

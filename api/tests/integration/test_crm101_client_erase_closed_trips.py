@@ -251,7 +251,9 @@ async def test_a_kept_trip_the_client_travelled_alone_keeps_its_records_not_its_
     tenant = ids["tenant"]
     trip = await _trip(admin, tenant, 1, [], stage="completed")
     invoice = await _invoice(admin, tenant, trip, "service_fee", "100", "0", "USD", status="paid")
-    await _as_owner(admin, tenant, "UPDATE crm.invoice SET bill_to_name_enc = $2 WHERE invoice_id = $1", invoice, _blob())
+    await _as_owner(
+        admin, tenant, "UPDATE crm.invoice SET bill_to_name_enc = $2 WHERE invoice_id = $1", invoice, _blob()
+    )
     content = await _trip_content(admin, ids, trip)
     client = await _client(admin, tenant, [trip])
     own_scan = await _document(admin, tenant, trip, "invoice_pdf", client["traveler"])  # a voucher filed on the client
@@ -260,7 +262,11 @@ async def test_a_kept_trip_the_client_travelled_alone_keeps_its_records_not_its_
     assert await _doc_ids(app_pool, tenant, client["traveler"]) == {content["confirmation_pdf"]}
 
     dry = await _erase(app_pool, tenant, "traveler", client["traveler"], client["token"], dry_run=True)
-    assert (dry["counts"]["kept_trips"], dry["counts"]["kept_trips_shared"], dry["counts"]["kept_vouchers"]) == (1, 0, 2)
+    assert (dry["counts"]["kept_trips"], dry["counts"]["kept_trips_shared"], dry["counts"]["kept_vouchers"]) == (
+        1,
+        0,
+        2,
+    )
     assert dry["counts"]["note"] == 1 and dry["counts"]["document"] == 1 and dry["counts"]["message"] == 1
     assert await _exists(admin, tenant, "note", "note_id", content["note"])  # a dry run changes nothing
 
@@ -278,7 +284,9 @@ async def test_a_kept_trip_the_client_travelled_alone_keeps_its_records_not_its_
     for table, column, key in gone:
         assert not await _exists(admin, tenant, table, column, content[key]), table
     assert await _exists(admin, tenant, "document", "document_id", content["invoice_pdf"])
-    assert await _as_owner(admin, tenant, "SELECT traveler_id FROM crm.document WHERE document_id = $1", own_scan) is None
+    assert (
+        await _as_owner(admin, tenant, "SELECT traveler_id FROM crm.document WHERE document_id = $1", own_scan) is None
+    )
     assert await _as_owner(
         admin, tenant, "SELECT body_enc IS NULL FROM crm.proposal WHERE proposal_id = $1", content["proposal"]
     )
@@ -318,8 +326,13 @@ async def test_a_kept_trip_shared_with_another_traveller_loses_what_names_the_pa
     )  # fmt: skip
     assert voucher == 0
     # The other traveller's trip keeps its notes, thread, invoice PDF, proposal body and title.
-    for table, column, key in (("note", "note_id", "note"), ("conversation", "conversation_id", "conversation"),
-                               ("message", "message_id", "message"), ("document", "document_id", "invoice_pdf")):  # fmt: skip
+    stays = (
+        ("note", "note_id", "note"),
+        ("conversation", "conversation_id", "conversation"),
+        ("message", "message_id", "message"),
+        ("document", "document_id", "invoice_pdf"),
+    )
+    for table, column, key in stays:
         assert await _exists(admin, tenant, table, column, content[key]), table
     assert await _as_owner(
         admin, tenant, "SELECT body_enc IS NOT NULL FROM crm.proposal WHERE proposal_id = $1", content["proposal"]
@@ -337,11 +350,15 @@ async def test_the_bill_to_snapshot_is_set_once_on_a_numbered_invoice(
     draft = await _invoice(admin, tenant, trip, "service_fee", "100", "0", "USD", status="draft")
     issued = await _invoice(admin, tenant, trip, "service_fee", "100", "0", "USD")
     with pytest.raises(asyncpg.PostgresError) as err:
-        await _app(app_pool, tenant, "UPDATE crm.invoice SET bill_to_name_enc = $2 WHERE invoice_id = $1", draft, _blob())
+        await _app(
+            app_pool, tenant, "UPDATE crm.invoice SET bill_to_name_enc = $2 WHERE invoice_id = $1", draft, _blob()
+        )
     assert err.value.sqlstate == "23514"  # invoice_bill_to_chk: a number first
     await _app(app_pool, tenant, "UPDATE crm.invoice SET bill_to_name_enc = $2 WHERE invoice_id = $1", issued, _blob())
     with pytest.raises(asyncpg.PostgresError, match="row_sealed") as err:
-        await _app(app_pool, tenant, "UPDATE crm.invoice SET bill_to_name_enc = $2 WHERE invoice_id = $1", issued, _blob())
+        await _app(
+            app_pool, tenant, "UPDATE crm.invoice SET bill_to_name_enc = $2 WHERE invoice_id = $1", issued, _blob()
+        )
     assert err.value.sqlstate == "CRM31"
     nullable = await admin.fetchval(
         "SELECT NOT attnotnull FROM pg_attribute WHERE attrelid = 'crm.proposal'::regclass AND attname = 'body_enc'"

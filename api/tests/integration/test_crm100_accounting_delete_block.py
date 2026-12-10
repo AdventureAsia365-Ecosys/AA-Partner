@@ -345,7 +345,9 @@ async def _digest(pool: asyncpg.Pool, tenant: uuid.UUID) -> str:
     return str(await _app(pool, tenant, "SELECT crm.accounting_digest()"))
 
 
-async def test_the_accounting_digest_changes_with_every_record(admin: asyncpg.Connection, app_pool: asyncpg.Pool) -> None:
+async def test_the_accounting_digest_changes_with_every_record(
+    admin: asyncpg.Connection, app_pool: asyncpg.Pool
+) -> None:
     ids = await _agency(admin)
     tenant = ids["tenant"]
     trip = await _trip(admin, tenant, 2, [])
