@@ -443,7 +443,7 @@ async def test_an_agency_approval_drops_only_that_agency_from_the_cache(agency: 
 def test_new_agency_settings_take_todays_platform_defaults() -> None:
     from app.agencies import new_agency_settings
 
-    assert new_agency_settings() == (Decimal("2.00"), Decimal("10"), Decimal("1000.00"), 7, 36, 60)
+    assert new_agency_settings() == (Decimal("2.00"), Decimal("10"), Decimal("1000.00"), 30, 36, 60)
 
 
 # ── range groups and env overrides (review S279) ─────────────────────────────────────────────────
@@ -452,8 +452,8 @@ def test_new_agency_settings_take_todays_platform_defaults() -> None:
 @pytest.mark.parametrize(
     ("key", "value"),
     [
-        (ps.TRASH_DAYS_MAX, 5),  # below the default (7)
-        (ps.TRASH_DAYS_MIN, 10),  # above the default
+        (ps.TRASH_DAYS_MAX, 20),  # below the default (30)
+        (ps.TRASH_DAYS_DEFAULT, 6),  # below the min (7; AA-1268: a min above the default 30 is outside its bounds)
         (ps.ARCHIVE_MONTHS_MAX, 24),
         (ps.ARCHIVE_MONTHS_MIN, 48),
         (ps.PRICE_CHECKS_MAX, 50),
