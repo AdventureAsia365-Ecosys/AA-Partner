@@ -134,9 +134,12 @@ CLIENT_WHERE: dict[str, tuple[str, str]] = {
     "profile_history": ("traveler_token = $1", "token"),
     "trip_party": ("traveler_token = $1", "token"),
     "traveler_relation": ("from_traveler_id = $1 OR to_traveler_id = $1", "traveler"),
-    "proposal": (
-        "accepted_name_enc IS NOT NULL AND link_id IN (SELECT l.link_id FROM crm.client_link l"
-        " WHERE l.traveler_id = $1)",
+    # AA-1398 (crm-101): the erase clears the acceptance name and the link of every proposal sent on the client's link.
+    "proposal": ("link_id IN (SELECT l.link_id FROM crm.client_link l WHERE l.traveler_id = $1)", "traveler"),
+    # AA-1398 (crm-101): the client's own documents (an accounting voucher among them stays after the erase, still
+    # theirs to see now) and the trip-level documents the erase removes from a kept closed trip with them.
+    "document": (
+        "traveler_id = $1 OR document_id IN (SELECT unnest(crm.client_erase_document_ids($1)))",
         "traveler",
     ),
     "signature_request": ("traveler_id = $1 OR signer_traveler_id = $1", "traveler"),

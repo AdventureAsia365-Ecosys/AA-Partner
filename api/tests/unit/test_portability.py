@@ -521,11 +521,23 @@ def test_extend_and_close_check_the_dates_and_outcomes() -> None:
 
 
 def test_the_erasure_receipt_names_what_is_kept_and_why() -> None:
-    deleted, kept = subject.split({"traveler": 1, "consent": 2, "signature_event_kept": 1, "terms_acceptance_kept": 0})
+    counts = {"traveler": 1, "consent": 2, "signature_event_kept": 1, "terms_acceptance_kept": 0, "kept_trips": 2,
+              "kept_trips_shared": 1, "kept_vouchers": 3}  # fmt: skip
+    deleted, kept = subject.split(counts)
     assert deleted == {"traveler": 1, "consent": 2} and kept == {"signature_event": 1, "terms_acceptance": 0}
-    assert subject.exceptions(kept, 0) == ["signed_agreements_claim_period"]
-    assert subject.exceptions({"signature_event": 0}, 2) == ["accounting_records"]
-    assert subject.exceptions({}, 0) == []
+    assert subject.retained(counts) == {"trips": 2, "trips_shared": 1, "vouchers": 3}
+    assert subject.exceptions(kept, []) == ["signed_agreements_claim_period"]
+    assert subject.exceptions({}, []) == []
+    # AA-1398 (crm-101): a kept trip is not signed evidence; the accounting exception follows crm-100's definition.
+    money = {"trip_id": EXPORT, "shared": False, "codes": ["has_money"], "accounting": ["has_money"]}
+    signed = {"trip_id": CLIENT, "shared": True, "codes": ["has_signature"], "accounting": []}
+    assert subject.exceptions({"signature_event": 0}, [signed]) == ["closed_trip_kept", "shared_trip_content"]
+    assert subject.exceptions({}, [money, signed]) == ["closed_trip_kept", "accounting_records", "shared_trip_content"]
+    assert subject.accounting_view([signed], counts) is None
+    view = subject.accounting_view([money, signed], counts)
+    assert view is not None and (view["codes"], view["trips"], view["vouchers_kept"]) == (["has_money"], 1, 3)
+    assert "invoice.bill_to_name" in view["text_kept"] and view["years"] == 10
+    assert subject.trips_view([signed]) == [{"trip_id": str(CLIENT), "shared": True, "codes": ["has_signature"]}]
 
 
 # ── Routes ────────────────────────────────────────────────────────────────────────────────────────
@@ -646,7 +658,9 @@ def test_the_client_export_covers_every_row_the_traveller_erase_deletes() -> Non
         kind = "token" if "$2" in where else "traveler"
         got = T.traveler_query(T.Table(name, (f"{name}_id",), ("traveler_id",)))
         assert got is not None, name
-        assert (_norm(got[0]), got[1]) == (_norm(where.replace("$2", "$1")), kind), name
+        # The export covers the step: the same clause, or (AA-1398, documents) the step's clause as one of its terms.
+        assert got[1] == kind, name
+        assert _norm(got[0]) == _norm(where.replace("$2", "$1")) or _norm(where) in _norm(got[0]), name
     kept = {m[2]: m[3] for m in KEPT.finditer(block)}
     assert set(kept) == {"terms_acceptance", "signature_event"}
     for name, where in kept.items():
