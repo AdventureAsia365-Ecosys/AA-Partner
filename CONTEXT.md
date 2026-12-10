@@ -3351,12 +3351,28 @@ Design v3 §3.5 "Trash, delete block, archive" (R21, R23, Fix B7), §3.6 retenti
   record) and then `accounting_retention_years`. The trip view answers `delete_blockers` and
   `accounting_retention_years`, so the web shows the reason (and Cancel trip) instead of Delete. The period is the CRM
   setting `crm.retention.accounting_years` (crm-100: default and floor 10, maker-checker; `app.lifecycle.window
-  .accounting_years`), never a literal: every EN / VI sentence takes `{years}`. A client of a closed trip that keeps a
-  record is erased and the trip stays without them (crm-101, `crm.client_erase_blocking_trips`, which the client's
-  trash pre-check asks too).
-  The daily purge asks the same function before each trip / line / supplier erase and counts
-  `trash_kept_accounting_record` (DRY RUN too); the database refuses the rest (CRM11 for a trip, `crm.guard_accounting_erase`
-  CRM58 `accounting_record` on the nine money tables inside any erase but the agency erase at offboarding).
+  .accounting_years`), never a literal: every EN / VI sentence takes `{years}`. A document that backs an accounting
+  record (`crm.document_is_accounting_voucher`: an invoice PDF on a trip with a numbered invoice, a supplier
+  confirmation on a billed line) is refused by both delete paths (409 `accounting_voucher`, `app/lifecycle/vouchers.py`).
+  The daily purge asks the same functions before each trip / line / supplier / document erase; an item that carries a
+  record can only be in the trash from before crm-100 / crm-101, so the run moves it back out of the trash (a
+  `restore` event, reason `accounting_record`; counted `trash_restored_accounting_record`, DRY RUN only counts) instead
+  of leaving it in a trash it could neither leave nor be restored from. The database refuses the rest
+  (CRM11 for a trip; `crm.guard_accounting_erase` CRM58 `accounting_record` on the nine money tables for every delete,
+  a direct one or a cascade from a trip / sales partner / line, but the agency erase at offboarding; TRUNCATE refused).
+- **A client of a closed trip that keeps a record** (AA-1398, crm-101): the client is erased on time and the trip stays
+  without them (`crm.client_erase_blocking_trips` refuses only an open trip or a closed trip with nothing to keep; the
+  client's trash pre-check asks it too). The erase also removes the trip content that names the client: on a trip they
+  travelled alone, every trip-level note, document but the accounting vouchers (S3 objects with them:
+  `crm.client_erase_document_ids`, which `app/lifecycle/erase.py` collects the keys of), conversation and supplier
+  thread, the ops release, voucher details, AI drafts, proposal bodies (`crm.proposal.body_enc` NULL: readers show an
+  empty body through `app/proposals/body.py`), and the title (a code title); on a shared trip, the party documents,
+  the ops release, AI drafts and voucher details. Kept: the money rows with their memos and notes, the vouchers, the
+  signed evidence, and the invoice's bill-to name as issued (`crm.invoice.bill_to_name_enc`, sealed at issue with a
+  vault, else by the erase before the lead goes: `app.invoices.service.seal_bill_to`; the invoice page and PDF read
+  it first). The receipt (`app/portability/subject.py`) lists `kept_trips` (codes, shared) and the exceptions
+  `closed_trip_kept`, `accounting_records` (crm-100 definition, `accounting` block: codes, vouchers kept, the free
+  text kept, the years) and `shared_trip_content`; a kept trip is never counted as signed evidence.
 - **Restore re-checks Booking**: an AA line the ledger still shows open goes through `app.state.booking_checker`
   (`app/lifecycle/booking.py`; AA-947 fills it with `app.booking.checker.BookingChecker`: `GET /holds/{id}` per hold);
   none configured = 503 `booking_not_configured`, Booking down = 503 `booking_unavailable`, the trip stays in the trash.
@@ -3413,9 +3429,10 @@ Design v3 §3.5 "Trash, delete block, archive" (R21, R23, Fix B7), §3.6 retenti
   confirmation) is handled the same way (`failed` / `deletion_dry_run`).
 - **Offboarding with accounting records** (AA-1398): while `crm.accounting_delete_blockers('tenant')` finds one, the
   export cannot be waived (409 `accounting_export_required`, request and accept) and the erase waits until the owner
-  downloaded an export built after the last accounting record (409 `accounting_export_not_downloaded`, or
-  `accounting_export_stale` when `crm.accounting_changed_since(export_built_at)`; at the confirmation and in the erase
-  job); the receipt's `accounting` block keeps the record kinds, the export's SHA-256, build and download times, the
+  downloaded an export that holds every accounting record (409 `accounting_export_not_downloaded`, or
+  `accounting_export_stale` when `crm.accounting_digest()` differs from `export_accounting_digest`, the digest the
+  export job took before it read the tables: no clock, so a record of a transaction older than the export is seen; at
+  the confirmation and in the erase job); the receipt's `accounting` block keeps the record kinds, the export's SHA-256, build and download times, the
   notice code `keep_accounting_export` and `years`; `GET /lifecycle` (owner part) and `GET /lifecycle/offboarding`
   answer `accounting_records` (and both `accounting_retention_years`), and the offboarding panel says in writing how
   many years the agency keeps the export. The AA-driven tenant erase after the exit window (decision D2) does not wait
