@@ -599,12 +599,14 @@ async def test_run_agency_dry_and_applied(monkeypatch: pytest.MonkeyPatch) -> No
         assert counts["llm_call_purged"] == 2 and counts["placeholder_map_purged"] == 1
         assert bool(conn.sql("UPDATE crm.form_submission")) is not dry
         assert bool(conn.sql("archive_reason = 'auto_inactive'")) is not dry
-        assert conn.sql("INSERT INTO crm.lifecycle_run")[0][1] is dry
+        assert conn.sql("INSERT INTO crm.lifecycle_run")[0][:2] == ("crm_lifecycle", dry)
+        # AA-1396: a live run counts first (a DRY RUN pass) and reads the agency's previous run (none here).
+        assert len(conn.sql("FROM crm.lifecycle_run WHERE tenant_id")) == (0 if dry else 1)
         # Hold rule 4d: the redaction asks crm.hold_row per submission; no table lock in the run itself.
         assert not conn.sql("LOCK TABLE")
         assert conn.sql("crm.hold_row(s.trip_id, s.traveler_id)")
         assert ctx.audit_events[-1].reason == ("dry_run" if dry else "applied")
-    assert erased == [("trip", True), ("trip", False)]
+    assert erased == [("trip", True), ("trip", True), ("trip", False)]
 
 
 @pytest.mark.asyncio
@@ -631,7 +633,7 @@ async def test_run_agency_for_the_pilot_runs_only_its_own_deletions(monkeypatch:
     ctx = lifecycle_ctx(conn)
     counts = await lifecycle_job.run_agency(ctx, dry_run=False, keys=None, store=None, pilot=True)
     assert counts == {"trash_trip_purged": 1}
-    assert erased == ["trip"]
+    assert erased == ["trip", "trip"]  # AA-1396: the counting pass, then the live one
     assert not conn.sql("FROM crm.form_submission s") and not conn.sql("UPDATE crm.form_submission")
     assert not conn.sql("SELECT t.traveler_id FROM crm.traveler t") and not conn.sql("auto_inactive")
     assert not conn.sql("auto_archive_months")
@@ -701,6 +703,7 @@ async def test_the_daily_handler_and_its_schedule(monkeypatch: pytest.MonkeyPatc
         "skipped_count": 1,
         "failed_count": 2,
         "pilot_skipped_count": 1,
+        "growth_stopped_count": 0,
         "trash_note_purged_count": 1,
         "trash_trip_purged_count": 3,
     }

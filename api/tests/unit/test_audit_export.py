@@ -18,6 +18,7 @@ from app.audit_export.archive import (
     build_audit_archive,
 )
 from app.errors import NotFound
+from app.jobs.payload_guard import check_payload
 from app.jobs.queue import Job
 from app.settings import Settings, SettingsError
 from app.tenancy import ExportContext
@@ -446,8 +447,14 @@ async def test_retention_verifies_marks_and_reports(monkeypatch: pytest.MonkeyPa
     assert result["event_count"] == 1 and len(events) == 1
     assert events[0][:5] == ("system", "job:crm_audit_retention", "audit_retention", "allowed", "audit_export")
     assert events[0][7] == "verified" and events[0][9] == []  # dry run: nothing dropped
-    result = await retention.build_handler(None, dry_run=False)(object(), job)
+    # A live run (AA-1396): no previous run recorded -> previous 0, one partition is within the floor of 1.
+    pool = ScriptedConn()
+    result = await retention.build_handler(None, dry_run=False)(pool, job)
     assert result["verified_count"] == 0 and result["dropped_count"] == 1
+    assert result["growth_stopped_count"] == 0 and "reason_code" not in result
+    assert (result["candidates_count"], result["previous_count"], result["allowed_count"]) == (1, 0, 1)
+    assert result["mode"] == "baseline_none" and pool.sql("FROM crm.job") == [(retention.KIND, "growth_stopped")]
+    check_payload(result, what="result")
     events = conn.sql("INSERT INTO crm.audit_event")
     assert events[-1][7] == "database_only" and events[-1][9] == ["audit_event_p202401"]
 

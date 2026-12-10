@@ -1440,6 +1440,54 @@
     "when": "Nâng khi đội lớn lên và lượt mở Today thật chạm giới hạn; hạ khi một app dội yêu cầu vào CRM.",
     "example": "Với mặc định 300, staff CIS cộng lại được tải số đếm CRM 300 lần một phút (mỗi task CRM)."
    }
+  },
+  "crm.retention.growth_factor": {
+   "en": {
+    "what": "How many times the previous run's count a live retention run may delete before it stops. Both daily CRM retention runs (the agency data lifecycle, agency by agency, and the audit partition drop) count first; above this multiple and above their floor they delete nothing and AA operations get an e-mail.",
+    "raise": "Bigger jumps pass without a stop: a real backlog clears in one run, but a fault that marks too much data for deletion also goes through.",
+    "lower": "Smaller jumps already stop the run; at 1 any run that would delete more than the previous one (and more than the floor) stops and waits for a person.",
+    "when": "Keep it unless the stops are false alarms over many days; to let one approved large run through, prefer a dry run of that kind and its approval over raising this value.",
+    "example": "With the default of 2, an agency whose previous run deleted 400 items stops when the next run would delete more than 800 (and more than the floor)."
+   },
+   "vi": {
+    "what": "Một lượt xoá lưu giữ chạy thật được phép xoá gấp bao nhiêu lần số của lượt trước trước khi bị dừng. Cả hai lượt lưu giữ hằng ngày của CRM (vòng đời dữ liệu từng đại lý và việc xoá phân vùng nhật ký kiểm toán) đều đếm trước; vượt bội số này và vượt mức sàn thì không xoá gì và nhóm vận hành AA nhận e-mail.",
+    "raise": "Mức tăng lớn hơn vẫn chạy mà không dừng: tồn đọng thật được dọn trong một lượt, nhưng một lỗi đánh dấu xoá quá nhiều dữ liệu cũng lọt qua.",
+    "lower": "Mức tăng nhỏ hơn đã làm lượt chạy dừng; đặt 1 thì mọi lượt sẽ xoá nhiều hơn lượt trước (và hơn mức sàn) đều dừng chờ người kiểm.",
+    "when": "Giữ nguyên trừ khi lượt dừng là báo động giả nhiều ngày liền; muốn cho một lượt lớn đã duyệt chạy qua thì nên chạy thử loại đó và duyệt số đếm thay vì tăng giá trị này.",
+    "example": "Với mặc định 2, đại lý có lượt trước xoá 400 mục sẽ bị dừng khi lượt sau định xoá hơn 800 mục (và hơn mức sàn)."
+   }
+  },
+  "crm.retention.lifecycle_growth_floor": {
+   "en": {
+    "what": "The number of items one agency's live daily data lifecycle run (form redaction, AI call log and inbox purge, trash purge) may delete without any growth check. Above it, the run of that agency stops when it would delete more than the multiplier times its previous run.",
+    "raise": "Larger runs of a small agency pass without comparing with the previous run, so fewer false stops but a larger mistake can go through.",
+    "lower": "Even small runs are compared with the previous run; at 0 an agency whose previous run deleted nothing stops on its first item.",
+    "when": "Raise it if small agencies stop for normal day-to-day changes; lower it when every deletion should be compared with the run before.",
+    "example": "With the default of 500, an agency run that would delete 500 items or fewer always passes, whatever the previous run deleted."
+   },
+   "vi": {
+    "what": "Số mục mà lượt vòng đời dữ liệu chạy thật hằng ngày của một đại lý (che dữ liệu biểu mẫu, dọn nhật ký gọi AI và hộp thư đến, dọn thùng rác) được xoá mà không cần so mức tăng. Vượt số này, lượt của đại lý đó dừng khi định xoá nhiều hơn bội số nhân với lượt trước.",
+    "raise": "Lượt lớn hơn của đại lý nhỏ chạy qua mà không so với lượt trước, nên ít dừng nhầm hơn nhưng một sai sót lớn hơn có thể lọt qua.",
+    "lower": "Cả lượt nhỏ cũng được so với lượt trước; đặt 0 thì đại lý có lượt trước không xoá gì sẽ dừng ngay ở mục đầu tiên.",
+    "when": "Tăng khi đại lý nhỏ hay bị dừng vì thay đổi thường ngày; giảm khi muốn mọi lần xoá đều được so với lượt trước.",
+    "example": "Với mặc định 500, lượt của một đại lý định xoá từ 500 mục trở xuống luôn được chạy, dù lượt trước xoá bao nhiêu."
+   }
+  },
+  "crm.retention.audit_growth_floor": {
+   "en": {
+    "what": "The number of monthly audit partitions a live daily audit retention run may drop without any growth check. Above it, the run stops when it would drop more than the multiplier times the previous run's count.",
+    "raise": "Several months can be dropped in one run without a stop, for example after a long pause; a mistake in the partition check also goes through.",
+    "lower": "At 0 even the normal monthly drop stops whenever the previous run dropped nothing, so a person approves each month.",
+    "when": "Keep it unless a planned catch-up of several months must run; then approve its dry run count instead of raising this value for good.",
+    "example": "With the default of 1, the normal drop of one month's partition always passes, and a run that would drop two or more stops unless the previous run dropped at least one."
+   },
+   "vi": {
+    "what": "Số phân vùng nhật ký kiểm toán theo tháng mà lượt lưu giữ kiểm toán chạy thật hằng ngày được xoá mà không cần so mức tăng. Vượt số này, lượt chạy dừng khi định xoá nhiều hơn bội số nhân với số của lượt trước.",
+    "raise": "Có thể xoá nhiều tháng trong một lượt mà không dừng, ví dụ sau một thời gian tạm ngừng; một sai sót trong bước kiểm phân vùng cũng lọt qua.",
+    "lower": "Đặt 0 thì cả việc xoá hằng tháng bình thường cũng dừng khi lượt trước không xoá gì, nên mỗi tháng đều cần người duyệt.",
+    "when": "Giữ nguyên trừ khi cần chạy bù nhiều tháng theo kế hoạch; khi đó duyệt số đếm của lượt chạy thử thay vì tăng hẳn giá trị này.",
+    "example": "Với mặc định 1, việc xoá phân vùng của một tháng luôn được chạy, còn lượt định xoá từ hai phân vùng trở lên sẽ dừng trừ khi lượt trước đã xoá ít nhất một."
+   }
   }
  }
 }

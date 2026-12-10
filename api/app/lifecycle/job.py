@@ -29,6 +29,14 @@ for data written during the pilot; once CIS clears the marker the next daily run
 
 **DRY RUN** while ``LIFECYCLE_DRY_RUN`` is on (the default): every step counts and nothing changes. Logs carry counts
 and codes only; the job result is counts (ids-only payload guard).
+
+**Growth stop** (data standards DM-7.2, AA-1396, :mod:`app.lifecycle.growth`): a live agency run first counts every
+step (a DRY RUN pass in the same transaction); when the items it would delete are above
+``crm.retention.growth_factor`` x the agency's previous run (its newest ``crm_lifecycle`` row, live or DRY RUN) and
+above ``crm.retention.lifecycle_growth_floor``, it deletes nothing for that agency, writes a DRY RUN row of kind
+``crm_lifecycle_stopped`` with the planned counts, puts ``reason_code`` ``growth_stopped`` and the agency id under
+``growth_stopped_tenant_ids`` in the job result, logs ``lifecycle_growth_stopped`` with the counts and raises the
+``retention_growth_stopped`` ops alert (once per agency and UTC day). The other agencies run as usual.
 """
 
 from __future__ import annotations
@@ -50,8 +58,9 @@ from app.jobs import queue
 from app.jobs.kinds import LIFECYCLE
 from app.jobs.queue import Job
 from app.jobs.worker import Handler
-from app.lifecycle import erase
+from app.lifecycle import erase, growth
 from app.lifecycle.pilot import is_pilot
+from app.observability import ops_alerts
 from app.platform_settings import flag
 from app.tenancy import LifecycleContext, lifecycle_tx
 from app.vault import Vault
@@ -116,18 +125,26 @@ UPDATE crm.traveler SET archived_at = now(), archive_reason = 'auto_inactive', a
  WHERE traveler_id = ANY($1::uuid[]) AND archived_at IS NULL AND deleted_at IS NULL
 """
 RUN_SQL = "INSERT INTO crm.lifecycle_run (kind, dry_run, counts) VALUES ($1, $2, $3::jsonb)"
+# AA-1396: the agency's previous run (RLS: inside its own context), the baseline of the growth stop. A stopped run is
+# recorded under another kind, so it is never the baseline.
+PREVIOUS_RUN_SQL = """
+SELECT dry_run, counts::text AS counts FROM crm.lifecycle_run
+ WHERE tenant_id = $1 AND kind = $2
+ ORDER BY created_at DESC, run_id
+ LIMIT 1
+"""
+STOPS_LISTED = 500  # technical-constant: bound of the stopped agency id list in one job result (payload guard: 1000)
 
 
-async def run_agency(
+async def _steps(
     ctx: LifecycleContext,
     *,
     dry_run: bool,
     keys: KeyProvider | None,
     store: DocumentStore | None,
-    pilot: bool = False,
+    pilot: bool,
 ) -> dict[str, int]:
-    """The five steps for one agency (inside its :func:`app.tenancy.lifecycle_tx`). Returns the counts. ``pilot``
-    (AA-969 d16): only the agency's own deletions (the trash purge, step 3) and the run record (step 5) run."""
+    """Steps 1 to 4 for one agency; nothing is recorded. Returns the counts."""
     counts: Counter[str] = Counter()
 
     if not pilot:
@@ -167,7 +184,46 @@ async def run_agency(
             await ctx.conn.execute(AUTO_ARCHIVE_SQL, inactive, ACTOR)
         counts["traveler_auto_archived"] = len(inactive)
 
-    result = {k: int(v) for k, v in sorted(counts.items())}
+    return {k: int(v) for k, v in sorted(counts.items())}
+
+
+async def previous_run(ctx: LifecycleContext) -> growth.Baseline:
+    """The agency's newest ``crm_lifecycle`` row (live or DRY RUN; a stopped run has another kind) as the baseline of
+    the growth stop; none recorded = 0 (only the floor applies)."""
+    row = await ctx.conn.fetchrow(PREVIOUS_RUN_SQL, ctx.tenant_id, LIFECYCLE)
+    if row is None:
+        return growth.Baseline.none()
+    counts = json.loads(row["counts"]) if isinstance(row["counts"], str) else dict(row["counts"])
+    return growth.Baseline(growth.deletions(counts), "dry_run" if row["dry_run"] else "live")
+
+
+async def run_agency(
+    ctx: LifecycleContext,
+    *,
+    dry_run: bool,
+    keys: KeyProvider | None,
+    store: DocumentStore | None,
+    pilot: bool = False,
+    rule: growth.GrowthRule | None = None,
+) -> dict[str, Any]:
+    """The five steps for one agency (inside its :func:`app.tenancy.lifecycle_tx`). Returns the counts. ``pilot``
+    (AA-969 d16): only the agency's own deletions (the trash purge, step 3) and the run record (step 5) run.
+
+    A live run counts first and stops on the growth rule (``rule``, default the settings in force; AA-1396): then it
+    returns ``{"growth_stop": <the decision for the job result>}`` only, having changed nothing but the stopped run's
+    record and audit event."""
+    if not dry_run:
+        planned = await _steps(ctx, dry_run=True, keys=keys, store=store, pilot=pilot)
+        decision = growth.decide(
+            growth.deletions(planned),
+            await previous_run(ctx),
+            rule if rule is not None else growth.GrowthRule.lifecycle(),
+        )
+        if decision.stop:
+            await ctx.conn.execute(RUN_SQL, growth.STOPPED_KIND, True, json.dumps(planned))
+            ctx.audit("lifecycle_run", "allowed", "tenant", str(ctx.tenant_id), reason=growth.STOP_REASON)
+            return {"growth_stop": decision.result()}
+    result = await _steps(ctx, dry_run=dry_run, keys=keys, store=store, pilot=pilot)
     await ctx.conn.execute(RUN_SQL, LIFECYCLE, dry_run, json.dumps(result))
     ctx.audit("lifecycle_run", "allowed", "tenant", str(ctx.tenant_id), reason="dry_run" if dry_run else "applied")
     return result
@@ -180,11 +236,13 @@ def build_handler(
         dry = flag(dry_run)  # AA-1096 L4: the Terraform floor and the admin switch, read at each run
         totals: Counter[str] = Counter()
         done = skipped = failed = pilot_skipped = 0
+        stopped: list[str] = []
+        rule = None if dry else growth.GrowthRule.lifecycle()  # AA-1396: one reading of the settings per run
         for agency in await registry.agencies(pool):
             try:
                 async with lifecycle_tx(pool, agency.tenant_id, actor=ACTOR) as ctx:
                     pilot = await is_pilot(ctx)  # AA-969 d16: only the pilot agency's own deletions run
-                    counts = await run_agency(ctx, dry_run=dry, keys=keys, store=store, pilot=pilot)
+                    counts = await run_agency(ctx, dry_run=dry, keys=keys, store=store, pilot=pilot, rule=rule)
             except (Forbidden, NotFound):
                 skipped += 1  # offboarding / offboarded: the offboarding job owns it
                 continue
@@ -200,6 +258,28 @@ def build_handler(
                 pilot_skipped += 1
                 log.info("lifecycle_pilot_aa_steps_skipped tenant_id=%s", agency.tenant_id)
             done += 1
+            stop = counts.get("growth_stop")
+            if stop is not None:  # AA-1396 (DM-7.2): nothing deleted for this agency, the next runs stop the same way
+                stopped.append(str(agency.tenant_id))
+                log.error(
+                    "lifecycle_growth_stopped tenant_id=%s candidates=%s previous=%s allowed=%s baseline=%s",
+                    agency.tenant_id,
+                    stop["candidates_count"],
+                    stop["previous_count"],
+                    stop["allowed_count"],
+                    stop["mode"],
+                )
+                ops_alerts.emit(
+                    "retention_growth_stopped",
+                    f"{LIFECYCLE}:{agency.tenant_id}:{datetime.now(UTC).date().isoformat()}",
+                    kind=LIFECYCLE,
+                    tenant_id=agency.tenant_id,
+                    candidates=stop["candidates_count"],
+                    previous=stop["previous_count"],
+                    allowed=stop["allowed_count"],
+                    baseline=stop["mode"],
+                )
+                continue
             totals.update(counts)
             log.info(
                 "lifecycle_run tenant_id=%s dry_run=%s %s",
@@ -213,6 +293,12 @@ def build_handler(
             "skipped_count": skipped,
             "failed_count": failed,
             "pilot_skipped_count": pilot_skipped,
+            "growth_stopped_count": len(stopped),
+            **(
+                {"reason_code": growth.STOP_REASON, "growth_stopped_tenant_ids": stopped[:STOPS_LISTED]}
+                if stopped
+                else {}
+            ),
             **{f"{k}_count": int(v) for k, v in sorted(totals.items())},
         }
 
