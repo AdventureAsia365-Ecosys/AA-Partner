@@ -35,7 +35,7 @@ export function StudioRoleGate({ scope = "content", fields = "live", testId, chi
   /** "live" (default): fields and filters stay usable, only the WriteOnly controls hide; "disabled": a form. */
   fields?: "live" | "disabled";
   testId?: string;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   const { allowed, role } = useStudioGate(scope);
   const outerNote = useContext(NoteShown);
