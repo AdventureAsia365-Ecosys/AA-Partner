@@ -16,6 +16,14 @@ pattern as ``crm_job_retention``):
    an active agency: a locked or trashed one is on its way out (offboarding path, crm-007), and a daily row would keep
    its last partition, and so its tenant row, forever.
 
+**Growth stop** (data standards DM-7.2, AA-1396, :mod:`app.lifecycle.growth`): a live run first lists the partitions
+it would drop (a DRY RUN pass of ``crm.audit_drop_expired_partitions``); when they are more than
+``crm.retention.growth_factor`` x the previous run's count (the newest succeeded ``crm_audit_retention`` result not
+itself stopped: ``dropped_count`` of a live run, ``would_drop_count`` of a DRY RUN) and more than
+``crm.retention.audit_growth_floor``, it drops nothing, reports them as ``would_drop`` with ``reason_code``
+``growth_stopped`` and raises the ``retention_growth_stopped`` ops alert (once per UTC day). Verification and the
+per-agency events run as usual.
+
 ``verified_until`` moves only through ``crm.audit_mark_verified()`` (crm_app has no UPDATE on that column): forward
 only, never past ``exported_until``.
 
@@ -40,6 +48,8 @@ from app.errors import NotFound
 from app.jobs import queue
 from app.jobs.queue import Job
 from app.jobs.worker import Handler
+from app.lifecycle import growth
+from app.observability import ops_alerts
 from app.platform_settings import flag
 from app.tenancy import RETENTION_ACTOR, audit_export_tx
 
@@ -81,6 +91,46 @@ async def record_run(pool: asyncpg.Pool, tenant_id: Any, reason: str, dropped: t
     return True
 
 
+async def previous_run(pool: asyncpg.Pool) -> growth.Baseline:
+    """The newest succeeded run of this kind that was not stopped: its dropped (live) or would-drop (DRY RUN) count."""
+    result = await queue.last_result(pool, KIND, skip_reason_code=growth.STOP_REASON)
+    if result is None:
+        return growth.Baseline.none()
+    if result.get("dry_run") is False:
+        return growth.Baseline(int(result.get("dropped_count") or 0), "live")
+    return growth.Baseline(int(result.get("would_drop_count") or 0), "dry_run")
+
+
+async def drop_partitions(pool: asyncpg.Pool, *, dry: bool) -> tuple[list[Any], growth.Decision | None]:
+    """Drop the expired partitions, or list them (DRY RUN, or a live run stopped by the growth rule). Returns the
+    actions and the growth decision of a live run (None for a DRY RUN)."""
+    planned = await registry.drop_expired_partitions(pool, dry_run=True)
+    if dry:
+        return planned, None
+    decision = growth.decide(
+        sum(1 for x in planned if x.action == "would_drop"), await previous_run(pool), growth.GrowthRule.audit()
+    )
+    if decision.stop:
+        log.error(
+            "audit_retention_growth_stopped candidates=%s previous=%s allowed=%s baseline=%s",
+            decision.candidates,
+            decision.baseline.count,
+            decision.allowed,
+            decision.baseline.source,
+        )
+        ops_alerts.emit(
+            "retention_growth_stopped",
+            f"{KIND}:{datetime.now(UTC).date().isoformat()}",
+            kind=KIND,
+            candidates=decision.candidates,
+            previous=decision.baseline.count,
+            allowed=decision.allowed,
+            baseline=f"baseline_{decision.baseline.source}",
+        )
+        return planned, decision
+    return await registry.drop_expired_partitions(pool, dry_run=False), decision
+
+
 def build_handler(archive: AuditArchive | None, *, dry_run: bool | Callable[[], bool]) -> Handler:
     async def audit_retention(pool: asyncpg.Pool, _job: Job) -> dict[str, Any]:
         dry = flag(dry_run)  # AA-1096 L4: the Terraform floor and the admin switch, read at each run
@@ -103,7 +153,7 @@ def build_handler(archive: AuditArchive | None, *, dry_run: bool | Callable[[], 
                     await ctx.conn.execute(MARK_SQL, report.checked_until)
                 verified += 1
             reasons[agency.tenant_id] = "verified"
-        actions = await registry.drop_expired_partitions(pool, dry_run=dry)
+        actions, decision = await drop_partitions(pool, dry=dry)
         counts = {a: sum(1 for x in actions if x.action == a) for a in ("dropped", "would_drop", "kept_unverified")}
         for x in actions:
             log.info("audit_partition partition=%s action=%s", x.partition_name, x.action)
@@ -121,6 +171,8 @@ def build_handler(archive: AuditArchive | None, *, dry_run: bool | Callable[[], 
             "would_drop_count": counts["would_drop"],
             "kept_unverified_count": counts["kept_unverified"],
             "event_count": recorded,
+            "growth_stopped_count": int(decision is not None and decision.stop),
+            **(decision.result() if decision is not None else {}),
         }
 
     return audit_retention

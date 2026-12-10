@@ -95,7 +95,12 @@ def test_the_two_person_flag_is_maker_checker_and_off() -> None:
 
 def test_dry_run_switches_have_no_env_override() -> None:
     # tech lead S279 Q7: Terraform keeps a separate hard never-delete floor; the switch itself is never env-overridden
+    # AA-1396 (crm-099): the growth stop's multiplier and floors share the area; they are maker-checker, high impact
+    # and never env-overridden either.
     for r in _rows():
         if r["area"] == "retention":
-            assert r["value_type"] == "bool" and r["env_override"] is None, r["key"]
-            assert r["approval"] == "maker_checker", r["key"]
+            assert r["env_override"] is None and r["approval"] == "maker_checker", r["key"]
+            if r["key"].endswith("_dry_run"):
+                assert r["value_type"] == "bool", r["key"]
+            else:
+                assert r["value_type"] == "int" and r["impact"] == "high", r["key"]

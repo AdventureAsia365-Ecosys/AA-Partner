@@ -103,6 +103,11 @@ LIFECYCLE_DRY_RUN = "crm.retention.lifecycle_dry_run"
 JOB_RETENTION_DRY_RUN = "crm.retention.job_dry_run"
 AUDIT_RETENTION_DRY_RUN = "crm.retention.audit_dry_run"
 PARTNER_CLEANUP_DRY_RUN = "crm.retention.partner_account_cleanup_dry_run"
+# AA-1396 (crm-099, data standards DM-7.2): the growth stop of the live retention runs (stop above factor x the
+# previous run's count, floor per kind); read by app/lifecycle/growth.py.
+RETENTION_GROWTH_FACTOR = "crm.retention.growth_factor"
+RETENTION_LIFECYCLE_GROWTH_FLOOR = "crm.retention.lifecycle_growth_floor"
+RETENTION_AUDIT_GROWTH_FLOOR = "crm.retention.audit_growth_floor"
 TWO_PERSON_APPROVAL = "crm.settings.two_person_approval"
 # AA-970 (crm-072): the per-agency preview switch (R42): an agency on preview sees the preview features of
 # web/lib/preview.ts; never privacy or price logic (api/scripts/preview_flag_lint.py).

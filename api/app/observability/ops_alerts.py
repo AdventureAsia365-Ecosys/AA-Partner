@@ -21,7 +21,8 @@ alarms used, so the recipients are the same):
   break-glass opening and the owner not mailed (one e-mail per session), an ops release incomplete at T-21 or withdrawn
   (per release), a refused CIS membership event (per event), the membership feed stuck (per UTC day), a bulk reveal
   (per member and hour), a failed nightly export of the pilot agency (per export, S269) and a TripPlanner lead the
-  CRM rejected (per lead, AA-1038). The log lines stay as they were.
+  CRM rejected (per lead, AA-1038), and a live retention run stopped by the growth rule (per kind, agency and UTC
+  day, AA-1396). The log lines stay as they were.
 
 The sampler drains the events and evaluates the state checks every tick (and the lifespan flushes the events once more
 on shutdown, :func:`flush_events`, so a deploy or a scale-in does not drop them; only a hard kill does), then
@@ -167,6 +168,17 @@ CHECKS: dict[str, Check] = {
         "An administrator approved their own change of a high-impact CRM setting while two-person approval is off "
         "(the dev-phase rule). Review the change on Platform > Settings (CRM tab) and its reason.",
     ),
+    # AA-1396 (data standards DM-7.2): a live retention run stopped on the growth rule (app.lifecycle.growth).
+    "retention_growth_stopped": Check(
+        "CRM retention run stopped: too many deletions",
+        "A live CRM retention run (kind names crm_lifecycle, per agency, or crm_audit_retention) would have deleted "
+        "more than the multiplier (crm.retention.growth_factor) times the previous run's count and more than its "
+        "floor, so it deleted nothing; the next daily runs stop the same way. Read the job result (reason_code "
+        "growth_stopped) and the agency's crm_lifecycle_stopped row or the lifecycle_growth_stopped / "
+        "audit_retention_growth_stopped log line. If the count is right, approve it: turn the kind's dry-run switch "
+        "on for one run, check its DRY RUN count, then off again (that DRY RUN becomes the baseline); otherwise find "
+        "what marked so much data for deletion.",
+    ),
     "tp_lead_rejected": Check(
         "TripPlanner lead rejected by the CRM",
         "The CRM could not store a traveller's request from an agency's TripPlanner site and acknowledged it rejected, "
@@ -188,6 +200,11 @@ THRESHOLD_KEYS: dict[str, tuple[str, ...]] = {
     "audit_partitions": (ps.OPS_AUDIT_PARTITION_MONTHS_AHEAD,),
     "membership_feed_stuck": (ps.OPS_MEMBERSHIP_FEED_STUCK_FAILURES,),
     "llm_app_spend_near": (ps.OPS_APP_SPEND_NEAR_PCT,),
+    "retention_growth_stopped": (
+        ps.RETENTION_GROWTH_FACTOR,
+        ps.RETENTION_LIFECYCLE_GROWTH_FLOOR,
+        ps.RETENTION_AUDIT_GROWTH_FLOOR,
+    ),
 }
 # The component each check watches (the catalogue's Component column).
 COMPONENTS: dict[str, str] = {
@@ -205,6 +222,7 @@ COMPONENTS: dict[str, str] = {
     "membership_apply_refused": "auth",
     "setting_value_refused": "api",
     "setting_self_approved": "security",
+    "retention_growth_stopped": "db",
 }
 # Thresholds that are still code values, named so the catalogue shows them as not editable yet.
 FIXED_THRESHOLDS: dict[str, str] = {
@@ -225,6 +243,7 @@ EVENT_CHECKS = frozenset(
         "bulk_reveal",
         "pilot_backup_failed",
         "tp_lead_rejected",
+        "retention_growth_stopped",
         "setting_value_refused",
         "setting_self_approved",
     }
