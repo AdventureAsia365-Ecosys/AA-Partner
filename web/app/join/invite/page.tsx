@@ -10,8 +10,8 @@ import { CenteredCard, linkButton } from "@/components/CenteredCard";
 import { LocaleSwitch } from "@/components/LocaleSwitch";
 import { SubmitOnceForm } from "@/components/SubmitOnceForm";
 import { K, mono, SPACE, TEXT } from "@/app/_kit";
-import { t, type MessageKey } from "@/lib/i18n";
-import { claimHelp, FORGOT_PASSWORD_HREF, invitedLine, inviteCookieNames, joinError, openInvite, shownAnswer, type ClaimHelp } from "@/lib/invite";
+import { t, type Lang, type MessageKey } from "@/lib/i18n";
+import { claimHelp, FORGOT_PASSWORD_HREF, invitedLine, inviteCookieNames, joinError, openInvite, shownAnswer, type ClaimHelp, type ClaimResult } from "@/lib/invite";
 import { serverContext } from "@/lib/serverContext";
 
 export const dynamic = "force-dynamic";
@@ -44,10 +44,6 @@ export default async function JoinInvitePage({ searchParams }: { searchParams: P
   // Only an answer of THIS invitation (S263: a stale cookie of an earlier link showed another address).
   const claim = cfg.authConfigured ? shownAnswer(cfg, jar, token) : null;
   const problem = error ? joinError(error) : !token ? "no_invitation" : null;
-  const help = claim ? claimHelp(claim) : null;
-  // The person signs in with their own password: offer the reset and say what to do about a lost authenticator.
-  const ownPassword = help === "existing" || help === "claimedSetUp" || help === "claimedUnknown";
-  const invited = claim ? invitedLine(lang, claim) : null;
   return (
     <CenteredCard testId="crm-join-invite">
       <div style={{ display: "grid", gap: 14, justifyItems: "start" }}>
@@ -57,43 +53,7 @@ export default async function JoinInvitePage({ searchParams }: { searchParams: P
             {t(lang, `join.error.${problem}` as MessageKey)}
           </p>
         ) : claim ? (
-          <div style={{ display: "grid", gap: 10, width: "100%" }} data-testid="join-claimed">
-            {invited ? (
-              <p style={{ margin: 0, ...TEXT.body, color: K.ink, fontWeight: 600 }} data-testid="join-invited-as">
-                {invited}
-              </p>
-            ) : null}
-            <p style={{ margin: 0, fontSize: 13.5, color: K.ink }}>{t(lang, "join.signInAs")}</p>
-            <div style={code} data-testid="join-email">
-              {claim.email}
-            </div>
-            {claim.temporaryPassword ? (
-              <>
-                <p style={{ margin: 0, fontSize: 13.5, color: K.ink }}>{t(lang, "join.temporaryPassword")}</p>
-                <div style={code} data-testid="join-temporary-password">
-                  {claim.temporaryPassword}
-                </div>
-                <p style={{ margin: 0, fontSize: 12.5, color: K.muted }}>{t(lang, "join.temporaryHelp")}</p>
-              </>
-            ) : (
-              <p style={{ margin: 0, ...TEXT.caption, color: K.muted }} data-testid={`join-help-${help}`}>
-                {t(lang, HELP_KEY[help as Exclude<ClaimHelp, "temporary">])}
-              </p>
-            )}
-            {ownPassword ? (
-              <div style={{ display: "grid", gap: SPACE.xs }} data-testid="join-recovery">
-                <a href={FORGOT_PASSWORD_HREF} style={{ ...TEXT.small, color: K.ink }} data-testid="join-forgot-password">
-                  {t(lang, "join.forgotPassword")}
-                </a>
-                <p style={{ margin: 0, ...TEXT.caption, color: K.muted }}>{t(lang, "join.forgotPasswordHelp")}</p>
-                <p style={{ margin: 0, ...TEXT.caption, color: K.muted }}>{t(lang, "join.lostAuthenticator")}</p>
-              </div>
-            ) : null}
-            <p style={{ margin: 0, fontSize: 12.5, color: K.muted }}>{t(lang, "join.mfaHelp")}</p>
-            <a href={`/auth/sign-in?next=${encodeURIComponent("/join/accept")}`} style={linkButton} data-testid="join-sign-in">
-              {t(lang, "join.continue")}
-            </a>
-          </div>
+          <ClaimedPanel lang={lang} claim={claim} />
         ) : (
           <SubmitOnceForm action="/join/claim" label={t(lang, "join.open")} pendingLabel={t(lang, "join.opening")} testId="join-open">
             <p style={{ margin: 0, fontSize: 13.5, color: K.muted }}>{t(lang, "join.openHelp")}</p>
@@ -102,5 +62,57 @@ export default async function JoinInvitePage({ searchParams }: { searchParams: P
         <LocaleSwitch locale={locale} label={t(lang, "shell.language")} example={t(lang, "shell.dateExample")} next="/join/invite" />
       </div>
     </CenteredCard>
+  );
+}
+
+/** After the claim: who invites the person, the address, then the one-time password or the case that is true. */
+function ClaimedPanel({ lang, claim }: { lang: Lang; claim: ClaimResult }) {
+  const help = claimHelp(claim);
+  // The person signs in with their own password: offer the reset and say what to do about a lost authenticator.
+  const ownPassword = help === "existing" || help === "claimedSetUp" || help === "claimedUnknown";
+  const invited = invitedLine(lang, claim);
+  return (
+    <div style={{ display: "grid", gap: 10, width: "100%" }} data-testid="join-claimed">
+      {invited ? (
+        <p style={{ margin: 0, ...TEXT.body, color: K.ink, fontWeight: 600 }} data-testid="join-invited-as">
+          {invited}
+        </p>
+      ) : null}
+      <p style={{ margin: 0, fontSize: 13.5, color: K.ink }}>{t(lang, "join.signInAs")}</p>
+      <div style={code} data-testid="join-email">
+        {claim.email}
+      </div>
+      {claim.temporaryPassword ? (
+        <>
+          <p style={{ margin: 0, fontSize: 13.5, color: K.ink }}>{t(lang, "join.temporaryPassword")}</p>
+          <div style={code} data-testid="join-temporary-password">
+            {claim.temporaryPassword}
+          </div>
+          <p style={{ margin: 0, fontSize: 12.5, color: K.muted }}>{t(lang, "join.temporaryHelp")}</p>
+        </>
+      ) : (
+        <p style={{ margin: 0, ...TEXT.caption, color: K.muted }} data-testid={`join-help-${help}`}>
+          {t(lang, HELP_KEY[help as Exclude<ClaimHelp, "temporary">])}
+        </p>
+      )}
+      {ownPassword ? <RecoveryLinks lang={lang} /> : null}
+      <p style={{ margin: 0, fontSize: 12.5, color: K.muted }}>{t(lang, "join.mfaHelp")}</p>
+      <a href={`/auth/sign-in?next=${encodeURIComponent("/join/accept")}`} style={linkButton} data-testid="join-sign-in">
+        {t(lang, "join.continue")}
+      </a>
+    </div>
+  );
+}
+
+/** "Forgot your password?" (managed login's reset page) and what to do about a lost authenticator app. */
+function RecoveryLinks({ lang }: { lang: Lang }) {
+  return (
+    <div style={{ display: "grid", gap: SPACE.xs }} data-testid="join-recovery">
+      <a href={FORGOT_PASSWORD_HREF} style={{ ...TEXT.small, color: K.ink }} data-testid="join-forgot-password">
+        {t(lang, "join.forgotPassword")}
+      </a>
+      <p style={{ margin: 0, ...TEXT.caption, color: K.muted }}>{t(lang, "join.forgotPasswordHelp")}</p>
+      <p style={{ margin: 0, ...TEXT.caption, color: K.muted }}>{t(lang, "join.lostAuthenticator")}</p>
+    </div>
   );
 }

@@ -36,13 +36,17 @@ in `AA-1397-authenticator.md`.
 ## Changed
 
 - API: `app/members/invitations.py` (`Claimed.agency/role/account`, `_account_set_up`, `TENANT_LABEL_SQL`),
-  `app/members/mail.py` (invitation text). Tests: `tests/unit/test_members.py`.
+  `app/members/mail.py` (invitation text). Tests: `tests/unit/test_aa1397_invite_texts.py` (new; `test_members.py`
+  is at its code-health size baseline, so the new cases live in their own file).
 - Web: `lib/invite.ts` (claim answer fields, sealed in the answer cookies; `claimHelp`, `invitedLine`,
   `FORGOT_PASSWORD_HREF`), `lib/oauth.ts` (`forgot` -> `/forgotPassword`), `app/auth/sign-in/route.ts` (`?forgot=1`),
   `app/join/invite/page.tsx`, `app/join/accept/page.tsx`, `lib/i18n.ts` (EN + VI; keys added, three values
   corrected: `join.temporaryHelp`, `join.existingHelp`, `join.alreadyClaimedHelp`). Tests:
   `tests/aa1397JoinTexts.test.ts`, `tests/team.test.ts`, `tests/joinInvitePage.test.ts`.
 - `CONTEXT.md` section "Invitations" / "Web".
+- The two join pages are split into small components (`ClaimedPanel`, `RecoveryLinks`, `StudioAccepted`, `acceptAs`)
+  to stay within the code-health complexity limit of 10; `web/eslint-suppressions.json` pruned by one (a raw font size
+  the kit tokens replaced).
 
 ## Tradeoffs
 
