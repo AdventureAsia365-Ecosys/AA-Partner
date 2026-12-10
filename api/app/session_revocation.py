@@ -11,12 +11,18 @@ expires (the API checks tokens locally), and an older browser was seen renewing 
 time and survives a refresh, so a renewed token of an old sign-in is refused too. A token without ``auth_time`` is
 refused once a revocation exists (fail closed). The web clears its cookies and asks for a full sign-in
 (``prompt=login``, web ``lib/reauth.ts``).
+
+The route guard reads ``auth_time`` with :func:`token_auth_time` from the token the verifier has just accepted (the
+pattern of ``admin_mfa.token_amr``): ``app/auth/identity_verifier.py`` is a byte copy of the AA-CIS-App verifier (root
+ADR 0006 §8 rule 9, ``scripts/check_vendored_copies.py``) and is never edited here.
 """
 
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
+
+import jwt
 
 from app.errors import Unauthorized
 
@@ -26,6 +32,21 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 SESSION_REVOKED = "session_revoked"
+
+
+def token_auth_time(token: Any) -> int | None:
+    """The ``auth_time`` of an ALREADY VERIFIED access token: a non-negative whole number of epoch seconds, else None
+    (absent, malformed, a bool, a string). Call it only after ``MultiIssuerVerifier.verify`` accepted the same token."""
+    if not isinstance(token, str) or not token:
+        return None
+    try:
+        claims = jwt.decode(token, options={"verify_signature": False})
+    except jwt.PyJWTError:
+        return None
+    value = claims.get("auth_time") if isinstance(claims, dict) else None
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return None
+    return value
 
 
 def refuse_revoked(caller: Caller, revoked_after: int | None) -> None:

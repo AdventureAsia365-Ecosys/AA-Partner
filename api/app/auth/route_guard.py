@@ -49,6 +49,7 @@ from app import tenant_gate
 from app.auth import admin_mfa, e2e_staff, pilot_fence
 from app.auth.identity_config import WORKFORCE, Identity, RouteClass
 from app.auth.identity_verifier import AuthUnavailable, InvalidToken, MultiIssuerVerifier
+from app.session_revocation import token_auth_time
 from app.settings import DEV_ONLY_ENVIRONMENTS
 
 log = logging.getLogger(__name__)
@@ -154,7 +155,7 @@ def guard_for(route_class: RouteClass) -> Callable[..., Awaitable[Caller]]:
             e2e_read_only=e2e_cis_admin,
             e2e_synthetic_only=e2e_crm_staff,
             e2e_no_write=e2e_cis_cs,
-            auth_time=principal.auth_time,
+            auth_time=token_auth_time(credentials.credentials),  # verified just above (vendored verifier untouched)
         )
         if route_class.name == "agency":
             _member_rate_limit(request, caller)

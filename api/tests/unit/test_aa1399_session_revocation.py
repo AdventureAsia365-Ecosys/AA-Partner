@@ -1,6 +1,7 @@
 """AA-1399: an authenticator reset ends every CRM session of the person.
 
-- the verifier reads ``auth_time`` (epoch seconds of the sign-in) into the principal, the route guard onto the caller;
+- the route guard reads ``auth_time`` (epoch seconds of the sign-in) from the verified token onto the caller (the
+  vendored CIS verifier is untouched);
 - ``tenant_tx()`` and the memberships lookup refuse a token signed in before the person's last revocation
   (``crm.session_revocation``, crm-102) with 401 ``session_revoked``; a token without ``auth_time`` is refused once a
   revocation exists; no revocation = no change;
@@ -17,14 +18,14 @@ import time
 import uuid
 from typing import Any
 
+import jwt
 import pytest
 from fastapi.testclient import TestClient
 
-from app.auth.identity_verifier import _epoch
 from app.auth.route_guard import Caller
 from app.errors import Unauthorized
 from app.main import create_app
-from app.session_revocation import refuse_revoked
+from app.session_revocation import refuse_revoked, token_auth_time
 from app.tenancy import caller_memberships, tenant_tx
 from tests.tokens import PARTNER_ISSUER, SUB, LocalPools
 from tests.unit.fakes import ScriptedConn
@@ -90,7 +91,21 @@ async def test_memberships_refuse_a_revoked_person() -> None:
     [(1_796_205_600, 1_796_205_600), (0, 0), (True, None), (-5, None), ("1796205600", None), (None, None)],
 )
 def test_auth_time_claim(value: Any, expected: int | None) -> None:
-    assert _epoch(value) == expected
+    token = jwt.encode({"sub": SUB, "auth_time": value}, None, algorithm="none")  # unsigned: the claim reader only
+    assert token_auth_time(token) == expected
+
+
+@pytest.mark.parametrize("token", [None, "", "not-a-jwt", 42])
+def test_auth_time_of_a_malformed_token_is_none(token: Any) -> None:
+    assert token_auth_time(token) is None
+
+
+def test_vendored_verifier_is_not_edited() -> None:
+    """The verifier is a byte copy of AA-CIS-App (scripts/check_vendored_copies.py): auth_time is read beside it."""
+    import app.auth.identity_verifier as verifier
+
+    assert not hasattr(verifier, "_epoch")
+    assert "auth_time" not in verifier.Principal.__dataclass_fields__
 
 
 def test_routes_answer_session_revoked_with_the_token_auth_time() -> None:

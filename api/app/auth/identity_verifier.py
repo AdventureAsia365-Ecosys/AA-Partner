@@ -80,8 +80,6 @@ class Principal:
     email: str | None
     email_verified: bool | None
     username: str | None
-    # AA-1399: ``auth_time`` (epoch seconds of the sign-in the token comes from; a refresh keeps it), None when absent.
-    auth_time: int | None = None
 
 
 @dataclass(frozen=True)
@@ -334,7 +332,6 @@ class MultiIssuerVerifier:
             email=_text(claims.get("email")),
             email_verified=_flag(claims.get("email_verified")),
             username=_text(claims.get("username")),
-            auth_time=_epoch(claims.get("auth_time")),
         )
 
 
@@ -365,13 +362,6 @@ def _text(value: Any) -> str | None:
         return None
     value = value.strip()
     if not value or len(value) > MAX_TEXT_CHARS:
-        return None
-    return value
-
-
-def _epoch(value: Any) -> int | None:
-    """AA-1399: a non-negative integer time claim (epoch seconds), else None (a bool is not a time)."""
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         return None
     return value
 
