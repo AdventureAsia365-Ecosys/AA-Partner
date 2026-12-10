@@ -157,6 +157,7 @@ def test_erasure_dry_run_then_real(pools: LocalPools, monkeypatch: pytest.Monkey
             # AA-1398 (crm-101): no closed trip kept, so no accounting exception.
             "kept_trips": [],
             "accounting": None,
+            "shared_content_kept": [],
             "exceptions": ["signed_agreements_claim_period"],
             "exports_withdrawn": 0,
         }
