@@ -115,6 +115,7 @@ REQUIRED_SCHEMA_VERSIONS: tuple[str, ...] = (
     "crm-093",  # AA-1357: crm.booking_line.aa_supplier_state + aa_supplier_due_at (contract, MIG-4)
     "crm-094",  # AA-1359: crm.booking_line.aa_final + crm.proposal.hold_final_status (contract, MIG-4)
     "crm-100",  # AA-1398: crm.accounting_delete_blockers, the widened trip delete block (contract, MIG-4)
+    "crm-101",  # AA-1398: crm.client_erase_blocking_trips, read by the client trash pre-check (contract, MIG-4)
 )
 REQUIRED_SCHEMA_VERSION = max(REQUIRED_SCHEMA_VERSIONS)
 
