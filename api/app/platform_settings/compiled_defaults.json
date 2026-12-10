@@ -1,5 +1,5 @@
 {
- "_generated": "scripts/gen_settings_defaults.py from the settings seed of 064_crm_settings_registry.sql, 068_crm_retire_settings_env_overrides.sql, 070_crm_ai_crm33b_settings.sql, 071_crm_search_settings.sql, 072_crm_release_preview_setting.sql, 074_crm_campaign_settings.sql, 075_crm_member_limit_settings.sql, 076_crm_plan_ai_budget_and_spend_rules.sql, 077_crm_ai_connection_cap_setting.sql, 082_crm_admin_mfa_setting.sql, 084_crm_agency_lines_settings.sql, 085_crm_ops_check_settings.sql, 087_crm_price_round_settings.sql, 088_crm_job_load_settings.sql, 090_crm_calendar_push_settings.sql, 092_crm_plan_lapse_settings.sql, 095_crm_member_trip_sources_setting.sql, 096_crm_mail_role_mailboxes_setting.sql, 097_crm_thresholds_settings.sql, 098_crm_workqueue_serve_settings.sql, 099_crm_retention_growth_settings.sql; do not edit by hand",
+ "_generated": "scripts/gen_settings_defaults.py from the settings seed of 064_crm_settings_registry.sql, 068_crm_retire_settings_env_overrides.sql, 070_crm_ai_crm33b_settings.sql, 071_crm_search_settings.sql, 072_crm_release_preview_setting.sql, 074_crm_campaign_settings.sql, 075_crm_member_limit_settings.sql, 076_crm_plan_ai_budget_and_spend_rules.sql, 077_crm_ai_connection_cap_setting.sql, 082_crm_admin_mfa_setting.sql, 084_crm_agency_lines_settings.sql, 085_crm_ops_check_settings.sql, 087_crm_price_round_settings.sql, 088_crm_job_load_settings.sql, 090_crm_calendar_push_settings.sql, 092_crm_plan_lapse_settings.sql, 095_crm_member_trip_sources_setting.sql, 096_crm_mail_role_mailboxes_setting.sql, 097_crm_thresholds_settings.sql, 098_crm_workqueue_serve_settings.sql, 099_crm_retention_growth_settings.sql, 100_crm_accounting_delete_block.sql; do not edit by hand",
  "definitions": [
   {
    "key": "crm.agency_defaults.auto_archive_months",
@@ -1561,6 +1561,26 @@
    "scope_kind": "platform+tenant",
    "impact": "low",
    "approval": "single",
+   "evidence_required": false,
+   "env_override": null,
+   "cache_s": 30,
+   "enforced": true
+  },
+  {
+   "key": "crm.retention.accounting_years",
+   "app": "crm",
+   "area": "retention",
+   "label": "Accounting records: years the agency keeps its export",
+   "description": "How many years from the end of the fiscal year an agency is told to keep its accounting records (invoices with a number, payments, refunds, cancellation charges, commissions, supplier bills): the trip page, the line and supplier refusals, Settings > Data and privacy, the offboarding steps and the plan-ended page word the period with this value, and the offboarding receipt records it. The floor is the longest period of the Vietnamese accounting law (Accounting Law 88/2015 Art. 41(5)(b), 10 years); raise it only when an agency's law asks for longer. It never shortens how long the CRM keeps a record: a record leaves only with its agency. Read by app/lifecycle/offboarding.py.",
+   "value_type": "int",
+   "unit": "years",
+   "min_value": 10,
+   "max_value": 30,
+   "allowed_values": null,
+   "default_value": 10,
+   "scope_kind": "platform",
+   "impact": "high",
+   "approval": "maker_checker",
    "evidence_required": false,
    "env_override": null,
    "cache_s": 30,

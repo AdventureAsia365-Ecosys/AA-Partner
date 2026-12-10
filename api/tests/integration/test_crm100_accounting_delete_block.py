@@ -1,9 +1,13 @@
 """crm-100 (AA-1398, a contract file) on PostgreSQL with the RDS role shape: accounting records never leave through the
 trash.
 
-- ``crm.trip_delete_blockers``: a numbered invoice (open, void, expired), a payment row, a cancellation charge with an
-  amount, a live partner commission or a supplier bill line on one of the trip's lines blocks the trip; a draft
-  invoice or a waived charge of nothing does not; the crm-010 ledger codes are unchanged.
+- ``crm.trip_delete_blockers``: a numbered invoice (open, void after issue, expired), a payment row, a cancellation
+  charge with an amount, a live partner commission or a supplier bill line on one of the trip's lines blocks the trip;
+  a draft invoice, a draft voided before issue (no number) or a waived charge of nothing does not; the crm-010 ledger
+  codes are unchanged.
+- ``crm.accounting_changed_since``: an invoice issued or a payment recorded after a time says so; a reminder on an
+  invoice (updated_at only) and a draft do not.
+- ``crm.erasure_request.export_built_at`` and the setting ``crm.retention.accounting_years`` (default 10, floor 10).
 - ``crm.accounting_delete_blockers``: the scopes booking_line, agency_supplier and tenant; the margin-role policies do
   not hide a bill from an assistant (definer); no tenant context raises.
 - ``crm.erase_subject``: a blocked trip is refused (CRM11, dry run too); a plain trip still erases; a booking line or a
@@ -111,13 +115,31 @@ async def test_crm100_is_registered_and_runs_again_as_a_no_op(admin: asyncpg.Con
     assert (definer["definer"], definer["owner"]) == (True, OWNER)
 
 
-@pytest.mark.parametrize(("status", "blocks"), [("draft", False), ("open", True), ("void", True), ("expired", True)])
+async def _voided_draft(admin: asyncpg.Connection, tenant: uuid.UUID, trip: uuid.UUID) -> uuid.UUID:
+    """A draft voided before issue: status void, no number (crm-024 invoice_issue_chk allows it)."""
+    return await _as_owner(
+        admin, tenant,
+        "INSERT INTO crm.invoice (trip_id, kind, status, currency, subtotal_amount, tax_amount, total_amount, "
+        "tax_rate, tax_label, tax_inclusive, voided_at, voided_by, void_reason) "
+        "VALUES ($1, 'service_fee', 'void', 'USD', 100, 0, 100, 0, 'VAT', false, now(), 'member:test', "
+        "'trip cancelled') RETURNING invoice_id",
+        trip,
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("status", "blocks"),
+    [("draft", False), ("void_draft", False), ("open", True), ("void", True), ("expired", True)],
+)
 async def test_an_invoice_with_a_number_blocks_the_trip(
     admin: asyncpg.Connection, app_pool: asyncpg.Pool, status: str, blocks: bool
 ) -> None:
     ids = await _agency(admin)
     trip = await _trip(admin, ids["tenant"], 2, [])
-    await _invoice(admin, ids["tenant"], trip, "service_fee", "100", "10", "USD", status=status)
+    if status == "void_draft":
+        await _voided_draft(admin, ids["tenant"], trip)
+    else:
+        await _invoice(admin, ids["tenant"], trip, "service_fee", "100", "10", "USD", status=status)
     assert await _blockers(app_pool, ids["tenant"], trip) == (["has_money"] if blocks else [])
     if blocks:
         for dry_run in (True, False):
@@ -228,3 +250,61 @@ async def test_the_function_needs_an_agency_and_a_known_scope(app_pool: asyncpg.
             with pytest.raises(asyncpg.PostgresError) as err:
                 await conn.fetchval("SELECT crm.accounting_delete_blockers($1, $2)", scope, subject)
             assert err.value.sqlstate == "22023"
+
+
+async def test_a_cancelled_trip_with_a_voided_draft_goes_to_the_trash_and_purges(
+    admin: asyncpg.Connection, app_pool: asyncpg.Pool
+) -> None:
+    """A draft voided when its trip was cancelled has no number: the trip still leaves through the trash."""
+    ids = await _agency(admin)
+    trip = await _trip(admin, ids["tenant"], 2, [], stage="lost")
+    await _voided_draft(admin, ids["tenant"], trip)
+    assert await _blockers(app_pool, ids["tenant"], trip) == []
+    erased = await _erase(app_pool, ids["tenant"], "trip", trip, dry_run=False)
+    assert erased["counts"]["invoice"] == 1
+    assert await _count(admin, ids["tenant"], "invoice") == 0
+
+
+async def _changed_since(pool: asyncpg.Pool, tenant: uuid.UUID, since: Any) -> bool:
+    return bool(await _app(pool, tenant, "SELECT crm.accounting_changed_since($1)", since))
+
+
+async def test_an_accounting_record_written_after_the_export_is_seen(
+    admin: asyncpg.Connection, app_pool: asyncpg.Pool
+) -> None:
+    ids = await _agency(admin)
+    trip = await _trip(admin, ids["tenant"], 2, [])
+    invoice = await _invoice(admin, ids["tenant"], trip, "service_fee", "100", "0", "USD")
+    built = await admin.fetchval("SELECT clock_timestamp()")
+    await _invoice(admin, ids["tenant"], trip, "service_fee", "50", "0", "USD", status="draft")
+    await _as_owner(  # a reminder touches updated_at only: not an accounting event
+        admin, ids["tenant"],
+        "UPDATE crm.invoice SET reminder_count = reminder_count + 1, last_reminded_at = now() WHERE invoice_id = $1",
+        invoice,
+    )  # fmt: skip
+    assert await _changed_since(app_pool, ids["tenant"], built) is False
+    await _payment(admin, ids["tenant"], trip, invoice)
+    assert await _changed_since(app_pool, ids["tenant"], built) is True
+    later = await admin.fetchval("SELECT clock_timestamp()")
+    assert await _changed_since(app_pool, ids["tenant"], later) is False
+    await _invoice(admin, ids["tenant"], trip, "service_fee", "70", "0", "USD")  # issued after
+    assert await _changed_since(app_pool, ids["tenant"], later) is True
+    async with app_pool.acquire() as conn, conn.transaction():
+        with pytest.raises(asyncpg.PostgresError) as err:
+            await conn.fetchval("SELECT crm.accounting_changed_since(now())")
+        assert err.value.sqlstate == "22023"
+
+
+async def test_the_export_build_time_and_the_accounting_years_setting(admin: asyncpg.Connection) -> None:
+    column = await admin.fetchval(
+        "SELECT format_type(atttypid, atttypmod) FROM pg_attribute"
+        " WHERE attrelid = 'crm.erasure_request'::regclass AND attname = 'export_built_at' AND NOT attisdropped"
+    )
+    assert column == "timestamp with time zone"
+    row = await admin.fetchrow(
+        "SELECT default_value, min_value, scope_kind, approval FROM crm.setting_definition"
+        " WHERE key = 'crm.retention.accounting_years'"
+    )
+    assert row is not None
+    assert (json.loads(row["default_value"]), int(row["min_value"])) == (10, 10)
+    assert (row["scope_kind"], row["approval"]) == ("platform", "maker_checker")
