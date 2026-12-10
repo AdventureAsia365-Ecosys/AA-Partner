@@ -339,16 +339,14 @@ async def test_the_trip_and_agency_erase_take_the_invoices_and_payments(app_pool
             "INSERT INTO crm.payment_provider_account (provider, display_name, instructions) "
             "VALUES ('manual', 'Bank transfer', 'Our bank')"
         )
-    dry = await _erase(app_pool, ids["tenant"], "trip", ids["trip"], dry_run=True)
-    assert {k: dry["counts"][k] for k in ("refund_request", "payment", "invoice_line", "invoice")} == {
-        "refund_request": 1,
-        "payment": 2,
-        "invoice_line": 1,
-        "invoice": 1,
-    }
-    await _erase(app_pool, ids["tenant"], "trip", ids["trip"])
-    assert await _count(app_pool, ids["tenant"], "invoice") == 1
-    assert await _count(app_pool, ids["tenant"], "payment") == 2
+    # AA-1398 (crm-100): a trip with a numbered invoice and payments is an accounting record holder; no trip erase
+    # takes it (CRM11 delete_blocked, dry run too). Only the agency erase at offboarding does.
+    for dry_run in (True, False):
+        with pytest.raises(asyncpg.PostgresError, match="delete_blocked has_money") as err:
+            await _erase(app_pool, ids["tenant"], "trip", ids["trip"], dry_run=dry_run)
+        assert err.value.sqlstate == "CRM11"
+    assert await _count(app_pool, ids["tenant"], "invoice") == 2
+    assert await _count(app_pool, ids["tenant"], "payment") == 4
     async with app_pool.acquire() as conn, conn.transaction():
         await _ctx(conn, ids["tenant"])
         await conn.execute("UPDATE crm.tenant SET status = 'offboarding'")

@@ -591,6 +591,12 @@ async def test_the_erase_takes_the_finance_rows(admin: asyncpg.Connection, app_p
     line = await _line(admin, t, trip, a["own"], "agency", "confirmed")
     await _money(admin, t, line, "cost", "100")
     await _bill(app_pool, t, a["own"], "B-1", "100", "1", {line: "100"})
-    await _erase(app_pool, t, "trip", trip)
-    assert await _as_app(app_pool, t, "SELECT count(*) FROM crm.supplier_bill_line") == 0
+    # AA-1398 (crm-100): a supplier bill line on the trip's line is an accounting record: the trip erase refuses.
+    with pytest.raises(asyncpg.PostgresError, match="delete_blocked has_supplier_bill") as err:
+        await _erase(app_pool, t, "trip", trip)
+    assert err.value.sqlstate == "CRM11"
+    assert await _as_app(app_pool, t, "SELECT count(*) FROM crm.supplier_bill_line") == 1
     assert await _as_app(app_pool, t, "SELECT count(*) FROM crm.supplier_bill") == 1  # the bill is the agency's
+    await _as_owner(admin, t, "UPDATE crm.tenant SET status = 'offboarding' WHERE tenant_id = $1", t)
+    await _erase(app_pool, t, "tenant", t)
+    assert await _as_app(app_pool, t, "SELECT count(*) FROM crm.supplier_bill") == 0
