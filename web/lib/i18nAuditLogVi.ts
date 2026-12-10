@@ -213,6 +213,7 @@ export const auditLogVi: Record<keyof typeof auditLogEn, string> = {
   "log.say.member_deactivate": "đã tạm khoá {obj}",
   "log.say.member_remove": "đã gỡ {obj}",
   "log.say.member_mfa_reset": "đã đặt lại ứng dụng xác thực của {obj}",
+  "log.say.member_sessions_end": "đã kết thúc mọi phiên đăng nhập của {obj}",
   "log.say.member_role_change": "đã đổi vai trò của {obj}",
   "log.say.members_list": "đã thử xem danh sách thành viên",
   "log.say.message_received": "đã nhận một tin nhắn",
@@ -605,6 +606,9 @@ export const auditLogVi: Record<keyof typeof auditLogEn, string> = {
   "why.self": "do chính thành viên",
   "why.self_reset": "chủ đại lý không tự đặt lại cho mình ở đây",
   "why.wrong_code": "mã của ứng dụng mới không khớp",
+  // AA-1399: how the sessions of a member ended after an authenticator reset.
+  "why.signed_out_everywhere": "đã đăng xuất khỏi mọi nơi",
+  "why.crm_sessions_only": "AA Partner từ chối các phiên cũ; dịch vụ đăng nhập không phản hồi",
   "why.trash_list": "thùng rác",
   "why.traveller_portal": "cổng khách",
   "why.trip_cancelled_refunded": "chuyến đi đã huỷ và hoàn tiền",

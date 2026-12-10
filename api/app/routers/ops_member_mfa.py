@@ -2,11 +2,13 @@
 crm.ops.v1 1.19): AA support resets a member's lost authenticator app, for an only owner who lost the phone or an
 agency whose owner cannot do it. ``crm-platform-admin`` only, with a ticket reference (``ticket_ref``) that goes on the
 agency's ``member_mfa_reset`` audit row. Same checks, Cognito call, sign-out and notice mail as the owner's reset on
-the Team page (:mod:`app.members.authenticator`).
+the Team page (:mod:`app.members.authenticator`). AA-1399: AA support may also reset a member the agency removed
+(``disabled``), for a person who lost the phone and is invited back; every CRM session of the person ends
+(``crm.session_revocation``) besides Cognito's sign-out (``signed_out``).
 
 Answers ``{member_id, authenticator: "reset", signed_out, notified}``; 404 ``member_not_found`` /
-``account_not_found``, 409 ``member_not_active`` / ``not_partner_account``, 503 ``reset_not_configured`` (before the
-Infra grant), 502 ``reset_failed``.
+``account_not_found``, 409 ``member_not_active`` (a member who never joined) / ``not_partner_account``, 503
+``reset_not_configured`` (before the Infra grant), 502 ``reset_failed``.
 """
 
 from __future__ import annotations

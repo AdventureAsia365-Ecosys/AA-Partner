@@ -80,6 +80,9 @@ class Caller:
     # require_group and the studio invitation relay refuse it (403 ``e2e_read_only``). Deliberately not
     # ``e2e_read_only``, which opens the A10b-1 invitation path (:func:`app.members.studio.check_e2e_invitation`).
     e2e_no_write: bool = False
+    # AA-1399: the token's ``auth_time`` (epoch seconds of the sign-in; None when the token has none). tenant_tx() and
+    # the memberships lookup refuse a token signed in before the person's sessions were ended (401 session_revoked).
+    auth_time: int | None = None
 
     def in_group(self, group: str) -> bool:
         return group in self.groups
@@ -151,6 +154,7 @@ def guard_for(route_class: RouteClass) -> Callable[..., Awaitable[Caller]]:
             e2e_read_only=e2e_cis_admin,
             e2e_synthetic_only=e2e_crm_staff,
             e2e_no_write=e2e_cis_cs,
+            auth_time=principal.auth_time,
         )
         if route_class.name == "agency":
             _member_rate_limit(request, caller)

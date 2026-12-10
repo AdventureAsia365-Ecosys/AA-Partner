@@ -225,6 +225,7 @@ export const auditLogEn = {
   "log.say.member_deactivate": "deactivated {obj}",
   "log.say.member_remove": "removed {obj}",
   "log.say.member_mfa_reset": "reset the authenticator app of {obj}",
+  "log.say.member_sessions_end": "ended every session of {obj}",
   "log.say.member_role_change": "changed the role of {obj}",
   "log.say.members_list": "tried to list the team members",
   "log.say.message_received": "received a message",
@@ -619,6 +620,9 @@ export const auditLogEn = {
   "why.self": "by the member themselves",
   "why.self_reset": "an owner cannot reset their own here",
   "why.wrong_code": "the code of the new app did not match",
+  // AA-1399: how the sessions of a member ended after an authenticator reset.
+  "why.signed_out_everywhere": "signed out everywhere",
+  "why.crm_sessions_only": "AA Partner refuses the old sessions; the sign-in service did not answer",
   "why.trash_list": "trash",
   "why.traveller_portal": "traveller portal",
   "why.trip_cancelled_refunded": "trip cancelled and refunded",

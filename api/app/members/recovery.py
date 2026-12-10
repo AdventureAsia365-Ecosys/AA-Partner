@@ -317,7 +317,8 @@ async def reset_member_authenticator(
 ) -> dict[str, Any]:
     """AA-1397 (root ADR 0006b amendment A2): AA support resets a member's lost authenticator from the L1 console
     (ticket required), for an owner who lost their own phone or an agency without another owner. Same checks, audit
-    row and notice as the owner's reset (:mod:`app.members.authenticator`)."""
+    row and notice as the owner's reset (:mod:`app.members.authenticator`). AA-1399: also for a member the agency
+    removed (``disabled``) who lost the phone and is invited back; every session of the person ends."""
     async with platform_tx(pool, tenant_id, actor=platform_actor(staff_sub)) as ctx:
         return await authenticator.reset(
             ctx, directory, mailer, member_id, by="by_aa_support", object_ids=ticket_ids(ticket_ref)
