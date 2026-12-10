@@ -809,11 +809,8 @@
     }
   },
   "app/(studio)/portal/content/page.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 1
-    },
     "aa-kit/no-raw-spacing": {
-      "count": 4
+      "count": 2
     }
   },
   "app/(studio)/portal/content/publish/page.tsx": {
@@ -1676,7 +1673,7 @@
   },
   "components/messaging/ChannelsSettings.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 13
+      "count": 12
     },
     "aa-kit/no-raw-spacing": {
       "count": 13
@@ -1700,7 +1697,7 @@
   },
   "components/onboarding/ConnectionsView.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 7
+      "count": 6
     },
     "aa-kit/no-raw-spacing": {
       "count": 9
@@ -1708,7 +1705,7 @@
   },
   "components/onboarding/DuplicatesView.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 9
+      "count": 8
     },
     "aa-kit/no-raw-spacing": {
       "count": 9
@@ -1724,7 +1721,7 @@
   },
   "components/onboarding/OnboardingChecklist.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 11
+      "count": 10
     },
     "aa-kit/no-raw-spacing": {
       "count": 13

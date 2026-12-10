@@ -5,10 +5,11 @@
 // provider on Dev only), copies the two webhook addresses into Twilio, tests the connection (optionally a test message
 // to their own mobile: on WhatsApp an approved template, since free text outside their own 24-hour window fails later;
 // a reply to it checks the incoming webhook), refreshes the approved WhatsApp templates, or disconnects (the
-// credentials are deleted).
+// credentials are deleted). AA-1240: the agents and assistants read the status under the kit lock note (RoleLockNote;
+// the controls stay hidden through the API's can_manage).
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, ConfirmModal, Field, Input, K, Select, useHydrated } from "@/app/_kit";
+import { Badge, Button, ConfirmModal, Field, Input, K, RoleLockNote, Select, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
@@ -34,7 +35,17 @@ type Form = {
 
 const STATUS_TONE = { connected: "success", needs_attention: "warning", disconnected: "danger", not_set_up: "neutral" } as const;
 
-export function ChannelsSettings({ view, lang, locale }: { view: MessagingView; lang: Lang; locale: DateLocale }) {
+export function ChannelsSettings({
+  view,
+  owner,
+  lang,
+  locale,
+}: {
+  view: MessagingView;
+  owner: boolean;
+  lang: Lang;
+  locale: DateLocale;
+}) {
   const router = useRouter();
   const hydrated = useHydrated();
   const tr = (key: string) => t(lang, key as MessageKey);
@@ -145,11 +156,11 @@ export function ChannelsSettings({ view, lang, locale }: { view: MessagingView; 
 
   return (
     <div style={{ display: "grid", gap: 14 }} data-testid="msg-settings">
+      {!owner && <RoleLockNote role={tr("roleGate.agencyOwner")} testId="msg-owner-only" />}
       <Panel title={tr("msg.status")} testId="msg-status">
         <div style={{ display: "grid", gap: 8 }}>
           {statusLine}
           <p style={{ margin: 0, fontSize: 12.5, color: K.muted }}>{tr("msg.whoPays")}</p>
-          {!view.can_manage && <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{tr("msg.ownerOnly")}</p>}
           {conn && (
             <dl style={{ display: "grid", gridTemplateColumns: "max-content 1fr", gap: "4px 14px", margin: 0, fontSize: 13 }}>
               <dt style={{ color: K.muted }}>{tr("msg.account")}</dt>

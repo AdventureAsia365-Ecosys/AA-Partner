@@ -2,10 +2,11 @@
 // web/components/onboarding/ConnectionsView.tsx — Settings > Connections and privacy (AA-962, card CRM-31; errata
 // S247 §2): every bring-your-own connection with its status in the four states, who pays for it and where it is set
 // up (status codes only: no credential, account reference or address ever reaches the page), and the controller
-// settings form (privacy-notice link, data-request contact, consent wording; owner).
+// settings form (privacy-notice link, data-request contact, consent wording; owner). AA-1240: the other roles read the
+// form (fields disabled) under the kit lock note.
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, Field, Input, K, Textarea } from "@/app/_kit";
+import { Badge, Button, Field, Input, K, RoleLockNote, Textarea } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import { bffSend } from "@/lib/bffClient";
 import { t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -74,6 +75,7 @@ export function ConnectionsView({ view, owner, lang }: { view: OnboardingView; o
       <section id="privacy">
         <Panel title={t(lang, "onb.ctl.title")} testId="onb-controller">
           <p style={{ margin: "0 0 12px", fontSize: 13, color: K.muted }}>{t(lang, "onb.ctl.subtitle")}</p>
+          {!owner && <RoleLockNote role={t(lang, "roleGate.agencyOwner")} testId="onb-ctl-owner-only" />}
           <form onSubmit={save} style={{ display: "grid", gap: 12, maxWidth: 620 }}>
             <Field label={t(lang, "onb.ctl.url")} hint={t(lang, "onb.ctl.urlHint")} locked={!owner}>
               <Input
@@ -91,7 +93,7 @@ export function ConnectionsView({ view, owner, lang }: { view: OnboardingView; o
             <Field label={t(lang, "onb.ctl.consent")} hint={t(lang, "onb.ctl.consentHint")} locked={!owner}>
               <Textarea value={consent} onChange={(e) => setConsent(e.target.value)} maxLength={2000} rows={3} disabled={!owner} />
             </Field>
-            {owner ? (
+            {owner && (
               <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
                 <Button type="submit" variant="primary" disabled={busy}>
                   {t(lang, "onb.ctl.save")}
@@ -102,8 +104,6 @@ export function ConnectionsView({ view, owner, lang }: { view: OnboardingView; o
                   </span>
                 )}
               </div>
-            ) : (
-              <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{t(lang, "onb.ctl.ownerOnly")}</p>
             )}
           </form>
         </Panel>

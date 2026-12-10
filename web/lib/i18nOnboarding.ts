@@ -18,7 +18,6 @@ export const onboardingEn = {
   "onb.go": "Set up",
   "onb.done": "Done",
   "onb.allDone": "You are set up. Optional steps stay here until you finish them or put them on later.",
-  "onb.ownerOnly": "Only the agency owner changes the checklist.",
   "onb.error": "The checklist could not be loaded. Reload the page.",
   "onb.step.connect_mailbox": "Connect your mailbox",
   "onb.stepHelp.connect_mailbox": "Gmail, Microsoft 365 or any mailbox by SMTP. Mail to clients leaves from your own address.",
@@ -86,7 +85,6 @@ export const onboardingEn = {
   "onb.ctl.consentHint": "The text next to the contact box on your inquiry forms. Leave empty to use the standard wording.",
   "onb.ctl.save": "Save",
   "onb.ctl.saved": "Saved",
-  "onb.ctl.ownerOnly": "Only the agency owner changes these settings.",
 
   "onb.imp.title": "Import clients",
   "onb.imp.subtitle":
@@ -226,7 +224,6 @@ export const onboardingEn = {
   "onb.dup.blocked": "The client that would go has {what}, so keep that one instead.",
   "onb.dup.blockedBoth": "Both clients have {what}: they cannot be merged.",
   "onb.dup.swap": "Keep the other one",
-  "onb.dup.ownerOnly": "Only the agency owner merges clients.",
   "onb.dup.more": "Showing {shown} of {total}. Merge some to see the rest.",
   "onb.dup.notSame": "Two different people with the same name? Leave them: nothing changes until you merge.",
   "onb.dup.link": "Review duplicate clients",
@@ -294,7 +291,6 @@ export const onboardingVi: Record<OnboardingKey, string> = {
   "onb.go": "Thiết lập",
   "onb.done": "Xong",
   "onb.allDone": "Bạn đã thiết lập xong. Các bước tùy chọn vẫn ở đây cho tới khi bạn làm xong hoặc để sau.",
-  "onb.ownerOnly": "Chỉ chủ đại lý thay đổi được danh sách này.",
   "onb.error": "Không tải được danh sách việc. Hãy tải lại trang.",
   "onb.step.connect_mailbox": "Kết nối hộp thư",
   "onb.stepHelp.connect_mailbox": "Gmail, Microsoft 365 hoặc hộp thư bất kỳ qua SMTP. Thư gửi khách đi từ địa chỉ của chính bạn.",
@@ -362,7 +358,6 @@ export const onboardingVi: Record<OnboardingKey, string> = {
   "onb.ctl.consentHint": "Dòng chữ cạnh ô đồng ý liên hệ trên form yêu cầu của bạn. Để trống để dùng nội dung chuẩn.",
   "onb.ctl.save": "Lưu",
   "onb.ctl.saved": "Đã lưu",
-  "onb.ctl.ownerOnly": "Chỉ chủ đại lý thay đổi được các cài đặt này.",
 
   "onb.imp.title": "Nhập khách hàng",
   "onb.imp.subtitle":
@@ -502,7 +497,6 @@ export const onboardingVi: Record<OnboardingKey, string> = {
   "onb.dup.blocked": "Khách sẽ bị gộp đi đang có {what}, nên hãy giữ khách đó.",
   "onb.dup.blockedBoth": "Cả hai khách đều có {what}: không gộp được.",
   "onb.dup.swap": "Giữ khách kia",
-  "onb.dup.ownerOnly": "Chỉ chủ đại lý gộp được khách hàng.",
   "onb.dup.more": "Đang hiện {shown}/{total}. Gộp bớt để xem phần còn lại.",
   "onb.dup.notSame": "Hai người khác nhau nhưng trùng tên? Cứ để nguyên: chưa gộp thì không có gì thay đổi.",
   "onb.dup.link": "Xem khách hàng trùng",

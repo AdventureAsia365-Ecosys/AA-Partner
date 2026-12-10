@@ -3,13 +3,13 @@
 // where it came from and whether it is ready, before publishing.
 // AA-759: was /portal/t10-review (308 from the old slug, next.config.ts). Publish is an action of
 // this page now (header button → /portal/content/publish), not its own nav item.
+// AA-1240: the header's Publish is role-aware (PublishLink): an orange action for an owner or editor, a plain reading
+// link for a viewer.
 import { Suspense } from "react";
-import Link from "next/link";
-import { Send } from "lucide-react";
-import { AiNotice, K, PageHeader, sans, useT } from "@/app/_kit";
+import { AiNotice, PageHeader, useT } from "@/app/_kit";
 import { PAGES_MESSAGES } from "./content.messages";
 import { ReviewList } from "../_components/ReviewList";
-import { ROUTES } from "@/app/_kit/local/studio/portalNav";
+import { PublishLink } from "../_components/PublishLink";
 
 export default function MyContentPage() {
   const t = useT(PAGES_MESSAGES);
@@ -24,15 +24,7 @@ export default function MyContentPage() {
           {/* AA-819 — AUP notice; covers the list's bulk export/publish too. */}
           <AiNotice variant="publisher" style={{ marginTop: 8 }} />
         </>}
-        actions={
-          <Link href={ROUTES.publish} data-testid="my-content-publish" style={{
-            display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 16px", borderRadius: 999,
-            background: K.accent, color: K.onAccent, fontSize: 12.5, fontWeight: 600,
-            textDecoration: "none", fontFamily: sans, textTransform: "uppercase", letterSpacing: "0.06em",
-          }}>
-            <Send size={13} aria-hidden /> {t("publish")}
-          </Link>
-        }
+        actions={<PublishLink />}
       />
 
       {/* ReviewList reads useSearchParams() (?piece= from the write-done popup and ⌘K) — needs a
@@ -43,3 +35,4 @@ export default function MyContentPage() {
     </div>
   );
 }
+

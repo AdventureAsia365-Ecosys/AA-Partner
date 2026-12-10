@@ -2,11 +2,12 @@
 // web/components/onboarding/OnboardingChecklist.tsx — the getting-started checklist (AA-962, card CRM-31, A-20; design
 // v3 §2.7 Fix E2): the three required steps, the optional ones with "Later", the steps on later with "Show again", and
 // the one-time shared-responsibility acknowledgement (errata S247). The owner marks steps; other roles read. Writes go
-// through the BFF allow-list; the API decides who may (403 role_forbidden).
+// through the BFF allow-list; the API decides who may (403 role_forbidden). AA-1240: the other roles read the list under
+// the kit lock note.
 import { CheckCircle2, Circle, HelpCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, K } from "@/app/_kit";
+import { Badge, Button, K, RoleLockNote } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
@@ -106,6 +107,7 @@ export function OnboardingChecklist({
   const ack = view.acknowledgement;
   return (
     <div style={{ display: "grid", gap: 16 }} data-testid="onb-checklist">
+      {!owner && <RoleLockNote role={t(lang, "roleGate.agencyOwner")} testId="onb-owner-only" />}
       {error && (
         <p role="alert" style={{ margin: 0, color: K.danger, fontSize: 13 }}>
           {error}
@@ -145,7 +147,6 @@ export function OnboardingChecklist({
           <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{later.map(row)}</ul>
         </Panel>
       )}
-      {!owner && <p style={{ margin: 0, fontSize: 12.5, color: K.muted }}>{t(lang, "onb.ownerOnly")}</p>}
     </div>
   );
 }

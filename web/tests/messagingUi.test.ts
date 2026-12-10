@@ -247,13 +247,13 @@ function view(over: Partial<MessagingView> = {}): MessagingView {
   };
 }
 
-async function mountSettings(v: MessagingView): Promise<HTMLElement> {
+async function mountSettings(v: MessagingView, owner = true): Promise<HTMLElement> {
   const container = document.createElement("div");
   document.body.appendChild(container);
   await act(async () => {
     const root = createRoot(container);
     roots.push(root);
-    root.render(createElement(ChannelsSettings, { view: v, lang: "en", locale: "en-AU" }));
+    root.render(createElement(ChannelsSettings, { view: v, owner, lang: "en", locale: "en-AU" }));
   });
   return container;
 }
@@ -292,9 +292,13 @@ describe("Settings > SMS and WhatsApp", () => {
     );
   });
 
-  it("an agent sees the status only", async () => {
-    const c = await mountSettings({ status: "needs_attention", channels: { sms: false, whatsapp: true }, providers: ["twilio"], can_manage: false });
-    expect(q(c, "msg-status")?.textContent).toContain(EN["msg.ownerOnly"]);
+  it("an agent sees the status only, under the kit lock note (AA-1240)", async () => {
+    const c = await mountSettings(
+      { status: "needs_attention", channels: { sms: false, whatsapp: true }, providers: ["twilio"], can_manage: false },
+      false,
+    );
+    expect(q(c, "msg-owner-only")?.textContent).toContain("Only the agency owner can change this.");
+    expect(q(c, "msg-owner-only")?.getAttribute("role")).toBe("note");
     expect(q(c, "msg-connect")).toBeNull();
     expect(q(c, "msg-webhooks")).toBeNull();
     expect(q(c, "msg-channel-sms")?.textContent).toBe(EN["msg.channelOff"].replace("{channel}", "SMS"));
