@@ -511,6 +511,8 @@
     "abuse",
     "account_gone",
     "accounting_export_required",
+    "accounting_record",
+    "accounting_voucher",
     "activities",
     "agency_default",
     "agency_delete",

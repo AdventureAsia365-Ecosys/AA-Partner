@@ -438,6 +438,8 @@ export const auditLogVi: Record<keyof typeof auditLogEn, string> = {
   "why.aa_rebook": "đặt lại với AA",
   "why.aa_starter": "bộ mẫu của AA",
   "why.above_limit": "vượt giới hạn",
+  "why.accounting_record": "mục này có chứng từ kế toán luật yêu cầu giữ, nên lượt chạy hằng ngày đã đưa nó ra khỏi thùng rác",
+  "why.accounting_voucher": "tệp là chứng từ của một bản ghi kế toán (hoá đơn đã phát hành hoặc dịch vụ đã có hoá đơn nhà cung cấp)",
   "why.accounting_export_required": "đại lý có chứng từ kế toán nên cần bản xuất",
   "why.accounting_export_not_downloaded": "chưa tải bản xuất chứa chứng từ kế toán",
   "why.accounting_export_stale": "có chứng từ kế toán được thêm sau khi bản xuất được chuẩn bị",

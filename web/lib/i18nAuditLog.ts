@@ -452,6 +452,8 @@ export const auditLogEn = {
   "why.aa_rebook": "rebooked with AA",
   "why.aa_starter": "AA starter set",
   "why.above_limit": "above the limit",
+  "why.accounting_record": "it carries an accounting record the law keeps, so the daily run took it back out of the trash",
+  "why.accounting_voucher": "the file backs an accounting record (an issued invoice or a billed supplier line)",
   "why.accounting_export_required": "the agency has accounting records, so the export is required",
   "why.accounting_export_not_downloaded": "the export holding the accounting records was not downloaded",
   "why.accounting_export_stale": "accounting records were added after the export was prepared",
