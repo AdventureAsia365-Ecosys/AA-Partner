@@ -71,9 +71,24 @@ The code PR keeps its notes in `AA-1398.md`; this file covers the migration-only
   and the table read is in the export but not in the digest, a false "stale" (safe side). `export_built_at` stays for
   the receipt.
 - **The period is a setting (review fix)**: `crm.retention.accounting_years` (default 10, floor 10 = the longest class
-  of Art. 41(5), max 30, platform, maker-checker, impact high), seeded in crm-100 with its compiled default and guide
-  (EN + VI) in this PR, so the code PR's readers find it on main. It words every retention sentence; it never makes
-  the CRM delete a record earlier.
+  of Art. 41(5), max 30, platform, maker-checker, impact high). It words every retention sentence; it never makes
+  the CRM delete a record earlier. Ship-shape pass (S310 l13c): the seed left crm-100 for crm-102, which ships in the
+  code PR with its reader (`app/lifecycle/window.py`), its compiled default and its guide, like crm-097 and crm-099
+  (a settings seed is a contract file the readers do not wait for: they serve the compiled default). In this PR the
+  settings lint failed: a seeded setting with no reader in code, and the key constants did not match the compiled
+  defaults.
+- **The traveller step list stays the crm-038 list (ship-shape pass)**: `app/portability/tables.py` exports, for the
+  client, the rows each traveller step erases with the same WHERE clause, and the unit test
+  `test_the_client_export_covers_every_row_the_traveller_erase_deletes` reads the latest `crm.erase_subject` to hold
+  that. The first crm-101 widened two steps (every proposal on the client's link; the document step from the
+  crm-101 list), so the current export missed rows and the test failed in this PR. Kept the steps and moved the
+  extras out of the list instead of a pre-PR to the export: (1) the client's link on a proposal of a kept trip goes
+  with the link row (crm-016 `proposal_link_fk ON DELETE SET NULL`; `link_id` is outside the proposal seals), so an
+  explicit unlink was redundant; (2) the trip-level documents of the kept trips (traveller NULL, the rest of
+  `crm.client_erase_document_ids`) go in one `crm.erase_rows` call before the list, while the client's trip rows
+  still name the kept trips, and the `document` count adds them (a dry run subtracts the kept vouchers it cannot
+  unlink). An export pre-PR could not name `crm.client_erase_document_ids` before crm-101 exists; the code PR may
+  widen the export to those documents once crm-101 is applied.
 
 ## Changed
 
@@ -81,10 +96,8 @@ The code PR keeps its notes in `AA-1398.md`; this file covers the migration-only
   guards, digest).
 - `api/migrations/101_crm_client_erase_closed_trips.sql` (crm-101, contract; second review: kept-trip content erase,
   voucher and document functions, trip lock, tenant check, bill-to snapshot column, nullable proposal body).
-- `api/app/platform_settings/compiled_defaults.json` (regenerated), `api/app/platform_settings/guides.json` (the
-  guide of `crm.retention.accounting_years`).
-- `api/tests/integration/test_crm100_accounting_delete_block.py` (new; the voided draft, the freshness function, the
-  column and the setting), `api/tests/integration/test_crm101_client_erase_closed_trips.py` (new).
+- `api/tests/integration/test_crm100_accounting_delete_block.py` (new; the voided draft, the freshness function and the
+  columns), `api/tests/integration/test_crm101_client_erase_closed_trips.py` (new).
 - Tests that pinned the old behaviour (a trip erase took numbered invoices, payments, a charge, a bill line):
   `test_crm016_schema.py`, `test_crm024_schema.py`, `test_crm049_schema.py`, `test_crm051_schema.py` now assert the
   refusal (CRM11) and let the agency erase at offboarding take the rows.
@@ -92,6 +105,9 @@ The code PR keeps its notes in `AA-1398.md`; this file covers the migration-only
   now meets CRM58 first), `test_crm056_schema.py` (a trip with an approved / paid partner commission is no longer
   deletable outside the agency erase; the clean-up runs as the agency erase).
 - `CONTEXT.md`: migration rows crm-100 and crm-101.
+- Ship-shape pass: the setting seed, its compiled default and its guide left this PR (crm-102, code PR); crm-101's
+  traveller steps are the crm-038 list again (see Decisions); crm-102 of the session revocation left this PR (it ships
+  as crm-103 with its code, an expand file).
 
 ## Tradeoffs
 
