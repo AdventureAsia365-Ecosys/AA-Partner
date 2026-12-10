@@ -21,6 +21,7 @@ export const authenticatorEn = {
   "authenticator.confirmAgain": "Your confirmation ended. Confirm it's you again, then replace the app.",
   "authenticator.tryLater": "Too many attempts. Try again in a few minutes.",
   "authenticator.failed": "The authenticator app could not be replaced. Try again in a minute.",
+  "mail.senders.path.authenticator_reset_notice": "Authenticator app reset notice",
   "team.mfaReset": "Reset authenticator",
   "team.confirm.mfaResetTitle": "Reset the authenticator app of {name}?",
   "team.confirm.mfaResetBody":
@@ -52,6 +53,7 @@ export const authenticatorVi: Record<keyof typeof authenticatorEn, string> = {
   "authenticator.confirmAgain": "Phiên xác nhận đã hết. Hãy xác nhận lại đó là bạn rồi thay ứng dụng.",
   "authenticator.tryLater": "Bạn đã thử quá nhiều lần. Hãy thử lại sau vài phút.",
   "authenticator.failed": "Không thay được ứng dụng xác thực. Hãy thử lại sau một phút.",
+  "mail.senders.path.authenticator_reset_notice": "Thông báo đặt lại ứng dụng xác thực",
   "team.mfaReset": "Đặt lại ứng dụng xác thực",
   "team.confirm.mfaResetTitle": "Đặt lại ứng dụng xác thực của {name}?",
   "team.confirm.mfaResetBody":

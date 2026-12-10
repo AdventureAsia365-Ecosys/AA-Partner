@@ -35,6 +35,7 @@ from app.ops.serializer import SETTING_VALUE_FIELDS, OpsAllowListRoute, OpsSetti
 from app.routers import ops as ops_router
 from app.routers import ops_checks as ops_checks_router
 from app.routers import ops_connection_shares as ops_connection_shares_router
+from app.routers import ops_member_mfa as ops_member_mfa_router
 from app.routers import ops_privacy_evidence as ops_privacy_evidence_router
 from app.routers import ops_settings as ops_settings_router
 from app.vault.wrapping import LocalKeyWrapper
@@ -311,6 +312,7 @@ def ops_app(pools: LocalPools, monkeypatch: pytest.MonkeyPatch) -> Iterator[tupl
     monkeypatch.setattr(ops_router, "request_pool", pool)
     monkeypatch.setattr(ops_settings_router, "request_pool", pool)  # AA-1096 L4: /settings
     monkeypatch.setattr(ops_connection_shares_router, "request_pool", pool)  # AA-1143: /llm/connection-shares
+    monkeypatch.setattr(ops_member_mfa_router, "request_pool", pool)  # AA-1397: member authenticator reset
     monkeypatch.setattr(ops_checks_router, "request_pool", pool)  # AA-1171: /ops-checks
     monkeypatch.setattr(ops_privacy_evidence_router, "request_pool", pool)  # AA-1174: /privacy-evidence
     monkeypatch.setattr(console, "Vault", lambda keys, ctx: FakeVault())

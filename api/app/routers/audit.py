@@ -126,7 +126,7 @@ class PasswordChangeEvent(BaseModel):
 
 
 class AuthenticatorResetEvent(BaseModel):
-    """AA-1397: the outcome code of a member's own authenticator replacement from Settings (never a code or a secret)."""
+    """AA-1397: the outcome code of a member's own authenticator replacement in Settings (never a code or secret)."""
 
     model_config = ConfigDict(extra="forbid")
 

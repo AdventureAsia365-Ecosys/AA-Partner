@@ -88,23 +88,7 @@ async def reset(
     if actor_member_id is not None and actor_member_id == member_id:
         refusal = Forbidden("self_reset", "replace your own authenticator in Settings")
         raise _refused(ctx, member_id, "self_reset", refusal)
-    row = await ctx.conn.fetchrow(MEMBER_SQL, member_id)
-    if row is None:
-        raise NotFound("member_not_found")
-    if row["status"] != "active":
-        raise _refused(ctx, member_id, "member_not_active", Conflict("member_not_active", "the member is not active"))
-    if directory is None:
-        raise _refused(
-            ctx, member_id, "directory_not_configured", Unavailable("directory_not_configured", "no partner pool")
-        )
-    if row["cognito_iss"] != directory.issuer or not row["cognito_sub"]:
-        raise _refused(
-            ctx,
-            member_id,
-            "not_partner_account",
-            Conflict("not_partner_account", "this member does not sign in with an AA Partner account"),
-        )
-    sub = str(row["cognito_sub"])
+    directory, sub = await _partner_account(ctx, directory, member_id)
     try:
         outcome = await directory.reset_authenticator(sub)
     except ServiceError as exc:
@@ -125,6 +109,30 @@ async def reset(
         "crm_member_authenticator_reset member=%s by=%s signed_out=%s notified=%s", member_id, by, signed_out, notified
     )
     return {"member_id": str(member_id), "authenticator": "reset", "signed_out": signed_out, "notified": notified}
+
+
+async def _partner_account(
+    ctx: AnyContext, directory: PartnerDirectory | None, member_id: uuid.UUID
+) -> tuple[PartnerDirectory, str]:
+    """The partner pool and the ``sub`` of an active member of the context's agency; refusals raise (after a
+    ``denied`` row once the member is known)."""
+    row = await ctx.conn.fetchrow(MEMBER_SQL, member_id)
+    if row is None:
+        raise NotFound("member_not_found")
+    if row["status"] != "active":
+        raise _refused(ctx, member_id, "member_not_active", Conflict("member_not_active", "the member is not active"))
+    if directory is None:
+        raise _refused(
+            ctx, member_id, "directory_not_configured", Unavailable("directory_not_configured", "no partner pool")
+        )
+    if row["cognito_iss"] != directory.issuer or not row["cognito_sub"]:
+        raise _refused(
+            ctx,
+            member_id,
+            "not_partner_account",
+            Conflict("not_partner_account", "this member does not sign in with an AA Partner account"),
+        )
+    return directory, str(row["cognito_sub"])
 
 
 async def _notify(

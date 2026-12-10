@@ -43,7 +43,6 @@ POST   ``/tenants/{id}/data-requests``             raise one the owner confirms,
 GET    ``/tenants/{id}/jobs``                      failed jobs of the agency (7 days)
 POST   ``/tenants/{id}/jobs/{job_id}/retry``       re-queue one, 202
 POST   ``/tenants/{id}/studio-invitations``         AA-979 P2b: deliver a CIS Content studio invitation, 202
-POST   ``/tenants/{id}/members/{mid}/authenticator-reset``  AA-1397 (1.19): reset a lost authenticator (ticket)
 =====  ==========================================  =============================================================
 
 AA-966 (crm.ops.v1 1.5, spec module 17, design S-03): ``GET /insights?dimension=&quarter=``, AA insights across
@@ -288,15 +287,6 @@ class MemberDeactivated(_Out):
     status: Literal["disabled"]
     signed_out: bool
     active_owners: int
-
-
-class MemberAuthenticatorReset(_Out):
-    """AA-1397 (crm.ops.v1 1.19): the member's authenticator was deleted; a new one is enrolled at next sign-in."""
-
-    member_id: str
-    authenticator: Literal["reset"]
-    signed_out: bool
-    notified: bool
 
 
 class RecoveryOpened(_Out):
@@ -882,28 +872,11 @@ async def retry_job(
     return await console.retry_agency_job(pool, tenant_id, job_id, staff_sub=caller.sub, ticket_ref=body.ticket_ref)
 
 
-# ── AA-939: members and owner recovery (Q1 6.3); AA-1397: authenticator reset ─────────────────────────────
+# ── AA-939: members and owner recovery (Q1 6.3) ──────────────────────────────────────────────────
 @router.get("/tenants/{tenant_id}/members", response_model=MemberList)
 async def tenant_members(request: Request, tenant_id: uuid.UUID, caller: TenantReader) -> dict:
     pool = await request_pool(request)
     return await recovery.members(pool, tenant_id, staff_sub=caller.sub)
-
-
-@router.post("/tenants/{tenant_id}/members/{member_id}/authenticator-reset", response_model=MemberAuthenticatorReset)
-async def reset_member_authenticator(
-    request: Request, tenant_id: uuid.UUID, member_id: uuid.UUID, body: TicketIn, caller: PlatformAdmin
-) -> dict:
-    """AA-1397: AA support resets a member's lost authenticator (ticket required; root ADR 0006b amendment A2)."""
-    pool = await request_pool(request)
-    return await recovery.reset_member_authenticator(
-        pool,
-        tenant_id,
-        member_id,
-        staff_sub=caller.sub,
-        directory=request.app.state.directory,
-        mailer=request.app.state.mailer,
-        ticket_ref=body.ticket_ref,
-    )
 
 
 @router.post("/tenants/{tenant_id}/members/{member_id}/deactivate", response_model=MemberDeactivated)

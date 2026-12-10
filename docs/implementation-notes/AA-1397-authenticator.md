@@ -36,6 +36,7 @@ verified e-mail, the IAM grant) is AA-CIS-Infra; the decision is root ADR 0006b 
   `wrong_code`, `confirm_again`, `try_later`, `reset_failed`, `unavailable`). The member's own row goes through the
   server-only `POST /crm/v1/audit/authenticator-reset` (like `password_change`); the "start" step writes no row (it
   changes nothing). Both routes stay open on a lapsed plan (security upkeep, `app.plan_lapse.EXEMPT_ROUTES`).
+- `authenticator.reset` reads the member through `_partner_account` (complexity limit 10).
 - No new threshold or setting: the only constant is the web's Cognito call timeout (technical-constant, as in
   `lib/passwordChange.ts`).
 
@@ -44,7 +45,8 @@ verified e-mail, the IAM grant) is AA-CIS-Infra; the decision is root ADR 0006b 
 - API: `app/members/authenticator.py` (new), `app/members/directory.py` (`reset_authenticator`, `ResetFailed`),
   `app/members/recovery.py` (`reset_member_authenticator`), `app/members/mail.py` (`authenticator_reset_message`),
   `app/mail/senders.py`, `app/mail_roles.py`, `app/audit_log.py` (`record_authenticator_reset`),
-  `app/routers/team.py`, `app/routers/ops.py`, `app/routers/audit.py`, `app/ops/serializer.py`, `app/plan_lapse.py`,
+  `app/routers/team.py`, `app/routers/ops_member_mfa.py` (new: the support route; `ops.py` is at its code-health size
+  baseline), `app/main.py`, `app/routers/audit.py`, `app/ops/serializer.py`, `app/plan_lapse.py`,
   `scripts/audit_codes.py`, `requirements.txt` (boto3 / botocore pin).
 - Web: `app/auth/password/authenticator/route.ts` (new), `lib/authenticatorReset.ts` (new),
   `components/settings/AuthenticatorResetPanel.tsx` (new), `app/(crm)/settings/password/page.tsx`,

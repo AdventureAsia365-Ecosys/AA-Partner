@@ -278,8 +278,8 @@ class CognitoDirectory:
 
     async def reset_authenticator(self, sub: str) -> str:
         """AA-1397: delete the registered authenticator (TOTP software token) of the account with this ``sub``, so the
-        next sign-in enrols a new one. Returns :data:`RESET` or :data:`GONE` (no such account); 503 ``reset_not_configured`` before the Infra
-        grant, 502 ``reset_failed`` otherwise."""
+        next sign-in enrols a new one. Returns :data:`RESET` or :data:`GONE` (no such account); 503
+        ``reset_not_configured`` before the Infra grant, 502 ``reset_failed`` otherwise."""
         return await asyncio.to_thread(self._reset_authenticator, sub)
 
     async def delete_never_signed_in(self, sub: str, *, untouched_since: dt.datetime) -> str:
