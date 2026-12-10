@@ -162,6 +162,7 @@ async def test_r_delete_a_trip_with_a_paid_invoice_is_409_has_money(
         "blockers": ["has_money", "has_aa_line"],
         "alternative": "cancel_trip",
         "accounting": True,
+        "accounting_retention_years": 10,  # AA-1398: the CRM setting crm.retention.accounting_years
     }
     [event] = await _events(admin, a["tenant"], "delete")
     assert (event["outcome"], event["reason"], event["object_id"]) == ("denied", "has_money", str(a["trip"]))

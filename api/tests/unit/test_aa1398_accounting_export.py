@@ -30,7 +30,7 @@ BUILT = NOW - dt.timedelta(hours=2)
 
 @pytest.fixture(autouse=True)
 def _years() -> Any:
-    """Each test reads the compiled default unless it approves a value (as tests/unit/test_aa1396_retention_growth.py)."""
+    """Each test reads the compiled default unless it approves a value (as test_aa1396_retention_growth.py)."""
     ps.invalidate()
     ps.READER._snapshot = {}
     yield
