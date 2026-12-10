@@ -17,6 +17,7 @@ import {
   claimHelp, FORGOT_PASSWORD_HREF, invitedLine, inviteCookieNames, joinError, openInvite, previewInvitation, shownAnswer,
   type ClaimHelp, type ClaimResult,
 } from "@/lib/invite";
+import type { WebConfig } from "@/lib/config";
 import { serverContext } from "@/lib/serverContext";
 
 export const dynamic = "force-dynamic";
@@ -43,16 +44,7 @@ const HELP_KEY: Record<Exclude<ClaimHelp, "temporary">, MessageKey> = {
 export default async function JoinInvitePage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
   const { lang, locale, cfg } = await serverContext();
-  const jar = await cookies();
-  const names = inviteCookieNames(cfg);
-  const token = cfg.authConfigured ? openInvite(cfg, jar.get(names.token)?.value) : null;
-  // Only an answer of THIS invitation (S263: a stale cookie of an earlier link showed another address).
-  const claim = cfg.authConfigured ? shownAnswer(cfg, jar, token) : null;
-  // AA-1399: read only, and only while nothing is shown yet (no error, no claim answer).
-  const preview = token && !error && !claim ? await previewInvitation(cfg, token) : null;
-  const closed = preview && !preview.ok ? preview.detail : null;
-  const problem = error ? joinError(error) : !token ? "no_invitation" : closed;
-  const invited = preview?.ok ? invitedLine(lang, preview) : null;
+  const { problem, claim, invited } = await invitationState(cfg, lang, error);
   return (
     <CenteredCard testId="crm-join-invite">
       <div style={{ display: "grid", gap: 14, justifyItems: "start" }}>
@@ -64,18 +56,39 @@ export default async function JoinInvitePage({ searchParams }: { searchParams: P
         ) : claim ? (
           <ClaimedPanel lang={lang} claim={claim} />
         ) : (
-          <SubmitOnceForm action="/join/claim" label={t(lang, "join.open")} pendingLabel={t(lang, "join.opening")} testId="join-open">
-            {invited ? (
-              <p style={{ margin: 0, ...TEXT.body, color: K.ink, fontWeight: 600 }} data-testid="join-invited-as">
-                {invited}
-              </p>
-            ) : null}
-            <p style={{ margin: 0, fontSize: 13.5, color: K.muted }}>{t(lang, "join.openHelp")}</p>
-          </SubmitOnceForm>
+          <OpenPanel lang={lang} invited={invited} />
         )}
         <LocaleSwitch locale={locale} label={t(lang, "shell.language")} example={t(lang, "shell.dateExample")} next="/join/invite" />
       </div>
     </CenteredCard>
+  );
+}
+
+/** What the page shows: the problem (error, no invitation, AA-1399: used or expired), this invitation's claim answer,
+ *  and (AA-1399) before the claim the "{agency} invites you to join as {role}" line of the read-only preview. */
+async function invitationState(cfg: WebConfig, lang: Lang, error: string | undefined) {
+  const jar = await cookies();
+  const token = cfg.authConfigured ? openInvite(cfg, jar.get(inviteCookieNames(cfg).token)?.value) : null;
+  // Only an answer of THIS invitation (S263: a stale cookie of an earlier link showed another address).
+  const claim = cfg.authConfigured ? shownAnswer(cfg, jar, token) : null;
+  // AA-1399: read only, and only while nothing is shown yet (no error, no claim answer).
+  const preview = token && !error && !claim ? await previewInvitation(cfg, token) : null;
+  const closed = preview && !preview.ok ? preview.detail : null;
+  const problem = error ? joinError(error) : !token ? "no_invitation" : closed;
+  return { problem, claim, invited: preview?.ok ? invitedLine(lang, preview) : null };
+}
+
+/** Before the claim: AA-1399 who invites the person (when known), then "Open invitation" (posts the claim once). */
+function OpenPanel({ lang, invited }: { lang: Lang; invited: string | null }) {
+  return (
+    <SubmitOnceForm action="/join/claim" label={t(lang, "join.open")} pendingLabel={t(lang, "join.opening")} testId="join-open">
+      {invited ? (
+        <p style={{ margin: 0, ...TEXT.body, color: K.ink, fontWeight: 600 }} data-testid="join-invited-as">
+          {invited}
+        </p>
+      ) : null}
+      <p style={{ margin: 0, fontSize: 13.5, color: K.muted }}>{t(lang, "join.openHelp")}</p>
+    </SubmitOnceForm>
   );
 }
 
