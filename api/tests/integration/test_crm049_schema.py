@@ -160,7 +160,8 @@ async def test_the_charge_row_is_written_once_by_a_member(app_pool: asyncpg.Pool
                 "DELETE FROM crm.cancellation_charge WHERE charge_id = $1"):  # fmt: skip
         with pytest.raises(asyncpg.PostgresError) as err:
             await _run(app_pool, t, sql, charge)
-        assert err.value.sqlstate == "CRM49", sql
+        # AA-1398 (crm-100): a charge with an amount is an accounting record: its delete is refused first (CRM58).
+        assert err.value.sqlstate == ("CRM58" if sql.startswith("DELETE") else "CRM49"), sql
 
 
 async def test_the_erases_take_the_rows(app_pool: asyncpg.Pool) -> None:

@@ -40,28 +40,41 @@
 --      (CRM11 delete_blocked, dry run included), so the trash purge keeps such a trip as it keeps a paid one.
 --   3. crm.guard_accounting_erase() BEFORE DELETE on crm.invoice, crm.invoice_line, crm.payment,
 --      crm.refund_request, crm.cancellation_charge, crm.partner_commission, crm.commission, crm.supplier_bill and
---      crm.supplier_bill_line: inside an erase (app.erasing = 'on', set only by crm.erase_subject and
---      crm.lifecycle_purge_expired for their own transaction) a row that is an accounting record (the rule of item 1,
---      row by row) is refused with SQLSTATE CRM58 accounting_record unless its agency is offboarding (the agency erase
---      at offboarding, after the owner received the export, and the CIS tenant erasure saga, which also moves the
---      agency to offboarding first). This is the database half of the rule for the scopes crm.erase_subject does not
---      ask item 1 about (booking_line, agency_supplier: their cascades), and for any future path. Outside an erase
---      nothing changes: crm_app has no DELETE on these tables but cancellation_charge (its own guard, crm-049), and a
---      sales partner delete onto its commissions is not an erase. SECURITY DEFINER (reads crm.tenant and crm.invoice
---      of OLD.tenant_id explicitly: a foreign-key cascade fires this trigger as the owner without row security,
---      crm-058).
---   4. crm.accounting_changed_since(since) -> boolean: an accounting record of the agency of app.tenant_id was written
---      or changed after ``since`` (an invoice issued, paid, claimed, voided or expired; a payment or refund entry; a
---      refund request, cancellation charge, commission, partner commission, supplier bill or bill line updated). The
---      offboarding erase asks it with the time its export was built: an export older than the records is stale and
---      the erase waits for a new one. SECURITY DEFINER for the same reason as item 1. EXECUTE: crm_app.
---   5. crm.erasure_request.export_built_at: when the offboarding export was built (the snapshot item 4 compares
---      with). NULL for a request whose export was built before crm-100 (the code treats it as stale when the agency
---      holds accounting records) or waived.
+--      crm.supplier_bill_line: a row that is an accounting record (the rule of item 1, row by row) is refused with
+--      SQLSTATE CRM58 accounting_record in EVERY context (review fix: it used to act only inside an erase) but one:
+--      the agency erase at offboarding, i.e. crm.erase_subject scope tenant (it sets app.erase_scope = 'tenant' with
+--      app.erasing = 'on' for its own transaction, crm-101; the crm-038 text names no scope and counts as the agency
+--      erase until crm-101 replaces it in the same run) on an agency whose status is offboarding (after the owner
+--      received the export; the CIS tenant erasure saga moves the agency to offboarding first, then calls the same
+--      scope). Another erase scope of an offboarding agency is refused too. Why every context: crm_app has DELETE on
+--      crm.trip, crm.sales_partner, crm.booking_line and crm.invoice_line (db-schema-reference grants), and
+--      crm.cancellation_charge, crm.partner_commission and crm.commission go with their trip, sales partner or line by
+--      ON DELETE CASCADE (crm-035, crm-049, crm-056): a plain DELETE FROM crm.trip by the API role would take a
+--      charge or a commission without any check. No app code deletes a trip today; the trigger is the database
+--      backstop for any path. A draft (an invoice without a number and its lines, a request not executed, a charge of
+--      nothing, a cancelled commission) is not a record and still goes. A BEFORE TRUNCATE statement trigger refuses
+--      TRUNCATE on the eight tables (crm.payment already has payment_no_truncate): a hand-run script or a migration
+--      as crm_owner cannot empty them. SECURITY DEFINER (reads crm.tenant and crm.invoice of OLD.tenant_id
+--      explicitly: a foreign-key cascade fires this trigger as the owner without row security, crm-058).
+--   4. crm.accounting_digest() -> text: an MD5 over the identity and state of every accounting record of the agency of
+--      app.tenant_id (numbered invoices: id, number, status, amounts and their accounting event times, not updated_at,
+--      so a payment reminder does not change it; their lines; every payment row; refund requests, cancellation
+--      charges, commissions, partner commissions, supplier bills and bill lines: id and updated_at). The offboarding
+--      export job stores it BEFORE it reads the tables; the confirmation and the erase compare it with the current
+--      digest: any record written, changed or deleted since then (also by a transaction that started before the
+--      export and committed after it read the table: review fix, a timestamp comparison missed that) makes the export
+--      stale. A record committed between the digest and the table read is in the export but not in the digest: a
+--      false "stale", the safe side. SECURITY DEFINER for the same reason as item 1. EXECUTE: crm_app.
+--   5. crm.erasure_request.export_built_at (when the offboarding export was built, shown on the receipt) and
+--      crm.erasure_request.export_accounting_digest (item 4 at build time). NULL for a request whose export was built
+--      before crm-100 (the code treats it as stale when the agency holds accounting records) or waived.
 --   6. The CRM setting crm.retention.accounting_years (settings-seed block; default 10, floor 10, platform scope,
 --      maker-checker): the years the agency is told to keep its accounting export (Accounting Law Art. 41(5)(b),
 --      the longest class). The web words every retention sentence with it and the offboarding receipt records it;
 --      a code literal never says the period.
+--
+-- Order with crm-101 (same batch, one Migration Apply run): crm-101 makes every live scope of crm.erase_subject name
+-- itself in app.erase_scope; until then an erase with no scope named counts as the agency erase (item 3).
 --
 -- Behaviour on apply: a trip with a numbered invoice, a payment row, an executed refund, a cancellation charge with an
 -- amount, a live partner commission or a supplier bill line is refused at the trash (409, the code API already maps
@@ -70,16 +83,17 @@
 -- trash_kept_accounting_record before the erase, DRY RUN included). The S310 pre-purge count found 0 accounting records
 -- among the items due in the trash on Dev (10/12/2026). Nothing is deleted or rewritten by the file.
 --
--- Class: contract (replaces crm.trip_delete_blockers, adds triggers to nine existing tables, a column to
--- crm.erasure_request and a config row to crm.setting_definition; no '-- migrate:' directive). MIG-4: this migration-only PR, applied on Dev by Infra Migration Apply once every job table is idle, then
+-- Class: contract (replaces crm.trip_delete_blockers, adds delete triggers to nine existing tables and truncate
+-- triggers to eight, two columns to crm.erasure_request and a config row to crm.setting_definition; no '-- migrate:'
+-- directive). MIG-4: this migration-only PR, applied on Dev by Infra Migration Apply once every job table is idle, then
 -- the code PR (the readiness raise, the trash pre-check for lines and suppliers, the web). No new table (no DM-7.1
 -- row), no personal data, no crm.erase_subject change (crm-101 relaxes the client erase, CRM12).
 --
 -- Rollback (a NEW forward migration): the crm-010 text of crm.trip_delete_blockers; DROP TRIGGER
--- <table>_accounting_guard ON each of the nine tables; DROP FUNCTION crm.guard_accounting_erase(),
--- crm.accounting_delete_blockers(text, uuid), crm.accounting_changed_since(timestamptz); ALTER TABLE
--- crm.erasure_request DROP COLUMN export_built_at; DELETE the setting crm.retention.accounting_years (value, then
--- definition).
+-- <table>_accounting_guard ON each of the nine tables and <table>_accounting_no_truncate ON the eight; DROP FUNCTION
+-- crm.guard_accounting_erase(), crm.guard_accounting_truncate(), crm.accounting_delete_blockers(text, uuid),
+-- crm.accounting_digest(); ALTER TABLE crm.erasure_request DROP COLUMN export_built_at, DROP COLUMN
+-- export_accounting_digest; DELETE the setting crm.retention.accounting_years (value, then definition).
 --
 -- Runs as crm_owner (Migration Apply live-owner switch), one BEGIN … COMMIT block, no role DDL. Re-runnable (CREATE OR
 -- REPLACE FUNCTION / TRIGGER, ON CONFLICT DO NOTHING).
@@ -226,7 +240,7 @@ REVOKE ALL ON FUNCTION crm.trip_delete_blockers(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION crm.trip_delete_blockers(uuid) TO crm_app;
 COMMENT ON FUNCTION crm.trip_delete_blockers(uuid) IS 'AA-942 (crm-010, design §3.5, Fix B7) + AA-1398 (crm-100): why a trip cannot be deleted: has_money (paid / claimed invoice, succeeded or refunded payment in the ledger; any invoice with a number, any payment row, an executed refund, a cancellation charge with an amount), has_signature, has_commission (claimed / received; a partner commission not cancelled), has_aa_line (held / confirmed), has_supplier_bill (a supplier bill line on one of its lines). Empty = deletable. Invoker rights; the accounting half is crm.accounting_delete_blockers.';
 
--- ── 3. No erase but the agency's at offboarding deletes an accounting record ─────────────────────
+-- ── 3. Nothing but the agency erase at offboarding deletes an accounting record ──────────────────
 CREATE OR REPLACE FUNCTION crm.guard_accounting_erase() RETURNS trigger
     LANGUAGE plpgsql
     SECURITY DEFINER
@@ -235,9 +249,6 @@ AS $$
 DECLARE
     v_record boolean := false;
 BEGIN
-    IF COALESCE(current_setting('app.erasing', true), '') <> 'on' THEN
-        RETURN OLD;  -- not an erase: the table's own grants and guards decide
-    END IF;
     -- One statement per table: a record field is read only on the branch of its own table.
     IF TG_TABLE_NAME = 'invoice' THEN
         v_record := OLD.number IS NOT NULL;
@@ -256,16 +267,38 @@ BEGIN
     ELSIF TG_TABLE_NAME IN ('payment', 'supplier_bill', 'supplier_bill_line') THEN
         v_record := true;
     END IF;
-    IF v_record AND NOT EXISTS (SELECT 1 FROM crm.tenant t
-                                 WHERE t.tenant_id = OLD.tenant_id AND t.status = 'offboarding') THEN
-        RAISE EXCEPTION 'crm: accounting_record (an erase would delete a % row; only the agency erase at offboarding does)',
-            TG_TABLE_NAME USING ERRCODE = 'CRM58';
+    IF NOT v_record THEN
+        RETURN OLD;  -- a draft, a request not executed, a charge of nothing, a cancelled commission
     END IF;
-    RETURN OLD;
+    -- The one way out: the agency erase (crm.erase_subject scope tenant sets both for its own transaction) of an
+    -- agency that is offboarding. Any other erase scope (crm-101 names it in app.erase_scope), a cascade from a trip /
+    -- sales partner / line, or a direct DELETE is refused, whatever the agency's status. An erase that names no scope
+    -- is the crm-038 text of crm.erase_subject, which crm-101 replaces in the same Migration Apply run: it counts as
+    -- the agency erase (its other scopes never reach these tables but by the cascades of booking_line and
+    -- agency_supplier, which a live purge of an offboarding agency does not run).
+    IF COALESCE(current_setting('app.erasing', true), '') = 'on'
+       AND COALESCE(NULLIF(current_setting('app.erase_scope', true), ''), 'tenant') = 'tenant'
+       AND EXISTS (SELECT 1 FROM crm.tenant t WHERE t.tenant_id = OLD.tenant_id AND t.status = 'offboarding') THEN
+        RETURN OLD;
+    END IF;
+    RAISE EXCEPTION 'crm: accounting_record (a % row is an accounting record; only the agency erase at offboarding deletes it)',
+        TG_TABLE_NAME USING ERRCODE = 'CRM58';
 END;
 $$;
 REVOKE ALL ON FUNCTION crm.guard_accounting_erase() FROM PUBLIC;
-COMMENT ON FUNCTION crm.guard_accounting_erase() IS 'AA-1398 (crm-100, SQLSTATE CRM58 accounting_record): inside an erase (app.erasing = on) a row that is an accounting record (an invoice with a number and its lines, a payment row, an executed refund, a cancellation charge with an amount, a partner commission not cancelled, a supplier commission claimed or received, a supplier bill and its lines) is deleted only when its agency is offboarding. Outside an erase it allows (grants and the tables'' own guards decide). SECURITY DEFINER: reads crm.tenant / crm.invoice of OLD.tenant_id explicitly (a cascade fires it without row security).';
+COMMENT ON FUNCTION crm.guard_accounting_erase() IS 'AA-1398 (crm-100, SQLSTATE CRM58 accounting_record): a row that is an accounting record (an invoice with a number and its lines, a payment row, an executed refund, a cancellation charge with an amount, a partner commission not cancelled, a supplier commission claimed or received, a supplier bill and its lines) is deleted only by the agency erase at offboarding (app.erasing = on, app.erase_scope = tenant, set by crm.erase_subject scope tenant, and the agency status offboarding). Every other delete is refused: another erase scope, a cascade from a trip, sales partner or booking line, a direct DELETE. SECURITY DEFINER: reads crm.tenant / crm.invoice of OLD.tenant_id explicitly (a cascade fires it without row security).';
+
+CREATE OR REPLACE FUNCTION crm.guard_accounting_truncate() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    RAISE EXCEPTION 'crm: accounting_record (TRUNCATE of crm.% would delete accounting records of every agency)',
+        TG_TABLE_NAME USING ERRCODE = 'CRM58';
+END;
+$$;
+REVOKE ALL ON FUNCTION crm.guard_accounting_truncate() FROM PUBLIC;
+COMMENT ON FUNCTION crm.guard_accounting_truncate() IS 'AA-1398 (crm-100, SQLSTATE CRM58): BEFORE TRUNCATE on the accounting tables (crm.payment has its own payment_no_truncate): row triggers do not fire on TRUNCATE, so it is refused outright.';
 
 DO $$
 DECLARE
@@ -275,11 +308,15 @@ BEGIN
                              'partner_commission', 'commission', 'supplier_bill', 'supplier_bill_line'] LOOP
         EXECUTE format('CREATE OR REPLACE TRIGGER %I BEFORE DELETE ON crm.%I '
                        'FOR EACH ROW EXECUTE FUNCTION crm.guard_accounting_erase()', t || '_accounting_guard', t);
+        CONTINUE WHEN t = 'payment';  -- payment_no_truncate (crm-016)
+        EXECUTE format('CREATE OR REPLACE TRIGGER %I BEFORE TRUNCATE ON crm.%I '
+                       'FOR EACH STATEMENT EXECUTE FUNCTION crm.guard_accounting_truncate()',
+                       t || '_accounting_no_truncate', t);
     END LOOP;
 END $$;
 
--- ── 4. An accounting record written or changed after a time (the offboarding export's freshness) ─
-CREATE OR REPLACE FUNCTION crm.accounting_changed_since(p_since timestamptz) RETURNS boolean
+-- ── 4. A digest of the agency's accounting records (the offboarding export's freshness) ──────────
+CREATE OR REPLACE FUNCTION crm.accounting_digest() RETURNS text
     LANGUAGE plpgsql
     STABLE
     SECURITY DEFINER
@@ -288,32 +325,52 @@ AS $$
 DECLARE
     v_tenant uuid := NULLIF(current_setting('app.tenant_id', true), '')::uuid;
 BEGIN
-    IF v_tenant IS NULL OR p_since IS NULL THEN
-        RAISE EXCEPTION 'crm: accounting_changed_since needs app.tenant_id and a time'
-            USING ERRCODE = 'invalid_parameter_value';
+    IF v_tenant IS NULL THEN
+        RAISE EXCEPTION 'crm: accounting_digest needs app.tenant_id' USING ERRCODE = 'invalid_parameter_value';
     END IF;
-    -- An invoice counts by its accounting events (a reminder only touches updated_at); the others by updated_at
-    -- (a payment row is append-only: created_at).
-    RETURN EXISTS (SELECT 1 FROM crm.invoice i
-                    WHERE i.tenant_id = v_tenant AND i.number IS NOT NULL
-                      AND (GREATEST(i.issued_at, i.claimed_at, i.paid_at, i.voided_at) > p_since
-                           OR (i.status = 'expired' AND i.updated_at > p_since)))
-        OR EXISTS (SELECT 1 FROM crm.payment p WHERE p.tenant_id = v_tenant AND p.created_at > p_since)
-        OR EXISTS (SELECT 1 FROM crm.refund_request r WHERE r.tenant_id = v_tenant AND r.updated_at > p_since)
-        OR EXISTS (SELECT 1 FROM crm.cancellation_charge c WHERE c.tenant_id = v_tenant AND c.updated_at > p_since)
-        OR EXISTS (SELECT 1 FROM crm.partner_commission pc WHERE pc.tenant_id = v_tenant AND pc.updated_at > p_since)
-        OR EXISTS (SELECT 1 FROM crm.commission cm WHERE cm.tenant_id = v_tenant AND cm.updated_at > p_since)
-        OR EXISTS (SELECT 1 FROM crm.supplier_bill s WHERE s.tenant_id = v_tenant AND s.updated_at > p_since)
-        OR EXISTS (SELECT 1 FROM crm.supplier_bill_line l WHERE l.tenant_id = v_tenant AND l.updated_at > p_since);
+    -- One line per record, in a fixed order; an invoice counts by its accounting state, not updated_at (a reminder
+    -- only touches updated_at), a payment row is append-only (its id), the others by updated_at.
+    RETURN md5(coalesce((
+        SELECT string_agg(x.line, E'\n' ORDER BY x.line)
+          FROM (SELECT concat_ws('|', 'invoice', i.invoice_id, i.number, i.status, i.currency, i.total_amount,
+                                 i.issued_at, i.claimed_at, i.paid_at, i.voided_at) AS line
+                  FROM crm.invoice i WHERE i.tenant_id = v_tenant AND i.number IS NOT NULL
+                UNION ALL
+                SELECT concat_ws('|', 'invoice_line', l.line_id, l.amount, l.updated_at)
+                  FROM crm.invoice_line l
+                  JOIN crm.invoice i ON i.tenant_id = l.tenant_id AND i.invoice_id = l.invoice_id
+                 WHERE l.tenant_id = v_tenant AND i.number IS NOT NULL
+                UNION ALL
+                SELECT concat_ws('|', 'payment', p.payment_id) FROM crm.payment p WHERE p.tenant_id = v_tenant
+                UNION ALL
+                SELECT concat_ws('|', 'refund_request', r.refund_id, r.status, r.updated_at)
+                  FROM crm.refund_request r WHERE r.tenant_id = v_tenant
+                UNION ALL
+                SELECT concat_ws('|', 'cancellation_charge', c.charge_id, c.updated_at)
+                  FROM crm.cancellation_charge c WHERE c.tenant_id = v_tenant
+                UNION ALL
+                SELECT concat_ws('|', 'partner_commission', pc.partner_commission_id, pc.status, pc.updated_at)
+                  FROM crm.partner_commission pc WHERE pc.tenant_id = v_tenant
+                UNION ALL
+                SELECT concat_ws('|', 'commission', cm.commission_id, cm.status, cm.updated_at)
+                  FROM crm.commission cm WHERE cm.tenant_id = v_tenant
+                UNION ALL
+                SELECT concat_ws('|', 'supplier_bill', s.supplier_bill_id, s.updated_at)
+                  FROM crm.supplier_bill s WHERE s.tenant_id = v_tenant
+                UNION ALL
+                SELECT concat_ws('|', 'supplier_bill_line', b.supplier_bill_line_id, b.updated_at)
+                  FROM crm.supplier_bill_line b WHERE b.tenant_id = v_tenant) x), ''));
 END;
 $$;
-REVOKE ALL ON FUNCTION crm.accounting_changed_since(timestamptz) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION crm.accounting_changed_since(timestamptz) TO crm_app;
-COMMENT ON FUNCTION crm.accounting_changed_since(timestamptz) IS 'AA-1398 (crm-100): true when an accounting record of the agency of app.tenant_id was written or changed after p_since (an invoice issued, claimed, paid, voided or expired; a payment or refund entry; a refund request, cancellation charge, commission, partner commission, supplier bill or bill line updated). The offboarding erase compares it with crm.erasure_request.export_built_at: a stale export waits for a new one. SECURITY DEFINER (the margin-role policies would hide bills and commissions), explicit app.tenant_id; no tenant context raises.';
+REVOKE ALL ON FUNCTION crm.accounting_digest() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION crm.accounting_digest() TO crm_app;
+COMMENT ON FUNCTION crm.accounting_digest() IS 'AA-1398 (crm-100): an MD5 over the identity and state of every accounting record of the agency of app.tenant_id (numbered invoices by their accounting state, their lines, payments, refund requests, cancellation charges, commissions, partner commissions, supplier bills and bill lines). The offboarding export job stores it before reading the tables (crm.erasure_request.export_accounting_digest); the confirmation and the erase compare: a different digest = a stale export. SECURITY DEFINER (the margin-role policies would hide bills and commissions), explicit app.tenant_id; no tenant context raises.';
 
--- ── 5. When the offboarding export was built ─────────────────────────────────────────────────────
+-- ── 5. When the offboarding export was built, and the digest it was built against ───────────────
 ALTER TABLE crm.erasure_request ADD COLUMN IF NOT EXISTS export_built_at timestamptz;
-COMMENT ON COLUMN crm.erasure_request.export_built_at IS 'AA-1398 (crm-100): when the offboarding export was built (the job transaction''s time); the erase refuses (accounting_export_stale) when crm.accounting_changed_since(export_built_at). NULL: waived, not built yet, or built before crm-100.';
+ALTER TABLE crm.erasure_request ADD COLUMN IF NOT EXISTS export_accounting_digest text;
+COMMENT ON COLUMN crm.erasure_request.export_built_at IS 'AA-1398 (crm-100): when the offboarding export was built (the job transaction''s time), shown on the receipt. NULL: waived, not built yet, or built before crm-100.';
+COMMENT ON COLUMN crm.erasure_request.export_accounting_digest IS 'AA-1398 (crm-100): crm.accounting_digest() taken by the export job before it read the tables; the erase refuses (accounting_export_stale) when the current digest differs. NULL: waived, not built yet, or built before crm-100 (stale when the agency holds accounting records).';
 
 -- ── 6. The accounting retention period, a setting ────────────────────────────────────────────────
 -- settings-seed:begin (api/scripts/gen_settings_defaults.py reads the JSON array of the dollar-quoted seed)
@@ -337,20 +394,23 @@ ON CONFLICT (key) DO NOTHING;
 DO $$
 BEGIN
     IF to_regprocedure('crm.accounting_delete_blockers(text, uuid)') IS NULL
-       OR to_regprocedure('crm.accounting_changed_since(timestamptz)') IS NULL
+       OR to_regprocedure('crm.accounting_digest()') IS NULL
        OR NOT EXISTS (SELECT 1 FROM crm.setting_definition WHERE key = 'crm.retention.accounting_years')
        OR NOT EXISTS (SELECT 1 FROM pg_attribute
-                       WHERE attrelid = 'crm.erasure_request'::regclass AND attname = 'export_built_at'
+                       WHERE attrelid = 'crm.erasure_request'::regclass AND attname = 'export_accounting_digest'
                          AND NOT attisdropped)
        OR (SELECT count(*) FROM pg_trigger tg JOIN pg_class c ON c.oid = tg.tgrelid
             JOIN pg_namespace n ON n.oid = c.relnamespace
-           WHERE n.nspname = 'crm' AND tg.tgname LIKE '%\_accounting\_guard' AND NOT tg.tgisinternal) <> 9 THEN
+           WHERE n.nspname = 'crm' AND tg.tgname LIKE '%\_accounting\_guard' AND NOT tg.tgisinternal) <> 9
+       OR (SELECT count(*) FROM pg_trigger tg JOIN pg_class c ON c.oid = tg.tgrelid
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+           WHERE n.nspname = 'crm' AND tg.tgname LIKE '%\_accounting\_no\_truncate' AND NOT tg.tgisinternal) <> 8 THEN
         RAISE EXCEPTION 'crm-100: the accounting delete block is not complete';
     END IF;
 END $$;
 
 INSERT INTO shared.schema_versions (version, applied_at, description)
-VALUES ('crm-100', now(), 'CRM accounting delete block: accounting records block the trash and every erase but offboarding, export freshness, accounting years setting (AA-1398)')
+VALUES ('crm-100', now(), 'CRM accounting delete block: accounting records block the trash and every delete but the agency erase at offboarding, export digest, accounting years setting (AA-1398)')
 ON CONFLICT (version) DO NOTHING;
 
 COMMIT;

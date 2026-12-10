@@ -140,7 +140,8 @@ async def test_an_invoice_is_issued_with_matching_lines_then_sealed(app_pool: as
                           "WHERE invoice_id = $1", invoice)  # fmt: skip
             await _raises(conn, "CRM31", "UPDATE crm.invoice SET memo = 'later' WHERE invoice_id = $1", invoice)
             await _raises(conn, "CRM39", "UPDATE crm.invoice_line SET description = 'x' WHERE invoice_id = $1", invoice)
-            await _raises(conn, "CRM39", "DELETE FROM crm.invoice_line WHERE invoice_id = $1", invoice)
+            # AA-1398 (crm-100): the line of a numbered invoice is an accounting record (CRM58 fires first).
+            await _raises(conn, "CRM58", "DELETE FROM crm.invoice_line WHERE invoice_id = $1", invoice)
             # Back to draft is no allowed move.
             await _raises(conn, "23514", "UPDATE crm.invoice SET status = 'draft' WHERE invoice_id = $1", invoice)
             # The same number twice: unique per agency.

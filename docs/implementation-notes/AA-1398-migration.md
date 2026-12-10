@@ -19,24 +19,56 @@ The code PR keeps its notes in `AA-1398.md`; this file covers the migration-only
 - **SECURITY DEFINER** for the function: the margin-role RESTRICTIVE policies (crm-035, crm-051, crm-056) hide bills
   and commissions from an assistant and from job contexts; an invoker function would answer "deletable" to whoever
   cannot see the bill. Every read names `app.tenant_id` explicitly; no tenant context raises (never fail open).
-- **Database backstop** `crm.guard_accounting_erase()` (BEFORE DELETE on the nine money tables): inside an erase
-  (`app.erasing = 'on'`) an accounting row is refused (CRM58 `accounting_record`) unless the agency is `offboarding`.
-  `crm.erase_subject` asks the delete block only for scope trip; the booking_line and agency_supplier scopes reach
-  supplier bills through ON DELETE CASCADE, so the trigger is what stops a live purge there. Outside an erase it does
-  nothing (crm_app has no DELETE on these tables but cancellation_charge; test clean-up as the owner still works).
-- **crm-101, the client erase on closed trips (review fix, shipped in this batch)**: `crm.erase_subject` is the
-  crm-038 text with the traveller scope's CRM12 check replaced by `crm.client_erase_blocking_trips(traveler)`: an
-  open trip refuses, a closed trip whose delete block is empty refuses (delete it first: its trip content goes with
-  it as before), a closed trip that keeps a record (accounting, signature, AA booking) does not. The client's own rows
-  on that trip go with the existing steps; the result counts `trip_kept`. The function text was copied from crm-038
-  by a script and diffed: the only changes are the CRM12 check, one variable and the `trip_kept` count (kept outside
-  the `<table>_kept` pattern the portability test parses, since it is not a table). No bill-to snapshot: an invoice
-  copies no name (crm-024) and reads the lead at view time; after the erase it shows no bill-to name (Accounting Law
-  56/2024 dropped the buyer name requirement). The snapshot stays a follow-up for readability, not for the deadline.
-- **Export freshness (review fix)**: `crm.accounting_changed_since(since)` (SECURITY DEFINER, same reason as the
-  blockers) and `crm.erasure_request.export_built_at`: the offboarding erase refuses when an accounting record was
-  written after the export it relies on was built. Invoices count by their accounting events (issued, claimed, paid,
-  voided, expired), not `updated_at`, so a payment reminder does not make the export stale.
+- **Database backstop, fail closed (second review fix)** `crm.guard_accounting_erase()` (BEFORE DELETE on the nine
+  money tables): an accounting row is refused (CRM58 `accounting_record`) in every context except the agency erase of
+  an offboarding agency: `crm.erase_subject` scope tenant, which (crm-101) names itself in `app.erase_scope` with
+  `app.erasing`. The first version acted only inside an erase; but `crm_app` has DELETE on `crm.trip`, `crm.sales_partner`
+  and `crm.booking_line`, and cancellation charges, commissions and partner commissions go with them by ON DELETE
+  CASCADE, so a plain trip delete took a charged cancellation without any check (reproduced by the reviewer). The
+  exemption now depends on the erase scope, not only on the agency's status (another scope of an offboarding agency is
+  refused). An erase that names no scope is the crm-038 function text, which crm-101 replaces in the same Migration
+  Apply run (and which old-migration tests re-apply in CI shards): it counts as the agency erase; its other scopes never
+  run for an offboarding agency. A BEFORE TRUNCATE statement trigger refuses TRUNCATE on the eight tables that had none.
+- **crm-101, the client erase on closed trips**: `crm.erase_subject` is the crm-038 text with the traveller scope's
+  CRM12 check replaced by `crm.client_erase_blocking_trips(traveler)`: an open trip refuses, a closed trip whose delete
+  block is empty refuses (delete it first: its trip content goes with it as before), a closed trip that keeps a record
+  (accounting, signature, AA booking) does not. The client's trips are locked FOR UPDATE before the check (a lost trip
+  reopened, an undo out of completed). `client_erase_blocking_trips` raises without `app.tenant_id` (it answered
+  "nothing blocks").
+- **The kept trip keeps the records, not the client (second review fix, blocker)**: the first crm-101 kept every row
+  keyed by the trip only (trip notes, PDFs filed with no traveller, supplier threads, the ops release manifest, voucher
+  PNRs, proposal bodies, the title) and the receipt said "erased and verified". Now, per kept trip
+  (`crm.client_erase_kept_trips`): when the client was its only traveller, the trip-scope steps run minus the
+  accounting records, the vouchers and the signed evidence (list in the file header, item 5c); rows that name another
+  client stay (theirs). When other travellers remain, only what is rendered from the party list goes (proposal,
+  confirmation and voucher PDFs, the ops release, AI drafts, the voucher details); trip-level notes, messages and
+  proposal bodies stay with the other travellers and the receipt names them. Refusing instead was rejected: a closed
+  kept trip cannot be deleted and a companion cannot be removed from a closed trip, so the owner would have no way to
+  meet the erasure deadline. The proposal row stays (invoices, schedule rows and charges name it); its body becomes
+  NULL (`body_enc` nullable) and the app shows an empty body. The title becomes `Trip` and 8 characters of the id (the
+  intake's generated title is built in Python from destination labels; the id code needs no label table).
+- **Accounting vouchers among the documents**: `crm.document_is_accounting_voucher` (an invoice PDF on a trip with a
+  numbered invoice, a supplier confirmation on a billed line; SECURITY DEFINER for the bill lines) is kept by the
+  client erase (counted `kept_vouchers`, its traveller link cleared when it named the client) and refused by the trash
+  (code PR). `crm.client_erase_document_ids` is the one list of documents the erase deletes; the erase module collects
+  the S3 keys with the same function.
+- **Bill-to snapshot** `crm.invoice.bill_to_name_enc` (pii:name, set once, numbered invoices only): the invoice is
+  rendered from it before the live lead, so a kept invoice keeps its buyer after the client erase. The CRM holds no
+  buyer address or country in plain form (nationality is a different, sensitive field), so the snapshot is the name
+  only. It is kept under the accounting exception (GDPR Art. 17(3)(b); Decree 13/2023 legal obligation; the buyer
+  name is an invoice field under Decree 123/2020 Art. 10): the first crm-101 header claim that the law dropped the
+  buyer name was unverified and is gone.
+- **Free text kept with money rows**: invoice memo and line descriptions, refund request reason and decision note,
+  cancellation charge reason, commission note stay unchanged and are named on the receipt (code PR): an issued
+  invoice is sealed (CRM31) and these fields explain the money movement the voucher records.
+- **Export freshness by digest (second review fix)**: `crm.accounting_digest()` (MD5 over every accounting record's
+  identity and state; invoices by their accounting state, not `updated_at`, so a reminder does not change it) and
+  `crm.erasure_request.export_accounting_digest`. The export job takes the digest BEFORE it reads the tables; the
+  confirmation and the erase compare. The first version compared timestamps (`accounting_changed_since(built_at)`):
+  a row written by a transaction that started before the export and committed after the export read the table was
+  missing from the export and also older than `built_at`. A digest has no clock: a record committed between the digest
+  and the table read is in the export but not in the digest, a false "stale" (safe side). `export_built_at` stays for
+  the receipt.
 - **The period is a setting (review fix)**: `crm.retention.accounting_years` (default 10, floor 10 = the longest class
   of Art. 41(5), max 30, platform, maker-checker, impact high), seeded in crm-100 with its compiled default and guide
   (EN + VI) in this PR, so the code PR's readers find it on main. It words every retention sentence; it never makes
@@ -44,8 +76,10 @@ The code PR keeps its notes in `AA-1398.md`; this file covers the migration-only
 
 ## Changed
 
-- `api/migrations/100_crm_accounting_delete_block.sql` (crm-100, contract).
-- `api/migrations/101_crm_client_erase_closed_trips.sql` (crm-101, contract).
+- `api/migrations/100_crm_accounting_delete_block.sql` (crm-100, contract; second review: fail-closed guard, truncate
+  guards, digest).
+- `api/migrations/101_crm_client_erase_closed_trips.sql` (crm-101, contract; second review: kept-trip content erase,
+  voucher and document functions, trip lock, tenant check, bill-to snapshot column, nullable proposal body).
 - `api/app/platform_settings/compiled_defaults.json` (regenerated), `api/app/platform_settings/guides.json` (the
   guide of `crm.retention.accounting_years`).
 - `api/tests/integration/test_crm100_accounting_delete_block.py` (new; the voided draft, the freshness function, the
@@ -53,7 +87,10 @@ The code PR keeps its notes in `AA-1398.md`; this file covers the migration-only
 - Tests that pinned the old behaviour (a trip erase took numbered invoices, payments, a charge, a bill line):
   `test_crm016_schema.py`, `test_crm024_schema.py`, `test_crm049_schema.py`, `test_crm051_schema.py` now assert the
   refusal (CRM11) and let the agency erase at offboarding take the rows.
-- `CONTEXT.md`: migration row crm-100.
+- Second review: `test_crm024_schema.py`, `test_crm049_schema.py` (the delete of a numbered invoice's line or a charge
+  now meets CRM58 first), `test_crm056_schema.py` (a trip with an approved / paid partner commission is no longer
+  deletable outside the agency erase; the clean-up runs as the agency erase).
+- `CONTEXT.md`: migration rows crm-100 and crm-101.
 
 ## Tradeoffs
 
@@ -63,11 +100,16 @@ The code PR keeps its notes in `AA-1398.md`; this file covers the migration-only
   the trip is open (inquiry .. travelling) the client erase waits, as before: the owner finishes or cancels the trip
   first. A closed trip kept this way stays with no lead traveller; the screens that need a lead already answer
   `no_lead_traveller`.
-- Trip content that is not the client's own row (trip notes, documents filed on the trip, the trip's proposals) stays
-  with a kept trip; before crm-101 such a client could not be erased at all.
+- On a kept trip shared with other travellers, trip-level notes, messages and proposal bodies stay (they are the other
+  travellers' record too); the receipt names them so the owner can review them. Generated party documents, the
+  manifest and voucher details go.
+- A kept sole trip loses its notes, threads and proposal text for good: the trip page of a closed trip shows its
+  money and a code title, nothing else written about the client.
 
 ## Should know
 
 - SQLSTATE CRM58 is new (CRM57 was the last, crm-089); CRM59 is next.
+- Tests that re-apply an old migration put its `crm.erase_subject` text back for the rest of the CI shard; the crm-100
+  test of the offboarding exemption re-applies crm-101 first.
 - On Dev the S310 pre-purge count found 0 accounting records among the due trash items, so applying crm-100 changes no
   pending purge outcome.

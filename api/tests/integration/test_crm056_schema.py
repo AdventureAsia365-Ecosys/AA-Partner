@@ -61,6 +61,18 @@ async def _as_owner(admin: asyncpg.Connection, tenant: uuid.UUID, sql: str, *arg
         return await admin.fetchval(sql, *args)
 
 
+async def _as_agency_erase(admin: asyncpg.Connection, tenant: uuid.UUID, sql: str, *args: Any) -> Any:
+    """One statement as crm.erase_subject scope tenant runs it for an offboarding agency (AA-1398 crm-100: only that
+    erase deletes an accounting record such as an approved or paid partner commission)."""
+    async with admin.transaction():
+        await admin.execute(f"SET LOCAL ROLE {OWNER}")
+        await admin.execute("SELECT set_config('app.tenant_id', $1, true)", str(tenant))
+        await admin.execute("SELECT set_config('app.actor', 'seed:test', true)")
+        await admin.execute("UPDATE crm.tenant SET status = 'offboarding' WHERE tenant_id = $1", tenant)
+        await admin.execute("SELECT set_config('app.erasing', 'on', true), set_config('app.erase_scope', 'tenant', true)")
+        return await admin.fetchval(sql, *args)
+
+
 async def _as_app(
     pool: asyncpg.Pool, tenant: uuid.UUID, sql: str, *args: Any, role: str = "owner", actor: str = "member:test"
 ) -> Any:
@@ -368,13 +380,18 @@ async def test_a_partner_delete_never_takes_an_approved_or_paid_commission(
     delete = "DELETE FROM crm.sales_partner WHERE sales_partner_id = $1 RETURNING sales_partner_id"
     with pytest.raises(asyncpg.PostgresError) as err:
         await _as_app(app_pool, tenant, delete, first)
-    assert err.value.sqlstate == "CRM54" and "partner_commission_kept" in str(err.value)
+    # crm-054 (partner_commission_kept) or AA-1398 crm-100 (accounting_record): refused either way.
+    assert err.value.sqlstate in ("CRM54", "CRM58")
     with pytest.raises(asyncpg.PostgresError) as err:  # the owner role (a migration, a script) is refused too
         await _as_owner(admin, tenant, delete, first)
-    assert err.value.sqlstate == "CRM54"
+    assert err.value.sqlstate in ("CRM54", "CRM58")
     assert [r["status"] for r in await _rows(admin, tenant, trip)] == ["approved", "accrued"]
-    # The trip's own erase takes it (the trip goes first; no proposal here to erase), then the partner leaves.
-    await _as_owner(admin, tenant, "DELETE FROM crm.trip WHERE trip_id = $1", trip)
+    # AA-1398 (crm-100): an approved commission is an accounting record: a trip delete is refused too; only the agency
+    # erase at offboarding takes it (the trip goes first; no proposal here to erase), then the partner leaves.
+    with pytest.raises(asyncpg.PostgresError) as err:
+        await _as_owner(admin, tenant, "DELETE FROM crm.trip WHERE trip_id = $1", trip)
+    assert err.value.sqlstate == "CRM58"
+    await _as_agency_erase(admin, tenant, "DELETE FROM crm.trip WHERE trip_id = $1", trip)
     assert await _as_app(app_pool, tenant, delete, first) == first
 
 
@@ -469,7 +486,7 @@ async def test_the_agency_erase_takes_every_partner_row(admin: asyncpg.Connectio
         "UPDATE crm.partner_commission SET status = 'approved', approved_at = now(), approved_by = 'member:test'",
     )  # fmt: skip
     await _as_owner(admin, tenant, "UPDATE crm.partner_commission SET status = 'paid', paid_on = current_date")
-    await _as_owner(admin, tenant, "DELETE FROM crm.trip WHERE trip_id = $1", trip)
+    await _as_agency_erase(admin, tenant, "DELETE FROM crm.trip WHERE trip_id = $1", trip)
     assert await _as_owner(admin, tenant, "SELECT count(*) FROM crm.partner_commission") == 0
     await _as_owner(admin, tenant, "DELETE FROM crm.tenant_settings WHERE tenant_id = $1", tenant)
     assert await _as_owner(admin, tenant, "SELECT count(*) FROM crm.sales_partner") == 0
