@@ -1459,18 +1459,18 @@
   },
   "crm.retention.lifecycle_growth_floor": {
    "en": {
-    "what": "The number of items one agency's live daily data lifecycle run (form redaction, AI call log and inbox purge, trash purge) may delete without any growth check. Above it, the run of that agency stops when it would delete more than the multiplier times its previous run.",
+    "what": "The number of items one agency's live daily data lifecycle run (form redaction, AI call log and inbox purge, trash purge) may have due for deletion without any growth check. The count is every item past its window, not only the batch one run deletes. Above it, the run of that agency stops when its due count is more than the multiplier times its previous run's.",
     "raise": "Larger runs of a small agency pass without comparing with the previous run, so fewer false stops but a larger mistake can go through.",
     "lower": "Even small runs are compared with the previous run; at 0 an agency whose previous run deleted nothing stops on its first item.",
     "when": "Raise it if small agencies stop for normal day-to-day changes; lower it when every deletion should be compared with the run before.",
-    "example": "With the default of 500, an agency run that would delete 500 items or fewer always passes, whatever the previous run deleted."
+    "example": "With the default of 500, an agency run with 500 items due or fewer always passes, whatever the previous run had due."
    },
    "vi": {
-    "what": "Số mục mà lượt vòng đời dữ liệu chạy thật hằng ngày của một đại lý (che dữ liệu biểu mẫu, dọn nhật ký gọi AI và hộp thư đến, dọn thùng rác) được xoá mà không cần so mức tăng. Vượt số này, lượt của đại lý đó dừng khi định xoá nhiều hơn bội số nhân với lượt trước.",
+    "what": "Số mục đến hạn xoá mà lượt vòng đời dữ liệu chạy thật hằng ngày của một đại lý (che dữ liệu biểu mẫu, dọn nhật ký gọi AI và hộp thư đến, dọn thùng rác) được có mà không cần so mức tăng. Số đếm là mọi mục đã quá hạn lưu, không chỉ phần một lượt xoá. Vượt số này, lượt của đại lý đó dừng khi số mục đến hạn nhiều hơn bội số nhân với số của lượt trước.",
     "raise": "Lượt lớn hơn của đại lý nhỏ chạy qua mà không so với lượt trước, nên ít dừng nhầm hơn nhưng một sai sót lớn hơn có thể lọt qua.",
     "lower": "Cả lượt nhỏ cũng được so với lượt trước; đặt 0 thì đại lý có lượt trước không xoá gì sẽ dừng ngay ở mục đầu tiên.",
     "when": "Tăng khi đại lý nhỏ hay bị dừng vì thay đổi thường ngày; giảm khi muốn mọi lần xoá đều được so với lượt trước.",
-    "example": "Với mặc định 500, lượt của một đại lý định xoá từ 500 mục trở xuống luôn được chạy, dù lượt trước xoá bao nhiêu."
+    "example": "Với mặc định 500, lượt của một đại lý có từ 500 mục đến hạn trở xuống luôn được chạy, dù lượt trước có bao nhiêu."
    }
   },
   "crm.retention.audit_growth_floor": {
