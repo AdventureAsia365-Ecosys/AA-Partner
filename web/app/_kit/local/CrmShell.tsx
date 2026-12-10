@@ -50,7 +50,9 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { IconButton, K, serif, ListButton, NavGroup, ShellFrame, ToastProvider, useNavGroups, useThemeChoice, type ThemeChoice } from "@/app/_kit";
+import {
+  IconButton, K, KitLinkProvider, serif, ListButton, NavGroup, ShellFrame, ToastProvider, useNavGroups, useThemeChoice, type ThemeChoice,
+} from "@/app/_kit";
 import type { DateLocale } from "@/lib/dates";
 import { CRM_TERMS_PATH } from "@/lib/legal";
 import type { MessageKey } from "@/lib/i18n";
@@ -274,7 +276,9 @@ function SearchBox({ dict, onOpen }: { dict: Dict; onOpen: (() => void) | null }
   }
   return (
     <>
-      <ListButton data-crm="search" testId="crm-search-open" onClick={onOpen} aria-label={dict["search.aria"]} style={{ ...style, fontWeight: 400 }}>
+      {/* AA-1230 (WCAG 2.5.3 label in name): no aria-label, so the name is the visible text ("Search clients, trips,
+          bookings Ctrl K"); a separate label hid it from speech control. */}
+      <ListButton data-crm="search" testId="crm-search-open" onClick={onOpen} style={{ ...style, fontWeight: 400 }}>
         <Search size={15} aria-hidden />
         <span style={{ flex: 1, textAlign: "left" }}>{dict["shell.search"]}</span>
         <kbd style={{ fontSize: 11, color: K.muted, border: `1px solid ${K.line}`, borderRadius: 6, padding: "1px 6px" }}>Ctrl K</kbd>
@@ -352,7 +356,8 @@ export function CrmShell({ children, locale, search, ...props }: ShellProps) {
           </footer>
         }
       >
-        {children}
+        {/* AA-1237: every kit link inside (Tabs variant="links", KpiTile href…) navigates with next/link. */}
+        <KitLinkProvider component={Link}>{children}</KitLinkProvider>
       </ShellFrame>
     </ToastProvider>
   );

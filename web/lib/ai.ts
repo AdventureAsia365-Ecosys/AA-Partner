@@ -57,13 +57,6 @@ export function aiErrorKey(detail: string): string {
   return "ai.error.generic";
 }
 
-/** "$0.50 of $2.00" in the person's locale (USD: the budget is AA's plan money). */
-export function usd(value: string, locale: string): string {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return value;
-  return new Intl.NumberFormat(locale, { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
-}
-
 /**
  * The test-mode note (AA-1027 F3 follow-up): null when a real model writes the drafts; "free" only when the API says
  * nothing billable runs; "scrub_billed" when the test model writes but the privacy check is billed. An API that does

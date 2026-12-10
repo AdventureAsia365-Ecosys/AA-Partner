@@ -18,7 +18,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { Badge, Button, K, serif, useHydrated } from "@/app/_kit";
+import { Badge, Button, DateField, K, serif, useHydrated } from "@/app/_kit";
 import { DocumentsPanel } from "@/components/clients/DocumentsPanel";
 import { AaCancelCard } from "@/components/pipeline/AaCancelCard";
 import { TourRetiredCard } from "@/components/pipeline/TourRetiredCard";
@@ -436,11 +436,11 @@ export function TripPanel({
           >
             <label style={{ display: "grid", gap: 3, fontSize: 12, color: K.muted }}>
               {t(lang, "trip.startDate")}
-              <input type="date" value={dates.start} onChange={(e) => setDates((d) => ({ ...d, start: e.target.value }))} style={field} />
+              <DateField size="sm" value={dates.start} onChange={(v) => setDates((d) => ({ ...d, start: v }))} />
             </label>
             <label style={{ display: "grid", gap: 3, fontSize: 12, color: K.muted }}>
               {t(lang, "trip.endDate")}
-              <input type="date" value={dates.end} onChange={(e) => setDates((d) => ({ ...d, end: e.target.value }))} style={field} />
+              <DateField size="sm" value={dates.end} onChange={(v) => setDates((d) => ({ ...d, end: v }))} />
             </label>
             <Button size="sm" type="submit" variant="secondary" disabled={busy || !hydrated || (dates.start === (trip.start_date ?? "") && dates.end === (trip.end_date ?? ""))}>
               {t(lang, "trip.saveDates")}

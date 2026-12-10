@@ -2,14 +2,15 @@
 // the agency's trips with a status filter. Only confirmed lines count in the totals (base currency, frozen amounts);
 // planning sell shows as pipeline value. Totals, cost and margin come only for owner and agent (the API decides).
 import Link from "next/link";
-import { ErrorState, K } from "@/app/_kit";
+import { ErrorState, K, formatMoney } from "@/app/_kit";
 import { BookingLinesTable } from "@/components/ledger/BookingLinesTable";
 import { Panel, PageTitle } from "@/components/PageTitle";
 import { crmCall } from "@/lib/crmApi";
 import { crmContext } from "@/lib/crmContext";
 import { fmt, t, type MessageKey } from "@/lib/i18n";
-import { formatMoney, type LedgerView, type LineStatus } from "@/lib/ledger";
+import { type LedgerView, type LineStatus } from "@/lib/ledger";
 import { serverContext } from "@/lib/serverContext";
+import { moneyLang } from "@/lib/money";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +28,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
   const tr = (key: string) => t(ctx.lang, key as MessageKey);
   if (!view.ok) return <ErrorState message={tr("error.api")} />;
   const { lines, totals, base_currency: base } = view.data;
-  const money = (v: string | undefined) => formatMoney(v, base, ctx.locale);
+  const money = (v: string | undefined) => formatMoney(v, base, moneyLang(ctx.locale));
   return (
     <div data-testid="crm-bookings" style={{ display: "grid", gap: 14, maxWidth: 1200 }}>
       <PageTitle title={tr("ledger.page.title")} subtitle={tr("ledger.page.subtitle")} />

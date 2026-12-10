@@ -5,10 +5,11 @@
 // card (the kit's phone card mode), never columns cut off to the right.
 import type { ColumnDef } from "@tanstack/react-table";
 import Link from "next/link";
-import { Badge, DataTable } from "@/app/_kit";
+import { Badge, DataTable, formatMoney } from "@/app/_kit";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { t, type Lang, type MessageKey } from "@/lib/i18n";
-import { formatMoney, fxReading, type Line } from "@/lib/ledger";
+import { fxReading, type Line } from "@/lib/ledger";
+import { moneyLang } from "@/lib/money";
 
 const TONE = { planning: "neutral", requested: "info", confirmed: "success", cancelled: "danger" } as const;
 
@@ -45,7 +46,7 @@ export function BookingLinesTable({ lines, lang, locale }: { lines: Line[]; lang
       enableSorting: false,
       cell: ({ row }) => {
         const sell = row.original.money?.sell;
-        return sell ? formatMoney(sell.amount, sell.currency, locale) : "—";
+        return sell ? formatMoney(sell.amount, sell.currency, moneyLang(locale)) : "—";
       },
     },
     { id: "fx", header: tr("ledger.col.fx"), enableSorting: false, cell: ({ row }) => fxReading(row.original.money?.sell) ?? "—" },

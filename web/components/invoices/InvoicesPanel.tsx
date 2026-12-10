@@ -13,7 +13,7 @@
 // (no Void, Record payment or refund step on an invoice the run is voiding), with a short note.
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, Checkbox, CurrencySelect, Field, Input, K, Select, Textarea, useEnabledCurrencies, useHydrated } from "@/app/_kit";
+import { Badge, Button, Checkbox, CurrencySelect, Field, Input, K, Select, Textarea, useEnabledCurrencies, useHydrated, formatMoney } from "@/app/_kit";
 import { defaultCurrency } from "@/app/_kit/core/currency";
 import { InvoiceMoney } from "@/components/invoices/InvoiceMoney";
 import { useTripClosed, useTripUpdating } from "@/components/pipeline/TripClosed";
@@ -32,7 +32,7 @@ import {
   type Invoice,
   type LineDraft,
 } from "@/lib/invoices";
-import { formatAmount } from "@/lib/proposals";
+import { moneyLang } from "@/lib/money";
 
 interface ScheduleRow {
   schedule_id: string;
@@ -159,7 +159,7 @@ export function InvoicesPanel({
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 13 }}>
               <strong>{inv.number ?? tr("invoice.draftNumber")}</strong>
               <span>{tr(`invoice.kind.${inv.kind}`)}</span>
-              <span>{formatAmount(inv.total_amount, inv.currency, locale)}</span>
+              <span>{formatMoney(inv.total_amount, inv.currency, moneyLang(locale))}</span>
               {inv.due_on && <span style={{ color: K.muted }}>{fmt(tr("invoice.dueOn"), { date: formatDate(inv.due_on, locale) })}</span>}
               <Badge tone={STATUS_TONE[inv.status]}>{tr(`invoice.status.${inv.status}`)}</Badge>
             </div>
@@ -208,7 +208,7 @@ export function InvoicesPanel({
             {open.map((row) => (
               <div key={row.schedule_id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 13 }}>
                 <span>{row.kind === "instalment" ? `${tr("invoice.kind.instalment")} ${row.seq ?? 1}` : tr(`invoice.kind.${row.kind}`)}</span>
-                <span>{formatAmount(row.amount, row.currency, locale)}</span>
+                <span>{formatMoney(row.amount, row.currency, moneyLang(locale))}</span>
                 <Button size="sm" disabled={!hydrated || busy} onClick={() => run("POST", `trips/${tripId}/invoices`, { schedule_id: row.schedule_id }, "invoice.created")}>
                   {tr("invoice.create")}
                 </Button>

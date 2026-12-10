@@ -8,12 +8,12 @@
 // Undo claim before the API cleared it left "Your claim" on an expected row).
 import type { ColumnDef } from "@tanstack/react-table";
 import Link from "next/link";
-import { Badge, DataTable, K } from "@/app/_kit";
+import { Badge, DataTable, K, formatMoney } from "@/app/_kit";
 import { CommissionActions } from "@/components/commissions/CommissionActions";
 import { type Commission, rateText, STATUS_TONE, tripWhen } from "@/lib/commissions";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, plural, t, type Lang, type MessageKey } from "@/lib/i18n";
-import { formatAmount } from "@/lib/proposals";
+import { moneyLang } from "@/lib/money";
 
 /** The width the five columns need (S262 fix pass): at most the content width of the narrowest desktop window (900 px
  * minus the 240 px sidebar and the 2 x 24 px page padding, less a scrollbar), so the Follow-up column is never off to
@@ -25,7 +25,7 @@ const small: React.CSSProperties = { display: "block", fontSize: 12, color: K.mu
 /** The Received cell: the amount and day, the rate as a pair, the base amount it counts as, the bank reference. */
 export function ReceivedCell({ c, base, lang, locale }: { c: Commission; base: string; lang: Lang; locale: DateLocale }) {
   const tr = (key: string) => t(lang, key as MessageKey);
-  const money = (amount: string | null | undefined, currency: string) => formatAmount(amount, currency, locale);
+  const money = (amount: string | null | undefined, currency: string) => formatMoney(amount, currency, moneyLang(locale));
   const r = c.commission_received;
   if (!r) return <span>—</span>;
   const baseCurrency = r.base_currency ?? base;
@@ -71,7 +71,7 @@ export function expectedLabelKey(status: Commission["status"]): MessageKey {
 
 export function CommissionsTable({ commissions, base, lang, locale }: { commissions: Commission[]; base: string; lang: Lang; locale: DateLocale }) {
   const tr = (key: string) => t(lang, key as MessageKey);
-  const money = (amount: string | null | undefined, currency: string) => formatAmount(amount, currency, locale);
+  const money = (amount: string | null | undefined, currency: string) => formatMoney(amount, currency, moneyLang(locale));
   const columns: ColumnDef<Commission, unknown>[] = [
     {
       id: "supplier",

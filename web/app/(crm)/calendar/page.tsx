@@ -2,7 +2,7 @@
 // returns, payment and invoice due dates, signing deadlines, tasks and calls, as an agenda by day; my trips or the
 // whole agency; a filter per kind (?kinds=). Under it, my private ICS link (FeedCard: create, copy once, stop; the
 // revoked banner) and, for an owner, the team's active links. Every role (the API checks).
-import { Badge, EmptyState, ErrorState, K } from "@/app/_kit";
+import { Badge, EmptyState, ErrorState, K, formatMoney } from "@/app/_kit";
 import { FeedCard, TeamFeeds } from "@/components/calendar/FeedCard";
 import { Panel, PageTitle } from "@/components/PageTitle";
 import { ReadSection } from "@/components/ReadSection";
@@ -24,11 +24,11 @@ import { crmCall } from "@/lib/crmApi";
 import { crmContext } from "@/lib/crmContext";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
-import { formatMoney } from "@/lib/ledger";
 import { memberLabel, type Member } from "@/lib/pipeline";
 import { serverContext } from "@/lib/serverContext";
 import { departurePath } from "@/lib/travelOps";
 import { taskTitle } from "@/lib/workflows";
+import { moneyLang } from "@/lib/money";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +41,7 @@ function detail(e: CalendarEvent, lang: Lang, locale: DateLocale, timeZone: stri
   }
   if (e.kind === "payment_due" && e.payment_kind) parts.push(tr(`calendar.payment.${e.payment_kind}`));
   if (e.invoice_number) parts.push(e.invoice_number);
-  if (e.amount) parts.push(formatMoney(e.amount.amount, e.amount.currency, locale));
+  if (e.amount) parts.push(formatMoney(e.amount.amount, e.amount.currency, moneyLang(locale)));
   if (e.pending_signatures) {
     const key = e.pending_signatures === 1 ? "calendar.signing.pendingOne" : "calendar.signing.pending";
     parts.push(fmt(tr(key), { n: e.pending_signatures }));

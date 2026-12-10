@@ -5,6 +5,7 @@
 // (AA-CIS-App api/routers/v1_tours.py, v1_marketplace.py).
 
 import type { UsageMeter } from "./account";
+import { formatMoney, formatUsd } from "@/app/_kit/core/format";
 import { translator, type Lang } from "@/app/_kit/core/i18n";
 import { TOURS_LIB_MESSAGES } from "./lib.messages";
 
@@ -93,22 +94,13 @@ export function fmtFromPrice(p: FromPrice | null | undefined): string | null {
   const n = Number(p.amount);
   const code = typeof p.currency === "string" ? p.currency.trim() : "";
   if (!Number.isFinite(n) || n <= 0 || !/^[A-Z]{3}$/.test(code)) return null;
-  try {
-    return new Intl.NumberFormat("en-US", { style: "currency", currency: code, maximumFractionDigits: 0 }).format(n);
-  } catch {
-    return null;
-  }
+  return formatMoney(n, code, "en", { form: "whole" }); // AA-1248: the kit money rule ("1,225 USD")
 }
 
 /** The caveat under every "from" price, the TripPlanner tour page's sentence (party size from the contract row). */
 export function fromPriceNote(p: FromPrice, lang: Lang = "en"): string {
   const pax = Number.isInteger(p.pax) && p.pax > 0 ? p.pax : 2;
   return tr(lang)("priceNote", pax);
-}
-
-/** Whole US dollars with a thousands separator ("$1,225"). */
-export function fmtUsdWhole(n: number): string {
-  return n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 }
 
 // ── Recently added ──────────────────────────────────────────────────────────────────────────────
@@ -295,7 +287,7 @@ export function rewriteQuotaNote(m: UsageMeter | null, count = 1, lang: Lang = "
   if (!m) return null;
   const t = tr(lang);
   const n = Math.max(1, Math.floor(count));
-  const rate = m.ratePerTour ? t("rate", fmtUsdWhole(m.ratePerTour)) : "";
+  const rate = m.ratePerTour ? t("rate", formatUsd(m.ratePerTour, { form: "whole" })) : "";
   if (m.state === "no_plan") return { tone: "neutral", text: t("quotaNoPlan") };
   if (m.state === "unlimited") return { tone: "neutral", text: t("quotaUnlimited") };
   const left = m.remaining ?? 0;

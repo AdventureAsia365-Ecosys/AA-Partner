@@ -39,8 +39,8 @@ describe("launch pricing on the bill", () => {
     const v = quoteView(launch)!;
     expect(v.launchFree).toBe(true);
     expect(v.pilotFree).toBe(false);
-    expect(v.rows.map((r) => [r.name, r.amount])).toEqual([["Content studio Growth", "$349"]]);
-    expect(v.total).toBe("$0");
+    expect(v.rows.map((r) => [r.name, r.amount])).toEqual([["Content studio Growth", "349 USD"]]);
+    expect(v.total).toBe("0 USD");
     expect(v.annual).toBeNull();
   });
 
@@ -55,7 +55,7 @@ describe("launch pricing on the bill", () => {
     delete older.launch_free;
     const v = quoteView({ ...launch, quote: older })!;
     expect(v.launchFree).toBe(false);
-    expect(v.total).toBe("$349");
+    expect(v.total).toBe("349 USD");
   });
 
   it("the card says Free at launch, the prices are reference prices, the total is 0", () => {
@@ -63,8 +63,8 @@ describe("launch pricing on the bill", () => {
     expect(html).toContain('data-testid="quote-launch"');
     expect(html).toContain("Free at launch");
     expect(html).toContain("reference prices");
-    expect(html).toContain("$349");
-    expect(html).toMatch(/data-testid="quote-total"[^]*Monthly total[^]*\$0</);
+    expect(html).toContain("349 USD");
+    expect(html).toMatch(/data-testid="quote-total"[^]*Monthly total[^]*0 USD</);
     expect(html).not.toContain("Paid yearly");
     expect(html).not.toContain('data-testid="quote-pilot"');
   });
@@ -100,12 +100,12 @@ describe("launch pricing on the bill", () => {
       },
     };
     const v = quoteView(combo)!;
-    expect([v.subtotal, v.discount?.amount, v.launchWaived, v.total]).toEqual(["$455", "$45.50", "$409.50", "$0"]);
+    expect([v.subtotal, v.discount?.amount, v.launchWaived, v.total]).toEqual(["455 USD", "45.50 USD", "409.50 USD", "0 USD"]);
     for (const compact of [false, true]) {
       const html = plain(renderToStaticMarkup(createElement(QuoteLines, { quote: v, compact })));
-      expect(html).toMatch(/data-testid="quote-launch"[^]*Free at launch[^]*− \$409\.50</);
+      expect(html).toMatch(/data-testid="quote-launch"[^]*Free at launch[^]*− 409\.50 USD</);
     }
-    expect(quoteView(launch)!.launchWaived).toBe("$349");
+    expect(quoteView(launch)!.launchWaived).toBe("349 USD");
   });
 
   it("the waived amount reads the same in Vietnamese", () => {
@@ -113,7 +113,7 @@ describe("launch pricing on the bill", () => {
     const store = createLangStore({ cookieName: "launch_bill_test_lang" });
     const tree = createElement(I18nProvider, { store, initialLang: "vi" }, createElement(QuoteLines, { quote: quoteView(launch)! }));
     const html = plain(renderToStaticMarkup(tree));
-    expect(html).toMatch(/data-testid="quote-launch"[^]*Miễn phí giai đoạn ra mắt[^]*− \$349</);
+    expect(html).toMatch(/data-testid="quote-launch"[^]*Miễn phí giai đoạn ra mắt[^]*− 349 USD</);
   });
 
   it("nothing waived or not launch-free: no amount on the row", () => {

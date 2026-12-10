@@ -69,6 +69,15 @@ export {
 } from "./core/i18n";
 export { I18nProvider, useT, useLang, useSetLang, useLocalized, useFormat } from "./core/useI18n";
 export type { ThemeChoice, ResolvedTheme } from "./core/theme";
+// AA-1237: the kit link (the CRM shell sets next/link once, so Tabs variant="links" navigates on the client).
+export { KitLink, KitLinkProvider, type KitLinkComponent, type KitLinkProps } from "./core/KitLink";
+// AA-1242: the calendar day field (lint rule 16 no-native-date-input) and the country picker (ISO 3166-1 alpha-2).
+export { DateField, dateReadBack } from "./core/DateField";
+export { CountrySelect, type CountrySelectProps } from "./core/CountrySelect";
+export { countryName, isCountryCode } from "./core/country";
+// AA-1248: money in the one rule (lint rule 15 no-raw-money): the Money element and its formatters.
+export { Money } from "./core/Money";
+export { formatMoney, formatUsd, type MoneyForm, type MoneyOptions } from "./core/format";
 
 // ── CRM-local ────────────────────────────────────────────────────────────────────────────────────────────────
 export { useThemeChoice, useResolvedTheme, useChartColors } from "./local/useTheme";

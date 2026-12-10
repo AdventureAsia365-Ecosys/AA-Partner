@@ -7,12 +7,12 @@
 // traveller's ticked add-on arrives on the trip as its sv: code in the lead message; it is in this list on its day.
 // Calls through the BFF allow-list: GET / POST proposals/{id}/blocks/{block}/aa-addons.
 import { useState } from "react";
-import { Badge, Button, K, useHydrated } from "@/app/_kit";
+import { Badge, Button, K, useHydrated, formatMoney } from "@/app/_kit";
 import { addonNoteKeys, durationText, placesText, weekdaysText, type AaAddon, type AaAddonList } from "@/lib/aaAddons";
 import { bffSend } from "@/lib/bffClient";
 import { builderErrorKey, type BuilderView } from "@/lib/builder";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
-import { formatMoney } from "@/lib/ledger";
+import { moneyLang } from "@/lib/money";
 
 const note: React.CSSProperties = { margin: 0, fontSize: 12.5, color: K.muted, overflowWrap: "anywhere" };
 
@@ -32,7 +32,7 @@ function AddonRow({
   onAdd: (a: AaAddon) => void;
 }) {
   const tr = (key: string, vars: Record<string, string> = {}) => fmt(t(lang, key as MessageKey), vars);
-  const money = (v: string) => formatMoney(v, currency, locale);
+  const money = (v: string) => formatMoney(v, currency, moneyLang(locale));
   const facts = [
     durationText(addon.duration_minutes),
     tr("addon.runs", { days: weekdaysText(addon.operating_weekdays, lang === "vi" ? "vi" : "en") }),

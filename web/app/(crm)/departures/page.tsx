@@ -2,8 +2,7 @@
 // the agency has travellers on (from its AA lines), with the dates, the state the Booking feed sent (scheduled /
 // guaranteed / cancelled), the trips, pax by type and how many trips have Stage 3 complete; a row opens the departure
 // (its roster, the merged manifest and, for the owner and agents, its group costs). Every role.
-import { EmptyState, ErrorState } from "@/app/_kit";
-import { FilterTabs } from "@/components/FilterTabs";
+import { EmptyState, ErrorState, Tabs } from "@/app/_kit";
 import { PageTitle } from "@/components/PageTitle";
 import { ReportTable } from "@/components/reports/ReportTable";
 import { crmCall } from "@/lib/crmApi";
@@ -33,7 +32,9 @@ export default async function DeparturesPage({ searchParams }: { searchParams: P
   return (
     <div data-testid="crm-departures" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 14, maxWidth: 1200 }}>
       <PageTitle title={tr("nav.departures")} subtitle={tr("travel.departures.subtitle")} />
-      <FilterTabs
+      {/* AA-1237: the kit link tabs (each scope its own URL; the active one aria-current, kept in view on a phone). */}
+      <Tabs
+        variant="links"
         tabs={SCOPES.map((s) => ({ key: s, label: tr(`travel.departures.scope.${s}`), href: `/departures?scope=${s}` }))}
         active={scope}
         ariaLabel={tr("travel.departures.scope")}

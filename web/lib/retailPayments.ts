@@ -8,7 +8,8 @@ import type { Tone } from "@/app/_kit";
 import type { DateLocale } from "@/lib/dates";
 import { fmt } from "@/lib/i18n";
 import { thresholdLimit } from "@/lib/invoices";
-import { formatAmount } from "@/lib/proposals";
+import { formatMoney } from "@/app/_kit/core/format";
+import { moneyLang } from "@/lib/money";
 
 export type ScheduleKind = "deposit" | "instalment" | "balance";
 export const SCHEDULE_KINDS: readonly ScheduleKind[] = ["deposit", "instalment", "balance"];
@@ -298,5 +299,5 @@ export function paymentsErrorKey(detail: string): string | null {
  *  AA-1096 S280). */
 export function ownerOnlyText(tr: (key: string) => string, locale: DateLocale, key: string, source: unknown): string {
   const limit = thresholdLimit(source);
-  return limit ? fmt(tr("cancelCharge.needsOwnerLimit"), { limit: formatAmount(limit.amount, limit.currency, locale) }) : tr(key);
+  return limit ? fmt(tr("cancelCharge.needsOwnerLimit"), { limit: formatMoney(limit.amount, limit.currency, moneyLang(locale)) }) : tr(key);
 }

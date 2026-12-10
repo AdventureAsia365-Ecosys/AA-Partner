@@ -6,7 +6,7 @@
 // Read live from AA on every open (GET /aa-bookings); when AA cannot answer, the CRM's last copy is shown and the page
 // says when it was read. Owner and agent only: the B2B price is the agency's AA cost (the API refuses the assistant).
 import Link from "next/link";
-import { Badge, EmptyState, ErrorState, K, KpiTile } from "@/app/_kit";
+import { Badge, EmptyState, ErrorState, K, KpiTile, formatMoney } from "@/app/_kit";
 import { Panel, PageTitle } from "@/components/PageTitle";
 import { ReportTable } from "@/components/reports/ReportTable";
 import { crmCall } from "@/lib/crmApi";
@@ -14,8 +14,8 @@ import { crmContext } from "@/lib/crmContext";
 import { formatDate } from "@/lib/dates";
 import { type AaBookingRow, type AaBookingsView, canSeeMoney } from "@/lib/finance";
 import { fmt, t, type MessageKey } from "@/lib/i18n";
-import { formatMoney } from "@/lib/ledger";
 import { serverContext } from "@/lib/serverContext";
+import { moneyLang } from "@/lib/money";
 
 export const dynamic = "force-dynamic";
 
@@ -39,7 +39,7 @@ export default async function AaBookingsPage() {
   if (!view.ok) return <ErrorState message={tr("error.api")} />;
   const v = view.data;
   const { locale } = ctx;
-  const money = (amount: string | null | undefined, cur: string) => formatMoney(amount, cur, locale);
+  const money = (amount: string | null | undefined, cur: string) => formatMoney(amount, cur, moneyLang(locale));
   const check = (b: AaBookingRow) =>
     !b.invoiced_b2b ? tr("aaBookings.notInvoiced") : b.mismatch ? tr("aaBookings.mismatch") : b.invoiced_b2b.complete ? tr("aaBookings.match") : tr("aaBookings.partial");
   const invoiced = (b: AaBookingRow) => {

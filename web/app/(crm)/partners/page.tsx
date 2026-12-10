@@ -3,8 +3,7 @@
 // commissions of booked trips (a cost in each trip's P&L). Every member sees the partner names; owner and agent see
 // the terms, the amounts and the commissions; only the owner manages partners, links and approvals (the API and the
 // database refuse anyone else). The commission filter is its own URL (/partners?status=...).
-import { ErrorState, K, KpiTile } from "@/app/_kit";
-import { FilterTabs } from "@/components/FilterTabs";
+import { ErrorState, K, KpiTile, RoleLockNote, Tabs, formatMoney } from "@/app/_kit";
 import { PageTitle } from "@/components/PageTitle";
 import type { FormRow } from "@/components/pipeline/FormsAdmin";
 import { PartnerCommissionsTable } from "@/components/partners/PartnerCommissionsTable";
@@ -13,8 +12,8 @@ import { crmCall } from "@/lib/crmApi";
 import { crmContext } from "@/lib/crmContext";
 import { fmt, t, type MessageKey } from "@/lib/i18n";
 import { canManage, FILTERS, isFilter, type PartnerCommissionList, type PartnerList, seesMoney } from "@/lib/partners";
-import { formatAmount } from "@/lib/proposals";
 import { serverContext } from "@/lib/serverContext";
+import { moneyLang } from "@/lib/money";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +34,7 @@ export default async function PartnersPage({ searchParams }: { searchParams: Pro
   ]);
   if (!partners.ok) return <ErrorState message={tr("error.api")} />;
   const base = partners.data.base_currency;
-  const amount = (value: string | null | undefined, currency: string) => formatAmount(value, currency, ctx.locale);
+  const amount = (value: string | null | undefined, currency: string) => formatMoney(value, currency, moneyLang(ctx.locale));
   const names = Object.fromEntries(partners.data.items.map((p) => [p.sales_partner_id, p.name]));
   const clientHost = ctx.cfg.clientHosts[0];
   const activeForms = forms?.ok ? forms.data.forms.filter((f) => f.status === "active").map((f) => ({ intake_form_id: f.intake_form_id, label: f.label })) : [];
@@ -66,8 +65,10 @@ export default async function PartnersPage({ searchParams }: { searchParams: Pro
               {commissions.data.unconverted > 0 && (
                 <p style={{ margin: 0, fontSize: 12.5, color: K.muted }}>{fmt(tr("partners.commissions.unconverted"), { n: commissions.data.unconverted })}</p>
               )}
-              {!owner && <p style={{ margin: 0, fontSize: 12.5, color: K.muted }}>{tr("partners.ownerOnly")}</p>}
-              <FilterTabs
+              {/* AA-1240: an agent reads the commissions; only the owner approves and pays them (the kit lock note). */}
+              {!owner && <RoleLockNote role={tr("roleGate.agencyOwner")} testId="partners-owner-only" />}
+              <Tabs
+                variant="links"
                 testId="partner-commission-filters"
                 ariaLabel={tr("partners.commissions")}
                 active={status}

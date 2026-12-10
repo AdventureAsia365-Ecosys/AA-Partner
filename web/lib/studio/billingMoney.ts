@@ -13,6 +13,8 @@
 //   overage_usd       the rewrite overage so far: always USD (the per-tour overage rate is a USD price).
 // An older CIS (before 438) sends none of the three: everything falls back to the USD fields.
 
+import { formatMoney } from "@/app/_kit/core/format";
+
 export type BillingCurrency = "USD" | "VND" | string;
 
 export interface BillingPlanPrice {
@@ -73,22 +75,18 @@ function toNumber(v: unknown): number | null {
 }
 
 /**
- * An amount in its currency, the way the agency reads its invoice: VND whole with "₫" and dot thousands ("3.790.000 ₫"),
- * USD with "$" ("$149", "$19.50"); another code "1,234.50 EUR". The format follows the currency, not the UI language,
- * so the same price reads the same in both. Unreadable: "—".
+ * An amount in its currency, the way the agency reads its invoice, in the kit money rule (AA-1248: formatMoney, the
+ * amount then its ISO code): VND whole with dot thousands ("3.790.000 VND", VND has no minor unit), USD whole for a
+ * whole price and with cents otherwise ("149 USD", "19.50 USD"), another code with its minor units ("1,234.50 EUR").
+ * The format follows the currency, not the UI language, so the same price reads the same in both. Unreadable: "—".
  */
-export function fmtMoney(amount: string | number | null | undefined, currency: BillingCurrency | null | undefined): string {
+export function billingAmount(amount: string | number | null | undefined, currency: BillingCurrency | null | undefined): string {
   const n = toNumber(amount);
   if (n === null) return "—";
   const code = (currency || "USD").toUpperCase().trim();
-  if (code === "VND") {
-    return n.toLocaleString("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 });
-  }
-  if (code === "USD") {
-    const cents = Number.isInteger(n) ? 0 : 2;  // "$149" for a whole price, "$19.50" with cents
-    return n.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: cents, maximumFractionDigits: cents });
-  }
-  return `${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${code}`;
+  if (code === "VND") return formatMoney(n, "VND", "vi", { form: "whole" });
+  if (code === "USD") return formatMoney(n, "USD", "en", { form: Number.isInteger(n) ? "whole" : "cents" });
+  return formatMoney(n, code, "en");
 }
 
 /** The agency's invoice currency: `billing_currency`, else the quote's, else USD (an older CIS). */
@@ -133,8 +131,8 @@ export function monthMoney(b: BillingMoneyRecord | null | undefined): { planFee:
   const plan = currentPlanPrice(b);
   const due = dueSoFar(b);
   return {
-    planFee: plan.amount !== null && plan.amount > 0 ? fmtMoney(plan.amount, plan.currency) : "—",
-    due: fmtMoney(due.amount, due.currency),
+    planFee: plan.amount !== null && plan.amount > 0 ? billingAmount(plan.amount, plan.currency) : "—",
+    due: billingAmount(due.amount, due.currency),
   };
 }
 
@@ -181,7 +179,7 @@ function lineNotes(ln: BillingQuoteLine, currency: string): QuoteNote[] {
   const extra = toNumber(ln.extra_seats) ?? 0;
   if (extra > 0) {
     const price = toNumber(ln.extra_seat_price);
-    notes.push({ kind: "extraSeats", n: extra, price: price === null ? null : fmtMoney(price, currency) });
+    notes.push({ kind: "extraSeats", n: extra, price: price === null ? null : billingAmount(price, currency) });
   }
   const flags: [boolean | null | undefined, QuoteNote][] = [
     [ln.trialing, { kind: "trial" }],
@@ -195,21 +193,21 @@ function lineNotes(ln: BillingQuoteLine, currency: string): QuoteNote[] {
 
 function quoteRow(ln: BillingQuoteLine, i: number, currency: string): QuoteRow {
   const name = ln.name || ln.plan_key || ln.product || "—";
-  return { key: `${ln.plan_key ?? ln.product ?? "line"}-${i}`, name, notes: lineNotes(ln, currency), amount: fmtMoney(toNumber(ln.amount), currency) };
+  return { key: `${ln.plan_key ?? ln.product ?? "line"}-${i}`, name, notes: lineNotes(ln, currency), amount: billingAmount(toNumber(ln.amount), currency) };
 }
 
 function quoteDiscount(q: BillingQuote, currency: string): QuoteView["discount"] {
   const amount = Math.abs(toNumber(q.discount) ?? 0);
   if (amount <= 0) return null;
   const pct = toNumber(q.discount_pct);
-  return { kind: q.discount_kind ?? null, pct: pct !== null && pct > 0 ? pct : null, amount: fmtMoney(amount, currency) };
+  return { kind: q.discount_kind ?? null, pct: pct !== null && pct > 0 ? pct : null, amount: billingAmount(amount, currency) };
 }
 
 function quoteAnnual(q: BillingQuote, currency: string): QuoteView["annual"] {
   const months = toNumber(q.annual_paid_months);
   const total = toNumber(q.annual_total);
   if (q.pilot_free || q.launch_free || months === null || months <= 0 || total === null) return null;
-  return { months, total: fmtMoney(total, currency) };
+  return { months, total: billingAmount(total, currency) };
 }
 
 /** What launch pricing waives: the subtotal less the discount less the total CIS still charges (0 at launch), in cents
@@ -218,7 +216,7 @@ function launchWaived(q: BillingQuote, subtotal: number, launchFree: boolean, cu
   if (!launchFree) return null;
   const cents = (v: number) => Math.round(v * 100);
   const waived = cents(subtotal) - cents(Math.abs(toNumber(q.discount) ?? 0)) - cents(toNumber(q.monthly_total) ?? 0);
-  return waived > 0 ? fmtMoney(waived / 100, currency) : null;
+  return waived > 0 ? billingAmount(waived / 100, currency) : null;
 }
 
 export function quoteView(b: BillingMoneyRecord | null | undefined): QuoteView | null {
@@ -232,12 +230,12 @@ export function quoteView(b: BillingMoneyRecord | null | undefined): QuoteView |
   return {
     currency,
     rows: lines.map((ln, i) => quoteRow(ln, i, currency)),
-    subtotal: fmtMoney(subtotal, currency),
+    subtotal: billingAmount(subtotal, currency),
     discount: quoteDiscount(q, currency),
     pilotFree: q.pilot_free === true,
     launchFree,
     launchWaived: launchWaived(q, subtotal, launchFree, currency),
-    total: fmtMoney(toNumber(q.monthly_total), currency),
+    total: billingAmount(toNumber(q.monthly_total), currency),
     annual: quoteAnnual(q, currency),
   };
 }

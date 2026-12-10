@@ -12,7 +12,7 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, CurrencySelect, DataTable, Drawer, K, TEXT, space } from "@/app/_kit";
+import { Badge, Button, CurrencySelect, DataTable, Drawer, K, TEXT, space, formatMoney } from "@/app/_kit";
 import {
   AA_TARIFF_PATH,
   discountText,
@@ -30,7 +30,7 @@ import {
 import { bffDownload } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, plural, t, type Lang, type MessageKey } from "@/lib/i18n";
-import { formatAmount } from "@/lib/proposals";
+import { moneyLang } from "@/lib/money";
 
 /** The columns' width: on a desktop narrower than this the table scrolls inside its own frame (never the page);
  * below 768 px the kit shows a card per row. */
@@ -114,7 +114,7 @@ export function AaTariffTable({
 }) {
   const tr = (key: string) => t(lang, key as MessageKey);
   const [detail, setDetail] = useState<TariffItem | null>(null);
-  const money = (m: { amount: string; currency: string } | null | undefined) => (m ? formatAmount(m.amount, m.currency, locale) : "—");
+  const money = (m: { amount: string; currency: string } | null | undefined) => (m ? formatMoney(m.amount, m.currency, moneyLang(locale)) : "—");
   const amountOf = (m: { amount: string } | null | undefined) => Number(m?.amount ?? 0);
   const amountCell = (testId: string, m: { amount: string; currency: string } | null | undefined) => (
     <span data-testid={testId} style={nowrap}>{money(m)}</span>

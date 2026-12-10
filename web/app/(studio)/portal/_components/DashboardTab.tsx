@@ -23,7 +23,7 @@ type DashT = Translator<typeof DASHBOARD_MESSAGES.en>;
 import GettingStarted from "./GettingStarted";
 import UsageSparkline, { type DailyPoint } from "./UsageSparkline";
 import { DashboardSkeleton } from "./Skeleton";
-import { billOf, fmtMoney, monthMoney, type BillingPlanPrice, type BillingQuote } from "@/lib/studio/billingMoney";
+import { billOf, billingAmount, monthMoney, type BillingPlanPrice, type BillingQuote } from "@/lib/studio/billingMoney";
 import { DashboardBill, planFeeKey, planFeeSubKey, spendBadgeKey } from "./QuoteCard";
 
 interface BillingData {
@@ -207,7 +207,7 @@ export default function DashboardTab({ onNavigate }: { onNavigate: (href: string
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 12, marginTop: 18 }}>
             <SpendTile label={t("planFee")} value={planFee} sub={t(planFeeSubKey(bill), planLabel)} />
             <SpendTile label={t("rewritesThisMonth")} value={`${n(toursUsed)} / ${fmtTotal(toursTotal)}`}
-              sub={overage > 0 ? t("overage", fmtMoney(overage, "USD")) : t("noOverage")} warn={overage > 0} />
+              sub={overage > 0 ? t("overage", billingAmount(overage, "USD")) : t("noOverage")} warn={overage > 0} />
           </div>
         </Card>
 

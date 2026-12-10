@@ -117,9 +117,9 @@ test("quota note: left, near, crossing the quota, over, no plan, unlimited", () 
   assert.deepEqual(rewriteQuotaNote(usageMeter(Q(2, 10), billing)), { tone: "neutral", text: "8 rewrites left this period." });
   assert.deepEqual(rewriteQuotaNote(usageMeter(Q(9, 10), billing)), { tone: "warning", text: "1 rewrite left this period." });
   assert.deepEqual(rewriteQuotaNote(usageMeter(Q(8, 10), billing), 5),
-    { tone: "warning", text: "2 rewrites left this period: 3 of these 5 are billed as overage at $3 each." });
+    { tone: "warning", text: "2 rewrites left this period: 3 of these 5 are billed as overage at 3 USD each." });
   assert.deepEqual(rewriteQuotaNote(usageMeter(Q(10, 10), billing)),
-    { tone: "danger", text: "Your plan's rewrites are used up: this rewrite is billed as overage at $3 each." });
+    { tone: "danger", text: "Your plan's rewrites are used up: this rewrite is billed as overage at 3 USD each." });
   assert.deepEqual(rewriteQuotaNote(usageMeter(Q(12, 10), { plan_attached: true }), 2),
     { tone: "danger", text: "Your plan's rewrites are used up: these 2 rewrites are billed as overage." });
   assert.equal(rewriteQuotaNote(usageMeter(Q(1, 10), { plan_attached: false }))?.text, "No plan attached yet: rewrites are not billed.");
@@ -129,11 +129,11 @@ test("quota note: left, near, crossing the quota, over, no plan, unlimited", () 
 test("from price: whole units, US$ for USD, the code otherwise, null for an unusable row", () => {
   const p = (amount: string, currency = "USD", pax = 2) =>
     ({ amount, currency, basis: "per_person", pax, season: "Low", valid_to: "9999-12-31" });
-  assert.equal(fmtFromPrice(p("235.00")), "$235");
-  assert.equal(fmtFromPrice(p("1225.00")), "$1,225");
-  assert.equal(fmtFromPrice(p("410.50")), "$411");               // whole units, as the TripPlanner tour page
-  assert.equal(fmtFromPrice(p("1200.00", "EUR")), "€1,200");
-  assert.equal(fmtFromPrice(p("235.00", "USD ")), "$235");    // a padded CHAR(3) code
+  assert.equal(fmtFromPrice(p("235.00")), "235 USD");
+  assert.equal(fmtFromPrice(p("1225.00")), "1,225 USD");
+  assert.equal(fmtFromPrice(p("410.50")), "411 USD");               // whole units, as the TripPlanner tour page
+  assert.equal(fmtFromPrice(p("1200.00", "EUR")), "1,200 EUR");
+  assert.equal(fmtFromPrice(p("235.00", "USD ")), "235 USD");    // a padded CHAR(3) code
   for (const bad of [null, undefined, p("0"), p("-5"), p("abc"), p("235", "usd"), p("235", "")]) {
     assert.equal(fmtFromPrice(bad), null);
   }

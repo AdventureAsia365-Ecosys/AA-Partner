@@ -7,7 +7,7 @@
 // underline tabs for the filter (components/commissions/CommissionsTable.tsx, CommissionFilters.tsx). S262 round 3:
 // counted words in the singular for 1 ("1 commission"), the active tab in view on a phone, room under the list for
 // the toast.
-import { EmptyState, ErrorState, K, KpiTile } from "@/app/_kit";
+import { EmptyState, ErrorState, K, KpiTile, formatMoney } from "@/app/_kit";
 import { CommissionFilters } from "@/components/commissions/CommissionFilters";
 import { CommissionsTable } from "@/components/commissions/CommissionsTable";
 import { PageTitle } from "@/components/PageTitle";
@@ -15,8 +15,8 @@ import { canFollowUp, type CommissionList, isFilter } from "@/lib/commissions";
 import { crmCall } from "@/lib/crmApi";
 import { crmContext } from "@/lib/crmContext";
 import { plural, t, type MessageKey } from "@/lib/i18n";
-import { formatAmount } from "@/lib/proposals";
 import { serverContext } from "@/lib/serverContext";
+import { moneyLang } from "@/lib/money";
 
 export const dynamic = "force-dynamic";
 
@@ -39,7 +39,7 @@ export default async function CommissionsPage({ searchParams }: { searchParams: 
   const view = await crmCall<CommissionList>(ctx.cfg, session, "GET", "commissions", { query: new URLSearchParams({ status }) });
   if (!view.ok) return <ErrorState message={tr("error.api")} />;
   const { commissions, commission_totals: totals, base_currency: base } = view.data;
-  const money = (amount: string | null | undefined, currency: string) => formatAmount(amount, currency, ctx.locale);
+  const money = (amount: string | null | undefined, currency: string) => formatMoney(amount, currency, moneyLang(ctx.locale));
   return (
     // minmax(0, 1fr): the table's min width never stretches the page's grid (S254 lesson).
     // data-crm-toast-room: on a phone the list's end scrolls above the kit toast (S262 round 3, app/globals.css).

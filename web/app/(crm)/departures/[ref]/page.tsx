@@ -5,7 +5,7 @@
 // AA-1070: an AA departure's roster (trips, travellers, checks, the merged manifest) heads the page for every role;
 // the costs and P&L stay owner and agent only (the API refuses the assistant).
 import { notFound } from "next/navigation";
-import { ErrorState, K, KpiTile } from "@/app/_kit";
+import { ErrorState, K, KpiTile, formatMoney } from "@/app/_kit";
 import { DepartureCosts } from "@/components/finance/DepartureCosts";
 import { DepartureRoster } from "@/components/travelOps/DepartureRoster";
 import { Panel, PageTitle } from "@/components/PageTitle";
@@ -15,8 +15,9 @@ import { crmContext } from "@/lib/crmContext";
 import { formatDate } from "@/lib/dates";
 import { canSeeMoney, type DeparturePnl } from "@/lib/finance";
 import { fmt, t, type MessageKey } from "@/lib/i18n";
-import { formatMoney, type SuppliersView } from "@/lib/ledger";
+import { type SuppliersView } from "@/lib/ledger";
 import { serverContext } from "@/lib/serverContext";
+import { moneyLang } from "@/lib/money";
 
 export const dynamic = "force-dynamic";
 
@@ -46,7 +47,7 @@ export default async function DeparturePage({ params }: { params: Promise<{ ref:
   if (!view.ok) return <ErrorState message={tr("error.api")} />;
   const d = view.data;
   const { locale } = ctx;
-  const money = (v: string | null | undefined) => formatMoney(v, d.base_currency, locale);
+  const money = (v: string | null | undefined) => formatMoney(v, d.base_currency, moneyLang(locale));
   const margin = Number(d.totals.margin_base);
   return (
     <div data-testid="crm-departure" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 14, maxWidth: 1200 }}>

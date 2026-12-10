@@ -7,12 +7,12 @@
 // the cost per unit is shown to owner and agent only. A service not offered on the block's day is left out.
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Button, Field, Input, K, Select, useHydrated } from "@/app/_kit";
+import { Button, Field, Input, K, Select, useHydrated, formatMoney } from "@/app/_kit";
 import { bffSend } from "@/lib/bffClient";
 import type { BuilderView } from "@/lib/builder";
 import { quantityFor, validOn, type CatalogueView, type Service } from "@/lib/catalogue";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
-import { formatMoney } from "@/lib/ledger";
+import { moneyLang } from "@/lib/money";
 
 /** The proposal's party for the preview: the room list when it has one, else the Stage 2 party. */
 export function builderParty(view: Pick<BuilderView, "room_config" | "stage2">): { travellers: number; adults: number; rooms: number } {
@@ -108,7 +108,7 @@ export function BuilderCatalogueTab({
           data-testid="builder-catalogue-service"
           options={services.map((s) => ({
             value: s.service_id,
-            label: `${s.name} · ${formatMoney(s.unit_sell, s.currency, locale)} · ${tr(`catalogue.basis.${s.qty_basis}`)}`,
+            label: `${s.name} · ${formatMoney(s.unit_sell, s.currency, moneyLang(locale))} · ${tr(`catalogue.basis.${s.qty_basis}`)}`,
           }))}
         />
       </Field>
@@ -126,10 +126,10 @@ export function BuilderCatalogueTab({
         <p style={{ margin: 0, fontSize: 13, fontVariantNumeric: "tabular-nums" }} data-testid="builder-catalogue-preview">
           {fmt(tr("catalogue.preview"), {
             qty,
-            unit: formatMoney(service.unit_sell, service.currency, locale),
-            total: formatMoney((Number(service.unit_sell) * qty).toFixed(2), service.currency, locale),
+            unit: formatMoney(service.unit_sell, service.currency, moneyLang(locale)),
+            total: formatMoney((Number(service.unit_sell) * qty).toFixed(2), service.currency, moneyLang(locale)),
           })}
-          {canMargin && service.unit_net ? ` · ${tr("services.unitNet")}: ${formatMoney(service.unit_net, service.currency, locale)}` : ""}
+          {canMargin && service.unit_net ? ` · ${tr("services.unitNet")}: ${formatMoney(service.unit_net, service.currency, moneyLang(locale))}` : ""}
         </p>
       )}
       <p style={{ margin: 0, fontSize: 12, color: K.muted }}>{tr("catalogue.snapshot")}</p>

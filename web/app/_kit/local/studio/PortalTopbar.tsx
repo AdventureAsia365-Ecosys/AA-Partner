@@ -72,7 +72,6 @@ export function PortalTopbar({ tenantName, planTier, activity, onOpenSearch, onO
       <Pressable
         data-pshell="search-pill"
         onClick={onOpenSearch}
-        aria-label={t("searchAria")}
         style={{
           display: "flex", alignItems: "center", gap: 8, maxWidth: 380, flex: 1, minWidth: 0, width: "auto",
           margin: "0 auto", padding: "7px 12px", borderRadius: 999, border: `1px solid ${K.line}`,
@@ -164,7 +163,7 @@ function AccountMenu({ t, tenantName, planTier }: { t: T; tenantName: string; pl
       <Pressable
         display="inline"
         onClick={() => setOpen((v) => !v)}
-        aria-label={t("accountMenu")}
+        aria-label={tenantName ? t("accountMenuFor", tenantName) : t("accountMenu")}
         aria-expanded={open}
         aria-haspopup="menu"
         style={{

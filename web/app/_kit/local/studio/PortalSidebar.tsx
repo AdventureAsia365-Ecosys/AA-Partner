@@ -104,6 +104,9 @@ export function PortalSidebar({ drawerOpen, poolCount, catalogCount, onNavigate 
             <span style={{ display: "block", fontFamily: serif, fontSize: 14, fontWeight: 500, color: K.sideTitle, letterSpacing: "-0.01em", lineHeight: 1.2 }}>
               {t("brandName")}
             </span>
+            {/* AA-1230 (label in name): a space between the two lines, so the visible text reads "Adventure Asia Partner
+                Portal", the start of the link's name (was "Adventure AsiaPartner Portal"). */}
+            {" "}
             <span style={{ display: "block", fontSize: 9.5, textTransform: "uppercase", letterSpacing: "0.18em", color: K.accent, fontWeight: 600, marginTop: 1 }}>
               {t("brandProduct")}
             </span>

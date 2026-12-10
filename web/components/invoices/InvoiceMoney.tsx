@@ -6,14 +6,15 @@
 // next step (RefundActions). Owner and agent move money; the assistant reads.
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Button, Field, Input, K, Select, useHydrated } from "@/app/_kit";
+import { Button, Field, Input, K, Select, useHydrated, formatMoney } from "@/app/_kit";
 import { DateInput } from "@/components/DateInput";
 import { RefundActions } from "@/components/invoices/RefundActions";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { canBill, invoiceErrorKey, type Invoice } from "@/lib/invoices";
-import { amountOf, formatAmount, PAY_METHODS } from "@/lib/proposals";
+import { amountOf, PAY_METHODS } from "@/lib/proposals";
+import { moneyLang } from "@/lib/money";
 
 export function InvoiceMoney({
   invoice,
@@ -44,7 +45,7 @@ export function InvoiceMoney({
   const [refunding, setRefunding] = useState<string | null>(null);
   const payments = invoice.payments ?? [];
   const refunds = invoice.refund_requests ?? [];
-  const money = (v: string | undefined) => formatAmount(v ?? null, invoice.currency, locale);
+  const money = (v: string | undefined) => formatMoney(v ?? null, invoice.currency, moneyLang(locale));
   const refundOpen = (paymentId: string) => refunds.some((r) => r.payment_id === paymentId && (r.status === "proposed" || r.status === "approved"));
   // S262 fix pass: a form opened before the cancel run closes when the trip closes or its cancel run is being applied
   // (the run may propose this very refund); the agent opens it again on the refreshed view if a refund is still due.

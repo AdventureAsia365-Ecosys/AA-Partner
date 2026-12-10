@@ -4,14 +4,15 @@
 // commission), what is not counted yet, the trip's group code and departures, and its supplier bills. Owner and agent
 // only: the trip page renders it for them, and the API refuses the assistant.
 import Link from "next/link";
-import { K, KpiTile } from "@/app/_kit";
+import { K, KpiTile, formatMoney } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import { GroupCodeForm } from "@/components/finance/GroupCodeForm";
 import { SupplierBills } from "@/components/finance/SupplierBills";
 import type { DateLocale } from "@/lib/dates";
 import { departureHref, type SupplierBill, type TripPnl } from "@/lib/finance";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
-import { formatMoney, type Line } from "@/lib/ledger";
+import { type Line } from "@/lib/ledger";
+import { moneyLang } from "@/lib/money";
 
 function Row({ label, value, hint, strong }: { label: string; value: string; hint?: string | null; strong?: boolean }) {
   return (
@@ -44,7 +45,7 @@ export function TripMoneyCard({
 }) {
   const tr = (key: string) => t(lang, key as MessageKey);
   const cur = pnl.base_currency;
-  const m = (v: string | null | undefined) => formatMoney(v, cur, locale);
+  const m = (v: string | null | undefined) => formatMoney(v, cur, moneyLang(locale));
   const margin = Number(pnl.margin_base);
   const billable = lines.filter((l) => l.supplier_kind === "agency" && l.status === "confirmed");
   return (

@@ -3,11 +3,11 @@
 // current total and its date; after: the rows with their status), and the agency's cancellation policy that goes
 // with the version (the charge table in the client's language). Words: client.* keys (lib/clientMessages.ts ships
 // only those to the page).
-import { K } from "@/app/_kit";
+import { K, formatMoney } from "@/app/_kit";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, langOf } from "@/lib/i18n";
-import { formatAmount } from "@/lib/proposals";
 import type { PolicySummary } from "@/lib/retailPayments";
+import { moneyLang } from "@/lib/money";
 
 type T = (k: string) => string;
 
@@ -33,7 +33,7 @@ export function ClientPlanLines({
         <div key={`${l.kind}-${l.seq}`} data-testid="client-plan-line" data-kind={l.kind} style={{ display: "contents" }}>
           <dt style={{ color: K.muted }}>{clientLineLabel(l.kind, l.seq, t)}</dt>
           <dd style={{ margin: 0, color: K.ink }}>
-            {formatAmount(l.amount, currency, locale)}
+            {formatMoney(l.amount, currency, moneyLang(locale))}
             {", "}
             {l.due_on ? fmt(t("client.schedule.due"), { date: formatDate(l.due_on, locale) }) : t("client.schedule.atAccept")}
           </dd>
@@ -59,7 +59,7 @@ export function ClientScheduleRows({
         <p key={`${s.kind}-${s.seq ?? 1}`} data-testid="client-schedule-row" data-kind={s.kind} style={{ margin: 0, fontSize: 13.5, color: K.body }}>
           {fmt(t(`client.scheduleRow.${s.status}`), {
             what: clientLineLabel(s.kind, s.seq, t),
-            amount: formatAmount(s.amount, s.currency, locale),
+            amount: formatMoney(s.amount, s.currency, moneyLang(locale)),
             date: formatDate(s.due_on, locale),
           })}
         </p>

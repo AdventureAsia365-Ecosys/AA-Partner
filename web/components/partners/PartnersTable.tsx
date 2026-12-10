@@ -7,7 +7,7 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, DataTable, Field, K, Modal, Select, useHydrated, useToast } from "@/app/_kit";
+import { Badge, Button, DataTable, Field, K, Modal, Select, useHydrated, useToast, formatMoney } from "@/app/_kit";
 import { PartnerForm } from "@/components/partners/PartnerForm";
 import { useConfirm } from "@/components/useConfirm";
 import { bffDownload, bffSend } from "@/lib/bffClient";
@@ -15,7 +15,8 @@ import type { DateLocale } from "@/lib/dates";
 import { formatDate } from "@/lib/dates";
 import { fmt, plural, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { canManage, type Partner, type PartnerDetail, partnerErrorKey, seesMoney, termsText } from "@/lib/partners";
-import { clientUrl, formatAmount } from "@/lib/proposals";
+import { clientUrl } from "@/lib/proposals";
+import { moneyLang } from "@/lib/money";
 
 const small: React.CSSProperties = { display: "block", fontSize: 12, color: K.muted, overflowWrap: "anywhere" };
 
@@ -45,7 +46,7 @@ export function PartnersTable({
   const hydrated = useHydrated();
   const toast = useToast();
   const tr = (key: string) => t(lang, key as MessageKey);
-  const money = (amount: string | null | undefined, currency: string) => formatAmount(amount, currency, locale);
+  const money = (amount: string | null | undefined, currency: string) => formatMoney(amount, currency, moneyLang(locale));
   const owner = canManage(role);
   const [editing, setEditing] = useState<{ partner: PartnerDetail | null } | null>(null);
   const [linksOf, setLinksOf] = useState<Partner | null>(null);

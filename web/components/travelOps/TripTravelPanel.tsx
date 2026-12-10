@@ -10,7 +10,7 @@
 //   granted visa, the document checklist;
 // - Documents: a server PDF of the booking confirmation (it appears under Documents when the job is done).
 import { useEffect, useMemo, useState } from "react";
-import { Badge, Button, Checkbox, Field, Input, K, Select, useHydrated } from "@/app/_kit";
+import { Badge, Button, Checkbox, DateField, Field, Input, K, Select, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
@@ -542,7 +542,7 @@ function VisaRow({
                 <Input size="sm" maxLength={40} value={visaNo} onChange={(e) => setVisaNo(e.target.value)} />
               </Field>
               <Field label={tr("travel.visa.validUntil")}>
-                <Input size="sm" type="date" value={until} onChange={(e) => setUntil(e.target.value)} />
+                <DateField size="sm" value={until} onChange={setUntil} />
               </Field>
               <Button
                 size="sm"

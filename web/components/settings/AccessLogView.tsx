@@ -5,7 +5,7 @@
 // Download fetches the same filtered rows as CSV / JSON lines through the BFF and saves them as a file.
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { Badge, Button, EmptyState, K, ChipButton } from "@/app/_kit";
+import { Badge, Button, DateField, EmptyState, K, ChipButton } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import { bffDownload, bffFetch } from "@/lib/bffClient";
 import {
@@ -128,11 +128,11 @@ export function AccessLogView({
         >
           <label style={{ display: "grid", gap: 4, fontSize: 12, color: K.muted }}>
             {t(lang, "log.from")}
-            <input type="date" lang={locale} style={field} value={draft.from ?? ""} onChange={(e) => setDraft({ ...draft, from: e.target.value || undefined })} />
+            <DateField size="sm" value={draft.from ?? ""} onChange={(v) => setDraft({ ...draft, from: v || undefined })} />
           </label>
           <label style={{ display: "grid", gap: 4, fontSize: 12, color: K.muted }}>
             {t(lang, "log.to")}
-            <input type="date" lang={locale} style={field} value={draft.to ?? ""} onChange={(e) => setDraft({ ...draft, to: e.target.value || undefined })} />
+            <DateField size="sm" value={draft.to ?? ""} onChange={(v) => setDraft({ ...draft, to: v || undefined })} />
           </label>
           <label style={{ display: "grid", gap: 4, fontSize: 12, color: K.muted }}>
             {t(lang, "log.action")}

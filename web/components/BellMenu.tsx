@@ -66,11 +66,13 @@ export function BellMenu({ dict }: { dict: Record<MessageKey, string> }) {
   }
 
   const unseen = view?.unseen ?? 0;
+  const badge = unseen > 99 ? "99+" : String(unseen);
   return (
     <div ref={anchorRef} data-testid="crm-bell" data-unseen={unseen} style={{ position: "relative" }}>
       <IconButton
         title={dict["bell.title"]}
-        label={unseen ? `${dict["bell.title"]} (${unseen})` : dict["bell.title"]}
+        // AA-1230 (label in name): the name starts with the badge's visible count ("55 unread notifications").
+        label={unseen ? fmt(dict["bell.unseen"], { n: badge }) : dict["bell.title"]}
         aria-expanded={open}
         onClick={toggle}
         style={{ position: "relative" }}
@@ -81,7 +83,7 @@ export function BellMenu({ dict }: { dict: Record<MessageKey, string> }) {
             aria-hidden
             style={{ position: "absolute", top: -4, right: -4, minWidth: 16, height: 16, borderRadius: 8, padding: "0 4px", background: K.danger, color: K.onDanger, fontSize: 10, lineHeight: "16px", textAlign: "center" }}
           >
-            {unseen > 99 ? "99+" : unseen}
+            {badge}
           </span>
         )}
       </IconButton>

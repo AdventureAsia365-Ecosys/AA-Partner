@@ -6,13 +6,14 @@
 // (at the bill date's rate) instead of the planned one. Owner and agent only.
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
-import { Badge, Button, Field, Input, K, Select, useHydrated, useToast } from "@/app/_kit";
+import { Badge, Button, Field, Input, K, Select, useHydrated, useToast, formatMoney } from "@/app/_kit";
 import { DateInput } from "@/components/DateInput";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { financeErrorKey, type SupplierBill } from "@/lib/finance";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
-import { formatMoney, type Line } from "@/lib/ledger";
+import { type Line } from "@/lib/ledger";
+import { moneyLang } from "@/lib/money";
 
 const STATUS_TONE = { recorded: "info", paid: "success", void: "neutral" } as const;
 const CURRENCY = /^[A-Z]{3}$/;
@@ -109,16 +110,16 @@ export function SupplierBills({
             <Badge tone={STATUS_TONE[b.status]}>{tr(`finance.bills.status.${b.status}`)}</Badge>
           </div>
           <span style={{ fontVariantNumeric: "tabular-nums" }}>
-            {formatMoney(b.bill_cost.amount, b.bill_cost.currency, locale)}
-            {b.bill_cost.currency !== b.bill_cost.base_currency && ` = ${formatMoney(b.bill_cost.amount_base, b.bill_cost.base_currency, locale)}`}
+            {formatMoney(b.bill_cost.amount, b.bill_cost.currency, moneyLang(locale))}
+            {b.bill_cost.currency !== b.bill_cost.base_currency && ` = ${formatMoney(b.bill_cost.amount_base, b.bill_cost.base_currency, moneyLang(locale))}`}
           </span>
           {b.lines.map((x) => (
             <span key={x.booking_line_id} style={{ fontSize: 12.5, color: K.muted }}>
-              {x.line_title}: {formatMoney(x.line_cost, b.bill_cost.currency, locale)}
+              {x.line_title}: {formatMoney(x.line_cost, b.bill_cost.currency, moneyLang(locale))}
             </span>
           ))}
           {Number(b.bill_cost.unallocated) > 0 && (
-            <span style={{ fontSize: 12.5, color: K.muted }}>{fmt(tr("finance.bills.unallocated"), { amount: formatMoney(b.bill_cost.unallocated, b.bill_cost.currency, locale) })}</span>
+            <span style={{ fontSize: 12.5, color: K.muted }}>{fmt(tr("finance.bills.unallocated"), { amount: formatMoney(b.bill_cost.unallocated, b.bill_cost.currency, moneyLang(locale)) })}</span>
           )}
           {b.status !== "void" && !closed && (
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>

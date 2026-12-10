@@ -3,16 +3,21 @@
 import { describe, expect, it } from "vitest";
 import { matchBff } from "@/lib/bff";
 import { MESSAGES } from "@/lib/i18n";
-import { canToggleShown, errorKey, formatMoney, fxReading, missingCodes, moneyBody, seesMargin } from "@/lib/ledger";
+import { formatMoney } from "@/app/_kit/core/format";
+import { canToggleShown, errorKey, fxReading, missingCodes, moneyBody, seesMargin } from "@/lib/ledger";
+import { moneyLang } from "@/lib/money";
 
 const ID = "00000000-0000-4000-8000-0000000000e1";
 
 describe("ledger helpers", () => {
-  it("formats amounts in the locale, without decimals for VND", () => {
-    expect(formatMoney("2540000.00", "VND", "en-AU")).toBe("2,540,000 VND");
-    expect(formatMoney("120", "USD", "en-AU")).toBe("120.00 USD");
-    expect(formatMoney(undefined, "USD", "en-AU")).toBe("—");
-    expect(formatMoney("x", "USD", "en-AU")).toBe("x USD");
+  // AA-1248: the ledger's own formatter folded onto the kit money rule (an unreadable amount is "—" now).
+  it("formats amounts in the page locale's grouping, without decimals for VND (the kit rule)", () => {
+    expect(formatMoney("2540000.00", "VND", moneyLang("en-AU"))).toBe("2,540,000 VND");
+    expect(formatMoney("120", "USD", moneyLang("en-AU"))).toBe("120.00 USD");
+    expect(formatMoney(undefined, "USD", moneyLang("en-AU"))).toBe("—");
+    expect(formatMoney("x", "USD", moneyLang("en-AU"))).toBe("—");
+    expect(formatMoney("2540000.5", "USD", moneyLang("vi-VN"))).toBe("2.540.000,50 USD");
+    expect([moneyLang("vi-VN"), moneyLang("en-GB"), moneyLang(null)]).toEqual(["vi", "en", "en"]);
   });
 
   it("reads a frozen rate and nothing while the line is planning", () => {

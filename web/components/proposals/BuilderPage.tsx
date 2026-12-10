@@ -10,7 +10,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, K, useHydrated, LinkButton, Pressable } from "@/app/_kit";
+import { Badge, Button, K, useHydrated, LinkButton, Pressable, formatMoney } from "@/app/_kit";
 import { DateInput } from "@/components/DateInput";
 import { Panel } from "@/components/PageTitle";
 import { BeforeYouGoPanel } from "@/components/proposals/BeforeYouGoPanel";
@@ -46,9 +46,10 @@ import {
 } from "@/lib/builder";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
-import { formatMoney, seesMargin } from "@/lib/ledger";
+import { seesMargin } from "@/lib/ledger";
 import { termsChoiceLabel, termsChoices, termsStaleNote, type Agreement } from "@/lib/proposals";
 import { priceLines } from "@/lib/retailPricing";
+import { moneyLang } from "@/lib/money";
 
 const field: React.CSSProperties = {
   font: "inherit",
@@ -105,7 +106,7 @@ export function BuilderPage({
   const draft = view.status === "draft";
   const canMoney = seesMargin(role);
   const canPublish = role === "owner" || role === "agent";
-  const money = (v: string | null | undefined) => formatMoney(v, view.currency, locale);
+  const money = (v: string | null | undefined) => formatMoney(v, view.currency, moneyLang(locale));
   const day = view.days.find((d) => d.proposal_day_id === dayId) ?? view.days[0];
   const termsSelect = termsChoices(terms, view.terms_doc_id);
   // S262 fix pass: the terms select is controlled. It follows the version's terms whenever the page reads a new

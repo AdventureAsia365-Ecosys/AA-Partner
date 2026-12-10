@@ -4,7 +4,8 @@
 // decimal strings in the agency's base currency, rates in percent); nothing here re-computes a total. The assistant
 // gets no money section (the API omits it), so every money helper accepts null. Edge-safe.
 
-import { formatMoney } from "./ledger";
+import { formatMoney } from "@/app/_kit/core/format";
+import { moneyLang } from "./money";
 import { MESSAGES, fmt, t, type Lang, type MessageKey } from "./i18n";
 
 export const PERIODS = ["30d", "90d", "12m", "ytd"] as const;
@@ -202,7 +203,7 @@ export function countText(value: number | null | undefined, locale: string): str
 /** A tile value as text: money in the agency's base currency, rates with %, counts plain. */
 export function tileValue(tile: Pick<Tile, "unit" | "value">, currency: string, locale: string): string {
   if (tile.value === null || tile.value === undefined) return "—";
-  if (tile.unit === "money") return formatMoney(String(tile.value), currency, locale);
+  if (tile.unit === "money") return formatMoney(String(tile.value), currency, moneyLang(locale));
   if (tile.unit === "pct") return pctText(Number(tile.value), locale);
   return countText(Number(tile.value), locale);
 }

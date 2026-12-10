@@ -23,7 +23,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Badge, Button, CurrencySelect, DataTable, K, useEnabledCurrencies, useHydrated, useIsPhone } from "@/app/_kit";
+import { Badge, Button, CurrencySelect, DataTable, K, useEnabledCurrencies, useHydrated, useIsPhone, formatMoney } from "@/app/_kit";
 import { defaultCurrency } from "@/app/_kit/core/currency";
 import { DateInput } from "@/components/DateInput";
 import { SupplierRequestsPanel } from "@/components/catalogue/SupplierRequestsPanel";
@@ -41,7 +41,6 @@ import { fmt, plural, t, type Lang, type MessageKey } from "@/lib/i18n";
 import {
   canToggleShown,
   errorKey,
-  formatMoney,
   fxReading,
   missingCodes,
   moneyBody,
@@ -52,6 +51,7 @@ import {
   type Supplier,
   type TripLines,
 } from "@/lib/ledger";
+import { moneyLang } from "@/lib/money";
 
 const field: React.CSSProperties = {
   font: "inherit",
@@ -222,7 +222,7 @@ export function LinesPanel({
   function amount(line: Line, kind: MoneyKind) {
     const m = line.money?.[kind];
     if (!m) return "—";
-    return formatMoney(m.amount, m.currency, locale);
+    return formatMoney(m.amount, m.currency, moneyLang(locale));
   }
 
   function fxCell(line: Line) {
@@ -286,7 +286,7 @@ export function LinesPanel({
         )}
         {line.money?.cancellation_cost && (
           <div style={{ marginTop: 4, fontSize: 11.5, color: K.muted }} data-testid="line-cancellation-fee">
-            {fmt(tr("ledger.cancellationFee"), { amount: formatMoney(line.money.cancellation_cost.amount, line.money.cancellation_cost.currency, locale) })}
+            {fmt(tr("ledger.cancellationFee"), { amount: formatMoney(line.money.cancellation_cost.amount, line.money.cancellation_cost.currency, moneyLang(locale)) })}
           </div>
         )}
       </>

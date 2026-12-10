@@ -5,7 +5,8 @@
 // (tests/staffSettings.test.ts reads that tuple and fails when a key has no label). Pure, edge-safe.
 
 import { fmt, MESSAGES, plural, t, type Lang, type MessageKey } from "./i18n";
-import { formatMoney } from "./ledger";
+import { formatMoney } from "@/app/_kit/core/format";
+import { moneyLang } from "./money";
 
 /** Must equal api/app/support/reads.py SETTINGS_KEYS (same order: the card lists them so). */
 export const SETTING_KEYS = [
@@ -69,7 +70,7 @@ function countText(key: string): Format {
 }
 
 const perMonth: Format = (lang, _key, value, locale) =>
-  fmt(t(lang, "staff.setting.perMonth"), { amount: formatMoney(String(value), "USD", locale) });
+  fmt(t(lang, "staff.setting.perMonth"), { amount: formatMoney(String(value), "USD", moneyLang(locale)) });
 // AA-1096 S280: whether a registry value is the agency's own (set by AA) or the platform's
 const own: Format = (lang, _key, value) =>
   typeof value === "boolean" ? t(lang, value ? "staff.setting.own.true" : "staff.setting.own.false") : String(value);

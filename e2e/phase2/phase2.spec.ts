@@ -179,7 +179,7 @@ test.describe("AA-979 P2b phase 2: re-enrolment and the studio on the agency hos
 
   test("sign-out from the studio ends the CRM session too", async () => {
     if (!studio || !studioCtx) throw new Error("step (c) did not run");
-    await studio.getByRole("button", { name: "Account menu" }).click();
+    await studio.getByRole("button", { name: /account menu$/i }).click();
     await studio.getByRole("menuitem", { name: /sign out/i }).click();
     await studio.waitForURL(`${cfg.portal}/signed-out`, { timeout: 30_000 });
     await shots(cfg, studio, "p2-05-signed-out", ["light"]);

@@ -5,13 +5,14 @@
 // Owner and agent only.
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
-import { Button, Field, Input, K, Select, useHydrated, useToast } from "@/app/_kit";
+import { Button, Field, Input, K, Select, useHydrated, useToast, formatMoney } from "@/app/_kit";
 import { DateInput } from "@/components/DateInput";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { type DepartureCost, financeErrorKey } from "@/lib/finance";
 import { t, type Lang, type MessageKey } from "@/lib/i18n";
-import { formatMoney, type Supplier } from "@/lib/ledger";
+import { type Supplier } from "@/lib/ledger";
+import { moneyLang } from "@/lib/money";
 
 export function DepartureCosts({
   departureRef,
@@ -80,7 +81,7 @@ export function DepartureCosts({
             <strong>{c.title}</strong> · {c.supplier_name} · {tr(`departure.basis.${c.basis}`)} · {formatDate(c.cost_date, locale)}
           </span>
           <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
-            <span style={{ fontVariantNumeric: "tabular-nums" }}>{formatMoney(c.group_cost.amount, c.group_cost.currency, locale)}</span>
+            <span style={{ fontVariantNumeric: "tabular-nums" }}>{formatMoney(c.group_cost.amount, c.group_cost.currency, moneyLang(locale))}</span>
             <Button size="sm" variant="ghost" disabled={!hydrated || busy} onClick={() => remove(c)}>
               {tr("departure.delete")}
             </Button>

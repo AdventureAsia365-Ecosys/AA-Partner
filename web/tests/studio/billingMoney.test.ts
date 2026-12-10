@@ -1,18 +1,18 @@
 // AA-1116 (option B, contract tenant.entitlements.v1 1.9): the studio Billing tab and Dashboard show the amount and the
 // currency GET /v1/billing returns, never a literal "$". Invented figures only.
 import { describe, expect, it } from "vitest";
-import { billingCurrency, currentPlanPrice, dueSoFar, fmtMoney, monthMoney, planPrice } from "@/lib/studio/billingMoney";
+import { billingCurrency, currentPlanPrice, dueSoFar, billingAmount, monthMoney, planPrice } from "@/lib/studio/billingMoney";
 
 const plain = (s: string) => s.replace(/ | /g, " ");
 
-describe("fmtMoney", () => {
+describe("billingAmount", () => {
   it("formats by currency, not by UI language", () => {
-    expect(plain(fmtMoney("3790000", "VND"))).toBe("3.790.000 ₫");
-    expect(fmtMoney(149, "USD")).toBe("$149");
-    expect(fmtMoney("19.5", "usd")).toBe("$19.50");
-    expect(fmtMoney("1234.5", "EUR")).toBe("1,234.50 EUR");
-    expect(fmtMoney(null, "VND")).toBe("—");
-    expect(fmtMoney("x", "USD")).toBe("—");
+    expect(plain(billingAmount("3790000", "VND"))).toBe("3.790.000 VND");
+    expect(billingAmount(149, "USD")).toBe("149 USD");
+    expect(billingAmount("19.5", "usd")).toBe("19.50 USD");
+    expect(billingAmount("1234.5", "EUR")).toBe("1,234.50 EUR");
+    expect(billingAmount(null, "VND")).toBe("—");
+    expect(billingAmount("x", "USD")).toBe("—");
   });
 });
 
@@ -61,8 +61,8 @@ describe("monthMoney (Dashboard)", () => {
     const m = monthMoney({ billing_currency: "VND", plan_tier: "growth", overage_usd: 0,
       plans: [{ plan_name: "growth", currency: "VND", price_monthly: "3790000" }],
       quote: { currency: "VND", monthly_total: "3790000" } });
-    expect(plain(m.planFee)).toBe("3.790.000 ₫");
-    expect(plain(m.due)).toBe("3.790.000 ₫");
+    expect(plain(m.planFee)).toBe("3.790.000 VND");
+    expect(plain(m.due)).toBe("3.790.000 VND");
     expect(monthMoney({ plan_tier: "enterprise", price_usd_monthly: null, plans: [] }).planFee).toBe("—");
   });
 });

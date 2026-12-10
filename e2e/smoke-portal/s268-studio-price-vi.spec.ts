@@ -136,7 +136,7 @@ const VI_PAGES = [
 
 /** Opens the account menu and picks a locale in "Language and dates"; waits for the reload in that language. */
 async function chooseLocale(page: Page, locale: string): Promise<void> {
-  await page.getByRole('button', { name: /^(Account menu|Menu tài khoản)$/ }).click();
+  await page.getByRole('button', { name: /(account menu|menu tài khoản)$/i }).click();
   const select = page.getByTestId('portal-locale').getByTestId('locale-select');
   await expect(select, 'the account menu has no language switch').toBeVisible({ timeout: 10000 });
   const posted = page.waitForRequest((r) => new URL(r.url()).pathname === '/prefs/locale' && r.method() === 'POST',
@@ -150,7 +150,7 @@ async function chooseLocale(page: Page, locale: string): Promise<void> {
 
 /** The locale the person has now (the switch's selected option); opens and closes the account menu. */
 async function currentLocale(page: Page): Promise<string> {
-  const menu = page.getByRole('button', { name: /^(Account menu|Menu tài khoản)$/ });
+  const menu = page.getByRole('button', { name: /(account menu|menu tài khoản)$/i });
   await menu.click();
   const select = page.getByTestId('portal-locale').getByTestId('locale-select');
   await expect(select, 'the account menu has no language switch').toBeVisible({ timeout: 10000 });
