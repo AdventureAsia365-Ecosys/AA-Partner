@@ -33,7 +33,6 @@ Without the buckets (dev / stg / prod) step 2 checks the database and the chain 
 
 from __future__ import annotations
 
-import json
 import logging
 from collections.abc import Callable
 from datetime import UTC, date, datetime
@@ -63,14 +62,6 @@ SCHEDULER = "scheduler:crm-audit-retention"
 MARK_SQL = "SELECT crm.audit_mark_verified($1)"
 ACTIVE_SQL = "SELECT 1 FROM crm.tenant WHERE tenant_id = $1 AND status = 'active' AND deleted_at IS NULL"
 EVENT_ACTION = "audit_retention"
-# AA-1396: the previous run, the baseline of the growth stop (a stopped run is never one).
-PREVIOUS_RUN_SQL = """
-SELECT result::text AS result FROM crm.job
- WHERE kind = $1 AND status = 'succeeded' AND result IS NOT NULL
-   AND coalesce(result ->> 'reason_code', '') <> $2
- ORDER BY created_at DESC, id
- LIMIT 1
-"""
 EVENT_OBJECT = "audit_export"
 
 
@@ -102,10 +93,9 @@ async def record_run(pool: asyncpg.Pool, tenant_id: Any, reason: str, dropped: t
 
 async def previous_run(pool: asyncpg.Pool) -> growth.Baseline:
     """The newest succeeded run of this kind that was not stopped: its dropped (live) or would-drop (DRY RUN) count."""
-    raw = await pool.fetchval(PREVIOUS_RUN_SQL, KIND, growth.STOP_REASON)
-    if raw is None:
+    result = await queue.last_result(pool, KIND, skip_reason_code=growth.STOP_REASON)
+    if result is None:
         return growth.Baseline.none()
-    result = json.loads(raw) if isinstance(raw, str) else dict(raw)
     if result.get("dry_run") is False:
         return growth.Baseline(int(result.get("dropped_count") or 0), "live")
     return growth.Baseline(int(result.get("would_drop_count") or 0), "dry_run")

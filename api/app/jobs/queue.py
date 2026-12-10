@@ -366,6 +366,23 @@ async def prune(pool: asyncpg.Pool, kind: str, keep_days: int) -> int:
     return int(deleted or 0)
 
 
+async def last_result(pool: asyncpg.Pool, kind: str, *, skip_reason_code: str) -> dict[str, Any] | None:
+    """The result of the newest succeeded job of ``kind`` whose result is not marked ``reason_code`` =
+    ``skip_reason_code`` (AA-1396: the previous run of a retention kind, a run stopped by the growth rule left out)."""
+    raw = await pool.fetchval(
+        """
+        SELECT result::text FROM crm.job
+         WHERE kind = $1 AND status = 'succeeded' AND result IS NOT NULL
+           AND coalesce(result ->> 'reason_code', '') <> $2
+         ORDER BY created_at DESC, id
+         LIMIT 1
+        """,
+        kind,
+        skip_reason_code,
+    )
+    return _payload(raw) if raw is not None else None
+
+
 async def kind_summary(pool: asyncpg.Pool) -> list[dict[str, Any]]:
     """Per kind: queued, running, failed in the last 24 h, age of the oldest due queued row (crm.ops.v1
     ``JobKindRow``; CIS sees CRM jobs, card CRM-08). Counts only."""
