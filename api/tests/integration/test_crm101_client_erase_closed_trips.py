@@ -6,7 +6,8 @@ of theirs keeps its accounting records.
   tenant context raises.
 - ``crm.erase_subject('traveler')``: the client of a completed trip with a numbered invoice is erased (their trip rows,
   party row and profile go); the trip and the invoice stay; the result counts ``kept_trips``. The same client on an open
-  trip, or on a lost trip with no record, is refused (CRM12), dry run included.
+  trip, or on a lost trip with no record, is refused (CRM12), dry run included; so is a kept trip when the caller does
+  not set ``app.erase_kept_trips`` (the ship gap guard: the code before the AA-1398 code PR keeps the crm-038 refusal).
 - A kept trip the client was the only traveller of (review blocker): its trip-level note, its documents with no
   traveller (an invoice PDF stays as an accounting voucher, a confirmation PDF goes with its S3 key in
   ``crm.client_erase_document_ids``), its supplier conversation and message, its ops release, its voucher details, the
@@ -71,11 +72,21 @@ async def _blocking(pool: asyncpg.Pool, tenant: uuid.UUID, traveler: uuid.UUID) 
 
 
 async def _erase(
-    pool: asyncpg.Pool, tenant: uuid.UUID, scope: str, subject: uuid.UUID, token: Any, *, dry_run: bool
+    pool: asyncpg.Pool,
+    tenant: uuid.UUID,
+    scope: str,
+    subject: uuid.UUID,
+    token: Any,
+    *,
+    dry_run: bool,
+    kept: bool = True,
 ) -> dict[str, Any]:
+    """``kept``: the caller handles kept trips (app.erase_kept_trips = on, as app/lifecycle/erase.py of the code PR)."""
     async with pool.acquire() as conn, conn.transaction():
         await conn.execute("SELECT set_config('app.tenant_id', $1, true)", str(tenant))
         await conn.execute("SELECT set_config('app.actor', 'job:crm_lifecycle', true)")
+        if kept:
+            await conn.execute("SELECT set_config('app.erase_kept_trips', 'on', true)")
         await conn.execute("SET LOCAL ROLE crm_eraser")
         return json.loads(
             await conn.fetchval("SELECT crm.erase_subject($1, $2, $3, $4)", scope, subject, token, dry_run)
@@ -108,6 +119,14 @@ async def test_a_client_of_a_closed_trip_with_an_invoice_is_erased_and_the_invoi
     await _invoice(admin, tenant, trip, "service_fee", "100", "0", "USD", status="paid")
     client = await _client(admin, tenant, [trip])
     assert await _blocking(app_pool, tenant, client["traveler"]) == []
+
+    # Ship gap guard: a caller that does not handle kept trips (the code before the AA-1398 code PR) keeps the
+    # crm-038 refusal, dry run included, and nothing changes.
+    for dry_run in (True, False):
+        with pytest.raises(asyncpg.PostgresError, match="traveler_on_trip") as err:
+            await _erase(app_pool, tenant, "traveler", client["traveler"], client["token"], dry_run=dry_run, kept=False)
+        assert err.value.sqlstate == "CRM12"
+    assert await _count(admin, tenant, "SELECT count(*) FROM crm.trip_traveler WHERE trip_id = $1", trip) == 1
 
     dry = await _erase(app_pool, tenant, "traveler", client["traveler"], client["token"], dry_run=True)
     assert dry["counts"]["kept_trips"] == 1 and dry["counts"]["trip_traveler"] == 1

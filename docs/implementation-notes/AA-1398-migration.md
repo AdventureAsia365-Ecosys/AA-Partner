@@ -90,6 +90,16 @@ The code PR keeps its notes in `AA-1398.md`; this file covers the migration-only
   unlink). An export pre-PR could not name `crm.client_erase_document_ids` before crm-101 exists; the code PR may
   widen the export to those documents once crm-101 is applied.
 
+- **Ship gap guard (fix pass, review finding)**: between the crm-101 apply and the AA-1398 code deploy, the code on
+  main would have erased a client of a kept trip the old way: its document key list (`traveler_id = $1`) includes a
+  kept voucher, so the voucher row would stay with its S3 object gone; it does not seal the invoice bill-to first; and
+  the trip-level documents crm-101 deletes would leave their S3 objects behind as orphans holding personal data.
+  crm-101 therefore erases a kept trip only when the caller sets `app.erase_kept_trips = 'on'` (transaction-local);
+  only `app/lifecycle/erase.py` of the code PR sets it, inside the eraser savepoint. Any other caller keeps the
+  crm-038 refusal (CRM12 on any trip not deleted), dry run included, so the apply changes nothing for the running
+  code. Chosen over holding the purge and erasure jobs by hand: it needs no operator step and cannot be forgotten.
+  The guard can stay; dropping it later is a contract file of its own, never needed for correctness.
+
 ## Changed
 
 - `api/migrations/100_crm_accounting_delete_block.sql` (crm-100, contract; second review: fail-closed guard, truncate
@@ -105,6 +115,8 @@ The code PR keeps its notes in `AA-1398.md`; this file covers the migration-only
   now meets CRM58 first), `test_crm056_schema.py` (a trip with an approved / paid partner commission is no longer
   deletable outside the agency erase; the clean-up runs as the agency erase).
 - `CONTEXT.md`: migration rows crm-100 and crm-101.
+- Fix pass: crm-101's CRM12 check carries the ship gap guard (`app.erase_kept_trips`); the crm-101 test sets it in
+  its erase helper and checks that a caller without it is refused on a kept trip (dry run and live).
 - Ship-shape pass: the setting seed, its compiled default and its guide left this PR (crm-103, code PR); crm-101's
   traveller steps are the crm-038 list again (see Decisions). crm-102 (the session revocation table of the other issue
   of this PR) stays here as a contract file: its note is `AA-1399-crm102.md`.
@@ -127,6 +139,11 @@ The code PR keeps its notes in `AA-1398.md`; this file covers the migration-only
   money and a code title, nothing else written about the client.
 
 ## Should know
+
+- Ship order (fix pass): root PR with the DM-7.1 row of `crm.session_revocation` (crm-102) first (the Infra copy
+  guard reads root master), then this PR and its apply (crm 100-102, contract, in number order), then the AA-1398
+  code PR and its crm-103, then the AA-1399 code PR. Both code branches carry this branch as a merge (stacked), so
+  their pull request CI passes before this PR merges; after the apply the wave tool merges main into them.
 
 - SQLSTATE CRM58 is new (CRM57 was the last, crm-089); CRM59 is next.
 - Tests that re-apply an old migration put its `crm.erase_subject` text back for the rest of the CI shard; the crm-100
