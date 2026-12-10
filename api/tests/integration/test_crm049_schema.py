@@ -160,7 +160,8 @@ async def test_the_charge_row_is_written_once_by_a_member(app_pool: asyncpg.Pool
                 "DELETE FROM crm.cancellation_charge WHERE charge_id = $1"):  # fmt: skip
         with pytest.raises(asyncpg.PostgresError) as err:
             await _run(app_pool, t, sql, charge)
-        assert err.value.sqlstate == "CRM49", sql
+        # AA-1398 (crm-100): a charge with an amount is an accounting record: its delete is refused first (CRM58).
+        assert err.value.sqlstate == ("CRM58" if sql.startswith("DELETE") else "CRM49"), sql
 
 
 async def test_the_erases_take_the_rows(app_pool: asyncpg.Pool) -> None:
@@ -168,8 +169,22 @@ async def test_the_erases_take_the_rows(app_pool: asyncpg.Pool) -> None:
     t = ids["tenant"]
     policy = await _policy(app_pool, t, publish=True, default=True)
     await _charge(app_pool, ids, policy)
-    await _erase(app_pool, t, "trip", ids["trip"])
-    assert await _count(app_pool, t, "cancellation_charge") == 0
+    # AA-1398 (crm-100): a charge with an amount is an accounting record: the trip erase refuses (CRM11); a waived
+    # charge of nothing goes with its trip.
+    with pytest.raises(asyncpg.PostgresError, match="delete_blocked has_money") as err:
+        await _erase(app_pool, t, "trip", ids["trip"])
+    assert err.value.sqlstate == "CRM11"
+    other = await _agency(app_pool)
+    await _run(
+        app_pool, other["tenant"],
+        "INSERT INTO crm.cancellation_charge (trip_id, currency, trip_total, policy_charge, charge_amount, decision, "
+        "reason, paid_amount, kept_amount, refund_due) "
+        "VALUES ($1, 'USD', 1000, 0, 0, 'waived', 'Moved to next season', 0, 0, 0)",
+        other["trip"],
+    )  # fmt: skip
+    await _erase(app_pool, other["tenant"], "trip", other["trip"])
+    assert await _count(app_pool, other["tenant"], "cancellation_charge") == 0
+    assert await _count(app_pool, t, "cancellation_charge") == 1
     assert await _count(app_pool, t, "cancellation_policy") == 1
     async with app_pool.acquire() as conn, conn.transaction():
         await _ctx(conn, t)
