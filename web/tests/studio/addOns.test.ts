@@ -106,7 +106,7 @@ describe("Account › Add-ons", () => {
 
   it("an editor sees who may ask instead of the form", async () => {
     stubApi([available("crm"), available("tripplanner")], "editor");
-    const { q, text } = await mount();
+    const { q } = await mount();
     expect(q("[data-testid=add-on-request-crm]")).toBeNull();
     // AA-1240: the studio's one "only … can" style (the kit lock note), never a line of its own.
     expect(q("[data-testid=add-on-owner-only-crm]")?.textContent).toContain("Only the account owner can change this.");
