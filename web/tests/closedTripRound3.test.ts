@@ -34,7 +34,6 @@ const { DocumentsPanel } = await import("@/components/clients/DocumentsPanel");
 const { MessagesPanel } = await import("@/components/mail/MessagesPanel");
 const { CommissionsTable, StatusCell } = await import("@/components/commissions/CommissionsTable");
 const { ReceivableFilters, ReceivablesTable } = await import("@/components/invoices/ReceivablesTable");
-const { scrollToShow } = await import("@/components/FilterTabs");
 const { SupportBanner } = await import("@/components/support/SupportBanner");
 const { leadSourceLabel } = await import("@/lib/clients");
 const { ToastProvider } = await import("@/app/_kit");
@@ -481,19 +480,15 @@ describe("commission rows", () => {
 // ── 5 + 7: filter tabs, /payments ──────────────────────────────────────────────────────────────
 
 describe("filter tabs and /payments", () => {
-  it("scrolls the strip just enough to show the active tab", () => {
-    const strip = { left: 0, right: 358 };
-    expect(scrollToShow(0, strip, { left: 380, right: 450 })).toBe(450 - 342); // off to the right: brought in
-    expect(scrollToShow(200, strip, { left: -40, right: 20 })).toBe(200 - 56); // off to the left
-    expect(scrollToShow(0, strip, { left: 100, right: 160 })).toBe(0); // already in view
-    expect(scrollToShow(10, strip, { left: -100, right: -20 })).toBe(0); // never below 0
-  });
-  it("marks the active /payments filter as the kit tab (aria-selected), not a plain link", async () => {
+  // AA-1237: the kit link tabs (Tabs variant="links") replaced the app's FilterTabs; the kit keeps the active tab in view.
+  it("marks the active /payments filter as the current kit link tab, each filter its own URL", async () => {
     const c = await mount(createElement(ReceivableFilters, { status: "paid", lang: "en" }));
-    const tabs = [...c.querySelectorAll('[role="tab"]')];
-    expect(tabs.map((t) => t.textContent)).toEqual([MESSAGES.en["receivables.unpaid"], MESSAGES.en["invoice.status.draft"], MESSAGES.en["invoice.status.paid"], MESSAGES.en["invoice.status.void"]]);
-    expect(tabs.filter((t) => t.getAttribute("aria-selected") === "true").map((t) => t.textContent)).toEqual([MESSAGES.en["invoice.status.paid"]]);
-    expect(c.querySelector("[data-testid=receivables-filters]")!.getAttribute("data-active")).toBe("paid");
+    const nav = c.querySelector("nav[data-testid=receivables-filters]")!;
+    expect(nav.getAttribute("aria-label")).toBe(MESSAGES.en["receivables.filter"]);
+    const links = [...nav.querySelectorAll("a")];
+    expect(links.map((a) => a.textContent)).toEqual([MESSAGES.en["receivables.unpaid"], MESSAGES.en["invoice.status.draft"], MESSAGES.en["invoice.status.paid"], MESSAGES.en["invoice.status.void"]]);
+    expect(links.filter((a) => a.getAttribute("aria-current") === "page").map((a) => a.textContent)).toEqual([MESSAGES.en["invoice.status.paid"]]);
+    expect(links.map((a) => a.getAttribute("href"))).toContain("/payments?status=paid");
   });
   it("lists invoices on the kit DataTable (phone card mode) with the amount due, due date and status", () => {
     const inv: Receivable = { invoice_id: "i1", trip_id: ID, trip_title: "Lantern coast for two", kind: "balance", status: "open", number: "INV-000021", currency: "USD", total_amount: "1260.00", balance_amount: "1260.00", due_on: "2026-11-20", issue_date: "2026-10-30", paid_at: null, overdue: true };

@@ -50,7 +50,9 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { IconButton, K, serif, ListButton, NavGroup, ShellFrame, ToastProvider, useNavGroups, useThemeChoice, type ThemeChoice } from "@/app/_kit";
+import {
+  IconButton, K, KitLinkProvider, serif, ListButton, NavGroup, ShellFrame, ToastProvider, useNavGroups, useThemeChoice, type ThemeChoice,
+} from "@/app/_kit";
 import type { DateLocale } from "@/lib/dates";
 import { CRM_TERMS_PATH } from "@/lib/legal";
 import type { MessageKey } from "@/lib/i18n";
@@ -352,7 +354,8 @@ export function CrmShell({ children, locale, search, ...props }: ShellProps) {
           </footer>
         }
       >
-        {children}
+        {/* AA-1237: every kit link inside (Tabs variant="links", KpiTile href…) navigates with next/link. */}
+        <KitLinkProvider component={Link}>{children}</KitLinkProvider>
       </ShellFrame>
     </ToastProvider>
   );

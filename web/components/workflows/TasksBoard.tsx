@@ -8,9 +8,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, EmptyState, Field, Input, K, Modal, Select, Switch, useHydrated } from "@/app/_kit";
+import { Badge, Button, EmptyState, Field, Input, K, Modal, Select, Switch, Tabs, useHydrated } from "@/app/_kit";
 import { DateInput } from "@/components/DateInput";
-import { FilterTabs } from "@/components/FilterTabs";
 import { Panel } from "@/components/PageTitle";
 import { bffSend } from "@/lib/bffClient";
 import { formatInstant, type DateLocale } from "@/lib/dates";
@@ -205,7 +204,7 @@ export function TasksBoard({ list, scope, members, lang, locale }: { list: TaskL
   return (
     <div data-testid="tasks-board" data-scope={scope} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 14 }}>
       <div style={{ display: "flex", gap: 10, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
-        <FilterTabs tabs={tabs} active={scope} ariaLabel={tr("tasks.scopeLabel")} testId="tasks-scope" />
+        <Tabs variant="links" tabs={tabs} active={scope} ariaLabel={tr("tasks.scopeLabel")} testId="tasks-scope" />
         <span data-testid="tasks-new-open">
           <Button variant="primary" size="sm" disabled={!hydrated} onClick={() => setAdding(true)}>
             {tr("tasks.new")}

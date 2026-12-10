@@ -2,8 +2,8 @@
 // web/components/commissions/CommissionFilters.tsx — A-12's status filter (card CRM-27). S262 (AA-957 live): the kit
 // underline tabs, so the active filter is marked (accent underline, aria-selected) instead of six identical links; a
 // tab moves to the filter's own URL (/commissions?status=...), so a reload or a shared link keeps it. S262 round 3: the
-// shared FilterTabs (also /payments) keeps the active tab in view on a phone.
-import { FilterTabs } from "@/components/FilterTabs";
+// kit link tabs (AA-1237: Tabs variant="links", also /payments) keep the active tab in view on a phone.
+import { Tabs } from "@/app/_kit";
 import { type CommissionFilter, FILTERS } from "@/lib/commissions";
 import { t, type Lang, type MessageKey } from "@/lib/i18n";
 
@@ -13,7 +13,8 @@ export function filterHref(f: CommissionFilter): string {
 
 export function CommissionFilters({ active, lang }: { active: CommissionFilter; lang: Lang }) {
   return (
-    <FilterTabs
+    <Tabs
+      variant="links"
       testId="commissions-filters"
       ariaLabel={t(lang, "commissions.filterLabel")}
       active={active}

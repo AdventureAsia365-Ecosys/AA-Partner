@@ -1,13 +1,12 @@
 "use client";
 // web/components/invoices/ReceivablesTable.tsx — the A-10 Payments list (card CRM-23) on the kit DataTable, and its
-// status filter on the shared FilterTabs (AA-957 S262 round 3: the /commissions approach). Before, the list was a hand
+// status filter on the kit link tabs (AA-1237: Tabs variant="links"; AA-957 S262 round 3: the /commissions approach). Before, the list was a hand
 // grid with a 640 px minimum that clipped "Amount due", Due and Status at 390 px, and the filter was four plain links
 // with no visible active mark. Now a phone gets one card per invoice (the kit's phone card mode) and the active filter
 // is the kit's marked tab, kept in view.
 import type { ColumnDef } from "@tanstack/react-table";
 import Link from "next/link";
-import { Badge, DataTable, K } from "@/app/_kit";
-import { FilterTabs } from "@/components/FilterTabs";
+import { Badge, DataTable, K, Tabs } from "@/app/_kit";
 import { formatDate, formatInstant, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { claimNote, STATUS_TONE, type InvoiceStatus, type Receivable } from "@/lib/invoices";
@@ -27,7 +26,8 @@ const small: React.CSSProperties = { display: "block", fontSize: 12, color: K.mu
 
 export function ReceivableFilters({ status, lang }: { status: InvoiceStatus | null; lang: Lang }) {
   return (
-    <FilterTabs
+    <Tabs
+      variant="links"
       testId="receivables-filters"
       ariaLabel={t(lang, "receivables.filter")}
       active={status ?? "unpaid"}
