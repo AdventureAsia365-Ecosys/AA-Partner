@@ -72,7 +72,7 @@ The code PR keeps its notes in `AA-1398.md`; this file covers the migration-only
   the receipt.
 - **The period is a setting (review fix)**: `crm.retention.accounting_years` (default 10, floor 10 = the longest class
   of Art. 41(5), max 30, platform, maker-checker, impact high). It words every retention sentence; it never makes
-  the CRM delete a record earlier. Ship-shape pass (S310 l13c): the seed left crm-100 for crm-102, which ships in the
+  the CRM delete a record earlier. Ship-shape pass (S310 l13c): the seed left crm-100 for crm-103, which ships in the
   code PR with its reader (`app/lifecycle/window.py`), its compiled default and its guide, like crm-097 and crm-099
   (a settings seed is a contract file the readers do not wait for: they serve the compiled default). In this PR the
   settings lint failed: a seeded setting with no reader in code, and the key constants did not match the compiled
@@ -105,9 +105,9 @@ The code PR keeps its notes in `AA-1398.md`; this file covers the migration-only
   now meets CRM58 first), `test_crm056_schema.py` (a trip with an approved / paid partner commission is no longer
   deletable outside the agency erase; the clean-up runs as the agency erase).
 - `CONTEXT.md`: migration rows crm-100 and crm-101.
-- Ship-shape pass: the setting seed, its compiled default and its guide left this PR (crm-102, code PR); crm-101's
-  traveller steps are the crm-038 list again (see Decisions); crm-102 of the session revocation left this PR (it ships
-  as crm-103 with its code, an expand file).
+- Ship-shape pass: the setting seed, its compiled default and its guide left this PR (crm-103, code PR); crm-101's
+  traveller steps are the crm-038 list again (see Decisions). crm-102 (the session revocation table of the other issue
+  of this PR) stays here as a contract file: its note is `AA-1399-crm102.md`.
 
 ## Tradeoffs
 

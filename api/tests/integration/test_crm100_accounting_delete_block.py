@@ -9,7 +9,7 @@ trash.
   invoice (updated_at only) and a draft do not; a write committed by a transaction that started before the digest was
   taken changes it too (the timestamp race of the review).
 - ``crm.erasure_request.export_built_at`` / ``export_accounting_digest`` (the setting
-  ``crm.retention.accounting_years`` is crm-102, shipped with its reader in the code PR).
+  ``crm.retention.accounting_years`` is crm-103, shipped with its reader in the code PR).
 - ``crm.accounting_delete_blockers``: the scopes booking_line, agency_supplier and tenant; the margin-role policies do
   not hide a bill from an assistant (definer); no tenant context raises.
 - ``crm.erase_subject``: a blocked trip is refused (CRM11, dry run too); a plain trip still erases; a booking line or a

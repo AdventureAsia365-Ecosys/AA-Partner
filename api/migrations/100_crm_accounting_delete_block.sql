@@ -83,7 +83,7 @@
 -- triggers to eight, two columns to crm.erasure_request; no '-- migrate:' directive). MIG-4: this migration-only PR,
 -- applied on Dev by Infra Migration Apply once every job table is idle, then the code PR (the readiness raise, the
 -- trash pre-check for lines and suppliers, the web; it also seeds the setting crm.retention.accounting_years with its
--- reader in crm-102, like crm-099). No new table (no DM-7.1 row), no personal data, no crm.erase_subject change
+-- reader in crm-103, like crm-099). No new table (no DM-7.1 row), no personal data, no crm.erase_subject change
 -- (crm-101 relaxes the client erase, CRM12).
 --
 -- Rollback (a NEW forward migration): the crm-010 text of crm.trip_delete_blockers; DROP TRIGGER
