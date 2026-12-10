@@ -1571,7 +1571,7 @@
    "app": "crm",
    "area": "retention",
    "label": "Accounting records: years the agency keeps its export",
-   "description": "How many years from the end of the fiscal year an agency is told to keep its accounting records (invoices with a number, payments, refunds, cancellation charges, commissions, supplier bills): the trip page, the line and supplier refusals, Settings > Data and privacy, the offboarding steps and the plan-ended page word the period with this value, and the offboarding receipt records it. The floor is the longest period of the Vietnamese accounting law (Accounting Law 88/2015 Art. 41(5)(b), 10 years); raise it only when an agency's law asks for longer. It never shortens how long the CRM keeps a record: a record leaves only with its agency. Read by app/lifecycle/offboarding.py.",
+   "description": "How many years from the end of the fiscal year an agency is told to keep its accounting records (invoices with a number, payments, refunds, cancellation charges, commissions, supplier bills): the trip page, the line and supplier refusals, Settings > Data and privacy, the offboarding steps and the plan-ended page word the period with this value, and the offboarding receipt records it. The floor is the longest period of the Vietnamese accounting law (Accounting Law 88/2015 Art. 41(5)(b), 10 years); raise it only when an agency's law asks for longer. It never shortens how long the CRM keeps a record: a record leaves only with its agency. Read by app/lifecycle/window.py.",
    "value_type": "int",
    "unit": "years",
    "min_value": 10,
