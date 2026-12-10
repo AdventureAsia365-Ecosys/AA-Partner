@@ -13,12 +13,13 @@
 // gateway's hosted page (the card never reaches this site); the gateway sends the client back to /c/p?payment=returned,
 // where the box says the payment is being confirmed and reads the page again once.
 import { useEffect, useRef, useState } from "react";
-import { Button, K, useHydrated } from "@/app/_kit";
+import { Button, K, useHydrated, formatMoney } from "@/app/_kit";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt } from "@/lib/i18n";
 import { PROPOSAL_API } from "@/lib/clientProposal";
-import { clientErrorKey, formatAmount, type ClientInvoice } from "@/lib/proposals";
+import { clientErrorKey, type ClientInvoice } from "@/lib/proposals";
 import { clientLineLabel } from "./ClientPaymentLines";
+import { moneyLang } from "@/lib/money";
 
 function when(value: string | null, locale: string): string {
   if (!value) return "";
@@ -123,12 +124,12 @@ export function ClientPayBox({
               {fmt(t("client.pay.line"), {
                 what: clientLineLabel(inv.kind, inv.seq, t),
                 number: inv.number,
-                amount: formatAmount(inv.total_amount, inv.currency, locale),
+                amount: formatMoney(inv.total_amount, inv.currency, moneyLang(locale)),
               })}
             </strong>
             {inv.due_on && (state === "open" || state === "terms") && (
               <span style={{ fontSize: 13, color: K.muted }}>
-                {fmt(t("client.pay.due"), { date: formatDate(inv.due_on, locale), amount: formatAmount(inv.balance_amount, inv.currency, locale) })}
+                {fmt(t("client.pay.due"), { date: formatDate(inv.due_on, locale), amount: formatMoney(inv.balance_amount, inv.currency, moneyLang(locale)) })}
               </span>
             )}
             <p data-testid="client-pay-state" style={{ margin: 0, fontSize: 13.5, color: state === "expired" ? K.danger : state === "paid" ? K.success : state === "terms" ? K.amber : K.body }}>

@@ -3,18 +3,18 @@
 // month, owner or sales partner, with revenue (invoices net of tax and refunds), costs, supplier commission, profit and
 // margin, and the CSV download of the same rows. Owner and agent only (the page reads it only for a role that sees
 // money, and the API refuses the assistant). The page passes the answer; a failed read shows nothing.
-import { K } from "@/app/_kit";
+import { K, formatMoney } from "@/app/_kit";
 import { ProfitExport } from "@/components/finance/ProfitExport";
 import { Panel } from "@/components/PageTitle";
 import { ReportTable } from "@/components/reports/ReportTable";
 import type { DateLocale } from "@/lib/dates";
 import { DIMENSIONS, type Dimension, type ProfitRow, type ProfitView } from "@/lib/finance";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
-import { formatMoney } from "@/lib/ledger";
 import { leadSourceLabel } from "@/lib/clients";
 import type { Member } from "@/lib/pipeline";
 import { memberLabel } from "@/lib/pipeline";
 import { reportQuery, type Period } from "@/lib/reports";
+import { moneyLang } from "@/lib/money";
 
 export function ProfitSection({
   view: v,
@@ -36,7 +36,7 @@ export function ProfitSection({
   exportAllowed?: boolean;
 }) {
   const tr = (key: string) => t(lang, key as MessageKey);
-  const money = (x: string) => formatMoney(x, v.base_currency, locale);
+  const money = (x: string) => formatMoney(x, v.base_currency, moneyLang(locale));
   const label = (r: ProfitRow): string => {
     if (r.key === "total") return tr("profit.total");
     if (["aa_tour", "ancillary", "none", "unknown", "unassigned"].includes(r.key)) return tr(`profit.key.${r.key}`);

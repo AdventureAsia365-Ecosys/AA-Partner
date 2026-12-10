@@ -14,11 +14,11 @@
 // the device first, whatever the server then answers, and a load still in flight at that moment never writes back.
 // AA-1070: the travel section (components/portal/PortalTravel.tsx: vouchers, rooming list, visa checklists).
 import { useEffect, useRef, useState } from "react";
-import { Button, K, LinkButton } from "@/app/_kit";
+import { Button, K, LinkButton, formatMoney } from "@/app/_kit";
 import type { PortalPersonHome, PortalPick } from "@/lib/clientPortal";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, type MessageKey } from "@/lib/i18n";
-import { clientErrorKey, formatAmount, stage3Body, STAGE3_FIELDS, type PortalHome, type Stage3Field } from "@/lib/proposals";
+import { clientErrorKey, stage3Body, STAGE3_FIELDS, type PortalHome, type Stage3Field } from "@/lib/proposals";
 import { clearOffline, readOffline, syncOffline, usable, type OfflineItinerary, type OfflineSource } from "@/lib/offlineItinerary";
 import { clearWorkerCaches, precacheShell, registerPortalWorker } from "@/lib/portalPwa";
 import { clientLineLabel } from "@/components/proposals/ClientPaymentLines";
@@ -26,6 +26,7 @@ import { InstallPrompt, OfflineView } from "./PortalOffline";
 import { DocumentsSection, FlightsSection, PartySection, PassportScanSection, TripSection } from "./PortalPerson";
 import { PortalTravel } from "./PortalTravel";
 import { SignEnvelope } from "./SignEnvelope";
+import { moneyLang } from "@/lib/money";
 
 type Home = PortalHome & PortalPersonHome;
 type Load =
@@ -489,7 +490,7 @@ export function PortalPage({
           <h2 style={{ margin: 0, fontSize: 16, color: K.ink }}>{t("client.paymentsTitle")}</h2>
           {home.payments.map((p) => (
             <p key={`${p.kind}-${p.seq ?? 1}`} data-testid="portal-payment" data-kind={p.kind} style={{ margin: 0, fontSize: 13.5, color: K.body }}>
-              {fmt(t(`client.scheduleRow.${p.status}`), { what: clientLineLabel(p.kind, p.seq, t), amount: formatAmount(p.amount, p.currency, locale), date: formatDate(p.due_on, locale) })}
+              {fmt(t(`client.scheduleRow.${p.status}`), { what: clientLineLabel(p.kind, p.seq, t), amount: formatMoney(p.amount, p.currency, moneyLang(locale)), date: formatDate(p.due_on, locale) })}
             </p>
           ))}
         </section>

@@ -60,11 +60,6 @@ export function fmtBillingMonth(month: string | null | undefined, lang: UiLang =
     .toLocaleDateString(lang === "vi" ? "vi-VN" : "en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
 }
 
-/** AA-760 — whole US dollars with a thousands separator ("$1,225"). The same in both languages: the price is in USD. */
-export function fmtUsd(n: number): string {
-  return n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
-}
-
 /** A count with the thousands separator of the UI language ("1,234" / "1.234"). */
 export function fmtCount(n: number, lang: UiLang = "en"): string {
   return n.toLocaleString(lang === "vi" ? "vi-VN" : "en-US");

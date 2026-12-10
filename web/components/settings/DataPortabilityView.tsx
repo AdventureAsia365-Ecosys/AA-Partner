@@ -6,7 +6,7 @@
 // extend, close with an outcome). Writes go through the BFF allow-list (lib/bff.ts); the API decides who may.
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, Field, Input, K, Select } from "@/app/_kit";
+import { Badge, Button, DateField, Field, Input, K, Select } from "@/app/_kit";
 import { FoldToggle } from "@/components/FoldToggle";
 import { Panel } from "@/components/PageTitle";
 import { type BffResult, bffDownload, bffSend } from "@/lib/bffClient";
@@ -252,18 +252,17 @@ function DataRequestsPanel({
           />
         </Field>
         <Field label={t(lang, "data.req.received")}>
-          <Input
-            type="date"
+          <DateField
             value={received}
             max={view.today}
-            onChange={(e) => {
-              setReceived(e.target.value);
-              setDue(addDays(e.target.value, view.default_due_days));
+            onChange={(v) => {
+              setReceived(v);
+              if (v) setDue(addDays(v, view.default_due_days));
             }}
           />
         </Field>
         <Field label={t(lang, "data.req.due")}>
-          <Input type="date" value={due} min={received} max={addDays(received, view.max_due_days)} onChange={(e) => setDue(e.target.value)} />
+          <DateField value={due} min={received} max={addDays(received, view.max_due_days)} onChange={setDue} />
         </Field>
         <Field label={t(lang, "data.req.client")}>
           <Input value={client} onChange={(e) => setClient(e.target.value)} style={{ minWidth: 280 }} autoComplete="off" />
@@ -337,7 +336,7 @@ function RequestItem({
               {t(lang, "data.req.checkErase")}
             </Button>
           )}
-          <Input type="date" size="sm" value={extendTo} min={r.due_on} max={r.max_due_on} onChange={(e) => setExtendTo(e.target.value)} aria-label={t(lang, "data.req.extend")} />
+          <DateField size="sm" value={extendTo} min={r.due_on} max={r.max_due_on} onChange={setExtendTo} aria-label={t(lang, "data.req.extend")} />
           <Button size="sm" variant="ghost" disabled={busy || extendTo <= r.due_on} onClick={async () => (await send("POST", `data/requests/${r.data_request_id}/extend`, { due_on: extendTo })) && onDone()}>
             {t(lang, "data.req.extend")}
           </Button>

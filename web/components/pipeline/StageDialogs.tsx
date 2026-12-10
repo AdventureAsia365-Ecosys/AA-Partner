@@ -15,7 +15,7 @@
 //
 // No personal data here: ids, counts and codes only.
 import { useEffect, useState } from "react";
-import { Button, Checkbox, Field, Input, K, Modal, Select } from "@/app/_kit";
+import { Button, Checkbox, Field, Input, K, Modal, Select, formatMoney } from "@/app/_kit";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, plural, type Lang, type MessageKey, t } from "@/lib/i18n";
@@ -36,8 +36,8 @@ import {
   type GateRefusal,
   type Stage,
 } from "@/lib/pipeline";
-import { formatAmount } from "@/lib/proposals";
 import { chargeBody, ownerOnlyText, paymentsErrorKey, type CancelCharge, type ChargeMode } from "@/lib/retailPayments";
+import { moneyLang } from "@/lib/money";
 
 export const field: React.CSSProperties = {
   font: "inherit",
@@ -386,7 +386,7 @@ export function CancelDialog({
                   <span style={{ overflowWrap: "anywhere" }}>{b.titles.join(", ")}</span>
                   <span style={{ display: "block", fontSize: 12, color: K.muted }} data-testid="cancel-aa-fee">
                     {b.fee
-                      ? plural(lang, "cancelTrip.aaFee", Number(b.fee.days_before_departure), { amount: formatAmount(b.fee.amount, b.fee.currency, locale), pct: percentText(b.fee.fee_pct, locale), days: b.fee.days_before_departure })
+                      ? plural(lang, "cancelTrip.aaFee", Number(b.fee.days_before_departure), { amount: formatMoney(b.fee.amount, b.fee.currency, moneyLang(locale)), pct: percentText(b.fee.fee_pct, locale), days: b.fee.days_before_departure })
                       : pending && b.failed_code
                         ? fmt(tr("cancelTrip.bookingFailed"), { reason: tr(aaCancelFailedKey(b.failed_code)) })
                         : pending
@@ -444,15 +444,15 @@ export function CancelDialog({
                     {p.invoice_number
                       ? fmt(tr("cancelTrip.refundFor"), {
                           invoice: p.invoice_number,
-                          amount: formatAmount(p.amount, p.currency, locale),
+                          amount: formatMoney(p.amount, p.currency, moneyLang(locale)),
                           date: formatDate(p.received_on, locale),
                         })
-                      : fmt(tr("cancelTrip.refundNoInvoice"), { amount: formatAmount(p.amount, p.currency, locale), date: formatDate(p.received_on, locale) })}
+                      : fmt(tr("cancelTrip.refundNoInvoice"), { amount: formatMoney(p.amount, p.currency, moneyLang(locale)), date: formatDate(p.received_on, locale) })}
                   </span>
                   {p.needs_invoice ? (
                     <span style={{ fontSize: 12, color: K.amber }}>{tr("cancelTrip.needsInvoice")}</span>
                   ) : (
-                    <Field label={fmt(tr("cancelTrip.refundAmount"), { currency: p.currency })} hint={fmt(tr("cancelTrip.refundMax"), { amount: formatAmount(p.refundable, p.currency, locale) })}>
+                    <Field label={fmt(tr("cancelTrip.refundAmount"), { currency: p.currency })} hint={fmt(tr("cancelTrip.refundMax"), { amount: formatMoney(p.refundable, p.currency, moneyLang(locale)) })}>
                       <Input
                         size="sm"
                         inputMode="decimal"
@@ -475,7 +475,7 @@ export function CancelDialog({
                   <div key={c.commission_id} style={{ display: "grid", gap: 2 }}>
                     <span style={{ overflowWrap: "anywhere" }}>
                       {c.supplier_name}: {c.title}
-                      {c.expected ? ` · ${formatAmount(c.expected.amount, c.expected.currency, locale)}` : ""}
+                      {c.expected ? ` · ${formatMoney(c.expected.amount, c.expected.currency, moneyLang(locale))}` : ""}
                     </span>
                     <Checkbox
                       label={tr("cancelTrip.keepCommission")}
@@ -489,7 +489,7 @@ export function CancelDialog({
           {!pending && (preview.partner_commissions ?? []).length > 0 && (
             <section data-testid="cancel-partner-commissions" style={{ display: "grid", gap: 4, fontSize: 13 }}>
               <span style={{ overflowWrap: "anywhere" }}>
-                {(preview.partner_commissions ?? []).map((c) => formatAmount(c.amount, c.currency, locale)).join(" · ")}
+                {(preview.partner_commissions ?? []).map((c) => formatMoney(c.amount, c.currency, moneyLang(locale))).join(" · ")}
               </span>
               <Checkbox label={tr("cancelTrip.keepPartnerCommission")} checked={keepPartner} onChange={(e) => setKeepPartner(e.target.checked)} />
             </section>
@@ -549,7 +549,7 @@ function CancelChargeBox({
   onRecheck: () => void;
 }) {
   const cur = charge.currency ?? "";
-  const money = (v: string | null | undefined) => formatAmount(v ?? "0", cur, locale);
+  const money = (v: string | null | undefined) => formatMoney(v ?? "0", cur, moneyLang(locale));
   return (
     <section data-testid="cancel-charge" data-decision={charge.decision} style={{ display: "grid", gap: 6, fontSize: 13 }}>
       <strong style={{ fontSize: 12.5 }}>{tr("cancelCharge.title")}</strong>

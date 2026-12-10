@@ -6,11 +6,11 @@
 // is the kit's marked tab, kept in view.
 import type { ColumnDef } from "@tanstack/react-table";
 import Link from "next/link";
-import { Badge, DataTable, K, Tabs } from "@/app/_kit";
+import { Badge, DataTable, K, Tabs, formatMoney } from "@/app/_kit";
 import { formatDate, formatInstant, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { claimNote, STATUS_TONE, type InvoiceStatus, type Receivable } from "@/lib/invoices";
-import { formatAmount } from "@/lib/proposals";
+import { moneyLang } from "@/lib/money";
 
 /** The filters of /payments: unpaid (issued, not paid: the default), draft, paid, void. */
 export const RECEIVABLE_FILTERS: readonly (InvoiceStatus | null)[] = [null, "draft", "paid", "void"];
@@ -69,7 +69,7 @@ export function ReceivablesTable({ invoices, lang, locale, timeZone }: { invoice
       header: tr("receivables.col.amount"),
       enableSorting: false,
       meta: { align: "right" },
-      cell: ({ row }) => formatAmount(row.original.balance_amount ?? row.original.total_amount, row.original.currency, locale),
+      cell: ({ row }) => formatMoney(row.original.balance_amount ?? row.original.total_amount, row.original.currency, moneyLang(locale)),
     },
     {
       id: "due",

@@ -40,7 +40,7 @@ function card(priceBlock: React.ReactNode) {
 describe("from price line", () => {
   it("reads From $X per person with the caveat", () => {
     const html = renderToStaticMarkup(createElement(FromPriceLine, { price: PRICE }));
-    expect(text(html)).toContain("From $235 per person");
+    expect(text(html)).toContain("From 235 USD per person");
     expect(text(html)).toContain(NOTE);
   });
 
@@ -56,7 +56,7 @@ describe("from price line", () => {
 describe("catalog card", () => {
   it("shows the from price in place of the price column", () => {
     const html = card(createElement(FromPriceLine, { price: PRICE, compact: true }));
-    expect(text(html)).toContain("From $235 per person");
+    expect(text(html)).toContain("From 235 USD per person");
     expect(text(html)).toContain(NOTE);
     expect(text(html)).not.toContain("On request");
   });
@@ -77,9 +77,9 @@ describe("detail drawer", () => {
   it("shows the from price and never the source price text", () => {
     const html = renderToStaticMarkup(createElement(TourDetail, { tour: tour(), status: null }));
     expect(html).toContain('data-testid="marketplace-drawer-price"');
-    expect(text(html)).toContain("From $235 per person");
+    expect(text(html)).toContain("From 235 USD per person");
     expect(text(html)).toContain(NOTE);
-    expect(text(html)).not.toContain("$999");
+    expect(text(html)).not.toContain("999");
   });
 
   it("shows Price on request without a from price (null, or an older CIS answer without the field)", () => {

@@ -7,13 +7,14 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import Link from "next/link";
-import { AiNotice, Badge, Button, Checkbox, Field, Input, K, useHydrated } from "@/app/_kit";
+import { AiNotice, Badge, Button, Checkbox, Field, Input, K, formatUsd, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import {
-  aiErrorKey, budgetError, meterTone, meterWidth, notOnPlan, planUpgradeHref, rateLimitLine, testModeNote, usd,
+  aiErrorKey, budgetError, meterTone, meterWidth, notOnPlan, planUpgradeHref, rateLimitLine, testModeNote,
   type AiSettings,
 } from "@/lib/ai";
 import { bffSend } from "@/lib/bffClient";
+import { moneyLang } from "@/lib/money";
 import type { DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { CRM_TERMS_AI_HREF } from "@/lib/legal";
@@ -32,7 +33,9 @@ export function AiSettingsView({ settings, lang, locale }: { settings: AiSetting
   const note = testModeNote(settings);
   const noPlan = notOnPlan(settings);
   // AA-1096 S280: the ceiling is AA's limit for this agency (platform setting or the agency's own), not a plan limit
-  const ceiling = usd(settings.budget_max_usd, locale);
+  // AA-1248: the plan budget in the kit money rule ("2.00 USD"; USD: the budget is AA's plan money).
+  const moneyIn = { lang: moneyLang(locale) };
+  const ceiling = formatUsd(settings.budget_max_usd, moneyIn);
   const rateLimit = rateLimitLine(settings.rate_limit_per_minute);
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
@@ -99,8 +102,8 @@ export function AiSettingsView({ settings, lang, locale }: { settings: AiSetting
           </div>
           <span style={{ fontSize: 13, color: K.ink }} data-testid="ai-meter-value">
             {fmt(tr("ai.meterValue"), {
-              spent: usd(settings.spent_usd_month, locale),
-              budget: usd(settings.ai_budget_usd, locale),
+              spent: formatUsd(settings.spent_usd_month, moneyIn),
+              budget: formatUsd(settings.ai_budget_usd, moneyIn),
               pct: settings.budget_used_pct,
             })}
           </span>

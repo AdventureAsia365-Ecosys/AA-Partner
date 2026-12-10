@@ -11,7 +11,6 @@ import {
   CLIENT_TOKEN,
   currentProposal,
   draftBody,
-  formatAmount,
   PAY_METHODS,
   proposalErrorKey,
   stage3Body,
@@ -50,13 +49,6 @@ describe("draft body", () => {
 });
 
 describe("display helpers", () => {
-  it("formats amounts in the reader's locale, VND without decimals", () => {
-    expect(formatAmount("1000.00", "USD", "en-AU")).toBe("1,000.00 USD");
-    expect(formatAmount("2540000.00", "VND", "en-AU")).toBe("2,540,000 VND");
-    expect(formatAmount(null, "USD", "en-AU")).toBe("—");
-    expect(formatAmount("x", "USD", "en-AU")).toBe("x USD");
-  });
-
   it("picks the version the tab shows", () => {
     const p = (status: Proposal["status"], version: number) => ({ status, version }) as Proposal;
     expect(currentProposal([p("draft", 3), p("accepted", 2)])?.version).toBe(2);

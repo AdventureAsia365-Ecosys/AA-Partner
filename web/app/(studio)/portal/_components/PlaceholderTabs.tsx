@@ -16,7 +16,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Check, Mail, ExternalLink, LogOut, FileText } from "lucide-react";
 import {
   Button, EmptyState as KitEmptyState, LoadError, Modal, PageHeader, SkeletonBar, SkeletonStyle, SITE_URL, SUPPORT_EMAIL, alpha, apiGet, K, sans,
-  useLang, useT, type Translator, type UiLang,
+  formatUsd, useLang, useT, type Translator, type UiLang,
 } from "@/app/_kit";
 import { Card, ProgressBar } from "@/app/_kit/local/studio/StudioCard";
 import { SectionSkeleton } from "./SectionSkeleton";
@@ -24,8 +24,8 @@ import { TourRetirementSettingsCard } from "./TourRetirementSettingsCard";
 import { BILLING_MESSAGES, SETTINGS_MESSAGES } from "./account.messages";
 import { fmtBillingMonth } from "@/lib/studio/format";
 import { usePortalShell, type ShellBilling } from "./PortalShellContext";
-import { fmtDay, fmtUsd, usageMeter, type Quota } from "@/lib/studio/account";
-import { billOf, currentPlanPrice, dueSoFar, fmtMoney, planPrice, type BillingPlanPrice } from "@/lib/studio/billingMoney";
+import { fmtDay, usageMeter, type Quota } from "@/lib/studio/account";
+import { billOf, currentPlanPrice, dueSoFar, billingAmount, planPrice, type BillingPlanPrice } from "@/lib/studio/billingMoney";
 import { comparePlansKey, noOverageKey, planFeeKey, QuoteCard } from "./QuoteCard";
 import { signedInText } from "@/lib/studio/crmIdentity";
 import { useCrmIdentity } from "@/lib/studio/useCrmIdentity";
@@ -174,7 +174,7 @@ export function BillingTab({ billing }: { billing: ShellBilling | null }) {
             <div style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: "0.14em", color: alpha(K.sideTitle, 50), marginBottom: 8 }}>{t("currentPlan")}</div>
             <div style={{ fontSize: 32, fontWeight: 600, color: K.onSolid, letterSpacing: "-0.02em" }}>{noPlan ? t("noPlan") : titleCase(plan || "—")}</div>
             <div style={{ fontSize: 14, color: alpha(K.sideTitle, 65), marginTop: 4 }}>
-              {noPlan ? t("setUpPlan") : price > 0 ? t(planFeeKey(bill), fmtMoney(price, current.currency)) : t("customPricing")}
+              {noPlan ? t("setUpPlan") : price > 0 ? t(planFeeKey(bill), billingAmount(price, current.currency)) : t("customPricing")}
             </div>
           </div>
           <Button variant="primary" onClick={() => setContactPlan(plans.find(p => p.plan_name !== plan && (planPrice(p).amount ?? Infinity) > price)?.plan_name ?? "enterprise")}>
@@ -203,7 +203,7 @@ export function BillingTab({ billing }: { billing: ShellBilling | null }) {
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 16 }}>
           {[
             ...api.periodStats(pct(apiUsed, apiTotal)),
-            { l: t("dueSoFar"), v: noPlan ? "—" : fmtMoney(due.amount, due.currency), sub: noPlan ? t("noPlan") : overage > 0 ? t(due.overageApart ? "plusOverage" : "includesOverage", fmtMoney(overage, "USD")) : t(noOverageKey(bill)) },
+            { l: t("dueSoFar"), v: noPlan ? "—" : billingAmount(due.amount, due.currency), sub: noPlan ? t("noPlan") : overage > 0 ? t(due.overageApart ? "plusOverage" : "includesOverage", billingAmount(overage, "USD")) : t(noOverageKey(bill)) },
           ].map(({ l, v, sub }) => (
             <div key={l} style={{ padding: "14px 16px", background: K.bg, borderRadius: 8, border: `1px solid ${K.line}` }}>
               <div style={{ fontSize: 10.5, textTransform: "uppercase", letterSpacing: "0.1em", color: K.muted, fontWeight: 600, marginBottom: 6 }}>{l}</div>
@@ -241,7 +241,7 @@ export function BillingTab({ billing }: { billing: ShellBilling | null }) {
                 <div key={p.plan_name} style={{ padding: 14, borderRadius: 10, border: `${active ? 2 : 1}px solid ${active ? K.accent : K.line}`, background: active ? K.accentTint : K.bg, display: "flex", flexDirection: "column" }}>
                   <div style={{ fontSize: 13, fontWeight: 700, color: active ? K.amber : K.ink, marginBottom: 4 }}>{titleCase(p.plan_name)}</div>
                   <div style={{ fontSize: 20, fontWeight: 600, color: K.ink, marginBottom: 10, fontVariantNumeric: "tabular-nums" }}>
-                    {planPrice(p).amount != null ? <>{fmtMoney(planPrice(p).amount, planPrice(p).currency)}<span style={{ fontSize: 11, color: K.muted, fontWeight: 400 }}>{t("perMo")}</span></> : t("custom")}
+                    {planPrice(p).amount != null ? <>{billingAmount(planPrice(p).amount, planPrice(p).currency)}<span style={{ fontSize: 11, color: K.muted, fontWeight: 400 }}>{t("perMo")}</span></> : t("custom")}
                   </div>
                   {[t("planRewrites", q(p.tours_quota_monthly)), t("planApi", q(p.api_calls_quota_monthly)), p.rate_limit_rpm ? t("rpm", num(p.rate_limit_rpm)) : t("customRate")].map(feat => (
                     <div key={feat} style={{ fontSize: 11.5, color: K.muted, marginBottom: 4, display: "flex", gap: 6, alignItems: "center" }}>
@@ -302,8 +302,8 @@ function UsageMeterCard({ quota, billing, loading, failed, onRetry, month }: {
           {m.state === "near" && <span>{t("meterNear", num(m.remaining ?? 0))}</span>}
           {m.state === "over" && (
             <span>
-              {t("meterOver", num(m.overTours), fmtUsd(m.overageUsd))}
-              {m.ratePerTour ? t("meterRate", fmtUsd(m.ratePerTour)) : ""}.
+              {t("meterOver", num(m.overTours), formatUsd(m.overageUsd))}
+              {m.ratePerTour ? t("meterRate", formatUsd(m.ratePerTour)) : ""}.
             </span>
           )}
         </div>

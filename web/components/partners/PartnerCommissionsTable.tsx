@@ -8,13 +8,13 @@ import type { ColumnDef } from "@tanstack/react-table";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, DataTable, Input, K, useHydrated, useToast } from "@/app/_kit";
+import { Badge, Button, DataTable, DateField, Input, K, useHydrated, useToast, formatMoney } from "@/app/_kit";
 import { useConfirm } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
 import { type DateLocale, formatDate } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { commissionActions, type PartnerCommission, partnerErrorKey, STATUS_TONE } from "@/lib/partners";
-import { formatAmount } from "@/lib/proposals";
+import { moneyLang } from "@/lib/money";
 
 const small: React.CSSProperties = { display: "block", fontSize: 12, color: K.muted, overflowWrap: "anywhere" };
 
@@ -33,7 +33,7 @@ function Actions({ c, lang, locale, partner }: { c: PartnerCommission; lang: Lan
 
   // AA-1218: approve, send back and cancel name the amount, the partner and the trip before they post.
   async function confirmed(action: "approve" | "unapprove" | "cancel", done: MessageKey) {
-    const vars = { amount: formatAmount(c.amount, c.currency, locale), partner: partner || "-", trip: c.trip_ref };
+    const vars = { amount: formatMoney(c.amount, c.currency, moneyLang(locale)), partner: partner || "-", trip: c.trip_ref };
     const ok = await confirm({
       title: fmt(tr(`partners.confirm.${action}Title`), vars),
       body: fmt(tr(`partners.confirm.${action}Body`), vars),
@@ -67,7 +67,7 @@ function Actions({ c, lang, locale, partner }: { c: PartnerCommission; lang: Lan
         <span style={{ display: "grid", gap: 6, minWidth: 0 }}>
           <label style={small}>
             {tr("partners.payDate")}
-            <Input size="sm" type="date" value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
+            <DateField size="sm" value={paidOn} onChange={setPaidOn} />
           </label>
           <label style={small}>
             {tr("partners.payRef")}
@@ -130,7 +130,7 @@ export function PartnerCommissionsTable({
   locale: DateLocale;
 }) {
   const tr = (key: string) => t(lang, key as MessageKey);
-  const money = (amount: string | null | undefined, currency: string) => formatAmount(amount, currency, locale);
+  const money = (amount: string | null | undefined, currency: string) => formatMoney(amount, currency, moneyLang(locale));
   const columns: ColumnDef<PartnerCommission, unknown>[] = [
     {
       id: "trip",

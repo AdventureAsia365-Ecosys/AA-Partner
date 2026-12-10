@@ -16,7 +16,7 @@
 // Every call goes to /crm/public/v1/proposal on this origin with the host-only link cookie (same-origin credentials);
 // every hold answer carries the fresh page (a sold-out option has already fallen back to the included one, card E).
 import { useState } from "react";
-import { K, Button } from "@/app/_kit";
+import { K, Button, formatMoney } from "@/app/_kit";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, langOf, type MessageKey } from "@/lib/i18n";
 import { priceLines } from "@/lib/retailPricing";
@@ -39,10 +39,11 @@ import {
   type ClientOption,
 } from "@/lib/clientProposal";
 import { hasInclusions, lineText, type ClientInclusions } from "@/lib/inclusions";
-import { clientErrorKey, formatAmount } from "@/lib/proposals";
+import { clientErrorKey } from "@/lib/proposals";
 import { ClientPayBox } from "./ClientPayBox";
 import { ClientPlanLines, ClientPolicy, ClientScheduleRows } from "./ClientPaymentLines";
 import { TermsReaccept } from "./TermsReaccept";
+import { moneyLang } from "@/lib/money";
 
 const input: React.CSSProperties = {
   font: "inherit",
@@ -195,7 +196,7 @@ export function ClientAgencyServicesBox({ data, agency, cur, locale, lang, t }: 
           <div key={i} style={{ display: "contents" }}>
             <dt style={{ color: K.body, overflowWrap: "anywhere" }}>{item.title}</dt>
             <dd style={{ margin: 0, color: K.ink, textAlign: "right" }}>
-              {item.amount ? formatAmount(item.amount, cur, locale) : t("client.agencyServices.inPrice")}
+              {item.amount ? formatMoney(item.amount, cur, moneyLang(locale)) : t("client.agencyServices.inPrice")}
             </dd>
           </div>
         ))}
@@ -305,7 +306,7 @@ export function ClientBuilderProposal({ initial, dict, locale }: { initial: Clie
             {page.notice.more > 0 && <li>{fmt(t("client.notice.more"), { n: page.notice.more })}</li>}
           </ul>
           <span style={{ fontSize: 13, color: K.body }}>
-            {fmt(t("client.notice.total"), { from: formatAmount(page.notice.total_from, cur, locale), to: formatAmount(page.notice.total_to, cur, locale) })}
+            {fmt(t("client.notice.total"), { from: formatMoney(page.notice.total_from, cur, moneyLang(locale)), to: formatMoney(page.notice.total_to, cur, moneyLang(locale)) })}
           </span>
           {page.notice.picks_carried > 0 && <span style={{ fontSize: 13, color: K.muted }}>{fmt(t("client.notice.carried"), { n: page.notice.picks_carried })}</span>}
         </section>
@@ -390,17 +391,17 @@ export function ClientBuilderProposal({ initial, dict, locale }: { initial: Clie
           // AA-1066: the agency's discount: the total before it and the amount off.
           <>
             <dt style={{ color: K.muted }}>{t("client.pricing.subtotal")}</dt>
-            <dd data-testid="client-subtotal" style={{ margin: 0, color: K.body }}>{formatAmount(page.totals.subtotal, cur, locale)}</dd>
+            <dd data-testid="client-subtotal" style={{ margin: 0, color: K.body }}>{formatMoney(page.totals.subtotal, cur, moneyLang(locale))}</dd>
             <dt style={{ color: K.muted }}>{fmt(t("client.pricing.discount"), { pct: Number(page.totals.discount_pct) })}</dt>
-            <dd data-testid="client-discount" style={{ margin: 0, color: K.body }}>−{formatAmount(page.totals.discount, cur, locale)}</dd>
+            <dd data-testid="client-discount" style={{ margin: 0, color: K.body }}>−{formatMoney(page.totals.discount, cur, moneyLang(locale))}</dd>
           </>
         )}
         <dt style={{ color: K.muted }}>{t("client.total")}</dt>
-        <dd data-testid="client-total" style={{ margin: 0, color: K.ink, fontWeight: 600 }}>{formatAmount(page.total_amount, cur, locale)}</dd>
+        <dd data-testid="client-total" style={{ margin: 0, color: K.ink, fontWeight: 600 }}>{formatMoney(page.total_amount, cur, moneyLang(locale))}</dd>
         {Number(page.totals.pay_on_arrival_total) > 0 && (
           <>
             <dt style={{ color: K.muted }}>{t("client.onArrival")}</dt>
-            <dd style={{ margin: 0, color: K.body }}>{fmt(t("client.onArrivalNote"), { amount: formatAmount(page.totals.pay_on_arrival_total, cur, locale) })}</dd>
+            <dd style={{ margin: 0, color: K.body }}>{fmt(t("client.onArrivalNote"), { amount: formatMoney(page.totals.pay_on_arrival_total, cur, moneyLang(locale)) })}</dd>
           </>
         )}
         {page.totals.schedule && page.totals.schedule.length > 0 && !accepted ? (
@@ -409,12 +410,12 @@ export function ClientBuilderProposal({ initial, dict, locale }: { initial: Clie
         ) : (
           <>
             <dt style={{ color: K.muted }}>{t("client.deposit")}</dt>
-            <dd style={{ margin: 0, color: K.ink }}>{formatAmount(page.deposit_amount, cur, locale)}</dd>
+            <dd style={{ margin: 0, color: K.ink }}>{formatMoney(page.deposit_amount, cur, moneyLang(locale))}</dd>
             {page.balance_due_on && Number(page.balance_amount) > 0 && (
               <>
                 <dt style={{ color: K.muted }}>{t("client.balance")}</dt>
                 <dd style={{ margin: 0, color: K.ink }}>
-                  {fmt(t("client.balanceDue"), { amount: formatAmount(page.balance_amount, cur, locale), date: formatDate(page.balance_due_on, locale) })}
+                  {fmt(t("client.balanceDue"), { amount: formatMoney(page.balance_amount, cur, moneyLang(locale)), date: formatDate(page.balance_due_on, locale) })}
                 </dd>
               </>
             )}

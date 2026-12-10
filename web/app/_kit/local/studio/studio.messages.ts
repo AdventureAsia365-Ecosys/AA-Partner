@@ -72,7 +72,6 @@ export const STUDIO_MESSAGES = defineMessages(
 
     // top bar
     openMenu: "Open menu",
-    searchAria: "Search tours, content and pages",
     searchPill: "Search tours, content, pages…",
     search: "Search",
     themeLight: "Light",
@@ -81,6 +80,8 @@ export const STUDIO_MESSAGES = defineMessages(
     themeTitle: (cur: string, next: string) => `Theme: ${cur} — click for ${next}`,
     themeAria: (cur: string, next: string) => `Theme: ${cur}. Switch to ${next}`,
     accountMenu: "Account menu",
+    // AA-1230 (label in name): the button shows the agency name, so its name starts with it.
+    accountMenuFor: (name: string) => `${name}, account menu`,
     account: "Account",
     plan: (tier: string) => `${tier} plan`,
     signOut: "Sign out",
@@ -163,7 +164,7 @@ export const STUDIO_MESSAGES = defineMessages(
     sidebarAria: "Điều hướng cổng đối tác",
     brandName: "Adventure Asia",
     brandProduct: "Cổng đối tác",
-    brandHomeAria: "Cổng đối tác Adventure Asia — về trang Tổng quan",
+    brandHomeAria: "Adventure Asia Cổng đối tác — về trang Tổng quan",
     brandHomeTitle: "Adventure Asia — Tổng quan",
     collapse: "Thu gọn",
     expandSidebar: "Mở rộng thanh bên",
@@ -182,7 +183,6 @@ export const STUDIO_MESSAGES = defineMessages(
     appContent: "Content studio",
 
     openMenu: "Mở menu",
-    searchAria: "Tìm tour, nội dung và trang",
     searchPill: "Tìm tour, nội dung, trang…",
     search: "Tìm kiếm",
     themeLight: "Sáng",
@@ -191,6 +191,7 @@ export const STUDIO_MESSAGES = defineMessages(
     themeTitle: (cur: string, next: string) => `Giao diện: ${cur} — bấm để chuyển sang ${next}`,
     themeAria: (cur: string, next: string) => `Giao diện: ${cur}. Chuyển sang ${next}`,
     accountMenu: "Menu tài khoản",
+    accountMenuFor: (name: string) => `${name}, menu tài khoản`,
     account: "Tài khoản",
     plan: (tier: string) => `Gói ${tier}`,
     signOut: "Đăng xuất",

@@ -5,14 +5,15 @@
 // (it moved outside the CRM, from the agency's own account). Used on the trip's Invoices card and on A-10 Payments.
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, Field, Input, K, Select, useHydrated } from "@/app/_kit";
+import { Badge, Button, Field, Input, K, Select, useHydrated, formatMoney } from "@/app/_kit";
 import { DateInput } from "@/components/DateInput";
 import { useConfirm } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { invoiceErrorKey, REFUND_TONE, refundStep, thresholdLimit, type RefundRequest } from "@/lib/invoices";
-import { formatAmount, PAY_METHODS } from "@/lib/proposals";
+import { PAY_METHODS } from "@/lib/proposals";
+import { moneyLang } from "@/lib/money";
 
 export function RefundActions({
   refund,
@@ -38,7 +39,7 @@ export function RefundActions({
   const [executing, setExecuting] = useState(false);
   const [method, setMethod] = useState("bank_transfer");
   const { confirm, dialog } = useConfirm();
-  const amount = formatAmount(refund.amount, refund.currency, locale);
+  const amount = formatMoney(refund.amount, refund.currency, moneyLang(locale));
 
   // AA-1218: a refund decision names the amount and waits for a confirm; a rejection needs its reason (it becomes the
   // decision note the requester reads).
@@ -65,7 +66,7 @@ export function RefundActions({
       onMessage(
         "danger",
         res.detail === "above_threshold" && limit
-          ? fmt(tr("invoice.error.above_threshold_limit"), { limit: formatAmount(limit.amount, limit.currency, locale) })
+          ? fmt(tr("invoice.error.above_threshold_limit"), { limit: formatMoney(limit.amount, limit.currency, moneyLang(locale)) })
           : tr(invoiceErrorKey(res.detail)),
       );
       return;
@@ -78,7 +79,7 @@ export function RefundActions({
   return (
     <div data-testid="refund-request" data-status={refund.status} style={{ display: "grid", gap: 6, fontSize: 13 }}>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-        <span>{fmt(tr("refund.amount"), { amount: formatAmount(refund.amount, refund.currency, locale) })}</span>
+        <span>{fmt(tr("refund.amount"), { amount: formatMoney(refund.amount, refund.currency, moneyLang(locale)) })}</span>
         <Badge tone={REFUND_TONE[refund.status]}>{tr(`refund.status.${refund.status}`)}</Badge>
         <span style={{ color: K.muted, overflowWrap: "anywhere" }}>{refund.reason}</span>
         {refund.executed_at && <span style={{ color: K.muted }}>{formatDate(refund.executed_at.slice(0, 10), locale)}</span>}

@@ -5,7 +5,7 @@
 // outstanding payments, team activity and the spec's success metrics; every section downloads as CSV. Every number
 // comes from the API, computed from the agency's own rows only (RLS); the assistant never receives money.
 // AA-1068 (crm-31): the profit cube (components/finance/ProfitSection.tsx, ?dimension=) for owner / agent.
-import { Badge, EmptyState, ErrorState, K } from "@/app/_kit";
+import { Badge, EmptyState, ErrorState, K, formatMoney } from "@/app/_kit";
 import { LoadErrorRefresh } from "@/components/LoadErrorRefresh";
 import { ReadSection } from "@/components/ReadSection";
 import { Panel, PageTitle } from "@/components/PageTitle";
@@ -19,7 +19,6 @@ import { crmContext } from "@/lib/crmContext";
 import { formatDate } from "@/lib/dates";
 import { canSeeMoney, isDimension, type ProfitView } from "@/lib/finance";
 import { fmt, plural, t, type Lang, type MessageKey } from "@/lib/i18n";
-import { formatMoney } from "@/lib/ledger";
 import { memberLabel, type Member } from "@/lib/pipeline";
 import {
   PERIODS,
@@ -35,6 +34,7 @@ import {
   type ReportView,
 } from "@/lib/reports";
 import { serverContext } from "@/lib/serverContext";
+import { moneyLang } from "@/lib/money";
 
 export const dynamic = "force-dynamic";
 
@@ -67,7 +67,7 @@ export default async function ReportsPage({
   const members = people.ok ? people.data.members.filter((m) => m.status === "active") : [];
   const label = memberLabeler(people.ok, members, lang);
   const currency = r.period.base_currency;
-  const money = (v: string | null | undefined, cur: string = currency) => formatMoney(v, cur, locale);
+  const money = (v: string | null | undefined, cur: string = currency) => formatMoney(v, cur, moneyLang(locale));
   const n = (v: number | null | undefined) => countText(v, locale);
   const pct = (v: number | null | undefined) => pctText(v, locale);
   const empty =

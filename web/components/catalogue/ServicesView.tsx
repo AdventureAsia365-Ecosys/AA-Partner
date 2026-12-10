@@ -8,13 +8,14 @@
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Badge, Button, Checkbox, DataTable, Field, Input, K, Select, useHydrated, useToast } from "@/app/_kit";
+import { Badge, Button, Checkbox, DataTable, Field, Input, K, Select, useHydrated, useToast, formatMoney } from "@/app/_kit";
 import { DateInput } from "@/components/DateInput";
 import { bffSend } from "@/lib/bffClient";
 import { catalogueErrorKey, tiersInput, unitInput, type Category, type QtyBasis, type Service } from "@/lib/catalogue";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
-import { formatMoney, seesMargin } from "@/lib/ledger";
+import { seesMargin } from "@/lib/ledger";
+import { moneyLang } from "@/lib/money";
 
 interface SupplierOption {
   agency_supplier_id: string;
@@ -227,7 +228,7 @@ export function ServicesView({
         );
       },
     },
-    { id: "price", header: tr("services.col.price"), accessorFn: (s) => Number(s.unit_sell), cell: ({ row }) => formatMoney(row.original.unit_sell, row.original.currency, locale) },
+    { id: "price", header: tr("services.col.price"), accessorFn: (s) => Number(s.unit_sell), cell: ({ row }) => formatMoney(row.original.unit_sell, row.original.currency, moneyLang(locale)) },
     ...(margin
       ? [
           {
@@ -236,7 +237,7 @@ export function ServicesView({
             enableSorting: false,
             cell: ({ row }) => (
               <span style={{ display: "grid", gap: 2 }}>
-                <span>{row.original.unit_net ? formatMoney(row.original.unit_net, row.original.currency, locale) : "—"}</span>
+                <span>{row.original.unit_net ? formatMoney(row.original.unit_net, row.original.currency, moneyLang(locale)) : "—"}</span>
                 {row.original.tier_count > 0 && <span style={{ color: K.muted, fontSize: 12 }}>{fmt(tr("services.tiers.count"), { n: row.original.tier_count })}</span>}
               </span>
             ),

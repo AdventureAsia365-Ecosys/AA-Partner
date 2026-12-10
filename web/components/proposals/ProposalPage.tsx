@@ -11,14 +11,15 @@
 // issued invoices, the agency's bank details while the window is open, "I have paid").
 import { useEffect, useState } from "react";
 import { ClientPolicy, ClientScheduleRows } from "@/components/proposals/ClientPaymentLines";
-import { K, Button } from "@/app/_kit";
+import { K, Button, formatMoney } from "@/app/_kit";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, type MessageKey } from "@/lib/i18n";
 import { isBuilderPage, PROPOSAL_API, type AnyClientPage } from "@/lib/clientProposal";
-import { clientErrorKey, formatAmount, type PublicProposal } from "@/lib/proposals";
+import { clientErrorKey, type PublicProposal } from "@/lib/proposals";
 import { ClientBuilderProposal } from "./ClientBuilderProposal";
 import { ClientPayBox } from "./ClientPayBox";
 import { TermsReaccept } from "./TermsReaccept";
+import { moneyLang } from "@/lib/money";
 
 type Load = { state: "loading" } | { state: "ready"; page: AnyClientPage } | { state: "failed"; status: number };
 
@@ -107,14 +108,14 @@ export function ProposalPage({ dict, locale }: { dict: Partial<Record<MessageKey
       <p style={{ margin: 0, fontSize: 14, color: K.body, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{page.body}</p>
       <dl data-testid="client-amounts" style={{ margin: 0, display: "grid", gridTemplateColumns: "auto 1fr", gap: "6px 12px", fontSize: 14 }}>
         <dt style={{ color: K.muted }}>{t("client.total")}</dt>
-        <dd style={{ margin: 0, color: K.ink, fontWeight: 600 }}>{formatAmount(page.total_amount, page.currency, locale)}</dd>
+        <dd style={{ margin: 0, color: K.ink, fontWeight: 600 }}>{formatMoney(page.total_amount, page.currency, moneyLang(locale))}</dd>
         <dt style={{ color: K.muted }}>{t("client.deposit")}</dt>
-        <dd style={{ margin: 0, color: K.ink }}>{formatAmount(page.deposit_amount, page.currency, locale)}</dd>
+        <dd style={{ margin: 0, color: K.ink }}>{formatMoney(page.deposit_amount, page.currency, moneyLang(locale))}</dd>
         {page.balance_due_on && (
           <>
             <dt style={{ color: K.muted }}>{t("client.balance")}</dt>
             <dd style={{ margin: 0, color: K.ink }}>
-              {fmt(t("client.balanceDue"), { amount: formatAmount(page.balance_amount, page.currency, locale), date: formatDate(page.balance_due_on, locale) })}
+              {fmt(t("client.balanceDue"), { amount: formatMoney(page.balance_amount, page.currency, moneyLang(locale)), date: formatDate(page.balance_due_on, locale) })}
             </dd>
           </>
         )}

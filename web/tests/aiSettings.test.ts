@@ -3,7 +3,7 @@
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { aiErrorKey, budgetError, meterTone, meterWidth, notOnPlan, testModeNote, usd, type AiSettings } from "@/lib/ai";
+import { aiErrorKey, budgetError, meterTone, meterWidth, notOnPlan, testModeNote, type AiSettings } from "@/lib/ai";
 import { matchBff } from "@/lib/bff";
 import { MESSAGES } from "@/lib/i18n";
 
@@ -45,7 +45,6 @@ describe("AI settings helpers", () => {
     for (const key of ["ai.error.budget_format", "ai.error.budget_above_plan", "ai.error.generic", "ai.alert.75", "ai.alert.90", "ai.alert.100"]) {
       expect(MESSAGES.en[key as keyof typeof MESSAGES.en]).toBeTruthy();
     }
-    expect(usd("1.5", "en-AU")).toContain("1.50");
   });
 
   it("says nothing is charged only when the API says no billable step runs", () => {

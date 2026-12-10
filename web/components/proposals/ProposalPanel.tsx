@@ -14,7 +14,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, K, useHydrated } from "@/app/_kit";
+import { Badge, Button, K, useHydrated, formatMoney } from "@/app/_kit";
 import { DateInput } from "@/components/DateInput";
 import { Panel } from "@/components/PageTitle";
 import { useTripClosed, useTripUpdating } from "@/components/pipeline/TripClosed";
@@ -29,7 +29,6 @@ import {
   clientUrl,
   currentProposal,
   draftBody,
-  formatAmount,
   PAY_METHODS,
   proposalErrorKey,
   termsChoiceLabel,
@@ -44,6 +43,7 @@ import {
 import { lineLabel, liveTone } from "@/lib/retailPayments";
 import { canRenderText } from "@/lib/textProposal";
 import { useDisplayZone } from "@/components/useDisplayZone";
+import { moneyLang } from "@/lib/money";
 
 const field: React.CSSProperties = {
   font: "inherit",
@@ -266,8 +266,8 @@ export function ProposalPanel({
             <p style={{ margin: 0, fontSize: 13, color: K.body, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{current.body}</p>
             <p style={{ margin: 0, fontSize: 13, color: K.ink }} data-testid="proposal-amounts">
               {fmt(tr("proposal.amounts"), {
-                total: formatAmount(current.total_amount, current.currency, locale),
-                deposit: formatAmount(current.deposit_amount, current.currency, locale),
+                total: formatMoney(current.total_amount, current.currency, moneyLang(locale)),
+                deposit: formatMoney(current.deposit_amount, current.currency, moneyLang(locale)),
               })}
               {current.balance_due_on && ` · ${fmt(tr("proposal.balanceDue"), { date: formatDate(current.balance_due_on, locale) })}`}
             </p>
@@ -334,7 +334,7 @@ export function ProposalPanel({
               <div key={p.proposal_id} data-testid="builder-version" data-status={p.status} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 13 }}>
                 <strong>{fmt(tr("proposal.version"), { n: p.version })}</strong>
                 <Badge tone={STATUS_TONE[p.status]}>{tr(`builder.status.${p.status}`)}</Badge>
-                <span style={{ color: K.muted }}>{formatAmount(p.total_amount, p.currency, locale)}</span>
+                <span style={{ color: K.muted }}>{formatMoney(p.total_amount, p.currency, moneyLang(locale))}</span>
                 {!closed && (
                   <Link href={`/pipeline/${view.trip_id}/proposal/${p.proposal_id}`} style={{ color: K.accent }} data-testid="builder-open">
                     {tr("builder.open")}
@@ -441,7 +441,7 @@ export function ProposalPanel({
               <div key={row.schedule_id} data-testid="schedule-row" data-kind={row.kind} data-status={row.status} style={{ display: "grid", gap: 6, padding: "8px 0", borderTop: `1px solid ${K.line}` }}>
                 <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 13 }}>
                   <strong>{lineLabel({ kind: row.kind, seq: row.seq ?? 1 }, tr)}</strong>
-                  <span>{formatAmount(row.amount, row.currency, locale)}</span>
+                  <span>{formatMoney(row.amount, row.currency, moneyLang(locale))}</span>
                   <span style={{ color: K.muted }}>{fmt(tr("proposal.dueOn"), { date: formatDate(row.due_on, locale) })}</span>
                   {/* The cancel run voids an unpaid row: no "Due" until the server view says what it did. AA-1067: a
                       due row shows its live status (part paid, overdue) from the payments on it. */}
@@ -455,7 +455,7 @@ export function ProposalPanel({
                     <Badge tone={ROW_TONE[row.status]}>{tr(`proposal.row.${row.status}`)}</Badge>
                   )}
                   {row.status === "due" && row.live_status === "partial" && row.paid_amount && row.open_amount && (
-                    <span style={{ color: K.muted }}>{fmt(tr("schedule.paidOf"), { paid: formatAmount(row.paid_amount, row.currency, locale), open: formatAmount(row.open_amount, row.currency, locale) })}</span>
+                    <span style={{ color: K.muted }}>{fmt(tr("schedule.paidOf"), { paid: formatMoney(row.paid_amount, row.currency, moneyLang(locale)), open: formatMoney(row.open_amount, row.currency, moneyLang(locale)) })}</span>
                   )}
                   {row.status === "due" && row.live_status === "overdue" && Boolean(row.days_overdue) && (
                     <span style={{ color: K.danger }}>{fmt(tr("schedule.daysOverdue"), { n: row.days_overdue ?? 0 })}</span>

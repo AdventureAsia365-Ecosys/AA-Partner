@@ -156,13 +156,14 @@ describe("the list", () => {
 });
 
 describe("filter tabs", () => {
-  it("marks the active filter and moves to the next one's URL", async () => {
+  // AA-1237: the kit link tabs (Tabs variant="links"): each filter is a link to its own URL, the active one current.
+  it("marks the active filter and links each one to its URL", async () => {
     const c = await mount(createElement(CommissionFilters, { active: "received", lang: "en" }));
-    const selected = c.querySelector('[role=tab][aria-selected="true"]')!;
-    expect(selected.textContent).toBe("Received");
-    expect(c.querySelectorAll("[role=tab]").length).toBe(6);
-    await act(async () => [...c.querySelectorAll<HTMLButtonElement>("[role=tab]")].find((b) => b.textContent === "Overdue")!.click());
-    expect(push).toHaveBeenCalledWith("/commissions?status=overdue");
+    const current = c.querySelector('nav[data-testid=commissions-filters] a[aria-current="page"]')!;
+    expect(current.textContent).toBe("Received");
+    const links = [...c.querySelectorAll<HTMLAnchorElement>("nav[data-testid=commissions-filters] a")];
+    expect(links.length).toBe(6);
+    expect(links.find((a) => a.textContent === "Overdue")!.getAttribute("href")).toBe("/commissions?status=overdue");
   });
 });
 

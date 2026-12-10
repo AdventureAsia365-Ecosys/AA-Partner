@@ -7,10 +7,9 @@
 // off-screen, not focusable) catches bots; the page's random submission id makes a double click one booking. An agency
 // without Book now, or a tour it cannot sell online, shows only "Ask <agency>" (the agency's inquiry form).
 import { useEffect, useMemo, useState } from "react";
-import { Button, Checkbox, Field, Input, K, Select, Textarea, useHydrated } from "@/app/_kit";
+import { Button, Checkbox, Field, Input, K, Select, Textarea, useHydrated, formatMoney } from "@/app/_kit";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt } from "@/lib/i18n";
-import { formatAmount } from "@/lib/proposals";
 import {
   BOOK_API,
   MAX_ADULTS,
@@ -23,6 +22,7 @@ import {
   type BookingPrice,
   type BookingWidget,
 } from "@/lib/bookNow";
+import { moneyLang } from "@/lib/money";
 
 type Dict = Record<string, string>;
 type Load = { state: "loading" } | { state: "ready"; w: BookingWidget } | { state: "none"; agency: string | null };
@@ -263,11 +263,11 @@ export function BookNowWidget({
       {price && (
         <div data-testid="book-now-price" role="status" style={{ display: "grid", gap: 4, padding: 12, borderRadius: 10, background: K.bg }}>
           <strong style={{ fontSize: 17, color: K.ink }}>
-            {fmt(t("book.price.total"), { amount: formatAmount(price.total, price.currency, locale) })}
+            {fmt(t("book.price.total"), { amount: formatMoney(price.total, price.currency, moneyLang(locale)) })}
           </strong>
           {price.lines.map((l) => (
             <span key={l.pax_type} style={{ fontSize: 13, color: K.body }}>
-              {fmt(t(`book.price.line.${l.pax_type}`), { n: l.qty, amount: formatAmount(l.unit, price.currency, locale) })}
+              {fmt(t(`book.price.line.${l.pax_type}`), { n: l.qty, amount: formatMoney(l.unit, price.currency, moneyLang(locale)) })}
             </span>
           ))}
           {price.availability === "on_request" && <span style={{ fontSize: 12.5, color: K.muted }}>{t("book.price.onRequest")}</span>}

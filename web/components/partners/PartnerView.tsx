@@ -6,12 +6,12 @@
 // status) and the totals per currency; never a traveller's name or contact. The browser talks to /crm/public/v1/partner
 // on this origin with the cookies; the page never holds the token or the session.
 import { useCallback, useEffect, useState } from "react";
-import { Badge, Button, DataTable, Field, Input, K, KpiTile } from "@/app/_kit";
+import { Badge, Button, DataTable, Field, Input, K, KpiTile, formatMoney } from "@/app/_kit";
 import type { ColumnDef } from "@tanstack/react-table";
 import { type DateLocale, formatDate } from "@/lib/dates";
 import { fmt, type Lang } from "@/lib/i18n";
 import { PARTNER_API, type PartnerView as View, partnerPageErrorKey, STATUS_TONE } from "@/lib/partners";
-import { formatAmount } from "@/lib/proposals";
+import { moneyLang } from "@/lib/money";
 
 type Dict = Record<string, string>;
 type Trip = NonNullable<View["trips"]>[number];
@@ -106,7 +106,7 @@ export function PartnerView({ dict, locale }: { dict: Dict; lang: Lang; locale: 
       </p>
     );
   }
-  const money = (amount: string | null | undefined, currency: string) => formatAmount(amount, currency, locale);
+  const money = (amount: string | null | undefined, currency: string) => formatMoney(amount, currency, moneyLang(locale));
   if (!view.signed_in) {
     return (
       <div data-testid="partner-sign-in" style={{ display: "grid", gap: 12 }}>

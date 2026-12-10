@@ -475,15 +475,6 @@ export function clientErrorKey(code: string): string {
   return PUBLIC_CODES.has(code) ? `client.error.${code}` : "client.error.other";
 }
 
-/** "1,000.00 USD" in the reader's locale; VND without decimals. */
-export function formatAmount(amount: string | null | undefined, currency: string, locale: string): string {
-  if (amount == null) return "—";
-  const n = Number(amount);
-  if (!Number.isFinite(n)) return `${amount} ${currency}`;
-  const digits = currency === "VND" ? 0 : 2;
-  return `${n.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits })} ${currency}`;
-}
-
 /** A plain decimal amount from form text ("1,200.5" -> "1200.5"), or null when it is not one (> 0, 2 decimals). */
 export function amountOf(text: string): string | null {
   const clean = text.replace(/[,\s]/g, "");

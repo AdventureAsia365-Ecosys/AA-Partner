@@ -4,7 +4,9 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { enabledCurrencies } from "@/lib/currencies";
-import { formatMoney, moneyBody } from "@/lib/ledger";
+import { formatMoney } from "@/app/_kit/core/format";
+import { moneyBody } from "@/lib/ledger";
+import { moneyLang } from "@/lib/money";
 
 const WEB = fileURLToPath(new URL("..", import.meta.url));
 
@@ -22,9 +24,9 @@ describe("AA-1219 enabled currencies", () => {
   });
 
   it("formats with the currency's own minor units (kit), not a hand list", () => {
-    expect(formatMoney("2540000.00", "VND", "en-AU")).toBe("2,540,000 VND");
-    expect(formatMoney("12.5", "USD", "en-AU")).toBe("12.50 USD");
-    expect(formatMoney("1000", "JPY", "en-AU")).toBe("1,000 JPY");
+    expect(formatMoney("2540000.00", "VND", moneyLang("en-AU"))).toBe("2,540,000 VND");
+    expect(formatMoney("12.5", "USD", moneyLang("en-AU"))).toBe("12.50 USD");
+    expect(formatMoney("1000", "JPY", moneyLang("en-AU"))).toBe("1,000 JPY");
   });
 
   it("a line's sell price takes its own (enabled) currency; cost and commission keep the supplier currency", () => {

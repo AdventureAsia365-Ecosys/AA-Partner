@@ -70,7 +70,8 @@ export function BellMenu({ dict }: { dict: Record<MessageKey, string> }) {
     <div ref={anchorRef} data-testid="crm-bell" data-unseen={unseen} style={{ position: "relative" }}>
       <IconButton
         title={dict["bell.title"]}
-        label={unseen ? `${dict["bell.title"]} (${unseen})` : dict["bell.title"]}
+        // AA-1230 (label in name): the name starts with the badge's visible count ("55 unread notifications").
+        label={unseen ? fmt(dict["bell.unseen"], { n: unseen > 99 ? "99+" : unseen }) : dict["bell.title"]}
         aria-expanded={open}
         onClick={toggle}
         style={{ position: "relative" }}

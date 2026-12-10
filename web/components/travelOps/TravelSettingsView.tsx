@@ -3,8 +3,9 @@
 // the trip (default 6; the trip party badge, the pipeline filter and the Booked workflow event read it) and the agency's
 // own visa guidance per country and visa type (processing days, fee, the documents a traveller collects, the official
 // page). The agency keeps the guidance: Adventure Asia gives no visa advice. Every role reads; the owner edits.
+// AA-1242: the country is the kit CountrySelect (ISO 3166-1 alpha-2 values, names in the UI language), not a typed code.
 import { useState } from "react";
-import { Badge, Button, CurrencySelect, Field, Input, K, Select, Textarea, useHydrated } from "@/app/_kit";
+import { Badge, Button, CountrySelect, CurrencySelect, Field, Input, K, Select, Textarea, isCountryCode, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import { useConfirm } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
@@ -150,8 +151,9 @@ export function TravelSettingsView({
         </ul>
         {isOwner && (
           <div data-testid="visa-template-form" style={{ display: "grid", gap: 8, marginTop: 12, gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))" }}>
-            <Field label={tr("travel.settings.country")} hint={tr("travel.settings.countryHint")}>
-              <Input size="sm" maxLength={2} value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} />
+            <Field label={tr("travel.settings.country")}>
+              <CountrySelect size="sm" value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })}
+                data-testid="visa-template-country" />
             </Field>
             <Field label={tr("travel.settings.visaType")}>
               <Select
@@ -178,7 +180,7 @@ export function TravelSettingsView({
               <Textarea rows={3} value={form.documents} onChange={(e) => setForm({ ...form, documents: e.target.value })} />
             </Field>
             <div>
-              <Button size="sm" variant="primary" disabled={disabled || form.country.trim().length !== 2} onClick={() => void addTemplate()}>
+              <Button size="sm" variant="primary" disabled={disabled || !isCountryCode(form.country)} onClick={() => void addTemplate()}>
                 {tr("travel.settings.addTemplate")}
               </Button>
             </div>

@@ -4,7 +4,6 @@
 // commission_expected, margin_base); the API's margin serializer removes cost / commission / margin for the assistant,
 // and lines carry no `money` block at all for her, so a missing key always means "not shown", never "zero".
 
-import { minorUnits } from "@/app/_kit/core/format";
 import type { AaBlock } from "@/lib/aa";
 import { canBundle } from "@/lib/agencyItems";
 import type { SupplierThread } from "@/lib/catalogue";
@@ -157,22 +156,12 @@ export function seesMargin(role: string): boolean {
   return role === "owner" || role === "agent";
 }
 
-/** "2,540,000 VND" in the page's locale; amounts come as decimal strings and are never re-computed here. */
 /** The refund approval limit as typed: a decimal 0 to 10,000,000 with at most 2 decimals (the crm-008 column CHECK);
  * "" or anything else → null. Spaces and thousands separators are ignored. */
 export function thresholdInput(value: string): string | null {
   const v = value.replace(/[\s,]/g, "");
   if (!/^\d{1,8}(\.\d{1,2})?$/.test(v) || Number(v) > 10_000_000) return null;
   return v;
-}
-
-export function formatMoney(value: string | null | undefined, currency: string, locale: string): string {
-  if (value === null || value === undefined || value === "") return "—";
-  const n = Number(value);
-  if (!Number.isFinite(n)) return `${value} ${currency}`;
-  // AA-1219: the currency's own minor units from the kit (Intl), not a hand list (VND/JPY/KRW/IDR/LAK/MMK 0, USD 2)
-  const digits = minorUnits((currency || "").toUpperCase());
-  return `${n.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits })} ${currency}`;
 }
 
 /** The frozen rate as people read it: "1 VND = 0.00004 USD", or null while the line is planning. */

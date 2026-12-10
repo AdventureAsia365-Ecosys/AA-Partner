@@ -10,13 +10,14 @@
 // AA-1355 (contract 1.20, root ADR 0024 7c / 12): then "AA holds this price until <time>" (the version's hold runs
 // until then at the new price; releasing it before is free), in the agency timezone.
 import { useEffect, useState } from "react";
-import { K } from "@/app/_kit";
+import { K, formatMoney } from "@/app/_kit";
 import { aaHeldUntil } from "@/lib/aa";
 import { bffSend } from "@/lib/bffClient";
 import { formatInstant, type DateLocale } from "@/lib/dates";
 import { fmt } from "@/lib/i18n";
-import { formatAmount, type Proposal } from "@/lib/proposals";
+import { type Proposal } from "@/lib/proposals";
 import { useDisplayZone } from "@/components/useDisplayZone";
+import { moneyLang } from "@/lib/money";
 
 export type FinalView = {
   status: Proposal["hold_final_status"];
@@ -50,9 +51,9 @@ export function amounts(
   const currency = view.currency ?? fallback;
   const sign = view.b2b_change.startsWith("-") || Number(view.b2b_change) === 0 ? "" : "+";
   return {
-    change: `${sign}${formatAmount(view.b2b_change, currency, locale)}`,
-    first: formatAmount(view.b2b_provisional_total, currency, locale),
-    price: formatAmount(view.b2b_total, currency, locale),
+    change: `${sign}${formatMoney(view.b2b_change, currency, moneyLang(locale))}`,
+    first: formatMoney(view.b2b_provisional_total, currency, moneyLang(locale)),
+    price: formatMoney(view.b2b_total, currency, moneyLang(locale)),
   };
 }
 

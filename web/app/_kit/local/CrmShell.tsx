@@ -276,7 +276,9 @@ function SearchBox({ dict, onOpen }: { dict: Dict; onOpen: (() => void) | null }
   }
   return (
     <>
-      <ListButton data-crm="search" testId="crm-search-open" onClick={onOpen} aria-label={dict["search.aria"]} style={{ ...style, fontWeight: 400 }}>
+      {/* AA-1230 (WCAG 2.5.3 label in name): no aria-label, so the name is the visible text ("Search clients, trips,
+          bookings Ctrl K"); a separate label hid it from speech control. */}
+      <ListButton data-crm="search" testId="crm-search-open" onClick={onOpen} style={{ ...style, fontWeight: 400 }}>
         <Search size={15} aria-hidden />
         <span style={{ flex: 1, textAlign: "left" }}>{dict["shell.search"]}</span>
         <kbd style={{ fontSize: 11, color: K.muted, border: `1px solid ${K.line}`, borderRadius: 6, padding: "1px 6px" }}>Ctrl K</kbd>

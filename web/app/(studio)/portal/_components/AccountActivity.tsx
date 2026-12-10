@@ -10,7 +10,8 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import {
-  Badge, Button, type ColumnDef, DataTable, PageHeader, Section, apiGet, downloadCsv, type Tone, K, sans, useFormat, useLang, useT,
+  Badge, Button, type ColumnDef, DataTable, DateField, PageHeader, Section, apiGet, downloadCsv, type Tone, K, sans, useFormat, useLang,
+  useT,
 } from "@/app/_kit";
 import { ACTIVITY_MESSAGES } from "./account.messages";
 import {
@@ -172,15 +173,15 @@ export default function AccountActivity() {
               </select>
               <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: K.muted }}>
                 {t("from")}
-                <input type="date" aria-label={t("fromDate")} value={filters.since}
+                <DateField size="sm" aria-label={t("fromDate")} value={filters.since}
                   min={ACTIVITY_DATE_MIN} max={filters.until || ACTIVITY_DATE_MAX}
-                  style={control} onChange={(e) => setFilter({ since: e.target.value })} />
+                  onChange={(v) => setFilter({ since: v })} />
               </label>
               <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: K.muted }}>
                 {t("to")}
-                <input type="date" aria-label={t("toDate")} value={filters.until}
+                <DateField size="sm" aria-label={t("toDate")} value={filters.until}
                   min={filters.since || ACTIVITY_DATE_MIN} max={ACTIVITY_DATE_MAX}
-                  style={control} onChange={(e) => setFilter({ until: e.target.value })} />
+                  onChange={(v) => setFilter({ until: v })} />
               </label>
               {filtered && (
                 <Button size="sm" variant="ghost" onClick={() => { setFilters(NO_FILTERS); setPageIndex(0); }}>

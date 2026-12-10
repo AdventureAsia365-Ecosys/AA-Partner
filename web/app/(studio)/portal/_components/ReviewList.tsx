@@ -29,6 +29,7 @@ import {
   type Translator, type UiLang,
 } from "@/app/_kit";
 import { REVIEW_LIST_MESSAGES } from "./publish.messages";
+import { DateField } from "@/app/_kit";
 
 type ListT = Translator<typeof REVIEW_LIST_MESSAGES.en>;
 import { ReviewDrawer } from "./ReviewDrawer";
@@ -493,9 +494,9 @@ function ReviewListInner() {
                 <option value="published">{t("publishedDate")}</option>
               </select>
               <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "nowrap", minWidth: 0, ...(isPhone ? { flex: "1 1 100%" } : {}) }}>
-                <input type="date" value={filters.from} max={filters.to || undefined} onChange={(e) => changeFilters({ from: e.target.value })} style={{ ...dateInput, ...(isPhone ? { flex: "1 1 0" } : {}) }} aria-label={t("from")} />
+                <DateField size="sm" value={filters.from} max={filters.to || undefined} onChange={(v) => changeFilters({ from: v })} wrapperStyle={isPhone ? { flex: "1 1 0" } : undefined} aria-label={t("from")} />
                 <span style={{ color: K.muted, fontSize: 12, flexShrink: 0 }}>{t("to")}</span>
-                <input type="date" value={filters.to} min={filters.from || undefined} onChange={(e) => changeFilters({ to: e.target.value })} style={{ ...dateInput, ...(isPhone ? { flex: "1 1 0" } : {}) }} aria-label={t("toAria")} />
+                <DateField size="sm" value={filters.to} min={filters.from || undefined} onChange={(v) => changeFilters({ to: v })} wrapperStyle={isPhone ? { flex: "1 1 0" } : undefined} aria-label={t("toAria")} />
               </div>
             </div>
             {filtered && (
@@ -672,7 +673,6 @@ const selectStyle: React.CSSProperties = {
   boxSizing: "border-box",
 };
 
-const dateInput: React.CSSProperties = { ...selectStyle, cursor: "text", minWidth: 0 };
 
 
 

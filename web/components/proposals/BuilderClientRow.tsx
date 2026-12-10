@@ -8,12 +8,13 @@
 // what the version was (no send, re-issue, client choices or AA hold "until": the cancel released it). AA-1359: when AA
 // priced the version's hold again from its suppliers' confirmed nets (applied at once), the row says so (BuilderAaFinal).
 import { useState } from "react";
-import { Button, K } from "@/app/_kit";
+import { Button, K, formatMoney } from "@/app/_kit";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, formatInstant, type DateLocale } from "@/lib/dates";
 import { fmt } from "@/lib/i18n";
-import { formatAmount, type Proposal } from "@/lib/proposals";
+import { type Proposal } from "@/lib/proposals";
 import { BuilderAaFinal } from "./BuilderAaFinal";
+import { moneyLang } from "@/lib/money";
 
 type Choice = { day_no: number | null; block: string; default: string | null; chosen: string | null; sell_delta: string | null; choose_later: boolean };
 type Activity = { choices: Choice[]; totals?: { published: string; current: string; currency: string } };
@@ -116,7 +117,7 @@ export function BuilderClientRow({
       )}
       <BuilderAaFinal p={p} closed={closed} tr={tr} locale={locale} timeZone={timeZone} />
       {p.status === "accepted" && p.accepted_total_amount && (
-        <span data-testid="builder-accepted-total">{fmt(tr("builder.acceptedTotal"), { amount: formatAmount(p.accepted_total_amount, p.currency, locale) })}</span>
+        <span data-testid="builder-accepted-total">{fmt(tr("builder.acceptedTotal"), { amount: formatMoney(p.accepted_total_amount, p.currency, moneyLang(locale)) })}</span>
       )}
       {activity && (
         <ul data-testid="builder-choices" style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 2 }}>
@@ -130,7 +131,7 @@ export function BuilderClientRow({
                     block: c.block,
                     chosen: c.chosen ?? "",
                     default: c.default ?? "",
-                    delta: c.sell_delta ? formatAmount(c.sell_delta, p.currency, locale) : "",
+                    delta: c.sell_delta ? formatMoney(c.sell_delta, p.currency, moneyLang(locale)) : "",
                   })}
             </li>
           ))}

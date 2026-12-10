@@ -39,20 +39,20 @@ describe("quoteView", () => {
     const v = quoteView(usd)!;
     expect(v.currency).toBe("USD");
     expect(v.rows.map((r) => [r.name, r.amount])).toEqual([
-      ["Content studio Growth", "$349"],
-      ["Partner CRM Team", "$112"],
-      ["Trip planner", "$0"],
+      ["Content studio Growth", "349 USD"],
+      ["Partner CRM Team", "112 USD"],
+      ["Trip planner", "0 USD"],
     ]);
     expect(v.rows[0].notes).toEqual([]);
     expect(v.rows[1].notes).toEqual([
       { kind: "quantity", n: 3 },
-      { kind: "extraSeats", n: 1, price: "$25" },
+      { kind: "extraSeats", n: 1, price: "25 USD" },
     ]);
     expect(v.rows[2].notes).toEqual([{ kind: "trial" }]);
-    expect(v.subtotal).toBe("$461");
-    expect(v.discount).toEqual({ kind: "combo", pct: 10, amount: "$46.10" });
-    expect(v.total).toBe("$414.90");
-    expect(v.annual).toEqual({ months: 10, total: "$4,149" });
+    expect(v.subtotal).toBe("461 USD");
+    expect(v.discount).toEqual({ kind: "combo", pct: 10, amount: "46.10 USD" });
+    expect(v.total).toBe("414.90 USD");
+    expect(v.annual).toEqual({ months: 10, total: "4,149 USD" });
     expect(v.pilotFree).toBe(false);
   });
 
@@ -69,9 +69,9 @@ describe("quoteView", () => {
         annual_total: "0",
       },
     })!;
-    expect(plain(v.rows[0].amount)).toBe("1.490.000 ₫");
+    expect(plain(v.rows[0].amount)).toBe("1.490.000 VND");
     expect(v.rows[0].notes).toEqual([{ kind: "agreed" }, { kind: "yearly" }]);
-    expect(plain(v.subtotal)).toBe("1.490.000 ₫");
+    expect(plain(v.subtotal)).toBe("1.490.000 VND");
     expect(v.discount).toBeNull();
     expect(v.pilotFree).toBe(true);
     expect(v.annual).toBeNull();
@@ -90,14 +90,14 @@ describe("the bill on the page", () => {
     expect(html).toContain('data-testid="billing-quote"');
     expect(html).toContain("Your monthly bill");
     expect(html).toContain("Partner CRM Team");
-    expect(html).toContain("× 3 · 1 extra seat at $25");
+    expect(html).toContain("× 3 · 1 extra seat at 25 USD");
     expect(html).toContain("free trial");
     expect(html).toContain("Subtotal");
     expect(html).toContain("Combo discount (10%)");
-    expect(html).toContain("− $46.10");
+    expect(html).toContain("− 46.10 USD");
     expect(html).toContain("Monthly total");
-    expect(html).toContain("$414.90");
-    expect(html).toContain("Paid yearly: $4,149 (10 months)");
+    expect(html).toContain("414.90 USD");
+    expect(html).toContain("Paid yearly: 4,149 USD (10 months)");
     expect(html.match(/data-testid="quote-line"/g)).toHaveLength(3);
   });
 

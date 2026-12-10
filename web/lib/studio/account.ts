@@ -86,10 +86,6 @@ export function fmtMonth(ym: string | null | undefined, lang: Lang = "en"): stri
   return d.toLocaleDateString(lang === "vi" ? "vi-VN" : "en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
 }
 
-export function fmtUsd(n: number): string {
-  return `$${n.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
-}
-
 // ── Activity ────────────────────────────────────────────────────────────────────────────────────
 
 export type ActivityActor = "you" | "adventure_asia" | "system";
