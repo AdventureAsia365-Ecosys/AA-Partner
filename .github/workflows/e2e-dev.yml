@@ -39,11 +39,24 @@ name: E2E Dev
 # a run is red, comments on it while it stays red and closes it on the next green run. Who looks at it: the engineer on
 # duty (tech lead) that day; triage = test drift (the spec follows the intended product) or product bug (fix + unit
 # test), one line per failure in the PR. 0 USD: Actions minutes of a public repo.
+# AA-1299 (S309 decision D11): the job `ux-measure` walks the agency journeys of e2e/ux/ (config
+# e2e/playwright.ux.config.ts) after the suite, in the same run (so the owner's authenticator sign-ins never overlap):
+# CRM Home → Pipeline → a trip as the E2E owner, studio home → My Content → Publish (stops before any Publish) as the
+# e2e studio user (the portal smoke's repository secrets E2EPORTALEMAIL / E2EPORTALPASSWORD / E2EPORTALTOTP; without
+# them that journey skips). Each journey runs twice; clicks, typed fields and the time of each step go to
+# e2e/results/ux-measure/*.json ("ux-measure.v1") + *.md, the job summary and the artifact `ux-measure-partner-<run id>`
+# (90 days): the input of the root per-release table (AA-Ecosys tools/ux/ux_report.py, docs/guides/ux-measurement.md).
+# Nothing is gated on the numbers; a journey that cannot reach its end or that sends a write is red (not part of the
+# e2e-dev-red issue, which follows the suite). Dispatch with `ux_only` to run only the measurement.
 on:
   workflow_dispatch:
     inputs:
       invite:
         description: "AA-939: also run the timed invite -> active test (one-off; reset the invitee account first)"
+        type: boolean
+        default: false
+      ux_only:
+        description: "AA-1299: run only the UX measurement (job ux-measure), not the suite"
         type: boolean
         default: false
   schedule:
@@ -68,7 +81,7 @@ jobs:
     runs-on: ubuntu-24.04
     # workflow_run: only after a deploy of main that succeeded (a failed deploy left the old build: nothing new to test).
     if: >-
-      github.ref == 'refs/heads/main' &&
+      github.ref == 'refs/heads/main' && !inputs.ux_only &&
       (github.event_name != 'workflow_run' ||
        (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main'))
     permissions:
@@ -163,6 +176,75 @@ jobs:
           path: e2e/results/*.png
           if-no-files-found: warn
           retention-days: 14
+
+  # AA-1299: the UX measurement (see the header). After the suite (its own sign-ins), or alone on a ux_only dispatch.
+  ux-measure:
+    name: UX measurement (Playwright, Dev)
+    needs: slice1
+    # Pinned (S252): Playwright does not support Chromium on ubuntu 26.04 yet.
+    runs-on: ubuntu-24.04
+    if: >-
+      always() && github.ref == 'refs/heads/main' &&
+      (needs.slice1.result == 'success' || needs.slice1.result == 'failure' ||
+       (github.event_name == 'workflow_dispatch' && inputs.ux_only))
+    permissions:
+      contents: read
+      actions: read # the wait for a Dev deploy still rolling (gh run list)
+    environment: e2e
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: e2e
+    env:
+      E2ECRM: "1"
+      E2ECRMPARTNER: ${{ vars.E2ECRMPARTNER }}
+      E2ECRMEMAIL: ${{ vars.E2ECRMEMAIL }}
+      E2EUXSTUDIO: ${{ vars.CRM_WEB_BASE_URL || 'https://portal.lumiguides.it.com' }}
+      UX_RUNS: "2"
+      UX_RELEASE: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          package-manager-cache: false
+      # As the suite: exact versions, no lockfile, no install scripts; the sign-in secrets reach the Walk step only.
+      - name: Install Playwright
+        run: npm install --no-audit --no-fund --ignore-scripts
+      - name: Install the browser
+        run: npx playwright install --with-deps chromium
+      - name: Wait for Dev deploys to finish
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 -B .github/scripts/dev_deploys.py wait --attempts 40 --interval 30
+      - name: Walk and measure the journeys
+        env:
+          E2ECRMPASSWORD: ${{ secrets.E2ECRMPASSWORD }}
+          E2ECRMTOTP: ${{ secrets.E2ECRMTOTP }}
+          E2EPORTALEMAIL: ${{ secrets.E2EPORTALEMAIL }}
+          E2EPORTALPASSWORD: ${{ secrets.E2EPORTALPASSWORD }}
+          E2EPORTALTOTP: ${{ secrets.E2EPORTALTOTP }}
+        run: npx playwright test -c playwright.ux.config.ts
+      - name: Job summary
+        if: ${{ !cancelled() }}
+        run: |
+          shopt -s nullglob
+          for f in results/ux-measure/*.md; do cat "$f" >> "$GITHUB_STEP_SUMMARY"; echo >> "$GITHUB_STEP_SUMMARY"; done
+      # The JSON and markdown only: never a report, a trace or a screenshot.
+      - name: Upload the measurement
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ux-measure-partner-${{ github.run_id }}
+          path: |
+            e2e/results/ux-measure/*.json
+            e2e/results/ux-measure/*.md
+          if-no-files-found: warn
+          retention-days: 90
 
   # AA-1196: one issue while the suite is red (opened, then commented), closed by the next green run. Its own job with
   # issues: write only (the test job keeps id-token for the mailbox role and nothing else). A skipped test job (a failed
