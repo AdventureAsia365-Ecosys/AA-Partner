@@ -42,9 +42,10 @@ accounting vouchers for years from the end of the fiscal year; the erase deletes
 (``crm.accounting_delete_blockers('tenant')``: a numbered invoice, a payment, an executed refund, a cancellation charge,
 a commission, a supplier bill), the export cannot be waived (409 ``accounting_export_required``, request and accept)
 and the erase waits until the owner downloaded an export that holds every record (409
-``accounting_export_not_downloaded``, or ``accounting_export_stale`` when ``crm.accounting_changed_since`` the export's
-``export_built_at``: the agency works on during the cool-off and may issue an invoice after the export was built; the
-confirmation and the erase job both check). The period is the CRM setting ``crm.retention.accounting_years``
+``accounting_export_not_downloaded``, or ``accounting_export_stale`` when ``crm.accounting_digest()`` differs from the
+``export_accounting_digest`` the export job took before it read the tables: the agency works on during the cool-off
+and may issue an invoice after the export was built; the confirmation and the erase job both check; a digest, not a
+timestamp, so a write of a transaction older than the export is seen too). The period is the CRM setting ``crm.retention.accounting_years``
 (:func:`accounting_years`, never a literal). The receipt records it under ``accounting`` (the record kinds, the export's
 SHA-256, build and download times, ``notice`` = ``keep_accounting_export`` and ``years``) and the web shows the owner,
 in writing, how long the export is theirs to keep (``accounting_records`` and ``accounting_retention_years`` in
@@ -115,7 +116,7 @@ CANCEL_SQL = "UPDATE crm.erasure_request SET status = 'cancelled' WHERE request_
 EXPORT_DONE_SQL = """
 UPDATE crm.erasure_request
    SET status = 'export_ready', export_object_key = $2, export_sha256 = $3, failure_class = NULL,
-       export_expires_at = now() + make_interval(days => $4), export_built_at = now()
+       export_expires_at = now() + make_interval(days => $4), export_built_at = now(), export_accounting_digest = $5
  WHERE request_id = $1 AND status = 'requested'
 """
 FAILURE_SQL = "UPDATE crm.erasure_request SET failure_class = $2 WHERE request_id = $1"
@@ -142,8 +143,9 @@ RETRY_SQL = "UPDATE crm.erasure_request SET status = 'erasing', failure_class = 
 HOLD_SQL = "SELECT crm.legal_hold_blocks('tenant', NULL)"
 # AA-1398 (crm-100): the agency's accounting records (codes: has_money, has_commission, has_supplier_bill).
 ACCOUNTING_SQL = "SELECT crm.accounting_delete_blockers('tenant', $1)"
-# AA-1398 (crm-100): an accounting record written after the export was built (the export no longer holds it).
-ACCOUNTING_CHANGED_SQL = "SELECT crm.accounting_changed_since($1)"
+# AA-1398 (crm-100): the agency's accounting records as one digest; the export job takes it before it reads the
+# tables, the confirmation and the erase compare (a different digest: the export no longer holds every record).
+ACCOUNTING_DIGEST_SQL = "SELECT crm.accounting_digest()"
 ACCOUNTING_NOTICE = "keep_accounting_export"  # worded by the web (EN / VI) with the years the receipt records
 
 
@@ -222,16 +224,21 @@ async def accounting_records(ctx: TenantContext | LifecycleContext) -> list[str]
 async def accounting_export_refusal(ctx: TenantContext | LifecycleContext, row: Any) -> tuple[str, list[str]] | None:
     """AA-1398: why the erase may not delete the agency's accounting records yet, or None. The owner must hold every
     record: an export downloaded (a waived one included: records may have been written after the request), and built
-    after the last accounting record (``export_built_at``; NULL = built before crm-100: stale)."""
+    against the records as they are now (``export_accounting_digest``; NULL = built before crm-100: stale)."""
     codes = await accounting_records(ctx)
     if not codes:
         return None
     if _get(row, "export_downloaded_at") is None:
         return "accounting_export_not_downloaded", codes
-    built = _get(row, "export_built_at")
-    if built is None or await ctx.conn.fetchval(ACCOUNTING_CHANGED_SQL, built):
+    if not await export_is_current(ctx, _get(row, "export_accounting_digest")):
         return "accounting_export_stale", codes
     return None
+
+
+async def export_is_current(ctx: TenantContext | LifecycleContext, digest: str | None) -> bool:
+    """AA-1398: the export taken against ``digest`` still holds every accounting record (no record written, changed or
+    deleted since). None (built before crm-100, or never built) is not current."""
+    return digest is not None and digest == await ctx.conn.fetchval(ACCOUNTING_DIGEST_SQL)
 
 
 REFUSAL_TEXT = {
@@ -534,11 +541,16 @@ async def _export(
             await ctx.conn.execute(FAILURE_SQL, request_id, "export_not_configured")
             return {"request_id": str(request_id), "status": "export_not_configured"}
         vault = Vault(keys, ctx)
+        # AA-1398: the digest first, then the tables: a record committed in between is in the export but not in the
+        # digest (a false "stale", the safe side); one committed after the table read changes the digest.
+        digest = await ctx.conn.fetchval(ACCOUNTING_DIGEST_SQL)
         content = await build_export(ctx, vault)
         sealed = await vault.encrypt("erasure_request", "export", request_id, content, purpose="export")
         key = export_key(tenant_id, request_id)
         await store.put(key, sealed)
-        await ctx.conn.execute(EXPORT_DONE_SQL, request_id, key, hashlib.sha256(sealed).hexdigest(), EXPORT_FILE_DAYS)
+        await ctx.conn.execute(
+            EXPORT_DONE_SQL, request_id, key, hashlib.sha256(sealed).hexdigest(), EXPORT_FILE_DAYS, digest
+        )
         ctx.audit("export_create", "allowed", "erasure_request", str(request_id), reason="offboarding")
     log.info("offboarding_export tenant_id=%s request_id=%s bytes=%d", tenant_id, request_id, len(sealed))
     return {"request_id": str(request_id), "status": "export_ready"}

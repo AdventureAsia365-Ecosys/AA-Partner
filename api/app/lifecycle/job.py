@@ -13,10 +13,14 @@ ahead: the deploy gate and the DB Migrate idle check count a queued row as busy)
    membership inbox rows received more than 90 days ago (crm-018, DM-7; AA-978 follow-up).
 3. **Trash** past ``purge_after``: relationships, tasks, notes, documents, trips, then clients, each through
    ``crm.erase_subject`` in its own savepoint (a hold, a delete block or a client still on a live trip keeps that one
-   item and is counted). AA-1398 (crm-100): a trip, booking line or agency supplier that carries an accounting record
-   (``crm.accounting_delete_blockers``: a numbered invoice, a payment, an executed refund, a charge, a commission, a
-   supplier bill) is never erased: it is kept and counted ``trash_kept_accounting_record``, DRY RUN included (the
-   database refuses it too: CRM11 for a trip, CRM58 for the cascade of a line or a supplier).
+   item and is counted). AA-1398 (crm-100, crm-101): a trip, booking line or agency supplier that carries an accounting
+   record (``crm.accounting_delete_blockers``: a numbered invoice, a payment, an executed refund, a charge, a
+   commission, a supplier bill) or a document that is an accounting voucher (``crm.document_is_accounting_voucher``)
+   is never erased. Such an item can only be in the trash if it was trashed before crm-100 / crm-101 (the trash
+   refuses it since): the run moves it back out of the trash (``deleted_at`` cleared, a ``restore`` event with reason
+   ``accounting_record``) and counts ``trash_restored_accounting_record``, so it is visible again instead of sitting in
+   a trash it can neither leave nor be restored from (the restore window passed). A DRY RUN only counts it. The
+   database refuses its erase too (CRM11 for a trip, CRM58 for the cascade of a line or a supplier).
 4. **Auto-archive**: a client with no trip activity for ``auto_archive_months`` and no open trip is archived with
    reason ``auto_inactive``; the owner then decides on Settings > Data and privacy whether to delete it.
 5. One ``crm.lifecycle_run`` row and one ``lifecycle_run`` audit event per agency (counts only).
@@ -85,9 +89,21 @@ BATCH = 500
 OPEN_STAGES = ("inquiry", "qualifying", "proposal", "booked", "pre_departure", "travelling")
 # AA-944: planning lines before their trips; suppliers last (a purge refuses one that any line still names).
 TRASH_ORDER = ("relation", "task", "note", "document", "booking_line", "trip", "traveler", "agency_supplier")
-# AA-1398 (crm-100): the trash kinds whose erase can reach an accounting record (asked before each erase).
+# AA-1398 (crm-100): the trash kinds whose erase can reach an accounting record (asked before each erase); crm-101: a
+# document that is an accounting voucher.
 ACCOUNTING_KINDS = ("trip", "booking_line", "agency_supplier")
 ACCOUNTING_SQL = "SELECT crm.accounting_delete_blockers($1, $2)"
+VOUCHER_SQL = "SELECT crm.document_is_accounting_voucher($1)"
+RESTORE_SQL = {
+    kind: f"UPDATE crm.{table} SET deleted_at = NULL, deleted_by = NULL, purge_after = NULL "  # noqa: S608
+    f"WHERE {key} = $1"
+    for kind, (table, key) in {
+        "trip": ("trip", "trip_id"),
+        "booking_line": ("booking_line", "booking_line_id"),
+        "agency_supplier": ("agency_supplier", "agency_supplier_id"),
+        "document": ("document", "document_id"),
+    }.items()
+}
 TRASH_TABLE = {
     "relation": ("traveler_relation", "relation_id"),
     "task": ("task", "task_id"),
@@ -158,6 +174,16 @@ SELECT dry_run, counts::text AS counts FROM crm.lifecycle_run
 STOPS_LISTED = 500  # technical-constant: bound of the stopped agency id list in one job result (payload guard: 1000)
 
 
+async def _accounting_record(ctx: LifecycleContext, kind: str, object_id: Any) -> bool:
+    """AA-1398: the item's erase would take an accounting record (a trip, line or supplier) or it is an accounting
+    voucher (a document)."""
+    if kind in ACCOUNTING_KINDS:
+        return bool(await ctx.conn.fetchval(ACCOUNTING_SQL, kind, object_id))
+    if kind == "document":
+        return bool(await ctx.conn.fetchval(VOUCHER_SQL, object_id))
+    return False
+
+
 async def _steps(
     ctx: LifecycleContext,
     *,
@@ -189,8 +215,12 @@ async def _steps(
             if kind == "traveler" and vault is None:
                 counts["trash_kept_no_keys"] += 1
                 continue
-            if kind in ACCOUNTING_KINDS and await ctx.conn.fetchval(ACCOUNTING_SQL, kind, r["id"]):
-                counts["trash_kept_accounting_record"] += 1  # never purged (Accounting Law Art. 41(5))
+            if await _accounting_record(ctx, kind, r["id"]):
+                # Never purged (Accounting Law Art. 41(5)); trashed before the rule existed: back out of the trash.
+                if not dry_run:
+                    await ctx.conn.execute(RESTORE_SQL[kind], r["id"])
+                    ctx.audit("restore", "allowed", kind, str(r["id"]), reason="accounting_record")
+                counts["trash_restored_accounting_record"] += 1
                 continue
             try:
                 async with ctx.conn.transaction():  # one item per savepoint: a refusal keeps that item only

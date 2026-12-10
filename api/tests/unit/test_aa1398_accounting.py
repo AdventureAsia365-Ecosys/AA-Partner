@@ -1,6 +1,6 @@
 """AA-1398 (crm-100) Python branches: accounting records never leave through the trash. The trash refuses a trip, a
 booking line or a supplier that carries one (409 with ``accounting``), the daily purge keeps them
-(``trash_kept_accounting_record``, DRY RUN too), and offboarding needs the export (no waiver, downloaded before the
+(``trash_restored_accounting_record``, DRY RUN too), and offboarding needs the export (no waiver, downloaded before the
 erase). The SQL runs on PostgreSQL in tests/integration/test_crm100_accounting_delete_block.py and
 test_aa1398_accounting_trash.py."""
 
@@ -82,9 +82,10 @@ def test_the_blocker_order_puts_money_first_and_aa_last() -> None:
 
 
 @pytest.mark.asyncio
-async def test_the_purge_keeps_trash_that_carries_an_accounting_record(monkeypatch: pytest.MonkeyPatch) -> None:
-    """AA-1398 (crm-100): a trip, booking line or agency supplier with an accounting record is never erased, DRY RUN
-    included (its erase would refuse live only for the cascade kinds); a plain one still is."""
+async def test_the_purge_restores_trash_that_carries_an_accounting_record(monkeypatch: pytest.MonkeyPatch) -> None:
+    """AA-1398 (crm-100, crm-101): a trip, booking line or agency supplier with an accounting record, or a document that
+    is an accounting voucher, is never erased, DRY RUN included. It can only be in the trash from before the rule (the
+    trash refuses it since), so a live run moves it back out of the trash with a restore event; a DRY RUN counts it."""
     erased: list[tuple[str, uuid.UUID]] = []
 
     async def fake_erase(ctx: Any, kind: str, subject: uuid.UUID, *, dry_run: bool, **_: Any) -> dict[str, int]:
@@ -100,26 +101,35 @@ async def test_the_purge_keeps_trash_that_carries_an_accounting_record(monkeypat
     def books(kind: str, subject: uuid.UUID) -> list[str]:
         return ["has_supplier_bill"] if subject == ID else []
 
+    def voucher(subject: uuid.UUID) -> bool:
+        return subject == ID
+
     for dry in (True, False):
         erased.clear()
         conn = (
             ScriptedConn()
             .on("accounting_delete_blockers", books)
+            .on("document_is_accounting_voucher", voucher)
+            .on("SET deleted_at = NULL", None)
             .on("FROM crm.trip WHERE deleted_at", [{"id": ID}, {"id": REQ}])
             .on("FROM crm.booking_line WHERE deleted_at", [{"id": ID}])
             .on("FROM crm.agency_supplier WHERE deleted_at", [{"id": ID}])
+            .on("FROM crm.document WHERE deleted_at", [{"id": ID}, {"id": REQ}])
             .on("FROM crm.task WHERE deleted_at", [{"id": ID}])
             .on("AS due_submission", {"due_submission": 0, "due_trash_trip": 2})
         )
-        counts = await lifecycle_job.run_agency(lifecycle_ctx(conn), dry_run=dry, keys=None, store=None)
-        assert counts["trash_kept_accounting_record"] == 3
-        assert erased == [("task", ID), ("trip", REQ)]
+        ctx = lifecycle_ctx(conn)
+        counts = await lifecycle_job.run_agency(ctx, dry_run=dry, keys=None, store=None)
+        assert counts["trash_restored_accounting_record"] == 4
+        assert erased == [("task", ID), ("document", REQ), ("trip", REQ)]
         assert sorted(a[0] for a in conn.sql("accounting_delete_blockers")) == [
             "agency_supplier",
             "booking_line",
             "trip",
             "trip",
         ]
+        restored = sorted(flat.split()[1] for flat, _ in conn.calls if "SET deleted_at = NULL" in flat)
+        assert restored == ([] if dry else ["crm.agency_supplier", "crm.booking_line", "crm.document", "crm.trip"])
 
 
 @pytest.mark.asyncio

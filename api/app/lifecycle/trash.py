@@ -17,6 +17,9 @@
   keep``) likewise (``crm.accounting_delete_blockers``). ``accounting = true`` in the 409 says the reason is the
   accounting law (the web says so and names ``accounting_retention_years``, the setting
   ``crm.retention.accounting_years``).
+- **Accounting vouchers** (AA-1398, crm-101): a document that backs an accounting record (an invoice PDF on a trip with
+  a numbered invoice, a supplier confirmation on a billed line, :mod:`app.lifecycle.vouchers`) is not deletable: 409
+  ``accounting_voucher``, ``alternative = keep``, ``accounting = true``.
 - **A client** (AA-1398, crm-101): not deletable while ``crm.client_erase_blocking_trips`` names a trip (an open trip,
   or a closed trip that can still be deleted: 409 ``traveler_on_trip``, ``alternative = archive``). A closed trip that
   keeps a record (an accounting record, a signature, an AA booking) does not hold the client: the purge erases the
@@ -44,7 +47,7 @@ from typing import Any
 
 from app import cancellation
 from app.errors import Conflict, Forbidden, Invalid, NotFound
-from app.lifecycle import booking
+from app.lifecycle import booking, vouchers
 from app.lifecycle.window import accounting_years, trash_days
 from app.tenancy import LifecycleContext, TenantContext
 from app.vault import Vault
@@ -226,6 +229,8 @@ async def move_to_trash(ctx: TenantContext, kind: str, object_id: uuid.UUID) -> 
         ctx.audit("delete", "denied", "trip", str(object_id), reason="cancellation_pending")
         raise Conflict("cancellation_pending", "this trip is being cancelled; wait until AA confirms")
     await _refuse_blocked(ctx, kind, object_id)
+    if kind == "document":
+        await vouchers.refuse_voucher(ctx, object_id)  # AA-1398 (crm-101): an accounting voucher stays
     if kind == "traveler" and await ctx.conn.fetchval(LIVE_TRIPS_SQL, object_id):
         raise Conflict(
             "traveler_on_trip", "the client is on an open trip, or on a closed trip that can be deleted",

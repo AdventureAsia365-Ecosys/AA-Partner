@@ -87,7 +87,7 @@ from app.jobs.queue import Job
 from app.lifecycle import erase, saga_store
 from app.lifecycle import saga_rules as rules
 from app.lifecycle.offboarding import (
-    ACCOUNTING_CHANGED_SQL,
+    export_is_current,
     CANARY,
     HOLD_SQL,
     _canary_unreadable,
@@ -118,9 +118,10 @@ SETTLED = frozenset({200, 201})
 RETRY_LATER = frozenset({401, 408, 425, 429})
 AGENCY_SQL = "SELECT status, is_pilot, is_synthetic, display_name FROM crm.tenant WHERE tenant_id = $1"
 LIVE_KEYS_SQL = "SELECT count(*) FROM crm.tenant_key WHERE destroyed_at IS NULL"
-# AA-1398: the newest offboarding export the owner downloaded (its build time), for the accounting audit of the erase.
+# AA-1398: the newest offboarding export the owner downloaded (its accounting digest), for the accounting audit of the
+# erase.
 DOWNLOADED_EXPORT_SQL = """
-SELECT export_built_at FROM crm.erasure_request
+SELECT export_accounting_digest FROM crm.erasure_request
  WHERE scope = 'tenant' AND export_downloaded_at IS NOT NULL
  ORDER BY export_built_at DESC NULLS LAST LIMIT 1
 """
@@ -165,8 +166,7 @@ async def accounting_state(ctx: LifecycleContext | None, agency: dict[str, Any] 
     downloaded = await ctx.conn.fetchrow(DOWNLOADED_EXPORT_SQL)
     if downloaded is None:
         return "accounting_records_not_exported"
-    built = downloaded["export_built_at"]
-    if built is None or await ctx.conn.fetchval(ACCOUNTING_CHANGED_SQL, built):
+    if not await export_is_current(ctx, downloaded["export_accounting_digest"]):
         return "accounting_records_export_stale"
     return "accounting_records_exported"
 

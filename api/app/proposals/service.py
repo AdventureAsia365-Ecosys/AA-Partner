@@ -34,6 +34,7 @@ from typing import Any
 import asyncpg
 
 from app import cancellation, stages
+from app.proposals.body import open_body
 from app.cancel_policy import service as cancel_policy
 from app.catalog import currencies
 from app.dispatch import queue as dispatch
@@ -265,7 +266,7 @@ async def _view(vault: Vault, row: Any) -> dict[str, Any]:
         "status": row["status"],
         "kind": row.get("kind", "text"),
         "published_at": _iso(row.get("published_at")),
-        "body": await vault.decrypt("proposal", "body_enc", row["proposal_id"], row["body_enc"]),
+        "body": await open_body(vault, row["proposal_id"], row["body_enc"]),
         "currency": row["currency"],
         "total_amount": _money(row["total_amount"]),
         "deposit_amount": _money(row["deposit_amount"]),
@@ -405,7 +406,7 @@ async def update_draft(
     text = (
         _body(changes["body"])
         if "body" in changes
-        else await vault.decrypt("proposal", "body_enc", proposal_id, row["body_enc"])
+        else await open_body(vault, proposal_id, row["body_enc"])
     )
     currency = changes.get("currency", row["currency"])
     if currency.strip() != row["currency"].strip():
@@ -451,7 +452,7 @@ async def send(ctx: TenantContext, vault: Vault, proposal_id: uuid.UUID) -> dict
     row = await pin_current_terms(ctx, row)
     row = await cancel_policy.pin(ctx, row)  # AA-1067: the agency's cancellation policy goes out with the text
     terms = await _terms(ctx, row["terms_doc_id"], published=True)
-    body = await vault.decrypt("proposal", "body_enc", proposal_id, row["body_enc"])
+    body = await open_body(vault, proposal_id, row["body_enc"])
     digest = price_hash(
         proposal_id=proposal_id,
         version=row["version"],

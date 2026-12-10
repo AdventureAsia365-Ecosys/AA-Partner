@@ -47,6 +47,7 @@ from decimal import Decimal
 from typing import Any
 
 from app import cancellation, stages
+from app.proposals.body import open_body
 from app.cancel_policy import service as cancel_policy
 from app.catalog import store as catalog
 from app.catalogue import service as catalogue
@@ -578,7 +579,7 @@ async def view(ctx: TenantContext, vault: Vault, proposal_id: uuid.UUID, *, audi
                 "client_picks_since_copy": max(0, since),
                 "selection_seq": b["selection_seq"],
             }
-    body = await vault.decrypt("proposal", "body_enc", proposal_id, row["body_enc"])
+    body = await open_body(vault, proposal_id, row["body_enc"])
     out = {
         "proposal_id": str(proposal_id),
         "trip_id": str(row["trip_id"]),
@@ -886,7 +887,7 @@ async def _copy(
     lineage = source_trip_id is None
     if src["kind"] != KIND:
         raise Conflict("proposal_not_builder", "only a builder version is copied")
-    body = await vault.decrypt("proposal", "body_enc", source_id, src["body_enc"])
+    body = await open_body(vault, source_id, src["body_enc"])
     terms_doc_id = src["terms_doc_id"]
     if terms_doc_id is not None and src["terms_status"] != "published":
         # S262 round 3: the source's terms were retired since it went out; the copy starts with the current version.
@@ -1852,7 +1853,7 @@ async def publish(
                 picks=picks,
             )
     sums = _charged(s, None, row["deposit_pct"])
-    body = await vault.decrypt("proposal", "body_enc", proposal_id, row["body_enc"])
+    body = await open_body(vault, proposal_id, row["body_enc"])
     # AA-1070 crm-35: the AA tours' lists are copied into the version while it is still a draft (then frozen, CRM35).
     await inclusions.snapshot_aa(ctx, proposal_id, row["trip_id"], s)
     digest = price_hash(row, body, terms_sha, s, sums, await inclusions.lines(ctx, proposal_id))

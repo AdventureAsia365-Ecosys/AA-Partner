@@ -50,6 +50,7 @@ from typing import Any
 import asyncpg
 
 from app import stages
+from app.proposals.body import open_body
 from app.booking import proposal_lines
 from app.booking.client import BookingClient
 from app.cancel_policy import service as cancel_policy
@@ -213,7 +214,7 @@ async def _page(ctx: AnyContext, keys: KeyProvider, link: Any, row: Any) -> dict
         "status": row["status"],
         "kind": row["kind"],
         "trip": {"title": row["title"], "start_date": _iso(row["start_date"]), "end_date": _iso(row["end_date"])},
-        "body": await vault.decrypt("proposal", "body_enc", row["proposal_id"], row["body_enc"]),
+        "body": await open_body(vault, row["proposal_id"], row["body_enc"]),
         "currency": row["currency"],
         "terms": None
         if terms is None
@@ -657,7 +658,7 @@ async def accept(
                                        None)  # fmt: skip
         await ctx.conn.execute(TASK_SQL, row["trip_id"], row["owner_member_id"], due_anchor, due_at)
         if await ctx.conn.fetchval(WEB_BOOKING_SQL, row["trip_id"]):
-            await _deposit_invoice(ctx, row)  # AA-1072: a client who booked online pays the deposit right away
+            await _deposit_invoice(ctx, row, vault)  # AA-1072: a client who booked online pays the deposit right away
         await ctx.conn.execute(SUBMITTED_SQL, link.link_id)
         await stages.touch(ctx, row["trip_id"])
         if row["kind"] == "builder":
@@ -672,7 +673,7 @@ async def accept(
         return {"status": "accepted", "accepted_at": _iso(accepted_at), "terms_reaccept_required": reaccept is not None}
 
 
-async def _deposit_invoice(ctx: AnyContext, row: Any) -> None:
+async def _deposit_invoice(ctx: AnyContext, row: Any, vault: Vault) -> None:
     """AA-1072: the deposit invoice of a "Book now" trip is issued at the accept (actor the client link), so the pay
     box offers the bank details or "Pay online" at once; other trips keep the agent-issued invoice."""
     from app.invoices import service as invoices  # local: the invoices module imports the proposals service
@@ -681,7 +682,7 @@ async def _deposit_invoice(ctx: AnyContext, row: Any) -> None:
     if schedule_id is None:
         return
     draft = await invoices.create_from_schedule(ctx, row["trip_id"], schedule_id)  # type: ignore[arg-type]
-    await invoices.issue(ctx, uuid.UUID(draft["invoice_id"]))  # type: ignore[arg-type]
+    await invoices.issue(ctx, uuid.UUID(draft["invoice_id"]), vault=vault)  # type: ignore[arg-type]
 
 
 async def reaccept_terms(

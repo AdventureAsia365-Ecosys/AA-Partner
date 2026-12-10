@@ -31,7 +31,9 @@ SCOPES = ("trip", "traveler", "task", "note", "document", "relation", "booking_l
 POINTER_SQL = "SELECT profile_token_enc FROM crm.traveler WHERE traveler_id = $1"
 DOC_KEYS_SQL: dict[str, str] = {
     "trip": "SELECT s3_key FROM crm.document WHERE trip_id = $1",
-    "traveler": "SELECT s3_key FROM crm.document WHERE traveler_id = $1",
+    # AA-1398 (crm-101): the client's own documents but the accounting vouchers of a kept trip, plus the trip-level
+    # documents a kept trip loses with them (the same function crm.erase_subject deletes by).
+    "traveler": "SELECT s3_key FROM crm.document WHERE document_id = ANY (crm.client_erase_document_ids($1))",
     "document": "SELECT s3_key FROM crm.document WHERE document_id = $1",
     "tenant": "SELECT s3_key FROM crm.document WHERE $1::uuid IS NOT NULL",
 }

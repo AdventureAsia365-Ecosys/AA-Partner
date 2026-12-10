@@ -34,6 +34,7 @@ from decimal import Decimal
 from typing import Any
 
 from app import cancellation
+from app.proposals.body import open_body
 from app.cancel_policy import service as cancel_policy
 from app.errors import Conflict, Invalid, NotFound
 from app.esign import terms as esign_terms
@@ -85,7 +86,7 @@ async def current_hash(ctx: TenantContext, vault: Vault, row: Any) -> str:
         raise Conflict("proposal_not_sendable", "a superseded or withdrawn version is not sent again")
     if row["price_hash"]:
         return bytes(row["price_hash"]).hex()
-    body = await vault.decrypt("proposal", "body_enc", row["proposal_id"], row["body_enc"])
+    body = await open_body(vault, row["proposal_id"], row["body_enc"])
     terms_doc_id, terms = row["terms_doc_id"], None
     if terms_doc_id is not None:
         terms = await ctx.conn.fetchval(TERMS_SHA_SQL, terms_doc_id)
@@ -135,7 +136,7 @@ def _items(s: dict[str, Any], day_id: Any, visibility: str) -> tuple[tr.Item, ..
 async def snapshot(ctx: TenantContext, vault: Vault, row: Any, price_hash: str, locale: str) -> tr.Snapshot:
     """The version as the client sees it (defaults, sell amounts, deltas per D1; never a net or a margin)."""
     agency = await ctx.conn.fetchrow(AGENCY_SQL)
-    body = await vault.decrypt("proposal", "body_enc", row["proposal_id"], row["body_enc"])
+    body = await open_body(vault, row["proposal_id"], row["body_enc"])
     common = {
         "version": row["version"], "price_hash": price_hash,
         "agency_name": agency["display_name"] if agency else "", "trip_title": row["trip_title"],
