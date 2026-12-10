@@ -96,6 +96,8 @@ export interface ErasureAnswer {
   kept: Record<string, number>;
   kept_trips?: KeptTrip[];
   accounting?: ErasureAccounting | null;
+  /** AA-1398: the trip-level kinds a shared kept trip keeps for the other travellers (empty without one). */
+  shared_content_kept?: string[];
   exceptions: string[];
   exports_withdrawn: number;
   request_id?: string;

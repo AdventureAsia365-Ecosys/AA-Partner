@@ -22,6 +22,7 @@ import asyncpg
 
 from app.documents.store import DocumentStore
 from app.errors import Conflict, NotFound, ServiceError, Unavailable
+from app.invoices.bill_to import seal_for_client_erase
 from app.tenancy import LifecycleContext, TenantContext, as_eraser
 from app.vault import Vault
 
@@ -92,6 +93,10 @@ async def erase(
         if vault is None:
             raise ValueError("a traveller erase needs the vault (the F2 pointer)")
         token = await profile_token(ctx, vault, subject)
+        if not dry_run:
+            # AA-1398 (crm-101): the kept trips' numbered invoices keep the name they were issued to (every client
+            # erase passes here: the erasure request, the trash purge, the old-client purge).
+            await seal_for_client_erase(ctx, vault, subject)
     keys: list[str] = []
     if scope in DOC_KEYS_SQL:
         keys = [r["s3_key"] for r in await ctx.conn.fetch(DOC_KEYS_SQL[scope], subject)]

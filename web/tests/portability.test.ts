@@ -76,6 +76,15 @@ describe("client erasure", () => {
     expect(lines.some((l) => l.includes("2 closed trips stay without the client"))).toBe(true);
     expect(lines.some((l) => l.includes("Accounting records stay 12 years") && l.includes("numbered invoices"))).toBe(true);
     expect(lines.some((l) => l.includes("1 kept trips have other travellers"))).toBe(true);
+    // AA-1398 review: a shared trip names every trip-level kind that stays (tickets and other documents, the title,
+    // tasks, day notes...), and the kept-trip line no longer claims everything about the client is erased.
+    const shared = lines.find((l) => l.includes("have other travellers")) ?? "";
+    for (const kind of ["trip title", "tasks", "messages", "tickets", "visa letters", "proposal text", "day notes", "forms"]) {
+      expect(shared, kind).toContain(kind);
+    }
+    expect(lines.some((l) => l.includes("on a trip they travelled alone"))).toBe(true);
+    expect(MESSAGES.en["data.era.exception.closed_trip_kept"]).not.toContain("What was written about the client on them is erased");
+    expect(MESSAGES.vi["data.era.exception.shared_trip_content"]).toContain("vé");
     expect(lines.some((l) => l.includes("future_code"))).toBe(false);
     expect(lines.some((l) => l.includes("1 exports"))).toBe(true);
     // A kept trip held by a signature only, no evidence of the client: the trip line, never "signed records".

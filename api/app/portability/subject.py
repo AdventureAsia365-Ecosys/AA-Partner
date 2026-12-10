@@ -25,10 +25,12 @@ drafts and voucher details when others remain). The receipt says so honestly: ``
 its delete-block codes and whether it is shared; the exceptions are ``closed_trip_kept`` (always with a kept trip),
 ``accounting_records`` (a kept trip whose crm-100 accounting block is not empty: numbered invoices with their bill-to
 name, payments, executed refunds, cancellation charges with an amount, commissions, supplier bills, the invoice PDFs
-and billed supplier confirmations, and the free text kept with them), ``shared_trip_content`` (trip-level notes,
-messages and proposal text of a shared trip stay with the other travellers). Before the live erase the bill-to name of
-the kept trips' numbered invoices is sealed on the invoice when it is not yet
-(:func:`app.invoices.service.seal_bill_to`).
+and billed supplier confirmations, and the free text kept with them), ``shared_trip_content`` (a shared trip keeps
+every trip-level item but the party documents, the manifest, AI drafts and voucher details: ``shared_content_kept``
+names each kind, the title, notes, tasks, messages, other documents such as tickets or visa letters, proposal text and
+day notes, the trip's forms, call slots, dispatch rows and workflow runs). The live erase seals the bill-to name of
+the kept trips' numbered invoices on the invoice when it is not yet (:func:`app.invoices.bill_to.seal_for_client_erase`,
+inside :func:`app.lifecycle.erase.erase`, so the trash purge of a client seals too).
 """
 
 from __future__ import annotations
@@ -40,7 +42,6 @@ from typing import Any
 
 from app.documents.store import DocumentStore
 from app.errors import Conflict, Forbidden, NotFound, Unavailable
-from app.invoices import service as invoices
 from app.lifecycle import erase
 from app.lifecycle.rules import BACKUP_PURGE_DAYS
 from app.lifecycle.window import accounting_years
@@ -66,6 +67,24 @@ ACCOUNTING_TEXT_KEPT = (
     "cancellation_charge.reason",
     "commission.note",
 )
+# AA-1398 (crm-101, review fix): on a kept trip SHARED with other travellers only what is rendered from the party list
+# goes (the proposal, confirmation and voucher PDFs, the supplier manifest, AI drafts, voucher details); every other
+# trip-level item stays with the other travellers and may mention the erased client. The receipt names each kind, so
+# the owner knows what to review (on a trip the client travelled alone, these go too).
+SHARED_CONTENT_KEPT = (
+    "trip.title",
+    "note",
+    "task",
+    "conversation",
+    "message",
+    "document",
+    "proposal.body",
+    "proposal_day.notes",
+    "form_submission",
+    "meeting_slot",
+    "dispatch_queue",
+    "workflow_run",
+)
 RECEIPT_SQL = """
 INSERT INTO crm.erasure_request (scope, subject_id, status, confirmed_by, dry_run_counts, executed_at, backup_purge_by,
                                  receipt, verified_at)
@@ -85,6 +104,11 @@ def split(counts: dict[str, int]) -> tuple[dict[str, int], dict[str, int]]:
 def retained(counts: dict[str, int]) -> dict[str, int]:
     """crm-101: what stays with the kept closed trips (``kept_trips``, ``kept_trips_shared``, ``kept_vouchers``)."""
     return {k[len(RETAINED_PREFIX) :]: v for k, v in counts.items() if k.startswith(RETAINED_PREFIX)}
+
+
+def shared_content_kept(trips: list[dict[str, Any]]) -> list[str]:
+    """The trip-level content that stays on a shared kept trip (:data:`SHARED_CONTENT_KEPT`), empty without one."""
+    return list(SHARED_CONTENT_KEPT) if any(t["shared"] for t in trips) else []
 
 
 async def kept_trips(ctx: TenantContext, traveler_id: uuid.UUID) -> list[dict[str, Any]]:
@@ -130,14 +154,6 @@ def accounting_view(trips: list[dict[str, Any]], counts: dict[str, int]) -> dict
     }
 
 
-async def _seal_kept_invoices(ctx: TenantContext, vault: Vault, trips: list[dict[str, Any]]) -> None:
-    """crm-101: the kept invoices keep the name they were issued to (an invoice issued before the snapshot existed gets
-    it now, from the lead still on the trip)."""
-    for t in trips:
-        if t["accounting"]:
-            await invoices.seal_bill_to(ctx, vault, t["trip_id"])
-
-
 async def erase_client(
     ctx: TenantContext,
     vault: Vault,
@@ -163,6 +179,7 @@ async def erase_client(
         "kept": kept,
         "kept_trips": trips_view(trips),
         "accounting": accounting_view(trips, counts),
+        "shared_content_kept": shared_content_kept(trips),
         "exceptions": exceptions(kept, trips),
         "exports_withdrawn": await exports.withdraw(ctx, store, traveler_id, dry_run=True),
     }
@@ -175,7 +192,6 @@ async def erase_client(
     # Bucket objects (the withdrawn exports, the client's documents) are only collected here and deleted last, after
     # the verify, the receipt and the request close: a refusal on the way rolls the rows back with every file intact.
     objects: list[str] = []
-    await _seal_kept_invoices(ctx, vault, trips)
     withdrawn = await exports.withdraw(ctx, store, traveler_id, dry_run=False, pending=objects)
     counts = await erase.erase(ctx, "traveler", traveler_id, dry_run=False, vault=vault, store=store, pending=objects)
     deleted, kept = split(counts)
@@ -195,6 +211,7 @@ async def erase_client(
         "kept": kept,
         "kept_trips": trips_view(trips),
         "accounting": accounting_view(trips, counts),
+        "shared_content_kept": shared_content_kept(trips),
         "exceptions": exceptions(kept, trips),
         "exports_withdrawn": withdrawn,
         "backup_purge_by": purge_by.isoformat(),
