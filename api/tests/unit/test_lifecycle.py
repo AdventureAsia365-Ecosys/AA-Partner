@@ -214,7 +214,7 @@ async def test_move_to_trash_refusals() -> None:
     conn = ScriptedConn().on("FROM crm.note WHERE", _row(created_by="member:someone"))
     with codes(Forbidden, "not_your_note"):
         await trash.move_to_trash(tenant_ctx(conn, role="assistant"), "note", ID)
-    conn = ScriptedConn().on("FROM crm.traveler WHERE", _row()).on("SELECT count(*) FROM crm.trip_traveler", 1)
+    conn = ScriptedConn().on("FROM crm.traveler WHERE", _row()).on("client_erase_blocking_trips", 1)  # AA-1398 crm-101
     with codes(Conflict, "traveler_on_trip"):
         await trash.move_to_trash(tenant_ctx(conn), "traveler", ID)
     # Review S249: whatever a hold reaches (legal_hold_blocks = the erase would refuse) is not moved to the trash

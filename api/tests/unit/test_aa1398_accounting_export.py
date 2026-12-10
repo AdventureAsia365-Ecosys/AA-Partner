@@ -30,9 +30,12 @@ BUILT = NOW - dt.timedelta(hours=2)
 
 @pytest.fixture(autouse=True)
 def _years() -> Any:
-    """Each test reads the compiled default unless it approves a value (the snapshot is shared by the process)."""
+    """Each test reads the compiled default unless it approves a value (as tests/unit/test_aa1396_retention_growth.py)."""
+    ps.invalidate()
+    ps.READER._snapshot = {}
     yield
-    ps.READER._snapshot.pop((ps.ACCOUNTING_RETENTION_YEARS, None), None)  # type: ignore[attr-defined]
+    ps.invalidate()
+    ps.READER._snapshot = None
 
 
 def approved(value: int) -> None:
