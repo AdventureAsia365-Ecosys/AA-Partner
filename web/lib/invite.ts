@@ -230,12 +230,18 @@ export type InvitePreview =
  * expired invitation comes back as its join error (the page says so at once); anything else (unknown token, which is
  * also how a Content studio invitation answers, an outage) is `detail: null` and the page stays as it was.
  */
-export async function previewInvitation(cfg: WebConfig, token: string, fetchImpl: typeof fetch = fetch): Promise<InvitePreview> {
+export async function previewInvitation(
+  cfg: WebConfig, token: string, fetchImpl: typeof fetch = fetch, viewerAddress: string | null = null,
+): Promise<InvitePreview> {
+  // The API's public limit keys on CloudFront-Viewer-Address; without it every join-page view would share the web
+  // task's own egress address (one bucket for every visitor). CloudFront sets the header on the page request.
+  const headers: Record<string, string> = { Accept: "application/json", "Content-Type": "application/json" };
+  if (viewerAddress) headers["CloudFront-Viewer-Address"] = viewerAddress;
   let res: Response;
   try {
     res = await fetchImpl(`${cfg.crmApiOrigin}/crm/public/v1/invitations/preview`, {
       method: "POST",
-      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({ token }),
       cache: "no-store",
       signal: AbortSignal.timeout(API_TIMEOUT_MS),

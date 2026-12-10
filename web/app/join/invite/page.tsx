@@ -7,7 +7,7 @@
 // login's reset page) and what to do about a lost authenticator app wherever the person signs in with their own password.
 // AA-1399: before the claim the page already names the agency and the role (the API's read-only preview: nothing is
 // claimed by looking), and a used or expired invitation says so before "Open invitation".
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { CenteredCard, linkButton } from "@/components/CenteredCard";
 import { LocaleSwitch } from "@/components/LocaleSwitch";
 import { SubmitOnceForm } from "@/components/SubmitOnceForm";
@@ -69,7 +69,8 @@ export default async function JoinInvitePage({ searchParams }: { searchParams: P
 async function invitationState(cfg: WebConfig, lang: Lang, error: string | undefined) {
   const { token, claim } = await invitationCookies(cfg);
   // AA-1399: read only, and only while nothing is shown yet (no error, no claim answer).
-  const preview = token && !error && !claim ? await previewInvitation(cfg, token) : null;
+  const viewer = (await headers()).get("cloudfront-viewer-address");
+  const preview = token && !error && !claim ? await previewInvitation(cfg, token, fetch, viewer) : null;
   const closed = preview && !preview.ok ? preview.detail : null;
   const problem = error ? joinError(error) : !token ? "no_invitation" : closed;
   return { problem, claim, invited: preview?.ok ? invitedLine(lang, preview) : null };
