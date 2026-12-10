@@ -18,7 +18,8 @@ translation_of: docs/operations/member-account-recovery.md
 
 Mọi tài khoản AA Partner đăng nhập bằng mật khẩu và ứng dụng xác thực (bắt buộc đăng nhập hai bước). Trang này nói
 thành viên, chủ đại lý và bộ phận hỗ trợ AA làm gì khi một trong hai thứ đó bị quên, cần đổi hoặc bị mất. Thiết kế
-nằm ở ADR gốc 0006b sửa đổi A2 và ADR 0006f; ghi chú triển khai ở `docs/implementation-notes/AA-1397*.md`.
+nằm ở ADR gốc 0006b sửa đổi A2 và ADR 0006f; ghi chú triển khai ở `docs/implementation-notes/AA-1397*.md` và
+`AA-1399*.md` (đặt lại thì mọi phiên kết thúc; dấu vết quên mật khẩu; thành viên đã bị xoá).
 
 ## Cho mọi thành viên
 
@@ -27,7 +28,7 @@ nằm ở ADR gốc 0006b sửa đổi A2 và ADR 0006f; ghi chú triển khai �
 | Bạn muốn đổi mật khẩu | Cài đặt > Mật khẩu của bạn > **Xác nhận đó là bạn** (nhập lại mật khẩu và mã xác thực), rồi nhập mật khẩu hiện tại và mật khẩu mới hai lần. Mật khẩu cũ hết hiệu lực ngay. |
 | Bạn quên mật khẩu | Ở trang đăng nhập chọn liên kết **quên mật khẩu**. AA Partner gửi mã tới e-mail của bạn (hiệu lực một giờ). Nhập mã cùng mật khẩu mới, rồi đăng nhập bằng mật khẩu mới và ứng dụng xác thực như thường lệ. |
 | Điện thoại mới, vẫn còn điện thoại cũ | Cài đặt > Mật khẩu của bạn > **Xác nhận đó là bạn** bằng ứng dụng cũ, rồi **Thay ứng dụng xác thực**. Trong ứng dụng mới, thêm một tài khoản bằng khoá cài đặt mà trang hiện ra (hoặc, trên điện thoại, mở liên kết), nhập mã 6 số của ứng dụng mới rồi chọn **Chuyển sang ứng dụng mới**. Ứng dụng cũ vẫn dùng được tới lúc đó và hết dùng được sau đó. Bạn vẫn đăng nhập. |
-| Mất điện thoại có ứng dụng xác thực | Nhờ chủ đại lý đặt lại (Cài đặt > Nhóm > **Đặt lại ứng dụng xác thực**). Nếu bạn là chủ đại lý duy nhất, hãy nhờ bộ phận hỗ trợ của Adventure Asia. Sau đó bạn đăng nhập bằng mật khẩu của mình và cài ứng dụng mới từ mã QR. Mật khẩu không đổi. |
+| Mất điện thoại có ứng dụng xác thực | Nhờ chủ đại lý đặt lại (Cài đặt > Nhóm > **Đặt lại ứng dụng xác thực**). Nếu bạn là chủ đại lý duy nhất, hoặc đại lý đã xoá bạn khỏi nhóm, hãy nhờ bộ phận hỗ trợ của Adventure Asia. Mọi phiên AA Partner của bạn kết thúc ngay: mỗi trình duyệt bạn đang đăng nhập sẽ hiện trang đăng nhập ở thao tác tiếp theo. Hãy đăng nhập bằng mật khẩu của mình (địa chỉ e-mail đã được điền sẵn) và cài ứng dụng mới từ mã QR. Mật khẩu không đổi. |
 | Bạn được mời lại sau khi đã rời một đại lý, hoặc bạn đang làm cho một đại lý khác trên AA Partner | Tài khoản của bạn vẫn còn: trang lời mời không hiện mật khẩu dùng một lần. Hãy đăng nhập bằng mật khẩu và ứng dụng xác thực của bạn; dùng liên kết quên mật khẩu hoặc nhờ đặt lại ứng dụng xác thực khi cần. |
 | Trang lời mời báo lời mời đã được mở trước đó | Nếu bạn đã tự đặt mật khẩu, hãy đăng nhập bằng mật khẩu đó. Nếu bạn chưa từng thấy hoặc chưa dùng mật khẩu dùng một lần, hãy nhờ chủ đại lý gửi lời mời mới: lời mời mới hiện một mật khẩu dùng một lần mới. |
 
@@ -37,10 +38,16 @@ mất ứng dụng thì cần chủ đại lý hoặc bộ phận hỗ trợ AA.
 ## Cho chủ đại lý
 
 - **Đặt lại ứng dụng xác thực bị mất của một thành viên**: Cài đặt > Nhóm, dòng của thành viên > **Đặt lại ứng dụng
-  xác thực** > xác nhận. Chỉ làm khi bạn chắc chắn chính thành viên đang yêu cầu (ví dụ qua điện thoại). Ứng dụng cũ
-  của họ hết dùng được, mọi phiên của họ kết thúc, và họ nhận e-mail báo chủ đại lý đã đặt lại. Ở lần đăng nhập tiếp
-  theo họ cài ứng dụng mới sau mật khẩu của họ. Việc đặt lại có trong Cài đặt > Nhật ký truy cập ("đã đặt lại ứng dụng
-  xác thực của ...").
+  xác thực** > xác nhận. Chỉ làm khi bạn chắc chắn chính thành viên đang yêu cầu (ví dụ qua điện thoại). Điều xảy ra:
+  - ứng dụng cũ của họ ngừng hoạt động ngay;
+  - mọi phiên AA Partner của họ kết thúc, ở mọi đại lý họ tham gia: AA Partner từ chối các lần đăng nhập trước khi
+    đặt lại, và mỗi trình duyệt họ đang đăng nhập chuyển tới trang đăng nhập ở thao tác tiếp theo, trang này hỏi mật
+    khẩu rồi ứng dụng mới (kể cả khi trình duyệt vẫn còn nhớ trang đăng nhập);
+  - họ nhận e-mail báo chủ đại lý đã đặt lại;
+  - Cài đặt > Nhật ký truy cập có hai dòng: "đã đặt lại ứng dụng xác thực của ..." và "đã kết thúc mọi phiên đăng nhập
+    của ... (đã đăng xuất khỏi mọi nơi)". Dòng "AA Partner từ chối các phiên cũ; dịch vụ đăng nhập không phản hồi"
+    nghĩa là các phiên vẫn kết thúc trong AA Partner nhưng không báo được cho dịch vụ đăng nhập: không cần làm gì, vẫn
+    an toàn.
 - Bạn không tự đặt lại ứng dụng xác thực của mình ở trang Nhóm: dùng Cài đặt > Mật khẩu của bạn (điện thoại mới), hoặc
   nhờ bộ phận hỗ trợ của Adventure Asia (mất điện thoại).
 - Chủ đại lý không bao giờ thấy hay đặt mật khẩu của thành viên. Thành viên quên mật khẩu thì dùng liên kết quên mật
@@ -53,18 +60,25 @@ Dùng khi đại lý không tự giải quyết được: chủ đại lý duy n
 1. Xác nhận người yêu cầu với chủ đại lý hoặc, nếu chính là chủ đại lý, qua thông tin liên hệ trong hồ sơ đại lý ở
    CIS. Mở một ticket hỗ trợ; mã ticket được ghi vào dòng nhật ký.
 2. Tìm mã thành viên: CIS admin > Agencies (CRM) > đại lý > Members (chỉ mã và vai trò).
+   Thành viên mà đại lý đã xoá khỏi nhóm (trạng thái `disabled`) cũng đặt lại được, cho người mất điện thoại và được
+   mời lại: nhận lời mời mới cần đăng nhập, mà đăng nhập cần ứng dụng xác thực. Dùng đại lý đã xoá họ (dòng thành
+   viên ở đó vẫn trỏ tới người này). Chủ đại lý không làm được việc này.
 3. Đặt lại: `POST /crm/ops/v1/tenants/{tenant_id}/members/{member_id}/authenticator-reset` với
    `{"ticket_ref": "<TICKET>"}`, bằng quyền `crm-platform-admin` (crm.ops.v1 1.19). Kết quả là
    `{member_id, authenticator: "reset", signed_out, notified}`. Trang CIS admin Agencies (CRM) chưa có nút cho việc
    này (việc tiếp theo, cạnh nút Deactivate member); trong lúc chờ, tech lead gọi bằng token WORKFORCE
    `crm-platform-admin`. Không cần bước nào trên AWS console.
-4. Báo cho người dùng: đăng nhập bằng mật khẩu của mình, rồi quét mã QR mới. Họ cũng nhận e-mail của AA.
+4. Báo cho người dùng: mọi phiên đang mở của bạn đã kết thúc; đăng nhập bằng mật khẩu của mình, rồi quét mã QR mới.
+   Họ cũng nhận e-mail của AA. Thành viên đã bị xoá sau đó nhận lời mời mới mà đại lý gửi.
 5. Kiểm tra: nhật ký truy cập của đại lý có `member_mfa_reset` (`allowed`, lý do "bởi bộ phận hỗ trợ của Adventure
-   Asia", kèm ticket).
+   Asia", kèm ticket) và `member_sessions_end` (`signed_out_everywhere`, hoặc `crm_sessions_only` khi Cognito không
+   đăng xuất được: CRM vẫn từ chối các phiên cũ; refresh token Cognito của họ khi đó hết hạn theo thời hạn riêng,
+   7 ngày).
 
-Từ chối: 409 `member_not_active` (đã rời hoặc chưa tham gia: mời lại), 409 `not_partner_account`, 404
-`account_not_found` (tài khoản Cognito không còn: xoá khỏi nhóm và mời lại), 503 `reset_not_configured` (quyền Infra
-chưa được áp dụng), 502 `reset_failed` (thử lại; lệnh gọi lặp lại được).
+Từ chối: 409 `member_not_active` (chưa từng tham gia: không có tài khoản để đặt lại; mời lại), 409
+`not_partner_account`, 404 `member_not_found` (dòng thành viên đã bị xoá: dùng một đại lý khác nơi người này còn dòng,
+hoặc mời lại), 404 `account_not_found` (tài khoản Cognito không còn: xoá khỏi nhóm và mời lại), 503
+`reset_not_configured` (quyền Infra chưa được áp dụng), 502 `reset_failed` (thử lại; lệnh gọi lặp lại được).
 
 Mỗi lần chủ đại lý hoặc bộ phận hỗ trợ đặt lại đều báo động (`aa-identity-<env>-partner-admin-bypass`, AdminDeleteSoftwareToken). Báo động đúng dự
 kiến có dòng `member_mfa_reset` trong nhật ký truy cập của đại lý cùng phút. Không có dòng đó: xử lý như sự cố (làm
@@ -76,24 +90,34 @@ chủ đại lý hoặc bộ phận hỗ trợ AA đặt lại ứng dụng xác
 ## Những gì được ghi lại
 
 - `password_change` (Cài đặt > Mật khẩu của bạn), `member_mfa_reset` (chủ đại lý, bộ phận hỗ trợ AA hoặc thành viên
-  tự thay; lần bị từ chối ghi `denied` kèm lý do): nhật ký truy cập của đại lý, chỉ mã và id.
+  tự thay; lần bị từ chối ghi `denied` kèm lý do) và, sau khi chủ đại lý hoặc hỗ trợ AA đặt lại, `member_sessions_end`
+  (các phiên kết thúc thế nào): nhật ký truy cập của đại lý, chỉ mã và id.
 - Web ghi `crm_web_password_step_up` (kèm kích thước cookie step-up), `crm_web_password_change`,
-  `crm_web_authenticator_replace` và `crm_web_forgot_password_started`; API ghi `crm_member_authenticator_reset`. Không
-  bao giờ ghi mật khẩu, mã hay token.
+  `crm_web_authenticator_replace`, `crm_web_forgot_password_started` và `crm_web_session_revoked` (một trình duyệt có
+  phiên bị kết thúc: ở đâu, vì sao); API ghi `crm_member_authenticator_reset` và `crm_session_revoked`. Không bao giờ
+  ghi mật khẩu, mã hay token.
 - Việc đặt lại mật khẩu khi quên diễn ra trên trang đăng nhập do Cognito quản lý, nên CRM không thấy và nhật ký truy
-  cập của đại lý không có dòng cho việc này. Dấu vết kiểm toán nằm ở AWS: mọi sự kiện quên mật khẩu của pool đối tác
-  (yêu cầu mã, xác nhận mã, đặt mật khẩu mới; qua trang đăng nhập hay API) được chép từ CloudTrail vào log group
-  `/aws/events/aa-identity-<env>-partner-password-reset`, giữ 365 ngày (AA-CIS-Infra `identity_partner.tf`, ADR gốc
-  0006b A2). Mỗi sự kiện có thời điểm, IP nguồn, trình duyệt và `sub` Cognito của người đó (không có địa chỉ e-mail).
-  Không báo động: đặt lại mật khẩu là việc bình thường.
+  cập của đại lý không có dòng cho việc này. Dấu vết kiểm toán nằm ở AWS, ở hai nơi, đều giữ 365 ngày (AA-CIS-Infra
+  `identity_partner.tf`, ADR gốc 0006b A2):
+  - **yêu cầu mã**: CloudTrail ghi `forgotPassword_POST` của trang đăng nhập và quy tắc chép nó vào log group
+    `/aws/events/aa-identity-<env>-partner-password-reset`. Sự kiện có thời điểm, IP nguồn, trình duyệt và app client,
+    nhưng **không có người nào** (không `sub`, không địa chỉ: lúc đó chưa biết là ai);
+  - **đặt mật khẩu mới (bước xác nhận)**: trang đăng nhập **không** ghi sự kiện CloudTrail nào cho bước này (đã kiểm
+    trên Dev, S310: không có gì giữa lúc yêu cầu mã và lần đăng nhập tiếp theo). Trigger post-confirmation của Cognito
+    chạy cho bước này, và trigger của pool đối tác ghi một dòng `{"event": "password_reset_completed", "sub": ...,
+    "client": ..., "source": "PostConfirmation_ConfirmForgotPassword"}` vào
+    `/aws/lambda/aa-identity-<env>-partner-post-confirmation`. Đó là bản ghi ai đặt lại mật khẩu và khi nào.
+  Không nơi nào báo động: đặt lại mật khẩu là việc bình thường.
 
 ### Thành viên nói "Tôi không đặt lại mật khẩu" (hỗ trợ AA)
 
-1. Đọc dấu vết (chỉ đọc, một dòng):
-   `aws logs filter-log-events --log-group-name /aws/events/aa-identity-dev-partner-password-reset --start-time <epoch ms> --profile aa365-sso --region us-west-1`
-   (CloudTrail chậm vài phút; lịch sử sự kiện CloudTrail giữ cùng các sự kiện này 90 ngày).
-2. Khớp người: `sub` của họ nằm ở `detail.additionalEventData.sub`; `aws cognito-idp list-users` với bộ lọc
-   `sub = "<sub>"` trên pool đối tác cho biết tài khoản.
+1. Tìm `sub` của người đó: `aws cognito-idp list-users` trên pool đối tác với bộ lọc `email = "<địa chỉ>"` (chỉ đọc;
+   ListUsers không tính là người dùng hoạt động trong tháng).
+2. Đọc các bản ghi bước xác nhận (chỉ đọc, một dòng):
+   `aws logs filter-log-events --log-group-name /aws/lambda/aa-identity-dev-partner-post-confirmation --filter-pattern '"password_reset_completed"' --start-time <epoch ms> --profile aa365-sso --region us-west-1`
+   và giữ các dòng có `sub` đó. Các lần yêu cầu mã quanh thời điểm đó (IP, trình duyệt) nằm ở
+   `/aws/events/aa-identity-dev-partner-password-reset` (CloudTrail chậm vài phút; chúng không nêu người nào, nên khớp
+   theo thời gian).
 3. Một lần đặt lại mà thành viên không yêu cầu nghĩa là có người đọc được hộp thư của họ. Ứng dụng xác thực vẫn bảo vệ
    tài khoản, nhưng xử lý như sự cố: thành viên đổi mật khẩu hộp thư rồi dùng lại liên kết quên mật khẩu, và chủ đại
    lý hoặc hỗ trợ AA đặt lại ứng dụng xác thực sau khi xác nhận đúng người (việc đặt lại cũng đăng xuất họ khỏi mọi

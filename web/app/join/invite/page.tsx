@@ -5,13 +5,18 @@
 // AA-1397: after the claim the page names the agency and the role and words the case that is true (new account,
 // existing account, opened before and set up, opened before and never set up), with "Forgot your password?" (managed
 // login's reset page) and what to do about a lost authenticator app wherever the person signs in with their own password.
+// AA-1399: before the claim the page already names the agency and the role (the API's read-only preview: nothing is
+// claimed by looking), and a used or expired invitation says so before "Open invitation".
 import { cookies } from "next/headers";
 import { CenteredCard, linkButton } from "@/components/CenteredCard";
 import { LocaleSwitch } from "@/components/LocaleSwitch";
 import { SubmitOnceForm } from "@/components/SubmitOnceForm";
 import { K, mono, SPACE, TEXT } from "@/app/_kit";
 import { t, type Lang, type MessageKey } from "@/lib/i18n";
-import { claimHelp, FORGOT_PASSWORD_HREF, invitedLine, inviteCookieNames, joinError, openInvite, shownAnswer, type ClaimHelp, type ClaimResult } from "@/lib/invite";
+import {
+  claimHelp, FORGOT_PASSWORD_HREF, invitedLine, inviteCookieNames, joinError, openInvite, previewInvitation, shownAnswer,
+  type ClaimHelp, type ClaimResult,
+} from "@/lib/invite";
 import { serverContext } from "@/lib/serverContext";
 
 export const dynamic = "force-dynamic";
@@ -43,7 +48,11 @@ export default async function JoinInvitePage({ searchParams }: { searchParams: P
   const token = cfg.authConfigured ? openInvite(cfg, jar.get(names.token)?.value) : null;
   // Only an answer of THIS invitation (S263: a stale cookie of an earlier link showed another address).
   const claim = cfg.authConfigured ? shownAnswer(cfg, jar, token) : null;
-  const problem = error ? joinError(error) : !token ? "no_invitation" : null;
+  // AA-1399: read only, and only while nothing is shown yet (no error, no claim answer).
+  const preview = token && !error && !claim ? await previewInvitation(cfg, token) : null;
+  const closed = preview && !preview.ok ? preview.detail : null;
+  const problem = error ? joinError(error) : !token ? "no_invitation" : closed;
+  const invited = preview?.ok ? invitedLine(lang, preview) : null;
   return (
     <CenteredCard testId="crm-join-invite">
       <div style={{ display: "grid", gap: 14, justifyItems: "start" }}>
@@ -56,6 +65,11 @@ export default async function JoinInvitePage({ searchParams }: { searchParams: P
           <ClaimedPanel lang={lang} claim={claim} />
         ) : (
           <SubmitOnceForm action="/join/claim" label={t(lang, "join.open")} pendingLabel={t(lang, "join.opening")} testId="join-open">
+            {invited ? (
+              <p style={{ margin: 0, ...TEXT.body, color: K.ink, fontWeight: 600 }} data-testid="join-invited-as">
+                {invited}
+              </p>
+            ) : null}
             <p style={{ margin: 0, fontSize: 13.5, color: K.muted }}>{t(lang, "join.openHelp")}</p>
           </SubmitOnceForm>
         )}

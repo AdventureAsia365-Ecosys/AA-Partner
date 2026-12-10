@@ -15,6 +15,7 @@ import { safeNext, withRefreshMarker } from "@/lib/hosts";
 import { t, type Lang, type MessageKey } from "@/lib/i18n";
 import { chooserRows, START_PATH, type AgencyEntry } from "@/lib/landing";
 import { loadAgencies } from "@/lib/openAgency";
+import { isRevoked, refreshPath } from "@/lib/reauth";
 import { serverContext } from "@/lib/serverContext";
 import { accessValid } from "@/lib/session";
 
@@ -37,6 +38,8 @@ export default async function SelectAgencyPage({
   if (!cfg.authConfigured) redirect("/signed-out?reason=unavailable");
   if (!accessValid(session)) redirect(`/auth/refresh?next=${encodeURIComponent(self)}`);
   const view = await loadAgencies(cfg, session);
+  // AA-1399: the person's sessions were ended (authenticator reset): end this one too, full sign-in (lib/reauth.ts).
+  if (isRevoked(view.crm)) redirect(refreshPath(self, "session_revoked"));
   if (!view.crm.ok && view.agencies.length === 0) return <ApiError status={view.crm.status} retried={params._rf === "1"} self={self} lang={lang} />;
   const { area, open, rows, asked } = chooserFor(view.agencies, next, params, start);
   if (rows.length === 0) {

@@ -13,6 +13,7 @@ import { cache } from "react";
 import { fetchMe, fetchMemberships, type Me, type Membership } from "./crmApi";
 import type { DateLocale } from "./dates";
 import { hasRefreshMarker, withRefreshMarker } from "./hosts";
+import { refreshPath, SESSION_REVOKED } from "./reauth";
 import type { Lang } from "./i18n";
 import { isRole, type Role } from "./nav";
 import { PLAN_ENDED_PATH, planEnded } from "./planLapse";
@@ -50,6 +51,8 @@ export const crmContext = cache(async (): Promise<CrmContext> => {
   const me = await fetchMe(cfg, session);
   if (!me.ok) {
     if (me.status === 401) {
+      // AA-1399: the person's sessions were ended (authenticator reset): /auth/refresh?revoked=1 ends this one too.
+      if (me.detail === SESSION_REVOKED) redirect(refreshPath(path, SESSION_REVOKED));
       if (hasRefreshMarker(path)) return { apiDown: true, reason: "refused", cfg, lang: base.lang, locale: base.locale };
       redirect(`/auth/refresh?next=${encodeURIComponent(withRefreshMarker(path))}`);
     }

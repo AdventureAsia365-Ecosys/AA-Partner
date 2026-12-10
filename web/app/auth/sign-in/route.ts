@@ -4,12 +4,16 @@
 // AA-1397: `?forgot=1` opens managed login's "Forgot your password?" page instead (the partner pool sends a code to
 // the verified e-mail address); after the reset the person signs in and comes back here like any sign-in. One
 // PII-free log line: the web never sees the reset itself (Cognito does it).
+// AA-1399: a browser whose session was ended (an authenticator reset: the sealed "reauth" marker of lib/reauth.ts)
+// signs in fully: `prompt=login` (password and the new authenticator even with a live managed-login session) and the
+// person's own e-mail prefilled (`login_hint`). The callback drops the marker. A first sign-in is unchanged.
 import type { NextRequest } from "next/server";
 import { isAppLaunch, launchState } from "@/lib/agencyApp";
 import { requestConfig } from "@/lib/config";
 import { safeNext } from "@/lib/hosts";
 import { langOf, LOCALE_COOKIE, resolveLocale } from "@/lib/i18n";
 import { authorizeUrl, randomToken } from "@/lib/oauth";
+import { readReauth } from "@/lib/reauth";
 import { redirectExternal, redirectTo, withCookies } from "@/lib/respond";
 import { txCookie } from "@/lib/session";
 
@@ -26,6 +30,10 @@ export function GET(request: NextRequest) {
   if (app) console.info(JSON.stringify({ event: "crm_web_sign_in_started", launch: "app" }));
   const forgot = request.nextUrl.searchParams.get("forgot") === "1";
   if (forgot) console.info(JSON.stringify({ event: "crm_web_forgot_password_started" }));
-  const res = redirectExternal(authorizeUrl(cfg, { ...tx, lang: langOf(locale), forgot }));
+  const reauth = forgot ? null : readReauth(cfg, request.cookies);
+  if (reauth) console.info(JSON.stringify({ event: "crm_web_sign_in_started", reauth: true }));
+  const res = redirectExternal(
+    authorizeUrl(cfg, { ...tx, lang: langOf(locale), forgot, reauth: reauth !== null, loginHint: reauth?.em }),
+  );
   return withCookies(res, [txCookie(cfg, tx)]);
 }

@@ -11,6 +11,8 @@
 // AA-1397: the step-up tokens go into two cookies (access, refresh); a step-up whose cookie would pass the browser's
 // limit is refused as `cookie_too_large` (tokens revoked), and the "ok" log line carries the cookie sizes, so the log
 // tells the truth when the browser would drop the cookie (S309: a 4,470-byte cookie was logged "ok" and dropped).
+// AA-1399: an everyday sign-in that finishes drops the "reauth" marker (lib/reauth.ts): the full sign-in it asked for
+// is done. A step-up never touches it.
 import type { NextRequest } from "next/server";
 import { launchOfState } from "@/lib/agencyApp";
 import { requestConfig, type WebConfig } from "@/lib/config";
@@ -18,6 +20,7 @@ import { accessClaims, exchangeCode, idTokenEmail, OAuthError, revoke, type Acce
 import {
   cookieSizes, everydayRefusal, isStepUpState, PASSWORD_PAGE, PASSWORD_PAGE_FAILED, stepUpCookies, stepUpRefusal,
 } from "@/lib/passwordStepUp";
+import { reauthCleared } from "@/lib/reauth";
 import { redirectTo, withCookies } from "@/lib/respond";
 import {
   clearedCookies, cookieNames, readSession, readTx, refreshCookie, sessionCookie, type CookieReader, type OAuthTx,
@@ -79,6 +82,8 @@ async function everydayCallback(
       }),
       // The attempt is used up: expire it.
       { ...clearedCookies(cfg).find((c) => c.name === cookieNames(cfg).tx)! },
+      // AA-1399: the full sign-in a revoked session asked for is done.
+      reauthCleared(cfg),
     ];
     if (tokens.refreshToken) cookies.push(refreshCookie(cfg, tokens.refreshToken, claims.sub));
     if (launch === "app") console.info(JSON.stringify({ event: "crm_web_sign_in_done", launch }));

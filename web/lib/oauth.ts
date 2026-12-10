@@ -82,7 +82,18 @@ export function callbackUrl(cfg: OAuthClient): string {
  */
 export function authorizeUrl(
   cfg: OAuthClient,
-  p: { state: string; verifier: string; nonce: string; lang: "en" | "vi"; stepUp?: boolean; forgot?: boolean },
+  p: {
+    state: string;
+    verifier: string;
+    nonce: string;
+    lang: "en" | "vi";
+    stepUp?: boolean;
+    forgot?: boolean;
+    /** AA-1399: a full sign-in after the person's sessions were ended (`prompt=login`, lib/reauth.ts). */
+    reauth?: boolean;
+    /** AA-1399: the person's own e-mail, prefilled on managed login (`login_hint`); only with `reauth`. */
+    loginHint?: string;
+  },
 ): string {
   const q = new URLSearchParams({
     response_type: "code",
@@ -95,7 +106,8 @@ export function authorizeUrl(
     code_challenge_method: "S256",
     lang: p.lang,
   });
-  if (p.stepUp) q.set("prompt", "login");
+  if (p.stepUp || p.reauth) q.set("prompt", "login");
+  if (p.reauth && p.loginHint) q.set("login_hint", p.loginHint);
   // AA-1397: managed login's "Forgot your password?" page takes the authorize parameters and, after the reset, goes
   // on to its sign-in page and back to the callback like any sign-in (never with the step-up scope).
   if (p.forgot && !p.stepUp) return `${cfg.cognitoDomain}/forgotPassword?${q.toString()}`;

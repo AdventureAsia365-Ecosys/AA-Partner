@@ -1,6 +1,8 @@
 // S263 join fix (AA-939, found live on Dev): the invitation page shows the one-time password of THIS invitation only,
 // sends "Open invitation" once, tells a person who never saw a password what to do, and the language picker labels
 // its sample date as an example.
+// AA-1399: before the claim the page names the agency and the role (the API's read-only preview), and a used or
+// expired invitation says so before "Open invitation".
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -24,9 +26,14 @@ const TOKEN = "C".repeat(20) + "f_g-" + "7".repeat(19);
 const OTHER = "D".repeat(20) + "h_i-" + "6".repeat(19);
 let cfg = testConfig();
 
+let preview: () => Response = () => Response.json({ detail: "invitation_not_found" }, { status: 404 });
+
 beforeEach(() => {
   cfg = testConfig();
   jar.clear();
+  preview = () => Response.json({ detail: "invitation_not_found" }, { status: 404 });
+  // AA-1399: the page asks the API's preview before the claim; never the network in a test.
+  vi.stubGlobal("fetch", vi.fn(async () => preview()));
 });
 
 function invited(token = TOKEN) {
@@ -43,6 +50,35 @@ async function page(error?: string): Promise<string> {
 }
 
 describe("/join/invite", () => {
+  it("AA-1399: names the agency and the role before Open invitation, and claims nothing by reading", async () => {
+    invited();
+    preview = () => Response.json({ agency: "Juniper Coast Tours", role: "assistant", state: "open" });
+    const html = await page();
+    expect(html).toContain('data-testid="join-invited-as"');
+    expect(html).toContain("Juniper Coast Tours");
+    expect(html).toContain(MESSAGES.en["role.assistant"]);
+    expect(html.indexOf('data-testid="join-invited-as"')).toBeLessThan(html.indexOf(MESSAGES.en["join.open"]));
+    const [url, init] = vi.mocked(fetch).mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toMatch(/\/crm\/public\/v1\/invitations\/preview$/);
+    expect(JSON.parse(String(init.body))).toEqual({ token: TOKEN });
+  });
+
+  it("AA-1399: an expired invitation says so instead of offering Open invitation", async () => {
+    invited();
+    preview = () => Response.json({ detail: "invitation_expired" }, { status: 410 });
+    const html = await page();
+    expect(html).toContain('data-testid="join-error"');
+    expect(html).toContain(MESSAGES.en["join.error.invitation_expired"]);
+    expect(html).not.toContain('action="/join/claim"');
+  });
+
+  it("AA-1399: an unknown token (also a Content studio invitation) keeps the plain page", async () => {
+    invited();
+    const html = await page();
+    expect(html).toContain('action="/join/claim"');
+    expect(html).not.toContain('data-testid="join-invited-as"');
+  });
+
   it("before the claim: one kit submit button that posts the claim once", async () => {
     invited();
     const html = await page();

@@ -33,7 +33,9 @@ export type Purpose =
   | "staff-oauth-tx"
   | "academy-session"
   | "academy-refresh"
-  | "academy-oauth-tx";
+  | "academy-oauth-tx"
+  // AA-1399: "reauth" = this browser must sign in fully (password and authenticator) next time (lib/reauth.ts).
+  | "reauth";
 
 const VERSION = 1;
 const IV_BYTES = 12;

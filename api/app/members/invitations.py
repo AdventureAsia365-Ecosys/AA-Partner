@@ -227,6 +227,31 @@ async def claim(pool: asyncpg.Pool, keys: KeyProvider, directory: PartnerDirecto
     return result
 
 
+async def preview(pool: asyncpg.Pool, token: str) -> dict[str, Any]:
+    """AA-1399: what the join page shows BEFORE "Open invitation": the agency's name and the invited role. Read only:
+    nothing is claimed, no account is made, no e-mail is decrypted or answered, no audit row (the claim keeps its own).
+    The same refusals as the claim (404 ``invitation_not_found``, 410 ``invitation_expired`` / ``invitation_used``;
+    an expired invitation is marked so, as the claim does). ``state`` is ``open`` or ``claimed`` (opened before)."""
+    digest = token_hash_hex(token)
+    error: ServiceError | None = None
+    named: dict[str, Any] = {}
+    async with invitation_tx(pool, digest) as (ctx, invitation):
+        try:
+            await _refuse_if_closed(ctx, invitation, accepting=False)
+        except _CommitThen as wrapped:
+            error = wrapped.error  # leave the context normally: the "expired" mark is committed
+        if error is None:
+            agency = await ctx.conn.fetchval(TENANT_LABEL_SQL, invitation.tenant_id)
+            named = {
+                "agency": agency if isinstance(agency, str) and agency else None,
+                "role": invitation.role,
+                "state": "claimed" if invitation.status == "claimed" else "open",
+            }
+    if error is not None:
+        raise error
+    return named
+
+
 async def _recheck_first_owner(ctx: SystemContext, invitation: Any) -> None:
     """409 ``owner_exists`` / ``has_travellers`` when an AA-sent owner invitation no longer meets the first-owner rule
     (a ``denied`` event goes on the agency audit; the invitation stays claimed and nothing else is written)."""
