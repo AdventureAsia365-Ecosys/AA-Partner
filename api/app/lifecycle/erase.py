@@ -88,15 +88,7 @@ async def erase(
     ``pending``: collect the document object keys there instead of deleting them (the caller deletes them last)."""
     if scope not in SCOPES:
         raise ValueError(f"unknown erase scope {scope!r}")
-    token = None
-    if scope == "traveler":
-        if vault is None:
-            raise ValueError("a traveller erase needs the vault (the F2 pointer)")
-        token = await profile_token(ctx, vault, subject)
-        if not dry_run:
-            # AA-1398 (crm-101): the kept trips' numbered invoices keep the name they were issued to (every client
-            # erase passes here: the erasure request, the trash purge, the old-client purge).
-            await seal_for_client_erase(ctx, vault, subject)
+    token = await _traveler_prepare(ctx, vault, subject, dry_run=dry_run) if scope == "traveler" else None
     keys: list[str] = []
     if scope in DOC_KEYS_SQL:
         keys = [r["s3_key"] for r in await ctx.conn.fetch(DOC_KEYS_SQL[scope], subject)]
@@ -120,6 +112,20 @@ async def erase(
         await delete_objects(store, keys)
     counts["document_object"] = len(keys)
     return counts
+
+
+async def _traveler_prepare(
+    ctx: TenantContext | LifecycleContext, vault: Vault | None, subject: uuid.UUID, *, dry_run: bool
+) -> uuid.UUID | None:
+    """A client erase: the decrypted F2 pointer, and (live, AA-1398 crm-101) the kept trips' numbered invoices sealed
+    with the name they were issued to (every client erase passes here: the erasure request, the trash purge, the
+    old-client purge)."""
+    if vault is None:
+        raise ValueError("a traveller erase needs the vault (the F2 pointer)")
+    token = await profile_token(ctx, vault, subject)
+    if not dry_run:
+        await seal_for_client_erase(ctx, vault, subject)
+    return token
 
 
 async def delete_objects(store: DocumentStore | None, keys: list[str]) -> None:
