@@ -3343,12 +3343,17 @@ Design v3 §3.5 "Trash, delete block, archive" (R21, R23, Fix B7), §3.6 retenti
 - **Accounting records never leave through the trash** (AA-1398, crm-100; Accounting Law 88/2015 Art. 13(4), 41(5),
   Decree 174/2016: vouchers kept 5 or 10 years from the end of the fiscal year): `crm.trip_delete_blockers` also asks
   `crm.accounting_delete_blockers` (SECURITY DEFINER: the margin policies would hide bills from an assistant), so a
-  trip with any invoice that has a number (not a draft), any payment row, an executed refund, a cancellation charge
+  trip with any invoice that has a number (not a draft, nor a draft voided before issue), any payment row, an executed refund, a cancellation charge
   with an amount (`has_money`), a live partner commission (`has_commission`) or a supplier bill line on its lines
   (`has_supplier_bill`) is blocked; a booking line with a supplier bill line or a claimed / received commission
   (`alternative = cancel_line`) and an agency supplier with a supplier bill (`alternative = keep`) are refused at the
   trash too (`app/lifecycle/trash.py`); every such 409 carries `accounting` (true when a blocker is an accounting
-  record). The trip view answers `delete_blockers`, so the web shows the reason (and Cancel trip) instead of Delete.
+  record) and then `accounting_retention_years`. The trip view answers `delete_blockers` and
+  `accounting_retention_years`, so the web shows the reason (and Cancel trip) instead of Delete. The period is the CRM
+  setting `crm.retention.accounting_years` (crm-100: default and floor 10, maker-checker; `app.lifecycle.window
+  .accounting_years`), never a literal: every EN / VI sentence takes `{years}`. A client of a closed trip that keeps a
+  record is erased and the trip stays without them (crm-101, `crm.client_erase_blocking_trips`, which the client's
+  trash pre-check asks too).
   The daily purge asks the same function before each trip / line / supplier erase and counts
   `trash_kept_accounting_record` (DRY RUN too); the database refuses the rest (CRM11 for a trip, `crm.guard_accounting_erase`
   CRM58 `accounting_record` on the nine money tables inside any erase but the agency erase at offboarding).
@@ -3408,10 +3413,14 @@ Design v3 §3.5 "Trash, delete block, archive" (R21, R23, Fix B7), §3.6 retenti
   confirmation) is handled the same way (`failed` / `deletion_dry_run`).
 - **Offboarding with accounting records** (AA-1398): while `crm.accounting_delete_blockers('tenant')` finds one, the
   export cannot be waived (409 `accounting_export_required`, request and accept) and the erase waits until the owner
-  downloaded it (409 `accounting_export_not_downloaded` at the confirmation and in the erase job); the receipt's
-  `accounting` block keeps the record kinds, the export's SHA-256 and download time and the notice code
-  `keep_accounting_export_10_years`; `GET /lifecycle` (owner part) and `GET /lifecycle/offboarding` answer
-  `accounting_records`, and the offboarding panel says in writing that the agency keeps the export 10 years.
+  downloaded an export built after the last accounting record (409 `accounting_export_not_downloaded`, or
+  `accounting_export_stale` when `crm.accounting_changed_since(export_built_at)`; at the confirmation and in the erase
+  job); the receipt's `accounting` block keeps the record kinds, the export's SHA-256, build and download times, the
+  notice code `keep_accounting_export` and `years`; `GET /lifecycle` (owner part) and `GET /lifecycle/offboarding`
+  answer `accounting_records` (and both `accounting_retention_years`), and the offboarding panel says in writing how
+  many years the agency keeps the export. The AA-driven tenant erase after the exit window (decision D2) does not wait
+  for a download: it audits `tenant_erasure_accounting` (`accounting_records_exported` / `…_export_stale` /
+  `…_not_exported`).
 - **DRY RUN**: `LIFECYCLE_DRY_RUN` (default true) makes the daily run count only and every owner erasure / offboarding
   erase answer 409 `deletion_dry_run` with the counts.
 - **Portability exports** (AA-967, `/crm/v1/data/exports`, `app/portability/`, web Settings > Data and privacy "Export
