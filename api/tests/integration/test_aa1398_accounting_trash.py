@@ -18,10 +18,12 @@ daily ``crm_lifecycle`` run: accounting records never leave through the trash.
 from __future__ import annotations
 
 import uuid
+from collections.abc import AsyncIterator
 from typing import Any
 
 import asyncpg
 import pytest
+import pytest_asyncio
 
 from app.documents import service as documents
 from app.documents.store import MemoryDocumentStore
@@ -35,10 +37,16 @@ from app.tenancy import lifecycle_tx, tenant_tx
 from app.vault import Vault
 from tests.integration.test_crm005_intake import _agency, _keys
 from tests.integration.test_crm010_lifecycle import _inquiry
-from tests.integration.test_crm051_schema import _as_owner, _bill, _invoice, _rates
+from tests.integration.test_crm051_schema import _as_owner, _bill, _invoice, _rates, purge_actual_cost
 from tests.unit.slice_fakes import FakeVault
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def _no_actual_cost_left(admin: asyncpg.Connection) -> AsyncIterator[None]:
+    yield
+    await purge_actual_cost(admin)  # crm-035 re-run safety, see tests/integration/test_crm051_schema.py
 
 
 async def _world(admin: asyncpg.Connection, pool: asyncpg.Pool) -> dict[str, Any]:
