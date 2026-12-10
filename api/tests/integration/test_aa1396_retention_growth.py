@@ -56,7 +56,9 @@ async def _tasks(pool: asyncpg.Pool, tenant_id: uuid.UUID) -> int:
 
 
 async def _runs(pool: asyncpg.Pool, tenant_id: uuid.UUID) -> list[tuple[str, bool, dict[str, int]]]:
-    rows = await _sql(pool, tenant_id, "SELECT kind, dry_run, counts FROM crm.lifecycle_run ORDER BY created_at")
+    # order-ok: each run of this test commits its own transaction in sequence, so created_at strictly increases
+    sql = "SELECT kind, dry_run, counts FROM crm.lifecycle_run ORDER BY created_at"  # order-ok: see the line above
+    rows = await _sql(pool, tenant_id, sql)
     return [
         (r["kind"], r["dry_run"], json.loads(r["counts"]) if isinstance(r["counts"], str) else dict(r["counts"]))
         for r in rows
