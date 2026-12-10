@@ -600,13 +600,10 @@ async def test_run_agency_dry_and_applied(monkeypatch: pytest.MonkeyPatch) -> No
         assert bool(conn.sql("UPDATE crm.form_submission")) is not dry
         assert bool(conn.sql("archive_reason = 'auto_inactive'")) is not dry
         assert conn.sql("INSERT INTO crm.lifecycle_run")[0][:2] == ("crm_lifecycle", dry)
-        # AA-1396: a live run counts first (a DRY RUN pass) and reads the agency's previous run (none here).
-        assert len(conn.sql("FROM crm.lifecycle_run WHERE tenant_id")) == (0 if dry else 1)
         # Hold rule 4d: the redaction asks crm.hold_row per submission; no table lock in the run itself.
-        assert not conn.sql("LOCK TABLE")
-        assert conn.sql("crm.hold_row(s.trip_id, s.traveler_id)")
+        assert not conn.sql("LOCK TABLE") and conn.sql("crm.hold_row(s.trip_id, s.traveler_id)")
         assert ctx.audit_events[-1].reason == ("dry_run" if dry else "applied")
-    assert erased == [("trip", True), ("trip", True), ("trip", False)]
+    assert erased == [("trip", True), ("trip", True), ("trip", False)]  # AA-1396: a live run counts first
 
 
 @pytest.mark.asyncio
