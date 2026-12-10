@@ -242,13 +242,16 @@ function AddOnCard({ addOn, isOwner, role, inService, crmMember }: {
             </span>
             {error && <span role="alert" style={{ fontSize: 12.5, color: K.danger }}>{error}</span>}
           </>
-        ) : isOwner === false ? (
-          // AA-1240: the studio's one "only … can" style (the kit lock note); nothing while the role is not known.
-          <StudioLockNote scope="account" testId={`add-on-owner-only-${addOn.product}`} />
-        ) : null)}
+        ) : <OwnerOnlyNote known={isOwner === false} product={addOn.product} />)}
       </div>
     </Section>
   );
+}
+
+/** AA-1240: the studio's one "only … can" style (the kit lock note) where the owner's request form would be; nothing
+ *  while the role is not known. */
+function OwnerOnlyNote({ known, product }: { known: boolean; product: string }) {
+  return known ? <StudioLockNote scope="account" testId={`add-on-owner-only-${product}`} /> : null;
 }
 
 export function AccountAddOns() {

@@ -91,7 +91,10 @@ export function isStudioRoleForbidden(e: unknown): boolean {
 
 export function plainError(e: unknown, fallback: string, lang: UiLang): string {
   // AA-1240: a role refusal has its own sentence in the UI language (never the code, never the fallback's "try again").
-  if (isStudioRoleForbidden(e)) return translator(ERROR_MESSAGES, lang)("studioRoleForbidden");
+  return isStudioRoleForbidden(e) ? translator(ERROR_MESSAGES, lang)("studioRoleForbidden") : errorText(e, fallback, lang);
+}
+
+function errorText(e: unknown, fallback: string, lang: UiLang): string {
   let msg: string;
   if (e instanceof StudioError) {
     msg = e.detail || (translator(ERROR_MESSAGES, lang) as (k: string, ...a: unknown[]) => string)(e.code, e.status);

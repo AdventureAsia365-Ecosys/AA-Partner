@@ -85,7 +85,6 @@ function validCell(f: TenantFact, t: FactsT, formatDate: (d: string) => string) 
 
 export function BrandFacts() {
   const t = useT(FACTS_MESSAGES);
-  const writer = useStudioGate().allowed === true; // the header's Add sits above the gate (the note goes under the title)
   const lang = useLang();
   const { formatDate } = useFormat();
   const qc = useQueryClient();
@@ -148,12 +147,7 @@ export function BrandFacts() {
             <Button variant="secondary" size="sm" onClick={refresh} disabled={isFetching}>
               <RefreshCw size={13} aria-hidden /> {isFetching ? t("loading") : t("refresh")}
             </Button>
-            {writer && (
-              <Button variant="primary" size="sm" onClick={() => setCreating(EMPTY_FORM)} disabled={atLimit}
-                title={atLimit ? t("atLimit", data?.max_own ?? 0) : undefined}>
-                <Plus size={13} aria-hidden /> {t("addFact")}
-              </Button>
-            )}
+            <AddFact atLimit={atLimit} maxOwn={data?.max_own ?? 0} onAdd={() => setCreating(EMPTY_FORM)} />
           </>
         }
       />
@@ -216,12 +210,26 @@ export function BrandFacts() {
   );
 }
 
+/** The header's Add: an owner / editor action. It sits above the page's StudioRoleGate (the note goes under the title),
+ *  so it reads the gate itself; nothing for a viewer or while the role is not known. */
+function AddFact({ atLimit, maxOwn, onAdd }: { atLimit: boolean; maxOwn: number; onAdd: () => void }) {
+  const t = useT(FACTS_MESSAGES);
+  if (useStudioGate().allowed !== true) return null;
+  return (
+    <Button variant="primary" size="sm" onClick={onAdd} disabled={atLimit} title={atLimit ? t("atLimit", maxOwn) : undefined}>
+      <Plus size={13} aria-hidden /> {t("addFact")}
+    </Button>
+  );
+}
+
 // ── the form ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-function FactFields({ form, setForm, disabled, idPrefix }: {
+function FactFields({ form, setForm, disabled: busyOrLocked, idPrefix }: {
   form: FactForm; setForm: (f: FactForm) => void; disabled: boolean; idPrefix: string;
 }) {
   const t = useT(FACTS_MESSAGES);
+  const readOnly = useReadOnly(); // AA-1240: a role that may not change facts reads the drawer
+  const disabled = busyOrLocked || readOnly;
   const lang = useLang();
   const set = <F extends keyof FactForm>(key: F, value: FactForm[F]) => setForm({ ...form, [key]: value });
   const id = (s: string) => `${idPrefix}-${s}`;
@@ -354,7 +362,6 @@ function EditFact({ fact, own, onClose, onChanged }: {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const changes = changedFields(fact, form);
   const locked = factReadOnly(fact); // AA-1144 (D7): an older fact of another kind: delete only
-  const viewOnly = useReadOnly(); // AA-1240: a role that may not change facts reads the drawer
   const dirty = !locked && Object.keys(changes).length > 0;
   const problem = formProblem(form);
   const duplicate = ownOnSubject(own, form, fact.fact_id);
@@ -412,7 +419,7 @@ function EditFact({ fact, own, onClose, onChanged }: {
           {locked && (
             <div style={noteStyle} data-testid="brand-fact-read-only"><Badge tone="neutral">{t("readOnly")}</Badge> {t("readOnlyNote")}</div>
           )}
-          <FactFields form={form} setForm={setForm} disabled={busy || locked || viewOnly} idPrefix="brand-fact-edit" />
+          <FactFields form={form} setForm={setForm} disabled={busy || locked} idPrefix="brand-fact-edit" />
           {duplicate && (
             <div style={noteStyle}>{t("duplicateEdit", duplicate.title)}</div>
           )}
