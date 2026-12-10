@@ -134,6 +134,10 @@ async def test_an_existing_account_is_bound_without_a_new_password(app_pool: asy
     _, token = await _invite(app_pool, keys, owner, tenant_id, "hoa@agency.example", "owner")
     claimed = await invitations.claim(app_pool, keys, directory, token)
     assert (claimed.state, claimed.temporary_password) == ("existing", None)
+    # AA-1397: the answer names the agency (read under the invitation's own agency, RLS) and the invited role.
+    assert (claimed.agency, claimed.role) == ("Sen Vàng Travel", "owner")
+    again = await invitations.claim(app_pool, keys, directory, token)
+    assert (again.state, again.account) == ("already_claimed", "set_up")
     assert (await invitations.accept(app_pool, _caller(sub), token))["member_role"] == "owner"
 
 
