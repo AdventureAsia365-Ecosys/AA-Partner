@@ -38,7 +38,7 @@ from app.routers import ops_connection_shares as ops_connection_shares_router
 from app.routers import ops_privacy_evidence as ops_privacy_evidence_router
 from app.routers import ops_settings as ops_settings_router
 from app.vault.wrapping import LocalKeyWrapper
-from tests.tokens import LocalPools
+from tests.tokens import PARTNER_ISSUER, LocalPools
 from tests.unit.fakes import ScriptedConn
 from tests.unit.slice_fakes import FakeVault
 
@@ -303,6 +303,7 @@ def ops_app(pools: LocalPools, monkeypatch: pytest.MonkeyPatch) -> Iterator[tupl
     settings = pools.settings()
     app = create_app(settings, verifier=pools.verifier(settings), keys=_Keys())
     state: dict[str, Any] = {"conn": base_conn()}
+    app.state.directory.accounts["member@agency.example"] = {"sub": "s", "status": "CONFIRMED"}  # AA-1397
 
     async def pool(_request: Any) -> ScriptedConn:
         return state["conn"]
@@ -320,6 +321,14 @@ def ops_app(pools: LocalPools, monkeypatch: pytest.MonkeyPatch) -> Iterator[tupl
 
 # (method, route path, concrete path, body, adjust(conn) or None, token kind, expected status, expected detail)
 T = f"{PREFIX}/tenants/{TENANT}"
+MFA_RESET = f"{T}/members/{MEMBER}/authenticator-reset"
+
+
+def _partner_member() -> dict[str, Any]:
+    """AA-1397: an active member who signs in with the partner pool (the base row's issuer is another one)."""
+    return {"member_id": MEMBER, "role": "agent", "status": "active", "cognito_iss": PARTNER_ISSUER, "cognito_sub": "s"}
+
+
 SCENARIOS: list[tuple[str, str, str, Any, Any, str, int, str | None]] = [
     ("GET", "/jobs/summary", f"{PREFIX}/jobs/summary", None, None, "reader", 200, None),
     ("GET", "/llm/usage", f"{PREFIX}/llm/usage?from=2026-10-01&to=2026-10-24", None, None, "reader", 200, None),
@@ -498,6 +507,16 @@ SCENARIOS: list[tuple[str, str, str, Any, Any, str, int, str | None]] = [
      lambda c: c.on("SELECT status FROM crm.tenant WHERE tenant_id = $1 AND deleted_at IS NULL", "locked"),
      "admin", 409, "tenant_locked"),
     ("GET", "/tenants/{tenant_id}/members", f"{T}/members", None, None, "reader", 200, None),
+    # AA-1397 (1.19): AA support resets a member's lost authenticator; a ticket is required. The fixture's directory
+    # holds the account of sub "s" (ops_app).
+    ("POST", "/tenants/{tenant_id}/members/{member_id}/authenticator-reset", MFA_RESET, {"ticket_ref": TICKET},
+     lambda c: c.on("FROM crm.member WHERE member_id = $1", _partner_member()), "admin", 200, None),
+    ("POST", "/tenants/{tenant_id}/members/{member_id}/authenticator-reset", MFA_RESET, None, None, "admin", 422,
+     "invalid_request"),
+    ("POST", "/tenants/{tenant_id}/members/{member_id}/authenticator-reset", MFA_RESET, {"ticket_ref": TICKET},
+     lambda c: c.on("FROM crm.member WHERE member_id = $1", None), "admin", 404, "member_not_found"),
+    ("POST", "/tenants/{tenant_id}/members/{member_id}/authenticator-reset", MFA_RESET, {"ticket_ref": TICKET}, None,
+     "admin", 409, "not_partner_account"),
     ("POST", "/tenants/{tenant_id}/members/{member_id}/deactivate", f"{T}/members/{MEMBER}/deactivate", None, None,
      "admin", 200, None),
     ("POST", "/tenants/{tenant_id}/members/{member_id}/deactivate", f"{T}/members/{MEMBER}/deactivate",

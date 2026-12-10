@@ -46,6 +46,8 @@ SENDERS: tuple[SenderRow, ...] = (
     # AA-959 (CRM-29a): the morning digest of a member's open tasks, counts only (errata S247 §3 item 3). A workflow's
     # client message is a client_message / client_text_message row (the agency's own mailbox or Twilio).
     SenderRow("task_digest", "system", "agency_member", "aa_ses", "app.members.mail"),
+    # AA-1397: the person is told when the agency owner or AA support reset their authenticator app.
+    SenderRow("authenticator_reset_notice", "system", "agency_member", "aa_ses", "app.members.mail"),
 )
 SENDER_KINDS = frozenset({"agency_mailbox", "system"})
 

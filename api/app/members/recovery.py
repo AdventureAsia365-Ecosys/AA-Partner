@@ -44,6 +44,7 @@ from typing import Any
 import asyncpg
 
 from app.errors import Conflict, Invalid, NotFound
+from app.members import authenticator
 from app.members.directory import PartnerDirectory
 from app.members.mail import Mailer, Message, recovery_message
 from app.permissions import Action, require
@@ -302,6 +303,25 @@ async def complete_request(
             "status": "completed",
             "owner_member_id": str(row["candidate_member_id"]),
         }
+
+
+async def reset_member_authenticator(
+    pool: asyncpg.Pool,
+    tenant_id: uuid.UUID,
+    member_id: uuid.UUID,
+    *,
+    staff_sub: str,
+    directory: PartnerDirectory | None,
+    mailer: Mailer | None,
+    ticket_ref: str,
+) -> dict[str, Any]:
+    """AA-1397 (root ADR 0006b amendment A2): AA support resets a member's lost authenticator from the L1 console
+    (ticket required), for an owner who lost their own phone or an agency without another owner. Same checks, audit
+    row and notice as the owner's reset (:mod:`app.members.authenticator`)."""
+    async with platform_tx(pool, tenant_id, actor=platform_actor(staff_sub)) as ctx:
+        return await authenticator.reset(
+            ctx, directory, mailer, member_id, by="by_aa_support", object_ids=ticket_ids(ticket_ref)
+        )
 
 
 async def deactivate_member(

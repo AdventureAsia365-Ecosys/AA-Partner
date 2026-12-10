@@ -7,7 +7,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Badge, Button, DataTable, EmptyState, K, LoadError, useHydrated } from "@/app/_kit";
+import { Badge, Button, DataTable, EmptyState, K, LoadError, SPACE, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import { useConfirm } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
@@ -93,6 +93,18 @@ export function TeamAdmin({ page, queue, lang, locale }: { page: TeamPage; queue
     if (ok !== null) await send("POST", `team/members/${m.member_id}/remove`, undefined, "team.removed");
   }
 
+  // AA-1397: the owner resets a member's lost authenticator app (never their own: Settings > Your password).
+  async function resetAuthenticator(m: TeamMember) {
+    const ok = await confirm({
+      title: fmt(t(lang, "team.confirm.mfaResetTitle"), { name: label(m) }),
+      body: t(lang, "team.confirm.mfaResetBody"),
+      confirmLabel: t(lang, "team.mfaReset"),
+      destructive: true,
+      testId: "team-mfa-reset-confirm",
+    });
+    if (ok !== null) await send("POST", `team/members/${m.member_id}/authenticator-reset`, undefined, "team.mfaResetDone");
+  }
+
   async function revokeInvitation(i: TeamInvitation) {
     const ok = await confirm({
       title: fmt(t(lang, "team.confirm.revokeTitle"), { email: i.email_masked }),
@@ -160,14 +172,27 @@ export function TeamAdmin({ page, queue, lang, locale }: { page: TeamPage; queue
       meta: { align: "right", hideLabelOnCard: true },
       cell: ({ row }) =>
         row.original.status !== "disabled" && (
-          <Button
-            size="sm"
-            variant="danger"
-            disabled={busy || !hydrated}
-            onClick={() => void removeMember(row.original)}
-          >
-            {t(lang, "team.remove")}
-          </Button>
+          <span style={{ display: "inline-flex", gap: SPACE.xs, flexWrap: "wrap", justifyContent: "flex-end" }}>
+            {row.original.status === "active" && !row.original.is_me ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={busy || !hydrated}
+                onClick={() => void resetAuthenticator(row.original)}
+                testId={`team-mfa-reset-${row.original.member_id}`}
+              >
+                {t(lang, "team.mfaReset")}
+              </Button>
+            ) : null}
+            <Button
+              size="sm"
+              variant="danger"
+              disabled={busy || !hydrated}
+              onClick={() => void removeMember(row.original)}
+            >
+              {t(lang, "team.remove")}
+            </Button>
+          </span>
         ),
     },
   ];

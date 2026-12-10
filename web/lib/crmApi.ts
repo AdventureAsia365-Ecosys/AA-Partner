@@ -5,6 +5,7 @@
 
 import { randomUUID } from "node:crypto";
 import type { PasswordAuditOutcome } from "./passwordChange";
+import type { AuthenticatorResetOutcome } from "./authenticatorReset";
 import { BFF_ROUTES, matchBff, SERVER_ONLY_ROUTES, upstreamHeaders, type Method } from "./bff";
 import type { WebConfig } from "./config";
 import type { DateLocale } from "./dates";
@@ -113,6 +114,21 @@ export function lockedNotice(memberships: Membership[], tenantId: string | null 
 export async function recordSignIn(cfg: WebConfig, session: Session, fetchImpl?: typeof fetch): Promise<boolean> {
   if (!session.tid) return false;
   const r = await crmCall<{ recorded: boolean }>(cfg, session, "POST", "audit/sign-in", { fetchImpl });
+  return r.ok;
+}
+
+/**
+ * AA-1397: one agency audit row per own authenticator reset attempt (POST /crm/v1/audit/authenticator-reset), sent
+ * server side with the everyday session for the agency picked, best effort. Outcome code only.
+ */
+export async function recordAuthenticatorReset(
+  cfg: WebConfig,
+  session: Session,
+  outcome: AuthenticatorResetOutcome,
+  fetchImpl?: typeof fetch,
+): Promise<boolean> {
+  if (!session.tid) return false;
+  const r = await crmCall<{ recorded: boolean }>(cfg, session, "POST", "audit/authenticator-reset", { fetchImpl, body: { outcome } });
   return r.ok;
 }
 

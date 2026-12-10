@@ -39,6 +39,7 @@ KIND_ROLES = {
     "messaging_disconnected": AGENCY,
     "task_digest": AGENCY,
     "breakglass_notice": AGENCY,
+    "authenticator_reset_notice": AGENCY,  # AA-1397
 }
 
 # security-invariant: one plain address (no display name, no list, no header injection)

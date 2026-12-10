@@ -12,7 +12,9 @@ Two messages, each in English then Vietnamese in one mail (the person's language
   (any member, from the banner in the CRM);
 - the **data request notice** (AA-941, S-01): AA raised an agency export or deletion request that only the owner can
   confirm or decline, in Settings > Data and privacy;
-- the **mailbox disconnected** alert (AA-945, errata S247 §3 item 3): a sending mailbox of the agency stopped working.
+- the **mailbox disconnected** alert (AA-945, errata S247 §3 item 3): a sending mailbox of the agency stopped working;
+- the **authenticator reset notice** (AA-1397): the agency owner or AA support reset the person's authenticator app;
+  what happens at the next sign-in, and what to do if they did not ask for it.
 
 Mail bodies hold no client data. Nothing here is logged except ids and the SES message id.
 
@@ -56,7 +58,7 @@ class Message:
     subject: str
     text: str
     # invitation | recovery_notice | data_request_notice | mailbox_disconnected (AA-945) | studio_invitation |
-    # breakglass_notice (AA-971) | task_digest (AA-959)
+    # breakglass_notice (AA-971) | task_digest (AA-959) | authenticator_reset_notice (AA-1397)
     kind: str
 
 
@@ -317,6 +319,40 @@ def breakglass_message(
     )
     subject = f"Emergency access to {agency} / Truy cập khẩn cấp vào {agency}"
     return Message(to=to, subject=subject[:200], text=text, kind="breakglass_notice")
+
+
+AUTHENTICATOR_RESET_BY = {
+    "by_owner": ("the owner of {agency}", "chủ đại lý {agency}"),
+    "by_aa_support": ("Adventure Asia support", "bộ phận hỗ trợ của Adventure Asia"),
+}
+
+
+def authenticator_reset_message(to: str, *, agency: str, by: str) -> Message:
+    """AA-1397: the person's authenticator app was reset (by the agency owner or AA support). No link to sign in with:
+    the person opens AA Partner as usual. Never the staff member's or the owner's name."""
+    en_by, vi_by = (part.format(agency=agency) for part in AUTHENTICATOR_RESET_BY[by])
+    text = "\n".join(
+        [
+            f"The authenticator app of your AA Partner account was reset by {en_by}.",
+            "At your next sign-in, after your password, you set up a new authenticator app",
+            "(scan the QR code the sign-in page shows).",
+            "Your password and your agencies are unchanged; you were signed out everywhere.",
+            f"If you did not ask for this, tell the owner of {agency} and Adventure Asia support at once,",
+            "and change your password (Forgot your password? on the sign-in page).",
+            "",
+            "---",
+            "",
+            f"Ứng dụng xác thực của tài khoản AA Partner của bạn đã được {vi_by} đặt lại.",
+            "Ở lần đăng nhập tiếp theo, sau mật khẩu, bạn cài ứng dụng xác thực mới (quét mã QR được hiện ra).",
+            "Mật khẩu và các đại lý của bạn không đổi; bạn đã được đăng xuất khỏi mọi nơi.",
+            f"Nếu bạn không yêu cầu việc này, hãy báo ngay cho chủ đại lý {agency}",
+            "và bộ phận hỗ trợ của Adventure Asia, rồi đổi mật khẩu (liên kết quên mật khẩu ở trang đăng nhập).",
+            "",
+            "Adventure Asia — AA Partner",
+        ]
+    )
+    subject = "Your authenticator app was reset / Ứng dụng xác thực của bạn đã được đặt lại"
+    return Message(to=to, subject=subject, text=text, kind="authenticator_reset_notice")
 
 
 def mailbox_test_message(to: str, *, agency: str) -> Message:

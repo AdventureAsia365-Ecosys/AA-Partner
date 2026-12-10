@@ -11,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import build_directory, build_mailer, create_app
+from app.members import authenticator as authenticator_service
 from app.members import invitations as invitation_service
 from app.members import recovery as recovery_service
 from app.members import team as team_service
@@ -96,6 +97,17 @@ def test_team_routes_reach_their_helpers_as_the_owner(
     assert client.delete(f"/crm/v1/team/invitations/{ID}", headers=h).status_code == 200
     assert client.patch(f"/crm/v1/team/members/{ID}", headers=h, json={"role": "assistant"}).status_code == 200
     assert client.post(f"/crm/v1/team/members/{ID}/remove", headers=h).status_code == 200
+    # AA-1397: the owner's authenticator reset reaches its helper with the owner's own member id (never oneself).
+    reset_seen: dict[str, Any] = {}
+
+    async def reset(ctx: Any, directory: Any, mailer: Any, member_id: Any, **kw: Any) -> dict[str, str]:
+        reset_seen.update(kw, member_id=str(member_id), directory=directory is app.state.directory)
+        return {"ok": "reset"}
+
+    monkeypatch.setattr(authenticator_service, "reset", reset)
+    assert client.post(f"/crm/v1/team/members/{ID}/authenticator-reset", headers=h).json() == {"ok": "reset"}
+    assert reset_seen["by"] == "by_owner" and reset_seen["member_id"] == ID and reset_seen["directory"] is True
+    assert reset_seen["actor_member_id"] is not None
     assert client.get("/crm/v1/team/reassign-queue", headers=h).status_code == 200
     assert (
         client.post(
@@ -138,6 +150,7 @@ def test_r_team_routes_refuse_agents_and_assistants(
         ("DELETE", f"/crm/v1/team/invitations/{ID}", None),
         ("PATCH", f"/crm/v1/team/members/{ID}", {"role": "owner"}),
         ("POST", f"/crm/v1/team/members/{ID}/remove", None),
+        ("POST", f"/crm/v1/team/members/{ID}/authenticator-reset", None),  # AA-1397
         ("GET", "/crm/v1/team/reassign-queue", None),
         ("POST", "/crm/v1/team/reassign", {"from_member_id": ID, "to_member_id": ID}),
         ("GET", "/crm/v1/plan", None),

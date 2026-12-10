@@ -110,6 +110,8 @@ OPS_ALLOWED_KEYS: frozenset[str] = frozenset(
         "eligible_at",
         "owner_member_id",
         "signed_out",
+        "authenticator",  # AA-1397 (1.19): "reset"
+        "notified",  # AA-1397 (1.19): the member got the AA system notice
         # failed jobs, retry
         "job_id",
         "attempt",

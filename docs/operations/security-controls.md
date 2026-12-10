@@ -1,7 +1,7 @@
 ---
 id: SEC-01-crm-controls
 title: "AA-Partner input validation and sign-in protections"
-description: Where each kind of input the CRM accepts is checked and how, what protects the agency sign-in against password guessing and automated sign-in attempts, and how a member changes their own password.
+description: Where each kind of input the CRM accepts is checked and how, what protects the agency sign-in against password guessing and automated sign-in attempts, how a member changes their own password, and how a forgotten password or a lost authenticator is recovered.
 type: reference
 status: draft
 owner: nghiep
@@ -52,7 +52,7 @@ This section is the written statement of the controls against credential stuffin
 | Lockout on repeated failures | Cognito counts failed sign-ins per user: after 5 failures each further failure locks the user out for 2^(n−5) seconds, capped at about 15 minutes; attempts during a lockout are refused and do not lengthen it; the count resets after a successful sign-in or 15 minutes without attempts. Built into every Cognito user pool whatever its tier, with no setting to change it; AWS notes the behaviour "is subject to change". | AWS (inherited); AWS Cognito developer guide, "Authentication flow things to know" |
 | No permanent lockout | the lockout is temporary and capped, so a third party who knows an e-mail address can delay that member's sign-in by at most about 15 minutes at a time, never disable the account. The second factor means the attacker gains nothing by trying. | AWS (inherited) |
 | No account discovery | the app client answers the same way for an unknown user and a wrong password | `prevent_user_existence_errors` on the `partner-web` client |
-| No self sign-up, no self-service reset | people are created only by the invitation flow; a lost factor is reset by an administrator after the agency owner confirms | `allow_admin_create_user_only`, `account_recovery_setting` `admin_only` |
+| No self sign-up; recovery keeps the second factor | people are created only by the invitation flow. A forgotten password is reset with a one-hour code sent to the verified e-mail address (managed login "Forgot your password?"), but the authenticator is still asked at the next sign-in; a lost authenticator is reset only by the agency owner (never their own) or AA support with a ticket, each reset audited, paged and mailed to the member (AA-1397, `OPS-03-member-account-recovery`) | `allow_admin_create_user_only`, `account_recovery_setting` `verified_email`; CRM `app/members/authenticator.py` |
 | Request rate limits per address | a web ACL in front of the pool blocks an address that sends more than 100 sign-in calls or managed-login form posts, or 1,000 requests of any kind, in 5 minutes (Dev values); Cognito's own API quotas throttle on top (`TooManyRequestsException`) | AA-CIS-Infra `identity.tf` web ACL `<prefix>-pools` (`identity_waf_enabled`, `identity_waf_signup_rate_limit`, `identity_waf_global_rate_limit`), associated with the partner pool in `identity_partner.tf` |
 | The CRM's own public routes | invitation claim, client e-mail codes and intake forms have per-address limits; values are settings (`crm.rate.*`) or the `RATE_LIMIT_*` values listed in `CONTEXT.md`; a refused call answers 429 `rate_limited` with `Retry-After` | `api/app/ratelimit.py` and the settings |
 | Logged failures | failed sign-in callbacks are logged by the CRM web (`crm_web_sign_in_failed`, code and status only); changes to the pool outside Terraform and admin password or MFA calls raise an alert | CRM web logs; AA-CIS-Infra `identity_partner.tf` alerts |
@@ -68,7 +68,11 @@ Every member can change their own password on Settings > Your password (ASVS V6.
 2. **Current and new password.** Both are needed. The web refuses a new password equal to the current one and one of
    the 3,000 most common passwords that meet the 14-character rule (ASVS V6.2.4 for the change), then Cognito checks
    the current password and the policy and throttles repeated attempts.
-3. **After.** A successful change ends the confirmation. Each attempt that reached a decision is one access-log row
+3. **After.** A successful change ends the confirmation. AA-1397: the step-up tokens are sealed in two cookies (access
+   and refresh token) so neither passes the browser's 4 KB cookie limit; the callback refuses a step-up whose cookie
+   would (`cookie_too_large`, logged with the sizes) instead of logging "ok" for a cookie the browser drops. The same
+   confirmation lets a member with a new phone replace their authenticator app (Settings > Your password: a new
+   setup key, verified with a code of the new app before the old one stops working). Each attempt that reached a decision is one access-log row
    (`password_change`, with the outcome only), also on a lapsed plan; a session with no agency picked yet cannot
    change the password. No password is stored or logged by the CRM.
 

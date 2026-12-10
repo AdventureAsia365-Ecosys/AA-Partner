@@ -294,6 +294,26 @@ PASSWORD_REFUSALS = (
 PASSWORD_OUTCOMES = frozenset({"changed", *PASSWORD_REFUSALS})
 
 
+def record_authenticator_reset(ctx: TenantContext, outcome: str) -> dict[str, Any]:
+    """AA-1397: the web records each verify attempt of a member replacing their own authenticator from Settings
+    (Cognito AssociateSoftwareToken + VerifySoftwareToken with the step-up token, root ADR 0006b amendment A2):
+    ``member_mfa_reset`` on the member, ``allowed`` with reason ``self`` when replaced, else ``denied`` with the outcome
+    as the reason. Only the member's own row, like ``password_change``."""
+    from app.members.authenticator import SELF_OUTCOMES
+
+    if outcome not in SELF_OUTCOMES:
+        raise Invalid("invalid_outcome")
+    reset = outcome == "reset"
+    ctx.audit(
+        "member_mfa_reset",
+        "allowed" if reset else "denied",
+        "member",
+        str(ctx.member_id),
+        reason="self" if reset else outcome,
+    )
+    return {"recorded": True}
+
+
 def record_password_change(ctx: TenantContext, outcome: str) -> dict[str, Any]:
     """AA-1276: the web records each attempt of a member to change their own password (Cognito ChangePassword after
     a step-up sign-in, root ADR 0006f): ``password_change`` on the member, ``allowed`` when changed, else ``denied``

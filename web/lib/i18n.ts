@@ -49,6 +49,7 @@ import { confirmEn, confirmVi } from "./i18nConfirm";
 import { agencyUiEn, agencyUiVi } from "./i18nAgencyUi";
 import { campaignsEn, campaignsVi } from "./i18nCampaigns";
 import { passwordEn, passwordVi } from "./i18nPassword";
+import { authenticatorEn, authenticatorVi } from "./i18nAuthenticator";
 import { settingsUxEn, settingsUxVi } from "./i18nSettingsUx";
 import { helpEn, helpVi } from "./i18nHelp";
 import { auditLogEn } from "./i18nAuditLog";
@@ -117,6 +118,7 @@ const en = {
   ...agencyUiEn, // AA-1129: Home "Needs you", member names, the Unmatched inbox rows (lib/i18nAgencyUi.ts)
   ...campaignsEn, // AA-968: Marketing > Campaigns (lib/i18nCampaigns.ts)
   ...passwordEn, // AA-1276: Settings > Your password (lib/i18nPassword.ts)
+  ...authenticatorEn, // AA-1397: authenticator reset, Settings and Team (lib/i18nAuthenticator.ts)
   ...settingsUxEn, // AA-1096 S280: per-form fields and quota, refund limit, markup / price-check notes (lib/i18nSettingsUx.ts)
   ...helpEn, // AA-970 (CRM-37b): What's new, preview panel, help topics, public data pages (lib/i18nHelp.ts)
   ...auditLogEn, // AA-1129: the words of every audit code, so an access log line is a sentence (lib/i18nAuditLog.ts)
@@ -3034,6 +3036,7 @@ const vi: Record<MessageKey, string> = {
   ...agencyUiVi,
   ...campaignsVi, // AA-968
   ...passwordVi,
+  ...authenticatorVi,
   ...settingsUxVi,
   ...helpVi,
   ...auditLogVi,

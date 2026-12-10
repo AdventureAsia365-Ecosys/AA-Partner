@@ -724,6 +724,24 @@ registry the CIS alerts catalogue reads: every check with its setting keys and v
   password. The pool requires MFA, so a step-up token can never leave a password-only sign-in. Sign-out also expires the
   step-up cookie but cannot revoke its refresh token (the cookie is sent only to `/auth/password`): it stays valid in
   Cognito until its own expiry, unusable without the server's sealing key.
+- **Authenticator reset** (AA-1397, root ADR 0006b amendment A2; `docs/operations/member-account-recovery.md`):
+  (a) Settings > Your password "Replace my authenticator app" (`POST /auth/password/authenticator`, same origin,
+  agency picked, live step-up of the same person; `lib/authenticatorReset.ts`): `{action: "start"}` calls Cognito
+  `AssociateSoftwareToken` with the step-up token and answers the setup key and an `otpauth://` link (no QR yet);
+  `{action: "verify", code}` calls `VerifySoftwareToken` (Cognito replaces the old authenticator on SUCCESS) then
+  `SetUserMFAPreference` TOTP enabled + preferred, clears the step-up cookies and writes one audit row through the
+  server-only `POST /crm/v1/audit/authenticator-reset` (`member_mfa_reset`, `self`, or `denied` with `wrong_code` /
+  `confirm_again` / `try_later` / `reset_failed` / `unavailable`; lapsed-plan exempt). TOTP off is never used: Cognito
+  refuses it while the pool requires MFA. (b) The owner, Team page "Reset authenticator"
+  (`POST /crm/v1/team/members/{id}/authenticator-reset`, `team_manage`, lapsed-plan exempt, confirm step, never
+  oneself: 403 `self_reset`) and AA support (`POST /crm/ops/v1/tenants/{tid}/members/{mid}/authenticator-reset`,
+  `crm-platform-admin`, ticket required, crm.ops.v1 1.19): `app/members/authenticator.py` reads the member in the
+  agency's own transaction (another agency's member: 404), refuses an inactive member (409 `member_not_active`) or one
+  of another pool (409 `not_partner_account`), calls `AdminDeleteSoftwareToken` (503 `reset_not_configured` before
+  the Infra grant, 502 `reset_failed`, 404 `account_not_found`; no token registered counts as reset), signs the person
+  out and mails them (`authenticator_reset_notice`, best effort); the next sign-in answers `MFA_SETUP` and managed
+  login enrols a new app. One `member_mfa_reset` row (`by_owner` / `by_aa_support`, or `denied` with the refusal).
+  The password is never touched.
 - **Client-host cookies** carry the `__Secure-` prefix (S294 hardening; they are path-scoped, so `__Host-` does not
   fit): `__Secure-aa_proposal_link`, `__Secure-aa_portal_link`, `__Secure-aa_portal_s`, `__Secure-aa_partner_link`,
   `__Secure-aa_partner_s` (`api/tests/unit/test_aa1111_cookie_prefixes.py`).
@@ -3209,8 +3227,9 @@ Design v3 §6.3 CRM-22 (M4, R38, R9; F4 / WF-5 A-05; Q1 2.3); migration crm-022;
   changes nothing (`invitation_claim` denied, reason `already_claimed`): a second tab or a double submit never rotates
   the password the first claim shows. A person who never saw it gets a new invitation (the owner revokes and re-invites;
   AA withdraws a first-owner invitation in the L1 console). The API's partner-pool calls (`app/members/directory.py`)
-  are AdminCreateUser, ListUsers, AdminUserGlobalSignOut and (S263, root ADR 0006b amendment A1) AdminDeleteUser
-  (IAM allows AdminDisableUser too; unused).
+  are AdminCreateUser, ListUsers, AdminUserGlobalSignOut, (S263, root ADR 0006b amendment A1) AdminDeleteUser and
+  (AA-1397, amendment A2) AdminDeleteSoftwareToken for the authenticator reset (IAM allows AdminDisableUser too;
+  unused).
 - **Partner-account clean-up** (S263, AA-939 follow-up; `app/members/accounts.py`, job `crm_partner_accounts`): an
   invitation that ends unused (withdrawn, revoked, expired, or its synthetic test agency deleted) left the claim's
   partner-pool account behind in `FORCE_CHANGE_PASSWORD`. The clean-up deletes such an account (`AdminDeleteUser`)
@@ -3226,7 +3245,7 @@ Design v3 §6.3 CRM-22 (M4, R38, R9; F4 / WF-5 A-05; Q1 2.3); migration crm-022;
   on; Dev off) and at most 50 deletes per run. By hand in the container: `python -m app.members.accounts [--apply]
   [--limit N] [--tenant <uuid>]` (dry run unless `--apply`).
 - **Team** (`/crm/v1/team*`, owner): members (invited address or short id), pending invitations (masked), role change
-  (409 `last_owner`), removal (membership disabled + global sign-out), the **reassign queue** (open trips / clients of
+  (409 `last_owner`), removal (membership disabled + global sign-out), authenticator reset (AA-1397, above), the **reassign queue** (open trips / clients of
   members who are no longer active) and reassign, the plan (`/crm/v1/plan`; no `tenant_entitlement` row = free, 10
   seats).
 - **Owner recovery** (Q1 6.3, `app/members/recovery.py`): opened by AA (`/crm/ops/v1/.../owner-recovery`,

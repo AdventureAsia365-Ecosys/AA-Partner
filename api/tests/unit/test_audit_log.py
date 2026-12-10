@@ -238,6 +238,12 @@ def test_routes_reach_the_access_log(client: TestClient, pools: LocalPools, monk
     assert client.post("/crm/v1/audit/password-change", headers=h, json={"outcome": "other"}).status_code == 422
     extra = {"outcome": "changed", "password": "x"}
     assert client.post("/crm/v1/audit/password-change", headers=h, json=extra).status_code == 422
+    # AA-1397: the outcome code of a member's own authenticator reset, nothing else.
+    reset = client.post("/crm/v1/audit/authenticator-reset", headers=h, json={"outcome": "reset"})
+    assert reset.json() == {"recorded": True}
+    assert client.post("/crm/v1/audit/authenticator-reset", headers=h, json={"outcome": "changed"}).status_code == 422
+    code = {"outcome": "reset", "code": "123456"}
+    assert client.post("/crm/v1/audit/authenticator-reset", headers=h, json=code).status_code == 422
     assert client.get("/crm/v1/audit/events?actor=everyone", headers=h).status_code == 422
     assert client.get("/crm/v1/audit/events/export?format=xlsx", headers=h).status_code == 422
     assert client.get("/crm/v1/audit/events", headers={"X-AA-Tenant-Id": str(TENANT)}).status_code == 401
