@@ -29,6 +29,8 @@ import { readSession, refreshCookie, sessionCookie } from "@/lib/session";
 import { memberLabel, reassignTargets, seatsLeft, teamError, type TeamMember } from "@/lib/team";
 import { cookieHeader, fakeAccessToken, testConfig } from "./helpers";
 
+// AA-1397: an answer without agency, role or account state (an older API, or a Content studio invitation).
+const UNNAMED = { agency: null, role: null, account: null };
 const ORIGIN = "https://partner.example.test";
 const TOKEN = "A".repeat(20) + "b_c-" + "9".repeat(19);
 const OTHER_TOKEN = "B".repeat(20) + "d_e-" + "8".repeat(19);
@@ -108,7 +110,7 @@ describe("invitation token and cookies", () => {
     const c = claimCookie(cfg, { state: "created", email: "lan@agency.example", temporaryPassword: PW }, TOKEN, 50);
     expect(c.value).not.toContain(PW);
     expect(c.value).not.toContain("lan@agency.example");
-    expect(openClaim(cfg, c.value, TOKEN, 60)).toEqual({ state: "created", email: "lan@agency.example", temporaryPassword: PW });
+    expect(openClaim(cfg, c.value, TOKEN, 60)).toEqual({ state: "created", email: "lan@agency.example", temporaryPassword: PW, ...UNNAMED });
     expect(openClaim(cfg, c.value, TOKEN, 50 + 15 * 60 + 1)).toBeNull();
     // S263: the answer belongs to one invitation; another invitation's token (or none) never opens it.
     expect(openClaim(cfg, c.value, OTHER_TOKEN, 60)).toBeNull();
@@ -128,7 +130,7 @@ describe("invitation token and cookies", () => {
     const names = inviteCookieNames(cfg);
     const notice = claimCookie(cfg, { state: "already_claimed", email: "lan@agency.example", temporaryPassword: "never" }, TOKEN, 50);
     expect(notice.name).toBe(names.notice);
-    expect(openNotice(cfg, notice.value, TOKEN, 60)).toEqual({ state: "already_claimed", email: "lan@agency.example", temporaryPassword: null });
+    expect(openNotice(cfg, notice.value, TOKEN, 60)).toEqual({ state: "already_claimed", email: "lan@agency.example", temporaryPassword: null, ...UNNAMED });
     expect(openClaim(cfg, notice.value, TOKEN, 60)).toBeNull();
     expect(openNotice(cfg, notice.value, OTHER_TOKEN, 60)).toBeNull();
     const PW = ["Pw", "kept"].join("-");
@@ -280,7 +282,7 @@ describe("POST /join/claim", () => {
       }
     }
     expect(setCookie(second, names.claim)).toBeUndefined();
-    expect(shownAnswer(cfg, jarOf(jar), TOKEN)).toEqual({ state: "created", email: "kim@agency.example", temporaryPassword: PW });
+    expect(shownAnswer(cfg, jarOf(jar), TOKEN)).toEqual({ state: "created", email: "kim@agency.example", temporaryPassword: PW, ...UNNAMED });
   });
 
   it("claimStep", () => {
@@ -306,7 +308,7 @@ describe("POST /join/claim", () => {
     const bad = await claimInvitation(cfg, TOKEN, vi.fn(async () => Response.json({ state: "weird" })) as unknown as typeof fetch);
     expect(bad).toEqual({ ok: false, status: 502, detail: "bad_claim_answer" });
     const existing = await claimInvitation(cfg, TOKEN, vi.fn(async () => Response.json({ state: "existing", email: "a@b.io" })) as unknown as typeof fetch);
-    expect(existing).toEqual({ ok: true, claim: { state: "existing", email: "a@b.io", temporaryPassword: null } });
+    expect(existing).toEqual({ ok: true, claim: { state: "existing", email: "a@b.io", temporaryPassword: null, ...UNNAMED } });
   });
 });
 

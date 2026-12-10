@@ -15,12 +15,17 @@
 //      goes into its own cookie (purpose "invite-notice"), never over the claim cookie, so even two POSTs that race
 //      (the second sent before the first answer's cookie arrived) leave the password in place; and
 //      app/join/claim/route.ts does not ask the API again while the claim cookie holds a password.
+//   AA-1397: the claim answer also names the agency and the invited role, and an "already_claimed" answer says
+//      whether the account finished its first sign-in; both pages word the case that is true (new account, existing
+//      account, opened before and set up, opened before and never set up) and link to Forgot your password
+//      (/auth/sign-in?forgot=1).
 //   3. "Continue to sign in" -> managed login (temporary password -> own password -> authenticator app; the partner
 //      pool requires MFA) -> back to /join/accept (session required), whose form POSTs /join/confirm: the API's
 //      POST /crm/v1/invitations/accept with the session's token and the sealed invitation token. The membership binds
 //      to the token's (iss, sub); both invitation cookies are cleared and the person lands on their agency.
 import { createHash } from "node:crypto";
 import type { WebConfig } from "./config";
+import { fmt, t, type Lang, type MessageKey } from "./i18n";
 import { nowSeconds, open, seal } from "./seal";
 import type { CookieSpec } from "./session";
 
@@ -31,10 +36,33 @@ const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
 export type ClaimState = "created" | "existing" | "already_claimed";
 
+/** AA-1397: whether the account of an already-claimed invitation finished its first sign-in (null = unknown). */
+export type ClaimAccount = "set_up" | "not_set_up";
+
 export interface ClaimResult {
   state: ClaimState;
   email: string;
   temporaryPassword: string | null;
+  /** AA-1397: the agency's name and the invited role, for the join pages (absent for a Content studio invitation). */
+  agency?: string | null;
+  role?: string | null;
+  account?: ClaimAccount | null;
+}
+
+const ROLES = ["owner", "agent", "assistant"] as const;
+export type InvitedRole = (typeof ROLES)[number];
+
+/** The invited role when it is one the pages can word, else null. */
+export function invitedRole(value: unknown): InvitedRole | null {
+  return typeof value === "string" && (ROLES as readonly string[]).includes(value) ? (value as InvitedRole) : null;
+}
+
+function agencyName(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value.trim().slice(0, 200) : null;
+}
+
+function claimAccount(value: unknown): ClaimAccount | null {
+  return value === "set_up" || value === "not_set_up" ? value : null;
 }
 
 export type ClaimOutcome = { ok: true; claim: ClaimResult } | { ok: false; status: number; detail: string };
@@ -67,7 +95,17 @@ function tokenFingerprint(token: string): string {
   return createHash("sha256").update(`aa-crm-invite-claim:${token}`).digest("base64url").slice(0, 22);
 }
 
-type SealedClaim = { s: ClaimState; e: string; p: string | null; t: string; exp: number };
+type SealedClaim = {
+  s: ClaimState;
+  e: string;
+  p: string | null;
+  t: string;
+  exp: number;
+  /** AA-1397: agency name, role, account state (optional: cookies sealed before them still open). */
+  g?: string | null;
+  r?: string | null;
+  a?: ClaimAccount | null;
+};
 
 /** The cookie that keeps a claim answer: "created" / "existing" in the claim cookie, "already_claimed" in the notice
  * cookie (purpose "invite-notice"), so an "already_claimed" answer can never overwrite a one-time password. */
@@ -79,6 +117,9 @@ export function claimCookie(cfg: WebConfig, claim: ClaimResult, token: string, n
     p: notice ? null : claim.temporaryPassword,
     t: tokenFingerprint(token),
     exp: now + CLAIM_TTL_S,
+    g: claim.agency ?? null,
+    r: claim.role ?? null,
+    a: notice ? (claim.account ?? null) : null,
   } satisfies SealedClaim);
   const names = inviteCookieNames(cfg);
   return cookie(cfg, notice ? names.notice : names.claim, value, CLAIM_TTL_S);
@@ -90,7 +131,14 @@ function openSealed(cfg: WebConfig, purpose: "invite-claim" | "invite-notice", s
   if (!v || typeof v.e !== "string" || v.t !== tokenFingerprint(token)) return null;
   const states: ClaimState[] = purpose === "invite-notice" ? ["already_claimed"] : ["created", "existing"];
   if (!states.includes(v.s)) return null;
-  return { state: v.s, email: v.e, temporaryPassword: purpose === "invite-claim" && typeof v.p === "string" ? v.p : null };
+  return {
+    state: v.s,
+    email: v.e,
+    temporaryPassword: purpose === "invite-claim" && typeof v.p === "string" ? v.p : null,
+    agency: agencyName(v.g),
+    role: invitedRole(v.r),
+    account: claimAccount(v.a),
+  };
 }
 
 /** The claim answer ("created" / "existing") of the invitation `token`; null when absent, expired, tampered with or of
@@ -165,8 +213,32 @@ export async function claimInvitation(cfg: WebConfig, token: string, fetchImpl: 
       state,
       email: json.email,
       temporaryPassword: typeof json.temporary_password === "string" ? json.temporary_password : null,
+      agency: agencyName(json.agency),
+      role: invitedRole(json.role),
+      account: claimAccount(json.account),
     },
   };
+}
+
+/** AA-1397: where "Forgot your password?" leads (managed login's reset page, then back to accepting the invitation). */
+export const FORGOT_PASSWORD_HREF = `/auth/sign-in?forgot=1&next=${encodeURIComponent("/join/accept")}`;
+
+/** Which help text the invitation page shows under the address (AA-1397: the one that is true for this claim). */
+export type ClaimHelp = "temporary" | "existing" | "claimedSetUp" | "claimedNotSetUp" | "claimedUnknown";
+
+export function claimHelp(claim: ClaimResult): ClaimHelp {
+  if (claim.temporaryPassword) return "temporary";
+  if (claim.state === "existing") return "existing";
+  if (claim.account === "set_up") return "claimedSetUp";
+  if (claim.account === "not_set_up") return "claimedNotSetUp";
+  return "claimedUnknown";
+}
+
+/** "{agency} invites you to join as {role}." (AA-1397), or null when the answer names no role (Content studio). */
+export function invitedLine(lang: Lang, claim: Pick<ClaimResult, "agency" | "role">): string | null {
+  if (!claim.role) return null;
+  const role = t(lang, `role.${claim.role}` as MessageKey);
+  return claim.agency ? fmt(t(lang, "join.invitedAs"), { agency: claim.agency, role }) : fmt(t(lang, "join.invitedRole"), { role });
 }
 
 /** Error codes the join pages word (anything else reads as a generic failure). */

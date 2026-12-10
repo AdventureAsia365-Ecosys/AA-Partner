@@ -15,7 +15,9 @@ The flow, end to end:
    password and changes nothing (a ``denied`` event, reason ``already_claimed``): a second claim must never replace a
    password the first one is showing (a double submit, a second tab). A person who never saw the password asks for a
    new invitation (the owner revokes and re-invites; AA withdraws a first-owner invitation in the L1 console), whose
-   claim gives the never-signed-in account a new temporary password.
+   claim gives the never-signed-in account a new temporary password. AA-1397: every answer names the agency and the
+   invited role, and an ``already_claimed`` answer says whether the account finished its first sign-in (``account``:
+   ``set_up`` / ``not_set_up``, read from the directory; absent when unknown), so the join page tells the truth.
 3. The person signs in through managed login: the temporary password, then their own password, then an authenticator
    app (the pool requires MFA, so no membership is ever active without a second factor).
 4. **Accept** (:func:`accept`, ``POST /crm/v1/invitations/accept``, partner-pool bearer): the invitation must be
@@ -35,6 +37,7 @@ bound to can finish. Expired invitations answer 410 ``invitation_expired`` (and 
 from __future__ import annotations
 
 import hashlib
+import logging
 import re
 from dataclasses import dataclass
 from typing import Any
@@ -43,9 +46,11 @@ import asyncpg
 
 from app.auth.route_guard import Caller
 from app.errors import Conflict, Forbidden, NotFound, ServiceError
-from app.members.directory import Account, PartnerDirectory
+from app.members.directory import FORCE_CHANGE_PASSWORD, Account, PartnerDirectory
 from app.tenancy import SystemContext, invitation_tx
 from app.vault import KeyProvider, Vault
+
+log = logging.getLogger(__name__)
 
 _TOKEN = re.compile(r"^[A-Za-z0-9_-]{43}$")
 
@@ -74,6 +79,8 @@ SELECT i.invited_by LIKE 'platform:%' AS by_platform,
   FROM crm.member_invitation i
  WHERE i.invitation_id = $1
 """
+# AA-1397: the join page names the agency (the same label the invitation mail uses).
+TENANT_LABEL_SQL = "SELECT display_name FROM crm.tenant WHERE tenant_id = $1"
 ACCEPT_SQL = """
 UPDATE crm.member_invitation SET status = 'accepted', accepted_at = now(), member_id = $2
  WHERE invitation_id = $1 AND status = 'claimed'
@@ -95,17 +102,48 @@ def _accept_conflict(exc: asyncpg.PostgresError) -> Exception:
     return exc
 
 
+# AA-1397: whether the account of an ``already_claimed`` invitation finished its first sign-in, so the join page can
+# say the truth ("sign in with the password you chose" only when the person chose one).
+ACCOUNT_SET_UP = "set_up"
+ACCOUNT_NOT_SET_UP = "not_set_up"
+
+
 @dataclass(frozen=True)
 class Claimed:
     state: str  # created | existing | already_claimed
     email: str
     temporary_password: str | None = None
+    # AA-1397: the agency's name and the invited role, for the join pages (None for a Content studio invitation).
+    agency: str | None = None
+    role: str | None = None
+    # AA-1397: ``set_up`` / ``not_set_up`` for an ``already_claimed`` answer when the directory could tell; else None.
+    account: str | None = None
 
     def body(self) -> dict[str, Any]:
         out: dict[str, Any] = {"state": self.state, "email": self.email}
         if self.temporary_password is not None:
             out["temporary_password"] = self.temporary_password
+        for key in ("agency", "role", "account"):
+            value = getattr(self, key)
+            if value is not None:
+                out[key] = value
         return out
+
+
+async def _account_set_up(directory: PartnerDirectory, sub: str | None) -> str | None:
+    """``set_up`` when the claimed account finished its first sign-in, ``not_set_up`` while it is still
+    ``FORCE_CHANGE_PASSWORD``; None when unknown (no sub, no account, or the directory could not be read: the page then
+    words both cases). Never raises: the answer only chooses a help text."""
+    if not sub:
+        return None
+    try:
+        state = await directory.account_state(sub)
+    except Exception:  # noqa: BLE001 — a directory hiccup must not fail the claim answer
+        log.warning("crm_invitation_claim_account_state_unavailable")
+        return None
+    if state is None:
+        return None
+    return ACCOUNT_NOT_SET_UP if state.status == FORCE_CHANGE_PASSWORD else ACCOUNT_SET_UP
 
 
 def token_hash_hex(token: str) -> str:
@@ -155,6 +193,8 @@ async def claim(pool: asyncpg.Pool, keys: KeyProvider, directory: PartnerDirecto
                 invitation.email_enc,
                 tenant_id=invitation.tenant_id,
             )
+            agency = await ctx.conn.fetchval(TENANT_LABEL_SQL, invitation.tenant_id)
+            named = {"agency": agency if isinstance(agency, str) and agency else None, "role": invitation.role}
             if invitation.status == "claimed":
                 ctx.audit(
                     "invitation_claim",
@@ -163,7 +203,8 @@ async def claim(pool: asyncpg.Pool, keys: KeyProvider, directory: PartnerDirecto
                     str(invitation.invitation_id),
                     reason="already_claimed",
                 )
-                result = Claimed(state="already_claimed", email=email)
+                account_state = await _account_set_up(directory, invitation.cognito_sub)
+                result = Claimed(state="already_claimed", email=email, account=account_state, **named)
             else:
                 account = await directory.create_or_find(email)
                 await ctx.conn.execute(CLAIM_SQL, invitation.invitation_id, directory.issuer, account.sub)
@@ -178,6 +219,7 @@ async def claim(pool: asyncpg.Pool, keys: KeyProvider, directory: PartnerDirecto
                     state="created" if account.temporary_password else "existing",
                     email=email,
                     temporary_password=account.temporary_password,
+                    **named,
                 )
     if error is not None:
         raise error

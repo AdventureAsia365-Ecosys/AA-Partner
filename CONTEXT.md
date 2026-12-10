@@ -3237,7 +3237,14 @@ Design v3 §6.3 CRM-22 (M4, R38, R9; F4 / WF-5 A-05; Q1 2.3); migration crm-022;
   `(crm)` layout, the join pages `web/app/join/*` (`lib/invite.ts`: token and claim answer in sealed cookies on
   `/join`, never in a URL; both answer cookies name their invitation, `GET /join` drops another invitation's, an
   `already_claimed` answer goes into its own notice cookie so it never overwrites a password, and "Open invitation"
-  submits once). Runbooks (lost second factor, rollout order): `docs/implementation-notes/AA-939.md`; the S263 join fix:
+  submits once). AA-1397: the claim answer also carries `agency` (display name) and `role`, and an `already_claimed`
+  answer `account` (`set_up` / `not_set_up`, read with `ListUsers` by the claimed sub; absent when unknown). The join
+  pages name the agency and the role and word only the true case (new account; existing account, also a member removed
+  earlier; opened before and set up; opened before and never set up; unknown), with "Forgot your password?"
+  (`/auth/sign-in?forgot=1&next=/join/accept` -> managed login `/forgotPassword`, log line
+  `crm_web_forgot_password_started`) wherever the person signs in with their own password. The invitation mail words
+  both the new and the existing case and names the two ways back in (forgot password; the owner or AA support resets a
+  lost authenticator). Runbooks (lost second factor, rollout order): `docs/implementation-notes/AA-939.md`; the S263 join fix:
   `docs/implementation-notes/AA-939-join-fix.md`.
 ## L1 console (AA-941, CRM-13a)
 
