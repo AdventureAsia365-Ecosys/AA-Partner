@@ -3,7 +3,7 @@
 - the route guard reads ``auth_time`` (epoch seconds of the sign-in) from the verified token onto the caller (the
   vendored CIS verifier is untouched);
 - ``tenant_tx()`` and the memberships lookup refuse a token signed in before the person's last revocation
-  (``crm.session_revocation``, crm-102) with 401 ``session_revoked``; a token without ``auth_time`` is refused once a
+  (``crm.session_revocation``, crm-103) with 401 ``session_revoked``; a token without ``auth_time`` is refused once a
   revocation exists; no revocation = no change;
 - through the app: ``/crm/v1/me`` and ``/crm/v1/memberships`` answer 401 ``{"detail": "session_revoked"}``, the
   reason code the web acts on (clear the cookies, full sign-in).

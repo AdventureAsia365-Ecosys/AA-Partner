@@ -1,4 +1,4 @@
-"""AA-1399 on PostgreSQL with the RDS role shape (needs crm-102).
+"""AA-1399 on PostgreSQL with the RDS role shape (needs crm-103).
 
 - An owner resets a member's authenticator: ``crm.session_revocation`` holds the person (actor ``member:<owner>``), the
   access log has ``member_mfa_reset`` and ``member_sessions_end``; from then on ``tenant_tx()`` and the memberships
