@@ -480,43 +480,50 @@ BEGIN
             'kept_trips_shared', cardinality(v_shared),
             'kept_vouchers', (SELECT count(*) FROM crm.document d
                                WHERE d.trip_id = ANY (v_kept) AND crm.document_is_accounting_voucher(d.document_id)));
+        -- crm-101: an accounting voucher of theirs on a kept trip stays: its traveller link is cleared first, so the
+        -- document step below (the list of crm.client_erase_document_ids, which app/lifecycle/erase.py deletes the S3
+        -- objects of) never reaches it.
+        v_counts := v_counts || jsonb_build_object('document_unlinked',
+            crm.erase_rows('document', 'traveler_id = $1 AND document_id NOT IN '
+                                       '(SELECT unnest(crm.client_erase_document_ids($1)))',
+                           p_subject, NULL, p_dry_run, 'traveler_id = NULL'));
         FOREACH v_step SLICE 1 IN ARRAY ARRAY[
-            ['proposal', 'accepted_name_enc IS NOT NULL AND link_id IN (SELECT l.link_id FROM crm.client_link l '
-                         'WHERE l.traveler_id = $1)', 'accepted_name_enc = NULL, accepted_name_erased_at = now()',
-             'proposal_acceptance_name_erased'],
             ['proposal', 'link_id IN (SELECT l.link_id FROM crm.client_link l WHERE l.traveler_id = $1)',
-             'link_id = NULL', 'proposal_link_unlinked'],
-            ['signature_request', 'traveler_id = $1 OR signer_traveler_id = $1', '', 'signature_request'],
-            ['otp_challenge', 'traveler_id = $1', '', 'otp_challenge'],
-            ['traveler_access', 'traveler_id = $1', '', 'traveler_access'],
+             'accepted_name_erased_at = CASE WHEN accepted_name_enc IS NOT NULL THEN now() '
+             'ELSE accepted_name_erased_at END, accepted_name_enc = NULL, link_id = NULL'],
+            ['signature_request', 'traveler_id = $1 OR signer_traveler_id = $1', ''],
+            ['otp_challenge', 'traveler_id = $1', ''],
+            ['traveler_access', 'traveler_id = $1', ''],
             ['meeting_slot', 'traveler_id = $1 OR form_submission_id IN (SELECT s.submission_id '
-                             'FROM crm.form_submission s WHERE s.traveler_id = $1)', '', 'meeting_slot'],
+                             'FROM crm.form_submission s WHERE s.traveler_id = $1)', ''],
             ['dispatch_attempt', 'dispatch_id IN (SELECT q.dispatch_id FROM crm.dispatch_queue q '
-                                 'WHERE q.traveler_id = $1)', '', 'dispatch_attempt'],
-            ['dispatch_queue', 'traveler_id = $1', '', 'dispatch_queue'],
+                                 'WHERE q.traveler_id = $1)', ''],
+            ['dispatch_queue', 'traveler_id = $1', ''],
             ['message', 'conversation_id IN (SELECT c.conversation_id FROM crm.conversation c '
-                        'WHERE c.traveler_id = $1)', '', 'message'],
-            ['conversation', 'traveler_id = $1', '', 'conversation'],
-            ['traveler_health', 'traveler_id = $1', '', 'traveler_health'],
-            ['document', 'traveler_id = $1 AND document_id NOT IN (SELECT unnest(crm.client_erase_document_ids($1)))',
-             'traveler_id = NULL', 'document_unlinked'],
-            ['document', 'document_id IN (SELECT unnest(crm.client_erase_document_ids($1)))', '', 'document'],
-            ['note', 'traveler_id = $1', '', 'note'],
-            ['task', 'traveler_id = $1', '', 'task'],
-            ['workflow_run', 'traveler_id = $1', '', 'workflow_run'],
-            ['traveler_relation', 'from_traveler_id = $1 OR to_traveler_id = $1', '', 'traveler_relation'],
-            ['trip_traveler', 'traveler_id = $1', '', 'trip_traveler'],
-            ['trip_party', 'traveler_token = $2', '', 'trip_party'],
-            ['profile_history', 'traveler_token = $2', '', 'profile_history'],
-            ['traveler_profile', 'traveler_token = $2', '', 'traveler_profile'],
-            ['consent', 'traveler_id = $1', '', 'consent'],
-            ['form_submission', 'traveler_id = $1', '', 'form_submission'],
-            ['client_link', 'traveler_id = $1', '', 'client_link'],
-            ['traveler', 'referrer_traveler_id = $1', 'referrer_traveler_id = NULL', 'traveler_referrer_unlinked'],
-            ['traveler', 'traveler_id = $1', '', 'traveler']
+                        'WHERE c.traveler_id = $1)', ''],
+            ['conversation', 'traveler_id = $1', ''],
+            ['traveler_health', 'traveler_id = $1', ''],
+            ['document', 'document_id IN (SELECT unnest(crm.client_erase_document_ids($1)))', ''],
+            ['note', 'traveler_id = $1', ''],
+            ['task', 'traveler_id = $1', ''],
+            ['workflow_run', 'traveler_id = $1', ''],
+            ['traveler_relation', 'from_traveler_id = $1 OR to_traveler_id = $1', ''],
+            ['trip_traveler', 'traveler_id = $1', ''],
+            ['trip_party', 'traveler_token = $2', ''],
+            ['profile_history', 'traveler_token = $2', ''],
+            ['traveler_profile', 'traveler_token = $2', ''],
+            ['consent', 'traveler_id = $1', ''],
+            ['form_submission', 'traveler_id = $1', ''],
+            ['client_link', 'traveler_id = $1', ''],
+            ['traveler', 'referrer_traveler_id = $1', 'referrer_traveler_id = NULL'],
+            ['traveler', 'traveler_id = $1', '']
         ] LOOP
-            v_n := crm.erase_rows(v_step[1], v_step[2], p_subject, p_profile_token, p_dry_run, NULLIF(v_step[3], ''));
-            v_counts := v_counts || jsonb_build_object(v_step[4], coalesce((v_counts->>v_step[4])::bigint, 0) + v_n);
+            -- crm-101: the proposal step also lets go of the client's link (a proposal of a kept trip stays; the
+            -- acceptance name goes as before): its count keeps the crm-016 key.
+            v_counts := v_counts || jsonb_build_object(
+                v_step[1] || CASE WHEN v_step[3] = '' THEN '' WHEN v_step[1] = 'proposal' THEN '_acceptance_name_erased'
+                                  ELSE '_referrer_unlinked' END,
+                crm.erase_rows(v_step[1], v_step[2], p_subject, p_profile_token, p_dry_run, NULLIF(v_step[3], '')));
         END LOOP;
         -- crm-101: a kept trip the client was the only traveller of: the trip-scope steps minus the accounting
         -- records (invoices, lines, payments, refund requests, schedule rows, cancellation charges, commissions,
