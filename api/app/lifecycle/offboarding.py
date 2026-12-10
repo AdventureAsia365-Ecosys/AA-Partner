@@ -38,14 +38,17 @@ The crm-011 trigger (CRM18) holds the same rules in the database: AA can never a
 :func:`data_request` is the L1 console's view of a request (ids, kind, a coarse status; no counts, no receipt).
 
 **Accounting records** (AA-1398, Accounting Law 88/2015 Art. 41(5), Decree 174/2016 Art. 12-15: the agency keeps its
-accounting vouchers 10 years from the end of the fiscal year; the erase deletes AA's copy): while the agency has one
+accounting vouchers for years from the end of the fiscal year; the erase deletes AA's copy): while the agency has one
 (``crm.accounting_delete_blockers('tenant')``: a numbered invoice, a payment, an executed refund, a cancellation charge,
 a commission, a supplier bill), the export cannot be waived (409 ``accounting_export_required``, request and accept)
-and the erase waits until the owner downloaded it (409 ``accounting_export_not_downloaded`` at the confirmation; the
-erase job refuses the same way if records appeared after the download was skipped). The receipt records it under
-``accounting`` (the record kinds, the export's SHA-256 and download time, ``notice`` =
-``keep_accounting_export_10_years``) and the web shows the owner, in writing, that the export is theirs to keep 10
-years (``accounting_records`` in ``GET /lifecycle/offboarding``).
+and the erase waits until the owner downloaded an export that holds every record (409
+``accounting_export_not_downloaded``, or ``accounting_export_stale`` when ``crm.accounting_changed_since`` the export's
+``export_built_at``: the agency works on during the cool-off and may issue an invoice after the export was built; the
+confirmation and the erase job both check). The period is the CRM setting ``crm.retention.accounting_years``
+(:func:`accounting_years`, never a literal). The receipt records it under ``accounting`` (the record kinds, the export's
+SHA-256, build and download times, ``notice`` = ``keep_accounting_export`` and ``years``) and the web shows the owner,
+in writing, how long the export is theirs to keep (``accounting_records`` and ``accounting_retention_years`` in
+``GET /lifecycle/offboarding``).
 
 The audit is not erased: it has no personal data, the hourly export keeps running for an offboarded agency until its
 partitions drop (crm-007 offboarding path), and the Object Lock archive keeps it 7 years.
@@ -72,6 +75,7 @@ from app.jobs.queue import Job
 from app.jobs.worker import Handler, PermanentError
 from app.lifecycle import erase
 from app.lifecycle.rules import BACKUP_PURGE_DAYS, EXPORT_FILE_DAYS
+from app import platform_settings as ps
 from app.platform_settings import flag
 from app.portability import builder as portability
 from app.portability import exports as portability_exports
@@ -111,7 +115,7 @@ CANCEL_SQL = "UPDATE crm.erasure_request SET status = 'cancelled' WHERE request_
 EXPORT_DONE_SQL = """
 UPDATE crm.erasure_request
    SET status = 'export_ready', export_object_key = $2, export_sha256 = $3, failure_class = NULL,
-       export_expires_at = now() + make_interval(days => $4)
+       export_expires_at = now() + make_interval(days => $4), export_built_at = now()
  WHERE request_id = $1 AND status = 'requested'
 """
 FAILURE_SQL = "UPDATE crm.erasure_request SET failure_class = $2 WHERE request_id = $1"
@@ -138,7 +142,9 @@ RETRY_SQL = "UPDATE crm.erasure_request SET status = 'erasing', failure_class = 
 HOLD_SQL = "SELECT crm.legal_hold_blocks('tenant', NULL)"
 # AA-1398 (crm-100): the agency's accounting records (codes: has_money, has_commission, has_supplier_bill).
 ACCOUNTING_SQL = "SELECT crm.accounting_delete_blockers('tenant', $1)"
-ACCOUNTING_NOTICE = "keep_accounting_export_10_years"  # worded by the web (EN / VI), the receipt keeps the code
+# AA-1398 (crm-100): an accounting record written after the export was built (the export no longer holds it).
+ACCOUNTING_CHANGED_SQL = "SELECT crm.accounting_changed_since($1)"
+ACCOUNTING_NOTICE = "keep_accounting_export"  # worded by the web (EN / VI) with the years the receipt records
 
 
 def export_key(tenant_id: uuid.UUID, request_id: uuid.UUID) -> str:
@@ -207,25 +213,45 @@ async def latest(ctx: TenantContext) -> dict[str, Any] | None:
     return view(await ctx.conn.fetchrow(LATEST_SQL))
 
 
+def accounting_years() -> int:
+    """AA-1398: the years the agency is told to keep its accounting export (``crm.retention.accounting_years``)."""
+    return int(ps.get(ps.ACCOUNTING_RETENTION_YEARS))
+
+
 async def accounting_records(ctx: TenantContext | LifecycleContext) -> list[str]:
     """AA-1398: the kinds of accounting record the agency holds (empty = none): the export is then required, downloaded
-    before the erase, and the owner is told to keep it 10 years."""
+    before the erase, and the owner is told how long to keep it (:func:`accounting_years`)."""
     return list(await ctx.conn.fetchval(ACCOUNTING_SQL, ctx.tenant_id) or [])
 
 
-async def _accounting_export_downloaded(ctx: TenantContext, row: Any, request_id: uuid.UUID) -> None:
-    """AA-1398: the agency must hold its accounting records before AA's copy goes (a waived export included: records may
-    have been written after the request)."""
-    if _get(row, "export_downloaded_at") is not None:
-        return
+async def accounting_export_refusal(ctx: TenantContext | LifecycleContext, row: Any) -> tuple[str, list[str]] | None:
+    """AA-1398: why the erase may not delete the agency's accounting records yet, or None. The owner must hold every
+    record: an export downloaded (a waived one included: records may have been written after the request), and built
+    after the last accounting record (``export_built_at``; NULL = built before crm-100: stale)."""
     codes = await accounting_records(ctx)
-    if codes:
-        ctx.audit("offboarding_erase", "denied", "erasure_request", str(request_id), reason="accounting_export")
-        raise Conflict(
-            "accounting_export_not_downloaded",
-            "download the export first: it holds your accounting records, keep it 10 years",
-            accounting_records=codes,
-        )
+    if not codes:
+        return None
+    if _get(row, "export_downloaded_at") is None:
+        return "accounting_export_not_downloaded", codes
+    built = _get(row, "export_built_at")
+    if built is None or await ctx.conn.fetchval(ACCOUNTING_CHANGED_SQL, built):
+        return "accounting_export_stale", codes
+    return None
+
+
+REFUSAL_TEXT = {
+    "accounting_export_not_downloaded": "download the export first: it holds your accounting records",
+    "accounting_export_stale": "accounting records changed after the export was built: cancel and ask for a new export",
+}
+
+
+async def _accounting_export_downloaded(ctx: TenantContext, row: Any, request_id: uuid.UUID) -> None:
+    refusal = await accounting_export_refusal(ctx, row)
+    if refusal is not None:
+        code, codes = refusal
+        ctx.audit("offboarding_erase", "denied", "erasure_request", str(request_id), reason=code)
+        raise Conflict(code, REFUSAL_TEXT[code], accounting_records=codes,
+                       accounting_retention_years=accounting_years())  # fmt: skip
 
 
 async def _no_waiver_with_accounting(ctx: TenantContext, action: str, waived: bool) -> None:
@@ -236,8 +262,9 @@ async def _no_waiver_with_accounting(ctx: TenantContext, action: str, waived: bo
         ctx.audit(action, "denied", "tenant", str(ctx.tenant_id), reason="accounting_export_required")
         raise Conflict(
             "accounting_export_required",
-            "the agency has accounting records: take the export and keep it 10 years",
+            "the agency has accounting records: take the export and keep it",
             accounting_records=codes,
+            accounting_retention_years=accounting_years(),
         )
 
 
@@ -538,10 +565,12 @@ async def _erase(
                 return {"request_id": str(request_id), "status": "skipped"}
             if row["status"] == "failed":
                 await ctx.conn.execute(RETRY_SQL, request_id)
-            # AA-1398: the accounting records the erase deletes must be in the agency's hands (downloaded export).
+            # AA-1398: the accounting records the erase deletes must be in the agency's hands (a downloaded export
+            # built after the last of them: the agency may have issued an invoice during the cool-off).
+            refusal = await accounting_export_refusal(ctx, row)
+            if refusal is not None:
+                raise Conflict(refusal[0], REFUSAL_TEXT[refusal[0]])
             accounting = await accounting_records(ctx)
-            if accounting and _get(row, "export_downloaded_at") is None:
-                raise Conflict("accounting_export_not_downloaded", "the accounting export was not downloaded")
             # AA-967: the agency's portability exports are cancelled with the rows (their objects hold the data; the
             # rows stay). Every bucket object (exports, documents, the offboarding export) is only collected here and
             # deleted last, after the erase, the verify and the receipt: a refusal on the way deletes no file.
@@ -567,14 +596,16 @@ async def _erase(
                 "backup_purge_by": backup_purge_by.isoformat(),
                 "kept": ["audit_event", "erasure_request", "lifecycle_run", "legal_hold", "export_job", "data_request"],
                 "copies_outside_aa": list(COPIES_OUTSIDE),
-                # AA-1398: the accounting records AA deleted, and the export the owner downloaded and keeps 10 years.
+                # AA-1398: the accounting records AA deleted, and the export the owner downloaded and keeps (years).
                 "accounting": None
                 if not accounting
                 else {
                     "records": accounting,
                     "export_sha256": row["export_sha256"],
+                    "export_built_at": row["export_built_at"].isoformat(),
                     "export_downloaded_at": row["export_downloaded_at"].isoformat(),
                     "notice": ACCOUNTING_NOTICE,
+                    "years": accounting_years(),
                 },
                 # AA-967: what the erase job checked before it reported done.
                 "exports_withdrawn": withdrawn,

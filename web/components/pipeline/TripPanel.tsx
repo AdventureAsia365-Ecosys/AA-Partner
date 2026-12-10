@@ -33,7 +33,7 @@ import { Panel } from "@/components/PageTitle";
 import { useConfirm } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
 import { passportTone } from "@/lib/travelOps";
-import { deleteBlockedNote, deleteRefusal } from "@/lib/lifecycle";
+import { accountingYears, deleteBlockedNote, deleteRefusal } from "@/lib/lifecycle";
 import { formatDate, formatInstant, type DateLocale } from "@/lib/dates";
 import { leadSourceLabel, type DocumentRow } from "@/lib/clients";
 import { fmt, plural, type Lang, type MessageKey, t } from "@/lib/i18n";
@@ -83,6 +83,7 @@ function TripDeleteControl({
   lang,
   busy,
   blockedNote,
+  years,
   confirm,
   setBusy,
   setError,
@@ -91,6 +92,8 @@ function TripDeleteControl({
   lang: Lang;
   busy: boolean;
   blockedNote: MessageKey | null;
+  /** AA-1398: the years the accounting law keeps the records (accountingYears of the trip view). */
+  years: number;
   confirm: ReturnType<typeof useConfirm>["confirm"];
   setBusy: (busy: boolean) => void;
   setError: (error: string | null) => void;
@@ -99,7 +102,7 @@ function TripDeleteControl({
   if (blockedNote) {
     return (
       <span data-testid="trip-delete-blocked" style={{ fontSize: TYPE.caption, color: K.muted, maxWidth: 420 }}>
-        {t(lang, blockedNote)}
+        {fmt(t(lang, blockedNote), { years })}
       </span>
     );
   }
@@ -125,7 +128,7 @@ function TripDeleteControl({
         const res = await bffSend("DELETE", `trips/${trip.trip_id}`);
         setBusy(false);
         if (res.ok) router.push("/pipeline");
-        else setError(t(lang, deleteRefusal(res.detail)));
+        else setError(fmt(t(lang, deleteRefusal(res.detail)), { years: accountingYears(res.body ?? { accounting_retention_years: years }) }));
       }}
     >
       {t(lang, "trip.delete")}
@@ -353,7 +356,7 @@ export function TripPanel({
             </span>
           )}
           {role !== "assistant" && !frozen && (
-            <TripDeleteControl trip={trip} lang={lang} busy={busy} blockedNote={blockedNote} confirm={confirm} setBusy={setBusy} setError={setError} />
+            <TripDeleteControl trip={trip} lang={lang} busy={busy} blockedNote={blockedNote} years={accountingYears(view)} confirm={confirm} setBusy={setBusy} setError={setError} />
           )}
           {lostOpen && (
             <span style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>

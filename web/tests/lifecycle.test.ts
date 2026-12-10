@@ -2,8 +2,10 @@
 // offboarding step, the trip delete refusal), the BFF allow-list lines, and the EN/VI strings the page needs.
 import { describe, expect, it } from "vitest";
 import { matchBff } from "@/lib/bff";
-import { MESSAGES, type MessageKey } from "@/lib/i18n";
+import { fmt, MESSAGES, type MessageKey } from "@/lib/i18n";
 import {
+  ACCOUNTING_YEARS_FLOOR,
+  accountingYears,
   confirmsErase,
   deleteBlockedNote,
   deleteRefusal,
@@ -124,8 +126,8 @@ describe("trip delete refusal", () => {
     expect(deleteBlockedNote(["has_supplier_bill"], true)).toBe("trip.kept.has_supplier_bill");
     for (const code of ["has_money", "has_commission", "has_supplier_bill"]) {
       for (const lang of ["en", "vi"] as const) {
-        expect(MESSAGES[lang][deleteBlockedNote([code], false) as MessageKey]).toMatch(/10 (years|năm)/);
-        expect(MESSAGES[lang][deleteBlockedNote([code], true) as MessageKey]).toMatch(/10 (years|năm)/);
+        expect(fmt(MESSAGES[lang][deleteBlockedNote([code], false) as MessageKey], { years: 11 })).toMatch(/11 (years|năm)/);
+        expect(fmt(MESSAGES[lang][deleteBlockedNote([code], true) as MessageKey], { years: 11 })).toMatch(/11 (years|năm)/);
       }
     }
     for (const code of ["has_signature", "has_aa_line"]) {
@@ -141,10 +143,30 @@ describe("offboarding with accounting records (AA-1398)", () => {
     expect(offboardingRefusal("accounting_export_not_downloaded")).toBe("data.off.accountingDownload");
     expect(offboardingRefusal("deletion_dry_run")).toBe("data.dryRun");
     expect(offboardingRefusal("teapot")).toBe("data.error");
-    for (const key of ["data.off.accounting", "data.off.accountingWaive", "data.off.accountingDownload", "data.off.accountingKept"] as const) {
-      expect(MESSAGES.en[key]).toContain("10 years");
-      expect(MESSAGES.vi[key]).toContain("10 năm");
+    expect(offboardingRefusal("accounting_export_stale")).toBe("data.off.accountingStale");
+    const keys = ["data.off.accounting", "data.off.accountingWaive", "data.off.accountingDownload", "data.off.accountingKept", "data.off.accountingStale"] as const;
+    for (const key of keys) {
+      expect(fmt(MESSAGES.en[key], { years: 12 })).toContain("12 years");
+      expect(fmt(MESSAGES.vi[key], { years: 12 })).toContain("12 năm");
     }
+  });
+
+  it("names the years of the CRM setting, never a number of its own", () => {
+    // Every accounting sentence takes {years} (crm.retention.accounting_years), so a changed setting reaches the words.
+    const accountingKeys = Object.keys(MESSAGES.en).filter(
+      (k) => /^(trip\.(blocked|kept)\.has_(money|commission|supplier_bill)|ledger\.error\.has_(supplier_bill|commission)|data\.off\.accounting|data\.how\.kept_with_trip_accounting)/.test(k),
+    ) as MessageKey[];
+    expect(accountingKeys.length).toBe(14);
+    for (const key of accountingKeys) {
+      for (const lang of ["en", "vi"] as const) {
+        expect(MESSAGES[lang][key]).toContain("{years}");
+        expect(MESSAGES[lang][key]).not.toMatch(/\b10 (years|năm)/);
+      }
+    }
+    expect(accountingYears({ accounting_retention_years: 12 })).toBe(12);
+    expect(accountingYears({ accounting_retention_years: 3 })).toBe(ACCOUNTING_YEARS_FLOOR); // never below the floor
+    expect(accountingYears({ detail: "has_money" })).toBe(ACCOUNTING_YEARS_FLOOR); // an older API omits it
+    expect(accountingYears(undefined)).toBe(ACCOUNTING_YEARS_FLOOR);
   });
 });
 

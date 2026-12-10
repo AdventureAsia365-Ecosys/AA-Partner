@@ -62,15 +62,30 @@ export interface Offboarding {
   erase_not_before?: string | null;
   verified_at?: string | null;
   // AA-1398: after the erase, the accounting records AA deleted and the export the owner keeps (null: none).
-  receipt?: { accounting?: { records: string[]; export_downloaded_at: string; notice: string } | null };
+  receipt?: {
+    accounting?: { records: string[]; export_downloaded_at: string; notice: string; years?: number } | null;
+  };
+}
+
+/**
+ * AA-1398: the years an agency keeps its accounting records, as the API reads them from the CRM setting
+ * ``crm.retention.accounting_years`` (``accounting_retention_years`` on the trip view, GET /lifecycle, GET
+ * /lifecycle/offboarding and the accounting 409s). Only an older API omits it: then the setting's floor, the longest
+ * period of the Vietnamese Accounting Law (Art. 41(5)), never a shorter number.
+ */
+export const ACCOUNTING_YEARS_FLOOR = 10;
+
+export function accountingYears(source: unknown): number {
+  const years = (source as { accounting_retention_years?: unknown } | null | undefined)?.accounting_retention_years;
+  return typeof years === "number" && Number.isInteger(years) && years >= ACCOUNTING_YEARS_FLOOR ? years : ACCOUNTING_YEARS_FLOOR;
 }
 
 /** AA-1398: the offboarding refusals about accounting records -> the sentence the panel shows (else the generic one). */
 export function offboardingRefusal(detail: string): MessageKey {
   if (detail === "deletion_dry_run") return "data.dryRun";
-  if (detail === "accounting_export_required" || detail === "accounting_export_not_downloaded") {
-    return `data.off.${detail === "accounting_export_required" ? "accountingWaive" : "accountingDownload"}`;
-  }
+  if (detail === "accounting_export_required") return "data.off.accountingWaive";
+  if (detail === "accounting_export_not_downloaded") return "data.off.accountingDownload";
+  if (detail === "accounting_export_stale") return "data.off.accountingStale"; // a record written after the export
   return "data.error";
 }
 
@@ -106,8 +121,10 @@ export interface LifecycleView {
   runs?: LifecycleRun[];
   archived_inactive?: { traveler_id: string; display_name: string; archived_at: string }[];
   offboarding?: Offboarding | null;
-  /** AA-1398: the kinds of accounting record the agency holds (export required, kept 10 years); absent on an older API. */
+  /** AA-1398: the kinds of accounting record the agency holds (export required); absent on an older API. */
   accounting_records?: string[];
+  /** AA-1398: the years the agency keeps them (the CRM setting; read it with accountingYears). */
+  accounting_retention_years?: number;
 }
 
 export type TrashKind = "trip" | "traveler" | "task" | "note" | "document";

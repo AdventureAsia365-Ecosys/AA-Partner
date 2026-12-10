@@ -15,6 +15,7 @@ import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, MESSAGES, t, type Lang, type MessageKey } from "@/lib/i18n";
 import {
+  accountingYears,
   inputRange,
   ruleWindow,
   settingRanges,
@@ -122,7 +123,7 @@ export function DataLifecycleView({
           columns={[
             { id: "data", header: t(lang, "data.col.data"), accessorFn: (r) => tr(`data.rule.${r.code}`), cell: ({ getValue }) => <span style={{ color: K.ink }}>{String(getValue())}</span> },
             { id: "kept", header: t(lang, "data.col.kept"), enableSorting: false, cell: ({ row }) => ruleWindow(row.original, view.settings, lang) },
-            { id: "how", header: t(lang, "data.col.how"), accessorFn: (r) => tr(`data.how.${r.mechanism}`), cell: ({ getValue }) => <span style={{ color: K.muted }}>{String(getValue())}</span> },
+            { id: "how", header: t(lang, "data.col.how"), accessorFn: (r) => fmt(tr(`data.how.${r.mechanism}`), { years: accountingYears(view) }), cell: ({ getValue }) => <span style={{ color: K.muted }}>{String(getValue())}</span> },
           ]}
           tableId="crm-data-rules"
           getRowId={(r) => r.code}
@@ -282,6 +283,7 @@ export function DataLifecycleView({
           backupPurgeDays={view.backup_purge_days}
           coolOffHours={view.offboarding_cool_off_hours ?? 0}
           accountingRecords={view.accounting_records ?? []}
+          accountingYears={accountingYears(view)}
           tenantId={tenantId}
           lang={lang}
           locale={locale}

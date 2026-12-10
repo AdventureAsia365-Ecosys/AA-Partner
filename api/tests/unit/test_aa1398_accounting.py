@@ -28,6 +28,7 @@ async def test_a_trip_with_money_names_its_blockers_and_the_accounting_reason() 
         "blockers": ["has_money", "has_aa_line"],
         "alternative": "cancel_trip",
         "accounting": True,
+        "accounting_retention_years": 10,
     }
     # A signature or an AA booking alone is not an accounting record (the web words it as before).
     conn = ScriptedConn().on("FROM crm.trip WHERE", _row()).on("trip_delete_blockers", ["has_aa_line", "has_signature"])
@@ -57,6 +58,7 @@ async def test_a_line_or_supplier_with_an_accounting_record_stays(
         "blockers": trash._ordered(found),
         "alternative": alternative,
         "accounting": True,
+        "accounting_retention_years": 10,
     }
     assert conn.sql("accounting_delete_blockers") == [(kind, ID)]
     assert (ctx.audit_events[-1].outcome, ctx.audit_events[-1].object_kind) == ("denied", kind)
@@ -133,7 +135,7 @@ async def test_offboarding_with_accounting_records_needs_the_export(monkeypatch:
     ctx = tenant_ctx(ScriptedConn().on("accounting_delete_blockers('tenant'", books))
     with codes(Conflict, "accounting_export_required") as err:
         await offboarding.request(ctx, export_waived=True)
-    assert err.info.value.extra == {"accounting_records": books}
+    assert err.info.value.extra == {"accounting_records": books, "accounting_retention_years": 10}
     assert (ctx.audit_events[-1].outcome, ctx.audit_events[-1].reason) == ("denied", "accounting_export_required")
     conn = (
         ScriptedConn()
@@ -151,7 +153,9 @@ async def test_offboarding_with_accounting_records_needs_the_export(monkeypatch:
         with codes(Conflict, "accounting_export_not_downloaded"):
             await offboarding.confirm_erase(tenant_ctx(conn), REQ, confirm_tenant_id=TENANT, dry_run=False)
         assert not conn.sql("INSERT INTO crm.job")
-    downloaded = _request(status="export_ready", export_object_key="exports/z", export_downloaded_at=NOW)
+    downloaded = _request(
+        status="export_ready", export_object_key="exports/z", export_downloaded_at=NOW, export_built_at=NOW
+    )
     conn = ScriptedConn().on("accounting_delete_blockers('tenant'", books).on("FOR UPDATE", downloaded)
     await offboarding.confirm_erase(tenant_ctx(conn), REQ, confirm_tenant_id=TENANT, dry_run=False)
     assert conn.sql("INSERT INTO crm.job")

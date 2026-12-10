@@ -15,7 +15,11 @@
   ``has_supplier_bill``, ``crm.trip_delete_blockers``); a booking line with a supplier bill line or a claimed /
   received commission (``alternative = cancel_line``) and an agency supplier with a supplier bill (``alternative =
   keep``) likewise (``crm.accounting_delete_blockers``). ``accounting = true`` in the 409 says the reason is the
-  accounting law (the web says so and that the records are kept 10 years).
+  accounting law (the web says so and names ``accounting_retention_years``, the setting ``crm.retention.accounting_years``).
+- **A client** (AA-1398, crm-101): not deletable while ``crm.client_erase_blocking_trips`` names a trip (an open trip,
+  or a closed trip that can still be deleted: 409 ``traveler_on_trip``, ``alternative = archive``). A closed trip that
+  keeps a record (an accounting record, a signature, an AA booking) does not hold the client: the purge erases the
+  client and the trip stays without them.
 - **Legal hold** (every kind): an object whose erase the hold rule refuses (crm-010 header item 4;
   ``crm.legal_hold_blocks(kind, id)`` = "``crm.erase_subject`` would refuse with CRM10") is not moved to the trash:
   409 ``legal_hold``, a committed ``denied`` audit event. The pre-check and the purge use the same function, so the
@@ -39,7 +43,7 @@ from typing import Any
 
 from app import cancellation
 from app.errors import Conflict, Forbidden, Invalid, NotFound
-from app.lifecycle import booking
+from app.lifecycle import booking, offboarding
 from app.lifecycle.window import trash_days
 from app.tenancy import LifecycleContext, TenantContext
 from app.vault import Vault
@@ -97,10 +101,8 @@ RESTORE_SQL = {
 BLOCKERS_SQL = "SELECT crm.trip_delete_blockers($1)"
 ACCOUNTING_SQL = "SELECT crm.accounting_delete_blockers($1, $2)"
 HOLD_SQL = "SELECT crm.legal_hold_blocks($1, $2)"
-LIVE_TRIPS_SQL = """
-SELECT count(*) FROM crm.trip_traveler tt JOIN crm.trip t ON t.trip_id = tt.trip_id
- WHERE tt.traveler_id = $1 AND t.deleted_at IS NULL
-"""
+# AA-1398 (crm-101): the trips that refuse the client's erase (the purge would refuse it with CRM12).
+LIVE_TRIPS_SQL = "SELECT cardinality(crm.client_erase_blocking_trips($1))"
 TRIP_TRASHED_SQL = "SELECT deleted_at IS NOT NULL FROM crm.trip WHERE trip_id = $1"
 OPEN_LINES_SQL = """
 SELECT commitment_id, source_ref, line_status FROM crm.trip_commitment
@@ -192,7 +194,9 @@ async def _refuse_blocked(ctx: TenantContext, kind: str, object_id: uuid.UUID) -
         return
     if codes:
         ctx.audit("delete", "denied", kind, str(object_id), reason=codes[0])
-        raise Conflict(codes[0], message, blockers=codes, alternative=alternative, accounting=is_accounting(codes))
+        accounting = is_accounting(codes)
+        extra = {"accounting_retention_years": offboarding.accounting_years()} if accounting else {}
+        raise Conflict(codes[0], message, blockers=codes, alternative=alternative, accounting=accounting, **extra)
 
 
 async def move_to_trash(ctx: TenantContext, kind: str, object_id: uuid.UUID) -> dict[str, Any]:
@@ -222,7 +226,10 @@ async def move_to_trash(ctx: TenantContext, kind: str, object_id: uuid.UUID) -> 
         raise Conflict("cancellation_pending", "this trip is being cancelled; wait until AA confirms")
     await _refuse_blocked(ctx, kind, object_id)
     if kind == "traveler" and await ctx.conn.fetchval(LIVE_TRIPS_SQL, object_id):
-        raise Conflict("traveler_on_trip", "the client is on a trip that is not deleted", alternative="archive")
+        raise Conflict(
+            "traveler_on_trip", "the client is on an open trip, or on a closed trip that can be deleted",
+            alternative="archive",
+        )  # fmt: skip
     purge_after = await ctx.conn.fetchval(TRASH_SQL[kind], object_id, _me(ctx), await trash_days(ctx))
     ctx.audit("delete", "allowed", kind, str(object_id), reason="to_trash")
     return {"kind": kind, "id": str(object_id), "purge_after": purge_after.isoformat()}

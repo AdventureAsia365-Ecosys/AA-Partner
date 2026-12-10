@@ -165,7 +165,7 @@ async def _owner_extras(ctx: TenantContext, vault: Vault | None) -> dict[str, An
         "runs": runs,
         "archived_inactive": archived,
         "offboarding": await offboarding.latest(ctx),
-        # AA-1398: the agency holds accounting records: the export is required and theirs to keep 10 years.
+        # AA-1398: the agency holds accounting records: the export is required and theirs to keep (the setting's years).
         "accounting_records": await offboarding.accounting_records(ctx),
     }
 
@@ -187,6 +187,9 @@ async def get_lifecycle(request: Request, caller: CallerDep, tenant_id: TenantDe
             "backup_purge_days": BACKUP_PURGE_DAYS,
             "offboarding_cool_off_hours": int(getattr(request.app.state.settings, "offboarding_cool_off_hours", 0)),
             "role": ctx.member_role,
+            # AA-1398: the years the accounting law keeps the records (crm.retention.accounting_years), every role:
+            # the data rules table words the accounting exception with it.
+            "accounting_retention_years": offboarding.accounting_years(),
         }
         if ctx.member_role == "owner":
             out |= await _owner_extras(ctx, Vault(keys, ctx) if keys is not None else None)
@@ -315,6 +318,7 @@ async def get_offboarding(request: Request, caller: CallerDep, tenant_id: Tenant
         return {
             "offboarding": await offboarding.latest(ctx),
             "accounting_records": await offboarding.accounting_records(ctx),  # AA-1398
+            "accounting_retention_years": offboarding.accounting_years(),  # AA-1398 (crm.retention.accounting_years)
             "backup_purge_days": BACKUP_PURGE_DAYS,
             "offboarding_cool_off_hours": int(getattr(request.app.state.settings, "offboarding_cool_off_hours", 0)),
             "deletion_dry_run": _dry_run(request),

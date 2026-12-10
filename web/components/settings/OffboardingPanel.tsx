@@ -16,6 +16,7 @@ import {
   aaRequestKey,
   confirmsErase,
   deletionReport,
+  accountingYears,
   offboardingRefusal,
   offboardingStep,
   totalCount,
@@ -41,8 +42,10 @@ export interface OffboardingAnswer {
   backup_purge_days?: number;
   offboarding_cool_off_hours?: number;
   deletion_dry_run?: boolean;
-  /** AA-1398: the agency's accounting records (the export is required and theirs to keep 10 years). */
+  /** AA-1398: the agency's accounting records (the export is required and theirs to keep). */
   accounting_records?: string[];
+  /** AA-1398: how many years they keep it (the CRM setting crm.retention.accounting_years). */
+  accounting_retention_years?: number;
 }
 
 const row: React.CSSProperties = { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" };
@@ -58,6 +61,8 @@ interface StepProps {
   download: (requestId: string) => void;
   tenantId: string;
   coolOffHours: number;
+  /** AA-1398: the years the agency keeps its accounting export (accountingYears of the API answer). */
+  years: number;
 }
 
 function CancelButton({ off, lang, busy, send, label = "data.off.cancel" }: StepProps & { label?: "data.off.cancel" | "data.aa.close" | "data.aa.decline" }) {
@@ -206,7 +211,7 @@ function FailedStep(p: StepProps) {
   );
 }
 
-function DoneStep({ off, lang, locale }: StepProps) {
+function DoneStep({ off, lang, locale, years }: StepProps) {
   const kept = off.receipt?.accounting;
   return (
     <p style={{ margin: 0, fontSize: 13 }}>
@@ -217,7 +222,10 @@ function DoneStep({ off, lang, locale }: StepProps) {
       {off.verified_at && ` ${t(lang, "data.off.verified")}`}
       {kept && (
         <span data-testid="data-offboarding-accounting-kept">
-          {` ${fmt(t(lang, "data.off.accountingKept"), { date: formatDate(kept.export_downloaded_at, locale, { year: true }) })}`}
+          {` ${fmt(t(lang, "data.off.accountingKept"), {
+            date: formatDate(kept.export_downloaded_at, locale, { year: true }),
+            years: kept.years ?? years, // the years the receipt recorded at the erase
+          })}`}
         </span>
       )}
     </p>
@@ -260,6 +268,7 @@ export function OffboardingPanel({
   lang,
   locale,
   accountingRecords = [],
+  accountingYears: years,
 }: {
   offboarding: Offboarding | null;
   backupPurgeDays: number;
@@ -268,6 +277,8 @@ export function OffboardingPanel({
   lang: Lang;
   locale: DateLocale;
   accountingRecords?: string[];
+  /** AA-1398: accountingYears of the API answer (the CRM setting crm.retention.accounting_years). */
+  accountingYears: number;
 }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -279,7 +290,7 @@ export function OffboardingPanel({
     setBusy(true);
     const res = await bffSend("POST", path, body);
     setBusy(false);
-    if (!res.ok) setError(t(lang, offboardingRefusal(res.detail)));
+    if (!res.ok) setError(fmt(t(lang, offboardingRefusal(res.detail)), { years: accountingYears(res.body ?? { accounting_retention_years: years }) }));
     else router.refresh();
   }
 
@@ -299,7 +310,7 @@ export function OffboardingPanel({
       {accountingRecords.length > 0 && (
         // AA-1398: the written notice (Accounting Law 88/2015 Art. 41(5)): the agency keeps its records, not AA.
         <p data-testid="data-offboarding-accounting" style={{ margin: `0 0 ${SPACE.md}`, fontSize: TYPE.small, color: K.amber }}>
-          {t(lang, "data.off.accounting")}
+          {fmt(t(lang, "data.off.accounting"), { years })}
         </p>
       )}
       {error && (
@@ -309,7 +320,7 @@ export function OffboardingPanel({
       )}
       {showsReport(off, step) && <DryRunReport off={off} lang={lang} />}
       {Current && off ? (
-        <Current off={off} lang={lang} locale={locale} busy={busy} send={act} download={fetchExport} tenantId={tenantId} coolOffHours={coolOffHours} />
+        <Current off={off} lang={lang} locale={locale} busy={busy} send={act} download={fetchExport} tenantId={tenantId} coolOffHours={coolOffHours} years={years} />
       ) : (
         <RequestStep lang={lang} busy={busy} send={act} accounting={accountingRecords.length > 0} />
       )}
