@@ -162,18 +162,22 @@ export function erasureLines(a: ErasureAnswer, lang: Lang): string[] {
   const lines = [fmt(t(lang, "data.era.preview"), { n: erasedCount(a.counts) })];
   const kept = keptCount(a.kept);
   if (kept > 0) lines.push(fmt(t(lang, "data.era.kept"), { n: kept }));
-  const trips = a.kept_trips ?? [];
-  const shared = trips.filter((k) => k.shared).length;
   for (const code of a.exceptions) {
-    if (!ERASURE_EXCEPTIONS.has(code)) continue;
-    if (code === "signed_agreements_claim_period" && kept > 0) continue; // the kept line says it already
-    if (code === "closed_trip_kept") lines.push(fmt(t(lang, "data.era.exception.closed_trip_kept"), { n: trips.length }));
-    else if (code === "accounting_records") lines.push(fmt(t(lang, "data.era.exception.accounting_records"), { years: accountingYears({ accounting_retention_years: a.accounting?.years }) }));
-    else if (code === "shared_trip_content") lines.push(fmt(t(lang, "data.era.exception.shared_trip_content"), { n: shared }));
-    else lines.push(t(lang, `data.era.exception.${code}` as MessageKey));
+    const line = exceptionLine(a, code, kept, lang);
+    if (line) lines.push(line);
   }
   if (a.exports_withdrawn > 0) lines.push(fmt(t(lang, "data.era.exports"), { n: a.exports_withdrawn }));
   return lines;
+}
+
+/** One exception of the answer in the page's words, or null (worded already, or a code the page does not know). */
+function exceptionLine(a: ErasureAnswer, code: string, kept: number, lang: Lang): string | null {
+  if (!ERASURE_EXCEPTIONS.has(code)) return null;
+  if (code === "signed_agreements_claim_period") return kept > 0 ? null : t(lang, "data.era.exception.signed_agreements_claim_period");
+  const trips = a.kept_trips ?? [];
+  if (code === "closed_trip_kept") return fmt(t(lang, "data.era.exception.closed_trip_kept"), { n: trips.length });
+  if (code === "shared_trip_content") return fmt(t(lang, "data.era.exception.shared_trip_content"), { n: trips.filter((k) => k.shared).length });
+  return fmt(t(lang, "data.era.exception.accounting_records"), { years: accountingYears({ accounting_retention_years: a.accounting?.years }) });
 }
 
 const ERASURE_REFUSALS = new Set(["traveler_on_trip", "legal_hold", "data_request_closed"]);

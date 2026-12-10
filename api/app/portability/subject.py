@@ -130,6 +130,14 @@ def accounting_view(trips: list[dict[str, Any]], counts: dict[str, int]) -> dict
     }
 
 
+async def _seal_kept_invoices(ctx: TenantContext, vault: Vault, trips: list[dict[str, Any]]) -> None:
+    """crm-101: the kept invoices keep the name they were issued to (an invoice issued before the snapshot existed gets
+    it now, from the lead still on the trip)."""
+    for t in trips:
+        if t["accounting"]:
+            await invoices.seal_bill_to(ctx, vault, t["trip_id"])
+
+
 async def erase_client(
     ctx: TenantContext,
     vault: Vault,
@@ -167,11 +175,7 @@ async def erase_client(
     # Bucket objects (the withdrawn exports, the client's documents) are only collected here and deleted last, after
     # the verify, the receipt and the request close: a refusal on the way rolls the rows back with every file intact.
     objects: list[str] = []
-    # crm-101: the kept invoices keep the name they were issued to (an invoice issued before the snapshot existed
-    # gets it now, from the lead still on the trip).
-    for t in trips:
-        if t["accounting"]:
-            await invoices.seal_bill_to(ctx, vault, t["trip_id"])
+    await _seal_kept_invoices(ctx, vault, trips)
     withdrawn = await exports.withdraw(ctx, store, traveler_id, dry_run=False, pending=objects)
     counts = await erase.erase(ctx, "traveler", traveler_id, dry_run=False, vault=vault, store=store, pending=objects)
     deleted, kept = split(counts)

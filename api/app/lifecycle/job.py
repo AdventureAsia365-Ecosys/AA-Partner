@@ -184,6 +184,33 @@ async def _accounting_record(ctx: LifecycleContext, kind: str, object_id: Any) -
     return False
 
 
+async def _purge_one(
+    ctx: LifecycleContext,
+    kind: str,
+    object_id: Any,
+    *,
+    dry_run: bool,
+    vault: Vault | None,
+    store: DocumentStore | None,
+) -> str:
+    """One due trash item: erased (``trash_<kind>_purged``), kept (``trash_kept_<code>``), or (AA-1398) moved back out
+    of the trash when it carries an accounting record. Returns the count key."""
+    if kind == "traveler" and vault is None:
+        return "trash_kept_no_keys"
+    if await _accounting_record(ctx, kind, object_id):
+        # Never purged (Accounting Law Art. 41(5)); trashed before the rule existed: back out of the trash.
+        if not dry_run:
+            await ctx.conn.execute(RESTORE_SQL[kind], object_id)
+            ctx.audit("restore", "allowed", kind, str(object_id), reason="accounting_record")
+        return "trash_restored_accounting_record"
+    try:
+        async with ctx.conn.transaction():  # one item per savepoint: a refusal keeps that item only
+            await erase.erase(ctx, kind, object_id, dry_run=dry_run, vault=vault, store=store)
+    except ServiceError as exc:
+        return f"trash_kept_{exc.code}"
+    return f"trash_{kind}_purged"
+
+
 async def _steps(
     ctx: LifecycleContext,
     *,
@@ -212,23 +239,7 @@ async def _steps(
     vault = Vault(keys, ctx) if keys is not None else None
     for kind in TRASH_ORDER:
         for r in await ctx.conn.fetch(TRASH_DUE_SQL[kind], BATCH):
-            if kind == "traveler" and vault is None:
-                counts["trash_kept_no_keys"] += 1
-                continue
-            if await _accounting_record(ctx, kind, r["id"]):
-                # Never purged (Accounting Law Art. 41(5)); trashed before the rule existed: back out of the trash.
-                if not dry_run:
-                    await ctx.conn.execute(RESTORE_SQL[kind], r["id"])
-                    ctx.audit("restore", "allowed", kind, str(r["id"]), reason="accounting_record")
-                counts["trash_restored_accounting_record"] += 1
-                continue
-            try:
-                async with ctx.conn.transaction():  # one item per savepoint: a refusal keeps that item only
-                    await erase.erase(ctx, kind, r["id"], dry_run=dry_run, vault=vault, store=store)
-            except ServiceError as exc:
-                counts[f"trash_kept_{exc.code}"] += 1
-                continue
-            counts[f"trash_{kind}_purged"] += 1
+            counts[await _purge_one(ctx, kind, r["id"], dry_run=dry_run, vault=vault, store=store)] += 1
 
     if not pilot:
         months = await ctx.conn.fetchval(ARCHIVE_MONTHS_SQL, ctx.tenant_id)
