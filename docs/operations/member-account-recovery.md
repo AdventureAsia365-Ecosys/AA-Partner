@@ -76,4 +76,21 @@ then the owner or AA support resets the authenticator. No AWS console step is ne
 - The web logs `crm_web_password_step_up` (with the step-up cookie sizes), `crm_web_password_change`,
   `crm_web_authenticator_replace` and `crm_web_forgot_password_started`; the API logs `crm_member_authenticator_reset`.
   Never a password, a code or a token.
-- The forgot-password reset itself happens in Cognito; the CRM does not see it (no access-log row).
+- The forgot-password reset itself happens on Cognito's managed login, so the CRM does not see it and the agency's
+  access log has no row for it. Its audit trail is in AWS: every forgot-password event of the partner pool (code
+  requested, code confirmed, new password set; managed login or API) is copied from CloudTrail into the log group
+  `/aws/events/aa-identity-<env>-partner-password-reset`, kept 365 days (AA-CIS-Infra `identity_partner.tf`, root ADR
+  0006b A2). Each event has the time, the source IP, the browser and the person's Cognito `sub` (not the e-mail
+  address). It does not page: a reset is a normal action.
+
+### A member says "I did not reset my password" (AA support)
+
+1. Read the trail (read-only, one line):
+   `aws logs filter-log-events --log-group-name /aws/events/aa-identity-dev-partner-password-reset --start-time <epoch ms> --profile aa365-sso --region us-west-1`
+   (CloudTrail adds a few minutes; the CloudTrail event history keeps the same events 90 days).
+2. Match the person: their `sub` is in `detail.additionalEventData.sub`; `aws cognito-idp list-users` with the filter
+   `sub = "<sub>"` on the partner pool names the account.
+3. A reset the member did not ask for means someone could read their mailbox. The authenticator still protects the
+   account, but treat it as an incident: the member changes the mailbox password and uses **Forgot your password?**
+   again, and the owner or AA support resets the authenticator after confirming the person (the reset also signs them
+   out everywhere).

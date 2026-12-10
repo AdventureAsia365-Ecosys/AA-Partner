@@ -37,6 +37,11 @@ verified e-mail, the IAM grant) is AA-CIS-Infra; the decision is root ADR 0006b 
   server-only `POST /crm/v1/audit/authenticator-reset` (like `password_change`); the "start" step writes no row (it
   changes nothing). Both routes stay open on a lapsed plan (security upkeep, `app.plan_lapse.EXEMPT_ROUTES`).
 - `authenticator.reset` reads the member through `_partner_account` (complexity limit 10).
+- **Forgot-password audit (review fix):** the reset happens on managed login, so the CRM cannot write an access-log
+  row for it. The audit trail is AWS-side (AA-CIS-Infra AA-1397 branch): every forgot-password CloudTrail event of the
+  partner pool goes to the log group `/aws/events/aa-identity-<env>-partner-password-reset` (365 days, no page). The
+  runbook's "What is logged" names it and adds the AA support steps for "I did not reset my password". The web's
+  `crm_web_forgot_password_started` log line stays a usage signal only (it sees just the join-page link).
 - No new threshold or setting: the only constant is the web's Cognito call timeout (technical-constant, as in
   `lib/passwordChange.ts`).
 
@@ -55,7 +60,8 @@ verified e-mail, the IAM grant) is AA-CIS-Infra; the decision is root ADR 0006b 
 - Tests: `api/tests/unit/test_aa1397_authenticator_reset.py`, `api/tests/integration/test_aa1397_authenticator_reset.py`
   (tenant isolation and audit rows on PostgreSQL), `api/tests/unit/test_{audit_log,ops_contract,team_routes}.py`,
   `web/tests/aa1397AuthenticatorReset.test.ts`.
-- Docs: `docs/operations/member-account-recovery.md` + `.vi.md` (member guide, owner steps, AA support runbook),
+- Docs: `docs/operations/member-account-recovery.md` + `.vi.md` (member guide, owner steps, AA support runbook,
+  the forgot-password audit trail and the "I did not reset my password" steps),
   `docs/operations/security-controls.md`, `CONTEXT.md`.
 
 ## Tradeoffs

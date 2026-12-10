@@ -80,4 +80,21 @@ chủ đại lý hoặc bộ phận hỗ trợ AA đặt lại ứng dụng xác
 - Web ghi `crm_web_password_step_up` (kèm kích thước cookie step-up), `crm_web_password_change`,
   `crm_web_authenticator_replace` và `crm_web_forgot_password_started`; API ghi `crm_member_authenticator_reset`. Không
   bao giờ ghi mật khẩu, mã hay token.
-- Việc đặt lại mật khẩu khi quên diễn ra ở Cognito; CRM không thấy (không có dòng nhật ký truy cập).
+- Việc đặt lại mật khẩu khi quên diễn ra trên trang đăng nhập do Cognito quản lý, nên CRM không thấy và nhật ký truy
+  cập của đại lý không có dòng cho việc này. Dấu vết kiểm toán nằm ở AWS: mọi sự kiện quên mật khẩu của pool đối tác
+  (yêu cầu mã, xác nhận mã, đặt mật khẩu mới; qua trang đăng nhập hay API) được chép từ CloudTrail vào log group
+  `/aws/events/aa-identity-<env>-partner-password-reset`, giữ 365 ngày (AA-CIS-Infra `identity_partner.tf`, ADR gốc
+  0006b A2). Mỗi sự kiện có thời điểm, IP nguồn, trình duyệt và `sub` Cognito của người đó (không có địa chỉ e-mail).
+  Không báo động: đặt lại mật khẩu là việc bình thường.
+
+### Thành viên nói "Tôi không đặt lại mật khẩu" (hỗ trợ AA)
+
+1. Đọc dấu vết (chỉ đọc, một dòng):
+   `aws logs filter-log-events --log-group-name /aws/events/aa-identity-dev-partner-password-reset --start-time <epoch ms> --profile aa365-sso --region us-west-1`
+   (CloudTrail chậm vài phút; lịch sử sự kiện CloudTrail giữ cùng các sự kiện này 90 ngày).
+2. Khớp người: `sub` của họ nằm ở `detail.additionalEventData.sub`; `aws cognito-idp list-users` với bộ lọc
+   `sub = "<sub>"` trên pool đối tác cho biết tài khoản.
+3. Một lần đặt lại mà thành viên không yêu cầu nghĩa là có người đọc được hộp thư của họ. Ứng dụng xác thực vẫn bảo vệ
+   tài khoản, nhưng xử lý như sự cố: thành viên đổi mật khẩu hộp thư rồi dùng lại liên kết quên mật khẩu, và chủ đại
+   lý hoặc hỗ trợ AA đặt lại ứng dụng xác thực sau khi xác nhận đúng người (việc đặt lại cũng đăng xuất họ khỏi mọi
+   nơi).
