@@ -590,7 +590,7 @@ async def test_run_agency_dry_and_applied(monkeypatch: pytest.MonkeyPatch) -> No
             .on("FROM crm.note WHERE deleted_at", [{"id": ID}])
             .on("FROM crm.traveler WHERE deleted_at", [{"id": REQ}])
             .on("SELECT t.traveler_id FROM crm.traveler t", [{"traveler_id": REQ}])
-        )
+        ).on("AS due_submission", {"due_submission": 2, "due_trash_trip": 1})  # AA-1396: the candidates, uncapped
         ctx = lifecycle_ctx(conn)
         counts = await lifecycle_job.run_agency(ctx, dry_run=dry, keys=None, store=None)
         assert counts["submission_redacted"] == 1 and counts["submission_held"] == 1
@@ -603,7 +603,7 @@ async def test_run_agency_dry_and_applied(monkeypatch: pytest.MonkeyPatch) -> No
         # Hold rule 4d: the redaction asks crm.hold_row per submission; no table lock in the run itself.
         assert not conn.sql("LOCK TABLE") and conn.sql("crm.hold_row(s.trip_id, s.traveler_id)")
         assert ctx.audit_events[-1].reason == ("dry_run" if dry else "applied")
-    assert erased == [("trip", True), ("trip", True), ("trip", False)]  # AA-1396: a live run counts first
+    assert erased == [("trip", True), ("trip", False)] and counts["due_llm_call"] == 2  # AA-1396: counts, no pass
 
 
 @pytest.mark.asyncio
@@ -626,11 +626,11 @@ async def test_run_agency_for_the_pilot_runs_only_its_own_deletions(monkeypatch:
         .on("FROM crm.form_submission s", [{"submission_id": ID, "held": False}])
         .on("FROM crm.trip WHERE deleted_at", [{"id": ID}])
         .on("SELECT t.traveler_id FROM crm.traveler t", [{"traveler_id": REQ}])
-    )
+    ).on("AS due_submission", {"due_submission": 9, "due_trash_trip": 1})
     ctx = lifecycle_ctx(conn)
     counts = await lifecycle_job.run_agency(ctx, dry_run=False, keys=None, store=None, pilot=True)
-    assert counts == {"trash_trip_purged": 1}
-    assert erased == ["trip", "trip"]  # AA-1396: the counting pass, then the live one
+    assert counts == {"trash_trip_purged": 1, "due_trash_trip": 1}, "AA-1396: the pilot's due counts are its trash"
+    assert erased == ["trip"]
     assert not conn.sql("FROM crm.form_submission s") and not conn.sql("UPDATE crm.form_submission")
     assert not conn.sql("SELECT t.traveler_id FROM crm.traveler t") and not conn.sql("auto_inactive")
     assert not conn.sql("auto_archive_months")

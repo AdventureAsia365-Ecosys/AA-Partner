@@ -14,6 +14,11 @@ floor. The multiplier and the floors are CRM settings (maker-checker, crm-099), 
 is one ``crm_lifecycle`` batch like the CIS / Booking floor of one batch) and ``crm.retention.audit_growth_floor``
 (monthly audit partitions).
 
+**The candidates** are every item due, not only what one run deletes: ``crm_lifecycle`` deletes at most one batch per
+step and per run, so it counts each step uncapped (``due_*`` counts, :func:`candidates`) and records them with the
+run, like the CIS / Booking kinds that count every row due and limit only the deletion. A surge in a single step is
+then seen whole, and the baseline is the same measure.
+
 **The previous run** (the baseline) is the newest recorded run of the kind that was not itself stopped, live or DRY
 RUN: ``crm_lifecycle`` reads the agency's own ``crm.lifecycle_run`` rows (one per agency per run, crm-010),
 ``crm_audit_retention`` its own succeeded ``crm.job`` results. Both kinds run DRY RUN every day until both delete keys
@@ -45,6 +50,8 @@ STOPPED_KIND = "crm_lifecycle_stopped"
 DELETION_KEYS = frozenset(
     {"submission_redacted", "llm_call_purged", "placeholder_map_purged", "membership_inbox_purged"}
 )
+# The prefix of the crm_lifecycle candidate counts (every item due per step, uncapped; app.lifecycle.job.due).
+DUE_PREFIX = "due_"
 
 
 @dataclass(frozen=True)
@@ -110,3 +117,17 @@ def deletions(counts: dict[str, Any]) -> int:
     return sum(
         int(v) for k, v in counts.items() if k in DELETION_KEYS or (k.startswith("trash_") and k.endswith("_purged"))
     )
+
+
+def candidates(counts: dict[str, Any]) -> int:
+    """The items a ``crm_lifecycle`` agency run has due (its ``due_*`` counts): the growth stop's measure."""
+    return sum(int(v) for k, v in counts.items() if k.startswith(DUE_PREFIX))
+
+
+def baseline_count(counts: dict[str, Any]) -> int:
+    """A recorded ``crm_lifecycle`` run in the candidates measure. A row written before the uncapped count (no
+    ``due_*`` key) falls back to its deletions; every run since writes the due counts, so the approved DRY RUN before a
+    switch to live is always in the same measure."""
+    if any(k.startswith(DUE_PREFIX) for k in counts):
+        return candidates(counts)
+    return deletions(counts)

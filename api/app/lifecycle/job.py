@@ -30,11 +30,15 @@ for data written during the pilot; once CIS clears the marker the next daily run
 **DRY RUN** while ``LIFECYCLE_DRY_RUN`` is on (the default): every step counts and nothing changes. Logs carry counts
 and codes only; the job result is counts (ids-only payload guard).
 
-**Growth stop** (data standards DM-7.2, AA-1396, :mod:`app.lifecycle.growth`): a live agency run first counts every
-step (a DRY RUN pass in the same transaction); when the items it would delete are above
-``crm.retention.growth_factor`` x the agency's previous run (its newest ``crm_lifecycle`` row, live or DRY RUN) and
-above ``crm.retention.lifecycle_growth_floor``, it deletes nothing for that agency, writes a DRY RUN row of kind
-``crm_lifecycle_stopped`` with the planned counts, puts ``reason_code`` ``growth_stopped`` and the agency id under
+**Growth stop** (data standards DM-7.2, AA-1396, :mod:`app.lifecycle.growth`): every agency run (live or DRY RUN)
+first counts its **candidates**, every item due under each deleting step, uncapped (:func:`due`: one ``count(*)`` per
+capped step, the LLM call / inbox purge in count mode). ``BATCH`` limits only what one run deletes per step, never the
+count, so a surge in a single step (100k submissions due at once) is seen whole, as the CIS / Booking kinds count every
+row due and limit only the deletion. The ``due_*`` counts go into the run's ``crm.lifecycle_run`` row, so the next
+run's baseline is the same measure. When a live run's candidates are above ``crm.retention.growth_factor`` x the
+agency's previous run (its newest ``crm_lifecycle`` row, live or DRY RUN) and above
+``crm.retention.lifecycle_growth_floor``, it deletes nothing for that agency, writes a DRY RUN row of kind
+``crm_lifecycle_stopped`` with the due counts, puts ``reason_code`` ``growth_stopped`` and the agency id under
 ``growth_stopped_tenant_ids`` in the job result, logs ``lifecycle_growth_stopped`` with the counts and raises the
 ``retention_growth_stopped`` ops alert (once per agency and UTC day). The other agencies run as usual.
 """
@@ -124,6 +128,18 @@ AUTO_ARCHIVE_SQL = """
 UPDATE crm.traveler SET archived_at = now(), archive_reason = 'auto_inactive', archived_by = $2
  WHERE traveler_id = ANY($1::uuid[]) AND archived_at IS NULL AND deleted_at IS NULL
 """
+# AA-1396: the candidates of the growth stop, uncapped (BATCH limits the deletion only): the form submissions due for
+# redaction and the trash past purge_after of every kind, counted in the agency's own context (RLS).
+DUE_TRASH_SQL = ",\n       ".join(
+    f"(SELECT count(*) FROM crm.{table} x WHERE x.deleted_at IS NOT NULL AND x.purge_after <= now())"  # noqa: S608
+    f" AS {growth.DUE_PREFIX}trash_{kind}"
+    for kind, (table, _key) in TRASH_TABLE.items()
+)
+DUE_SQL = f"""
+SELECT (SELECT count(*) FROM crm.form_submission x
+         WHERE x.payload_redacted_at IS NULL AND x.redact_after <= now()) AS {growth.DUE_PREFIX}submission,
+       {DUE_TRASH_SQL}
+"""  # noqa: S608 — fixed names
 RUN_SQL = "INSERT INTO crm.lifecycle_run (kind, dry_run, counts) VALUES ($1, $2, $3::jsonb)"
 # AA-1396: the agency's previous run (RLS: inside its own context), the baseline of the growth stop. A stopped run is
 # recorded under another kind, so it is never the baseline.
@@ -187,14 +203,29 @@ async def _steps(
     return {k: int(v) for k, v in sorted(counts.items())}
 
 
+async def due(ctx: LifecycleContext, *, pilot: bool) -> dict[str, int]:
+    """The growth stop's candidates per step (AA-1396): every item due, not only the ``BATCH`` one run deletes. The
+    pilot agency (AA-969 d16) has only its trash purge, so only the trash counts."""
+    row = dict(await ctx.conn.fetchrow(DUE_SQL))
+    counts = {str(k): int(v or 0) for k, v in row.items()}
+    if pilot:
+        counts.pop(f"{growth.DUE_PREFIX}submission")
+    else:
+        purged = await erase.purge_expired(ctx, dry_run=True)  # uncapped: its count is the whole due set
+        for key in ("llm_call", "placeholder_map", "membership_inbox"):
+            counts[f"{growth.DUE_PREFIX}{key}"] = int(purged.get(key, 0))
+    return dict(sorted(counts.items()))
+
+
 async def previous_run(ctx: LifecycleContext) -> growth.Baseline:
     """The agency's newest ``crm_lifecycle`` row (live or DRY RUN; a stopped run has another kind) as the baseline of
-    the growth stop; none recorded = 0 (only the floor applies)."""
+    the growth stop, in the candidates measure (:func:`app.lifecycle.growth.baseline_count`); none recorded = 0 (only
+    the floor applies)."""
     row = await ctx.conn.fetchrow(PREVIOUS_RUN_SQL, ctx.tenant_id, LIFECYCLE)
     if row is None:
         return growth.Baseline.none()
     counts = json.loads(row["counts"]) if isinstance(row["counts"], str) else dict(row["counts"])
-    return growth.Baseline(growth.deletions(counts), "dry_run" if row["dry_run"] else "live")
+    return growth.Baseline(growth.baseline_count(counts), "dry_run" if row["dry_run"] else "live")
 
 
 async def run_agency(
@@ -209,21 +240,21 @@ async def run_agency(
     """The five steps for one agency (inside its :func:`app.tenancy.lifecycle_tx`). Returns the counts. ``pilot``
     (AA-969 d16): only the agency's own deletions (the trash purge, step 3) and the run record (step 5) run.
 
-    A live run counts first and stops on the growth rule (``rule``, default the settings in force; AA-1396): then it
-    returns ``{"growth_stop": <the decision for the job result>}`` only, having changed nothing but the stopped run's
-    record and audit event."""
+    Every run first counts its candidates (:func:`due`, recorded with the run's counts); a live run stops on the growth
+    rule (``rule``, default the settings in force; AA-1396): then it returns ``{"growth_stop": <the decision for the job
+    result>}`` only, having changed nothing but the stopped run's record and audit event."""
+    candidates = await due(ctx, pilot=pilot)
     if not dry_run:
-        planned = await _steps(ctx, dry_run=True, keys=keys, store=store, pilot=pilot)
         decision = growth.decide(
-            growth.deletions(planned),
+            growth.candidates(candidates),
             await previous_run(ctx),
             rule if rule is not None else growth.GrowthRule.lifecycle(),
         )
         if decision.stop:
-            await ctx.conn.execute(RUN_SQL, growth.STOPPED_KIND, True, json.dumps(planned))
+            await ctx.conn.execute(RUN_SQL, growth.STOPPED_KIND, True, json.dumps(candidates))
             ctx.audit("lifecycle_run", "allowed", "tenant", str(ctx.tenant_id), reason=growth.STOP_REASON)
             return {"growth_stop": decision.result()}
-    result = await _steps(ctx, dry_run=dry_run, keys=keys, store=store, pilot=pilot)
+    result = {**await _steps(ctx, dry_run=dry_run, keys=keys, store=store, pilot=pilot), **candidates}
     await ctx.conn.execute(RUN_SQL, LIFECYCLE, dry_run, json.dumps(result))
     ctx.audit("lifecycle_run", "allowed", "tenant", str(ctx.tenant_id), reason="dry_run" if dry_run else "applied")
     return result

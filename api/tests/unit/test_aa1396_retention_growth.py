@@ -3,7 +3,8 @@
 - the rule (:func:`app.lifecycle.growth.decide`) is the CIS / Booking / TripPlanner one: ``allowed = max(factor x
   previous, floor)``, stop when the candidates are above it; the multiplier and the floors are settings read at each
   run;
-- ``crm_lifecycle``, per agency: a live run counts first, compares with the agency's previous run (live or DRY RUN,
+- ``crm_lifecycle``, per agency: every run counts its candidates uncapped (every item due per step, not only the
+  batch one run deletes) and records them; a live run compares them with the agency's previous run (live or DRY RUN,
   never a stopped one) and stops (nothing deleted, a ``crm_lifecycle_stopped`` DRY RUN row, the stop in the job result,
   the ops alert) or runs; the first run of an agency with no recorded run has a previous count of 0;
 - ``crm_audit_retention``: the same on the partitions it would drop, the previous run read from its own job results.
@@ -37,6 +38,7 @@ OTHER = uuid.UUID("00000000-0000-4000-8000-0000000013a6")
 TRIPS = [uuid.UUID(f"00000000-0000-4000-8000-00000000130{i}") for i in range(1, 4)]
 START = datetime(2027, 1, 1, tzinfo=UTC)
 PREVIOUS = "FROM crm.lifecycle_run WHERE tenant_id"
+DUE = "AS due_submission"
 
 
 @pytest.fixture(autouse=True)
@@ -106,13 +108,23 @@ def test_deletions_count_only_what_is_deleted() -> None:
     }
     assert growth.deletions(counts) == 15
     assert growth.deletions({}) == 0
+    # The due counts (the candidates) are never deletions, and the deletions never candidates.
+    assert growth.deletions({**counts, "due_trash_trip": 99, "due_submission": 7}) == 15
+    assert growth.candidates({**counts, "due_trash_trip": 99, "due_submission": 7}) == 106
+
+
+def test_the_baseline_is_the_candidates_measure_with_a_fallback_for_older_rows() -> None:
+    assert growth.baseline_count({"submission_redacted": 500, "due_submission": 40_000, "due_trash_task": 0}) == 40_000
+    assert growth.baseline_count({"submission_redacted": 500, "trash_trip_purged": 2}) == 502, "a row before the fix"
+    assert growth.baseline_count({}) == 0
 
 
 # ── crm_lifecycle, one agency ────────────────────────────────────────────────────────────────────
 
 
-def _agency_conn(previous: dict[str, Any] | None) -> ScriptedConn:
+def _agency_conn(previous: dict[str, Any] | None, due: dict[str, int] | None = None) -> ScriptedConn:
     conn = ScriptedConn().on("FROM crm.trip WHERE deleted_at", [{"id": t} for t in TRIPS])
+    conn.on(DUE, due if due is not None else {"due_submission": 0, "due_trash_trip": len(TRIPS)})
     if previous is not None:
         conn.on(PREVIOUS, previous)
     return conn
@@ -156,10 +168,10 @@ async def test_a_live_run_above_twice_the_previous_run_stops_and_deletes_nothing
             "reason_code": "growth_stopped",
         }
     }
-    assert erased == [("trip", True)] * 3, "only the counting pass ran"
+    assert erased == [], "only the count ran"
     assert not conn.sql("UPDATE crm.form_submission") and not conn.sql("auto_inactive")
     [(kind, dry, counts)] = conn.sql("INSERT INTO crm.lifecycle_run")
-    assert (kind, dry) == ("crm_lifecycle_stopped", True) and json.loads(counts)["trash_trip_purged"] == 3
+    assert (kind, dry) == ("crm_lifecycle_stopped", True) and json.loads(counts)["due_trash_trip"] == 3
     assert conn.sql(PREVIOUS) == [(TENANT, "crm_lifecycle")]
     assert [e.reason for e in ctx.audit_events] == ["growth_stopped"]
 
@@ -170,9 +182,9 @@ async def test_a_live_run_within_twice_the_previous_run_deletes(erased: list[tup
     ctx = _ctx(conn)
     out = await lifecycle_job.run_agency(ctx, dry_run=False, keys=None, store=None, rule=growth.GrowthRule(2, 0))
     assert out["trash_trip_purged"] == 3 and "growth_stop" not in out
-    assert erased == [("trip", True)] * 3 + [("trip", False)] * 3
-    [(kind, dry, _counts)] = conn.sql("INSERT INTO crm.lifecycle_run")
-    assert (kind, dry) == ("crm_lifecycle", False)
+    assert erased == [("trip", False)] * 3
+    [(kind, dry, counts)] = conn.sql("INSERT INTO crm.lifecycle_run")
+    assert (kind, dry) == ("crm_lifecycle", False) and json.loads(counts)["due_trash_trip"] == 3, "the next baseline"
     assert [e.reason for e in ctx.audit_events] == ["applied"]
 
 
@@ -209,6 +221,29 @@ async def test_a_dry_run_never_reads_the_previous_run(erased: list[tuple[str, bo
     out = await lifecycle_job.run_agency(_ctx(conn), dry_run=True, keys=None, store=None, rule=growth.GrowthRule(2, 0))
     assert out["trash_trip_purged"] == 3 and not conn.sql(PREVIOUS)
     assert erased == [("trip", True)] * 3
+    [(_kind, dry, counts)] = conn.sql("INSERT INTO crm.lifecycle_run")
+    assert dry is True and json.loads(counts)["due_trash_trip"] == 3, "a DRY RUN records the candidates it approves"
+
+
+@pytest.mark.asyncio
+async def test_a_surge_in_one_step_is_counted_whole_and_stops(erased: list[tuple[str, bool]]) -> None:
+    """Review AA-1396: one step deletes at most BATCH per run, but its candidates are every item due. 100k form
+    submissions due at once with a previous run of 0 stop at the default floor, though the step would only touch 500."""
+    surge = {"due_submission": 100_000, "due_trash_trip": 0}
+    batch = [{"submission_id": uuid.UUID(int=i), "held": False} for i in range(lifecycle_job.BATCH)]
+    previous = {"dry_run": False, "counts": {"submission_redacted": 0, "due_submission": 0}}
+    conn = _agency_conn(previous, surge).on("FROM crm.form_submission s", batch)
+    out = await lifecycle_job.run_agency(_ctx(conn), dry_run=False, keys=None, store=None)
+    stop = out["growth_stop"]
+    assert (stop["candidates_count"], stop["previous_count"], stop["allowed_count"]) == (100_000, 0, 500)
+    assert not conn.sql("UPDATE crm.form_submission") and not conn.sql("FROM crm.form_submission s")
+    assert conn.sql(DUE) == [()], "the count takes no LIMIT"
+    # A steady backlog in the same measure passes and deletes one batch: 60k due after a run that had 40k due.
+    steady = {"dry_run": False, "counts": {"submission_redacted": 500, "due_submission": 40_000}}
+    conn = _agency_conn(steady, {"due_submission": 60_000, "due_trash_trip": 0}).on("FROM crm.form_submission s", batch)
+    out = await lifecycle_job.run_agency(_ctx(conn), dry_run=False, keys=None, store=None)
+    assert out["submission_redacted"] == lifecycle_job.BATCH and out["due_submission"] == 60_000
+    [(_ids,)] = conn.sql("UPDATE crm.form_submission")
 
 
 @pytest.mark.asyncio

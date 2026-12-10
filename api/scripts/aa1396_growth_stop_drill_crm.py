@@ -3,13 +3,14 @@
 nothing behind: every step runs inside one ``lifecycle_tx`` of a synthetic Dev agency that is rolled back at the end.
 
 What it proves, on the Dev database with the deployed code (``app.lifecycle.job.run_agency``, the real SQL of the
-previous-run read, ``crm.erase_subject`` in count mode and the stopped-run record):
+previous-run read, the uncapped candidate count and the stopped-run record):
 
 1. **stop**: a recorded live run of 1 item, then :data:`DRILL_ITEMS` synthetic trashed tasks past their purge date,
    then a live agency run with the multiplier in force and the floor set to 0 for the drill: the run stops
    (``reason_code`` ``growth_stopped``), every synthetic task is still there (deleted = 0) and a
    ``crm_lifecycle_stopped`` DRY RUN row is written;
-2. **pass**: the same with a recorded live run of the planned count: the run deletes the synthetic tasks.
+2. **pass**: the same with a recorded live run of the candidate count the run will find (every item due, uncapped:
+   ``app.lifecycle.job.due``): the run deletes the synthetic tasks.
 
 Both steps are rolled back (the drill raises :class:`_Rollback` inside the transaction), so the baseline row, the
 tasks, the stopped row, the audit events and any deletion of step 2 never commit. ``keys`` and ``store`` are None:
@@ -75,8 +76,8 @@ class _Rollback(Exception):
 
 
 async def step(pool: Any, tenant_id: uuid.UUID, *, previous: int | None, factor: int) -> dict[str, Any]:
-    """One rolled-back step: a recorded live run of ``previous`` items (None: of the planned count, so the run
-    passes), the synthetic tasks, then a live agency run with floor 0. Returns what the run did."""
+    """One rolled-back step: a recorded live run of ``previous`` candidates (None: of the count the run will find, so
+    it passes), the synthetic tasks, then a live agency run with floor 0. Returns what the run did."""
     from app.lifecycle import growth
     from app.lifecycle import job as lifecycle_job
     from app.tenancy import lifecycle_tx
@@ -87,11 +88,9 @@ async def step(pool: Any, tenant_id: uuid.UUID, *, previous: int | None, factor:
             await ctx.conn.execute(TASKS_SQL, TASK_KIND, SEED_ACTOR, DRILL_ITEMS)
             await ctx.conn.execute("SELECT set_config('app.actor', $1, true)", ACTOR)
             if previous is None:  # the pass step: the baseline is what the run will find
-                planned = await lifecycle_job._steps(ctx, dry_run=True, keys=None, store=None, pilot=False)
-                previous = growth.deletions(planned)
-            await ctx.conn.execute(
-                lifecycle_job.RUN_SQL, lifecycle_job.LIFECYCLE, False, json.dumps({"trash_task_purged": previous})
-            )
+                previous = growth.candidates(await lifecycle_job.due(ctx, pilot=False))
+            baseline = {f"{growth.DUE_PREFIX}trash_task": previous}  # the candidates measure (AA-1396 review)
+            await ctx.conn.execute(lifecycle_job.RUN_SQL, lifecycle_job.LIFECYCLE, False, json.dumps(baseline))
             counts = await lifecycle_job.run_agency(
                 ctx, dry_run=False, keys=None, store=None, rule=growth.GrowthRule(factor, 0)
             )

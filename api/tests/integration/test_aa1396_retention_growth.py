@@ -71,7 +71,9 @@ async def test_a_live_run_above_twice_the_previous_run_stops_then_an_approved_dr
 
     # The DRY RUN the tech lead approves: 3 trashed tasks.
     await build_lifecycle(dry_run=True)(app_pool, Job("g1", "crm_lifecycle", {}, 1, 3))
-    assert [(k, d, c["trash_task_purged"]) for k, d, c in await _runs(app_pool, tenant)] == [("crm_lifecycle", True, 3)]
+    assert [(k, d, c["trash_task_purged"], c["due_trash_task"]) for k, d, c in await _runs(app_pool, tenant)] == [
+        ("crm_lifecycle", True, 3, 3)
+    ]
 
     # More marked for deletion than 2x the approved count (7 > 6): the live run of this agency stops, deletes nothing.
     await _sql(app_pool, tenant, TRASHED_TASK_SQL, 4)
@@ -79,7 +81,7 @@ async def test_a_live_run_above_twice_the_previous_run_stops_then_an_approved_dr
     assert result["reason_code"] == "growth_stopped" and str(tenant) in result["growth_stopped_tenant_ids"]
     assert await _tasks(app_pool, tenant) == 7
     runs = await _runs(app_pool, tenant)
-    assert runs[-1][:2] == ("crm_lifecycle_stopped", True) and runs[-1][2]["trash_task_purged"] == 7
+    assert runs[-1][:2] == ("crm_lifecycle_stopped", True) and runs[-1][2]["due_trash_task"] == 7
     events = await _owner_fetch(
         admin, tenant, "SELECT reason FROM crm.audit_event WHERE action = 'lifecycle_run' ORDER BY at, event_id"
     )
@@ -142,3 +144,20 @@ async def test_the_dev_drill_proves_the_stop_and_leaves_nothing_behind(app_pool:
     assert await _tasks(app_pool, tenant) == 0 and await _runs(app_pool, tenant) == before, "everything rolled back"
     with pytest.raises(ValueError):
         drill.agency_tenant("not-a-seed-agency")
+
+
+async def test_the_candidates_are_every_item_due_not_one_batch(
+    app_pool: asyncpg.Pool, monkeypatch: pytest.MonkeyPatch, floor_zero: None
+) -> None:
+    """Review AA-1396: a step deletes at most BATCH items per run, but the growth stop counts every item due. With a
+    batch of 2, 5 trashed tasks after an approved DRY RUN of 2 due stop the live run (5 > 4), though the step would
+    touch only 2; the recorded counts carry the uncapped number."""
+    monkeypatch.setattr("app.lifecycle.job.BATCH", 2)
+    tenant, _people = await _agency(app_pool, "owner")
+    await _sql(app_pool, tenant, TRASHED_TASK_SQL, 2)
+    await build_lifecycle(dry_run=True)(app_pool, Job("c1", "crm_lifecycle", {}, 1, 3))
+    await _sql(app_pool, tenant, TRASHED_TASK_SQL, 3)
+    result = await build_lifecycle(dry_run=False)(app_pool, Job("c2", "crm_lifecycle", {}, 1, 3))
+    assert str(tenant) in result["growth_stopped_tenant_ids"] and await _tasks(app_pool, tenant) == 5
+    kind, _dry, counts = (await _runs(app_pool, tenant))[-1]
+    assert (kind, counts["due_trash_task"]) == ("crm_lifecycle_stopped", 5)
