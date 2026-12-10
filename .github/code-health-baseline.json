@@ -46,7 +46,6 @@
   "api/app/ledger/lines.py::update_line": 17,
   "api/app/ledger/requests.py::build": 12,
   "api/app/ledger/suppliers.py::update_supplier": 14,
-  "api/app/lifecycle/erase.py::erase": 11,
   "api/app/llm/gateway.py::LlmGateway._attempts": 11,
   "api/app/llm/gateway.py::LlmGateway.call": 20,
   "api/app/mail/sender.py::MailSender.send": 16,
