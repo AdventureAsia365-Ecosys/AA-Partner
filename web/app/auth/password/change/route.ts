@@ -46,5 +46,5 @@ export async function POST(request: NextRequest) {
   if (!result) return json({ detail: "invalid_body" }, 400);
   if (!result.ok) return json({ detail: result.detail }, result.status);
   if (stepUp.rt) await revoke(cfg, stepUp.rt);
-  return withCookies(json({ ok: true }), [clearedStepUp(cfg)]);
+  return withCookies(json({ ok: true }), clearedStepUp(cfg));
 }

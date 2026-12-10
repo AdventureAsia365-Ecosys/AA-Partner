@@ -704,8 +704,11 @@ registry the CIS alerts catalogue reads: every check with its setting keys and v
   hand it out); the sealed attempt carries `p: "password"` and its start time `t`, and its OAuth state starts with
   `pw.`. `/auth/callback` accepts it only with the scope, the same `sub` as the live everyday session and an `auth_time`
   at most 5 minutes old and not before `t` (60 s clock skew; `prompt=login` is only a request), and keeps the tokens
-  only in the sealed cookie `__Secure-aa_crm_pw` (httpOnly, SameSite=Strict, Path `/auth/password`, at most 15 minutes);
-  it never replaces the everyday session and revokes the tokens of a refused step-up. Every refused step-up (Cognito's
+  only in two sealed cookies, `__Secure-aa_crm_pw` (access token) and `__Secure-aa_crm_pwr` (refresh token, AA-1397:
+  sealed together they made a 4,470-byte cookie that Chrome drops, limit 4,096) (httpOnly, SameSite=Strict, Path
+  `/auth/password`, at most 15 minutes); a step-up whose cookie would pass 4,000 bytes is refused (`cookie_too_large`,
+  logged with the cookie sizes; the `ok` line carries them too). It never replaces the everyday session and revokes the
+  tokens of a refused step-up. Every refused step-up (Cognito's
   `error` such as `invalid_scope`, a missing or expired attempt recognised by the `pw.` state, a state mismatch, a
   refused token) goes back to `/settings/password?confirm=failed` with the everyday session kept. An everyday sign-in
   whose token carries the scope is refused. `POST /auth/password/change` (same origin, session with an agency picked

@@ -8,12 +8,15 @@
 // instead of signing the person out, whatever the refusal: Cognito's `error` (e.g. `invalid_scope` before the Infra
 // change is applied), a missing or expired attempt cookie (recognised by the step-up state prefix), a state mismatch,
 // or a refused token. An everyday sign-in whose token carries the self-service scope is refused.
+// AA-1397: the step-up tokens go into two cookies (access, refresh); a step-up whose cookie would pass the browser's
+// limit is refused as `cookie_too_large` (tokens revoked), and the "ok" log line carries the cookie sizes, so the log
+// tells the truth when the browser would drop the cookie (S309: a 4,470-byte cookie was logged "ok" and dropped).
 import type { NextRequest } from "next/server";
 import { launchOfState } from "@/lib/agencyApp";
 import { requestConfig, type WebConfig } from "@/lib/config";
 import { accessClaims, exchangeCode, idTokenEmail, OAuthError, revoke, type TokenSet } from "@/lib/oauth";
 import {
-  everydayRefusal, isStepUpState, PASSWORD_PAGE, PASSWORD_PAGE_FAILED, stepUpCookie, stepUpRefusal,
+  cookieSizes, everydayRefusal, isStepUpState, PASSWORD_PAGE, PASSWORD_PAGE_FAILED, stepUpCookies, stepUpRefusal,
 } from "@/lib/passwordStepUp";
 import { redirectTo, withCookies } from "@/lib/respond";
 import {
@@ -94,8 +97,8 @@ async function everydayCallback(
  * "ok"). The everyday session is left as it is; the attempt cookie is expired only when it was the step-up's own (a
  * stray step-up state must not end an everyday attempt in progress).
  */
-function stepUpBack(cfg: WebConfig, outcome: string, clearTx: boolean) {
-  console.info(JSON.stringify({ event: "crm_web_password_step_up", outcome }));
+function stepUpBack(cfg: WebConfig, outcome: string, clearTx: boolean, detail: { bytes?: number[] } = {}) {
+  console.info(JSON.stringify({ event: "crm_web_password_step_up", outcome, ...detail }));
   const res = redirectTo(cfg, outcome === "ok" ? PASSWORD_PAGE : PASSWORD_PAGE_FAILED);
   return clearTx ? withCookies(res, [txCleared(cfg)]) : res;
 }
@@ -112,7 +115,7 @@ function txCleared(cfg: WebConfig) {
  * back to the page, still signed in. One log line with the outcome code only.
  */
 async function stepUpCallback(cfg: WebConfig, jar: CookieReader, tx: OAuthTx, code: string) {
-  const back = (outcome: string) => stepUpBack(cfg, outcome, true);
+  const back = (outcome: string, detail: { bytes?: number[] } = {}) => stepUpBack(cfg, outcome, true, detail);
   const session = readSession(cfg, jar);
   let tokens: TokenSet;
   try {
@@ -134,17 +137,21 @@ async function stepUpCallback(cfg: WebConfig, jar: CookieReader, tx: OAuthTx, co
     if (tokens.refreshToken) await revoke(cfg, tokens.refreshToken);
     return back(refused);
   }
-  const res = back("ok");
-  return withCookies(res, [
-    stepUpCookie(cfg, {
-      at: tokens.accessToken,
-      atExp: claims.exp,
-      rt: tokens.refreshToken,
-      sub: claims.sub,
-      iss: claims.iss,
-      authTime: claims.authTime!,
-    }),
-  ]);
+  const cookies = stepUpCookies(cfg, {
+    at: tokens.accessToken,
+    atExp: claims.exp,
+    rt: tokens.refreshToken,
+    sub: claims.sub,
+    iss: claims.iss,
+    authTime: claims.authTime!,
+  });
+  // A cookie the browser would drop silently is a failed step-up, not an "ok" (AA-1397).
+  const { bytes, tooLarge } = cookieSizes(cookies);
+  if (tooLarge) {
+    if (tokens.refreshToken) await revoke(cfg, tokens.refreshToken);
+    return back("cookie_too_large", { bytes });
+  }
+  return withCookies(back("ok", { bytes }), cookies);
 }
 
 function emailOf(cfg: Parameters<typeof idTokenEmail>[0], idToken: string | null, sub: string): { em?: string } {
