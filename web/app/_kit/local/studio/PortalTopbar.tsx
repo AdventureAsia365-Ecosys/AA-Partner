@@ -175,10 +175,13 @@ function AccountMenu({ t, tenantName, planTier }: { t: T; tenantName: string; pl
             "P / Partner" that flashed a wrong identity. */}
         {tenantName ? (
           <>
-            <span aria-hidden style={{
+            {/* AA-1230 (S310 axe, label-content-name-mismatch): the initials are drawn by studio.css from
+                data-initials (generated content), not a text node: axe counts even an aria-hidden text node as visible
+                text, so "AH Atlas & Hearth" did not match the name "Atlas & Hearth, account menu". */}
+            <span aria-hidden data-pshell="avatar" data-initials={initials} style={{
               width: 28, height: 28, borderRadius: "50%", background: K.accent, display: "grid", placeItems: "center",
               color: K.onAccent, fontWeight: 700, fontSize: 11.5,
-            }}>{initials}</span>
+            }} />
             <span data-pshell="account-name" style={{ fontSize: 13, fontWeight: 500, color: K.ink, maxWidth: 140, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
               {tenantName}
             </span>

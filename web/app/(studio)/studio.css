@@ -275,6 +275,9 @@ textarea::placeholder,
   transition: width .18s ease;
 }
 [data-pshell="topbar"] { padding: 0 24px; gap: 14px; }
+/* AA-1230: the account menu's avatar initials are generated content (PortalTopbar), so the trigger's visible text is
+   the agency name alone and its name ("<agency>, account menu") starts with it. */
+[data-pshell="avatar"]::before { content: attr(data-initials); }
 [data-pshell="main"] { padding: 28px 36px 56px; }
 [data-pshell="menu-btn"],
 [data-pshell="search-icon"],

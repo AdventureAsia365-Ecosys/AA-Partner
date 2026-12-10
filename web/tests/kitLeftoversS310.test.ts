@@ -145,3 +145,20 @@ describe("AA-1230: the CRM topbar search on a phone", () => {
     expect(phone).toMatch(/\[data-crm="search-icon"\]\s*\{\s*display:\s*inline-flex;/);
   });
 });
+
+describe("AA-1230: the studio account menu's name starts with its visible text", () => {
+  const src = readFileSync(path.resolve(__dirname, "../app/_kit/local/studio/PortalTopbar.tsx"), "utf8");
+  const css = readFileSync(path.resolve(__dirname, "../app/(studio)/studio.css"), "utf8");
+
+  it("draws the avatar initials as generated content, never as a text node inside the trigger", () => {
+    // axe counts an aria-hidden text node as visible text: "AH Atlas & Hearth" did not match "Atlas & Hearth, account menu"
+    const avatar = /<span aria-hidden data-pshell="avatar" data-initials=\{initials\}[\s\S]*?\/>/.exec(src)?.[0] ?? "";
+    expect(avatar).not.toBe("");
+    expect(src).not.toMatch(/>\{initials\}</);
+    expect(css).toMatch(/\[data-pshell="avatar"\]::before\s*\{\s*content:\s*attr\(data-initials\);/);
+  });
+
+  it("keeps the name the agency first, in both languages", () => {
+    expect(src).toContain('aria-label={tenantName ? t("accountMenuFor", tenantName) : t("accountMenu")}');
+  });
+});
