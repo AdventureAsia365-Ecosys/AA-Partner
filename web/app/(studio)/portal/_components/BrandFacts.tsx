@@ -10,14 +10,17 @@
 // The tenant id comes from the session token, never from the page. A viewer may read; every write answers 403 (CIS
 // tenant_role middleware), shown as a plain sentence. Content only: no internal flags, ids of other people or QA data.
 // Kit: PageHeader, DataTable, Drawer, Modal, ConfirmModal, Button, Badge; react-query key ["brand-facts"].
+// AA-1240: the page sits in a StudioRoleGate: a viewer reads both lists under one lock note; Add, Use my own, Delete and
+// Save are kit WriteOnly controls and the fact drawer opens read-only (useReadOnly).
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import {
-  apiGet, Badge, Button, type ColumnDef, ConfirmModal, DataTable, Drawer, K, Modal, PageHeader, RADIUS,
-  sans, useFormat, useLang, useT, useToast, type Translator,
+  apiGet, Badge, Button, type ColumnDef, ConfirmModal, DataTable, Drawer, K, Modal, PageHeader, RADIUS, SPACE, WriteOnly,
+  sans, useFormat, useLang, useReadOnly, useT, useToast, type Translator,
 } from "@/app/_kit";
+import { StudioRoleGate, useStudioGate } from "./StudioRoleGate";
 import { FACTS_MESSAGES } from "./brand.messages";
 
 type FactsT = Translator<typeof FACTS_MESSAGES.en>;
@@ -127,7 +130,7 @@ export function BrandFacts() {
         }
         // AA-1144 (B6, D7): only the agency's own booking terms; prices and tour facts stay Adventure Asia's.
         if (!agencyMayWrite(f.kind)) return null;
-        return <Button size="sm" variant="secondary" onClick={() => setCreating(overrideForm(f))}>{t("useMyOwn")}</Button>;
+        return <WriteOnly><Button size="sm" variant="secondary" onClick={() => setCreating(overrideForm(f))}>{t("useMyOwn")}</Button></WriteOnly>;
       },
     },
   ], [ownById, t, lang, formatDate]);
@@ -144,14 +147,13 @@ export function BrandFacts() {
             <Button variant="secondary" size="sm" onClick={refresh} disabled={isFetching}>
               <RefreshCw size={13} aria-hidden /> {isFetching ? t("loading") : t("refresh")}
             </Button>
-            <Button variant="primary" size="sm" onClick={() => setCreating(EMPTY_FORM)} disabled={atLimit}
-              title={atLimit ? t("atLimit", data?.max_own ?? 0) : undefined}>
-              <Plus size={13} aria-hidden /> {t("addFact")}
-            </Button>
+            <AddFact atLimit={atLimit} maxOwn={data?.max_own ?? 0} onAdd={() => setCreating(EMPTY_FORM)} />
           </>
         }
       />
 
+      <StudioRoleGate testId="brand-facts-gate">
+      <div style={{ display: "flex", flexDirection: "column", gap: SPACE.md }}>
       <section aria-labelledby="facts-own" data-testid="brand-facts-own" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <h2 id="facts-own" style={{ margin: 0, fontSize: 15, fontWeight: 700, color: K.ink }}>
           {data ? t("yourFactsCount", own.length, data.max_own) : t("yourFacts")}
@@ -202,16 +204,32 @@ export function BrandFacts() {
         <EditFact key={`${editing.fact_id}:${editing.updated_at}`} fact={editing} own={own}
           onClose={() => setEditing(null)} onChanged={(next) => { refresh(); setEditing(next); }} />
       )}
+      </div>
+      </StudioRoleGate>
     </div>
+  );
+}
+
+/** The header's Add: an owner / editor action. It sits above the page's StudioRoleGate (the note goes under the title),
+ *  so it reads the gate itself; nothing for a viewer or while the role is not known. */
+function AddFact({ atLimit, maxOwn, onAdd }: { atLimit: boolean; maxOwn: number; onAdd: () => void }) {
+  const t = useT(FACTS_MESSAGES);
+  if (useStudioGate().allowed !== true) return null;
+  return (
+    <Button variant="primary" size="sm" onClick={onAdd} disabled={atLimit} title={atLimit ? t("atLimit", maxOwn) : undefined}>
+      <Plus size={13} aria-hidden /> {t("addFact")}
+    </Button>
   );
 }
 
 // ── the form ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-function FactFields({ form, setForm, disabled, idPrefix }: {
+function FactFields({ form, setForm, disabled: busyOrLocked, idPrefix }: {
   form: FactForm; setForm: (f: FactForm) => void; disabled: boolean; idPrefix: string;
 }) {
   const t = useT(FACTS_MESSAGES);
+  const readOnly = useReadOnly(); // AA-1240: a role that may not change facts reads the drawer
+  const disabled = busyOrLocked || readOnly;
   const lang = useLang();
   const set = <F extends keyof FactForm>(key: F, value: FactForm[F]) => setForm({ ...form, [key]: value });
   const id = (s: string) => `${idPrefix}-${s}`;
@@ -313,15 +331,19 @@ function EditFooter({ t, busy, canSave, onDelete, onCancel, onSave }: {
 }) {
   return (
     <div style={{ display: "flex", gap: 8, justifyContent: "space-between", width: "100%", flexWrap: "wrap" }}>
-      <Button variant="danger" onClick={onDelete} disabled={busy}>
-        <Trash2 size={13} aria-hidden /> {t("delete")}
-      </Button>
-      <span style={{ display: "inline-flex", gap: 8 }}>
+      <WriteOnly>
+        <Button variant="danger" onClick={onDelete} disabled={busy}>
+          <Trash2 size={13} aria-hidden /> {t("delete")}
+        </Button>
+      </WriteOnly>
+      <span style={{ display: "inline-flex", gap: 8, marginLeft: "auto" }}>
         <Button variant="ghost" onClick={onCancel} disabled={busy}>{t("cancel")}</Button>
         {canSave !== null && (
-          <Button variant="primary" onClick={onSave} disabled={busy || !canSave}>
-            {busy ? t("saving") : t("save")}
-          </Button>
+          <WriteOnly>
+            <Button variant="primary" onClick={onSave} disabled={busy || !canSave}>
+              {busy ? t("saving") : t("save")}
+            </Button>
+          </WriteOnly>
         )}
       </span>
     </div>

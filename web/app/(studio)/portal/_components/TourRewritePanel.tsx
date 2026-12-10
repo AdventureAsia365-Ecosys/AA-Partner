@@ -16,7 +16,7 @@
 // already refetches every 5 s while any version is being written, and hands the row in (`version`).
 
 import { CheckCircle2, Download, ExternalLink, RotateCcw } from "lucide-react";
-import { AiNotice, Button, K, translator, useT, type UiLang } from "@/app/_kit";
+import { AiNotice, Button, K, WriteOnly, translator, useT, type UiLang } from "@/app/_kit";
 import { REWRITE_MESSAGES } from "./tours.messages";
 import LiveWriter from "./LiveWriter";
 import { WriterDrawer, type WatchItem, type WatchOutcome } from "./WriterPanel";
@@ -132,9 +132,12 @@ export function TourRewritePanel({
           <div style={{ fontSize: 12.5, color: K.muted }}>
             {t("didntFinishSub")}
           </div>
-          <Button size="sm" variant="primary" disabled={retrying} onClick={onRetry}>
-            <RotateCcw size={12} /> {retrying ? t("retrying") : t("retryWriting")}
-          </Button>
+          {/* AA-1240: a retry is a write (CIS answers a viewer 403), so it hides like the table's Retry. */}
+          <WriteOnly>
+            <Button size="sm" variant="primary" disabled={retrying} onClick={onRetry} testId="tour-rewrite-retry">
+              <RotateCcw size={12} /> {retrying ? t("retrying") : t("retryWriting")}
+            </Button>
+          </WriteOnly>
         </div>
       )}
       <HeldView target={target} state={state} version={version} />

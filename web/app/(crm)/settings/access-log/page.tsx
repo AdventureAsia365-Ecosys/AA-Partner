@@ -1,10 +1,10 @@
 // web/app/(crm)/settings/access-log/page.tsx — A-18 Settings > Data & privacy > Access log (AA-940, card CRM-12;
 // design v3 §4.9 "agency page: 12 months in the app, plus download"; crm-design-final WF-8 and §3.6 "Access log:
-// owner yes, agent trip Activity only, assistant no"). Owner only: other roles see why, and the page does not call
+// owner yes, agent trip Activity only, assistant no"). Owner only: other roles see the kit lock note (AA-1240), and the page does not call
 // the API for them (the API refuses too and logs the refusal). The first page is a server render; filters live in
 // the URL; older entries and the download go through the BFF (lib/bff.ts).
 import Link from "next/link";
-import { EmptyState, ErrorState } from "@/app/_kit";
+import { ErrorState, RoleLockNote } from "@/app/_kit";
 import { PageTitle } from "@/components/PageTitle";
 import { AccessLogView } from "@/components/settings/AccessLogView";
 import { type AuditPage, cleanFilter, filterQuery } from "@/lib/accessLog";
@@ -30,7 +30,7 @@ export default async function AccessLogPage({ searchParams }: { searchParams: Pr
       <div data-testid="crm-access-log" style={{ display: "grid", gap: 14, maxWidth: 980 }}>
         {back}
         <PageTitle title={t(ctx.lang, "log.title")} />
-        <EmptyState title={t(ctx.lang, "log.ownerOnly")} />
+        <RoleLockNote need="see" role={t(ctx.lang, "roleGate.agencyOwner")} testId="access-log-owner-only" />
       </div>
     );
   }

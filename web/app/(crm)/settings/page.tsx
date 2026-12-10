@@ -4,11 +4,12 @@
 // WhatsApp. AA-1036 (R3): Add-ons (owner; the CRM owner's add-on request); AA-1139: its Trip planner module (owner, agent). AA-1030: AA prices (owner, agent: /me
 // permissions.aa_tariff_view; nothing shown to the assistant). AA-1066: Pricing (owner) under Payments.
 // AA-1070 crm-35: Proposal lines (the inclusion library) under Payments. AA-1276: Your password (every role).
+// AA-1240: an owner-only entry is a kit RoleGate need="see": the owner gets the link, every other role the one lock note.
 import Link from "next/link";
 import { DateInput } from "@/components/DateInput";
 import { LocaleSwitch } from "@/components/LocaleSwitch";
 import { Panel, PageTitle } from "@/components/PageTitle";
-import { K, TYPE } from "@/app/_kit";
+import { K, RoleGate, TYPE } from "@/app/_kit";
 import { AA_TARIFF_PATH, seesAaTariff } from "@/lib/aaTariff";
 import { CRM_ADD_ONS_PATH } from "@/lib/addOns";
 import { TRIP_PLANNER_PATH } from "@/lib/tripPlannerModule";
@@ -29,10 +30,20 @@ function TripPlannerLink({ role, lang }: { role: Role; lang: Lang }) {
   );
 }
 
+/** AA-1240: an owner-only entry of the hub: the link for the owner, the kit lock note (need="see") for every other role. */
+function OwnerOnly({ owner, lang, testId, children }: { owner: boolean; lang: Lang; testId: string; children: React.ReactNode }) {
+  return (
+    <RoleGate need="see" allowed={owner} role={t(lang, "roleGate.agencyOwner")} testId={testId}>
+      {children}
+    </RoleGate>
+  );
+}
+
 export default async function SettingsPage() {
   const ctx = await crmContext();
   if (ctx.apiDown) return null;
   const { lang, locale } = ctx;
+  const owner = ctx.role === "owner";
   return (
     <div style={{ display: "grid", gap: 16, maxWidth: 820 }} data-testid="crm-settings">
       <PageTitle title={t(lang, "settings.title")} subtitle={t(lang, "settings.more")} />
@@ -57,20 +68,20 @@ export default async function SettingsPage() {
             {t(lang, "onb.settings.connections")}
           </Link>
         </p>
-        <p style={{ margin: 0, fontSize: 13.5 }}>
-          {ctx.role === "owner" ? (
+        <OwnerOnly owner={owner} lang={lang} testId="settings-import-locked">
+          <p style={{ margin: 0, fontSize: 13.5 }}>
             <Link href="/settings/import" data-testid="settings-import-link">
               {t(lang, "onb.settings.import")}
             </Link>
-          ) : (
-            <span style={{ color: K.muted }}>{t(lang, "onb.imp.ownerOnly")}</span>
-          )}
-        </p>
+          </p>
+        </OwnerOnly>
       </Panel>
       <Panel title={t(lang, "team.title")} testId="settings-team">
-        <Link href="/settings/team" style={{ fontSize: 13.5 }} data-testid="settings-team-link">
-          {t(lang, ctx.role === "owner" ? "settings.team" : "settings.teamView")}
-        </Link>
+        <OwnerOnly owner={owner} lang={lang} testId="settings-team-locked">
+          <Link href="/settings/team" style={{ fontSize: 13.5 }} data-testid="settings-team-link">
+            {t(lang, "settings.team")}
+          </Link>
+        </OwnerOnly>
       </Panel>
       {/* AA-1276: every member changes their own password (after confirming it's them with a fresh sign-in). */}
       <Panel title={t(lang, "password.title")} testId="settings-password-panel">
@@ -109,15 +120,17 @@ export default async function SettingsPage() {
         </Link>
       </Panel>
       <Panel title={t(lang, "payments.title")} testId="settings-payments">
-        <Link href="/settings/payments" style={{ fontSize: 13.5 }} data-testid="settings-payments-link">
-          {t(lang, ctx.role === "owner" ? "payments.link" : "payments.ownerOnly")}
-        </Link>
-        {/* AA-1066: age bands, the discount limit and the retail price rules (owner). */}
-        <p style={{ margin: "8px 0 0", fontSize: 13.5 }}>
-          <Link href="/settings/pricing" data-testid="settings-pricing-link">
-            {t(lang, ctx.role === "owner" ? "pricingSettings.link" : "pricingSettings.ownerOnly")}
+        {/* AA-1066: age bands, the discount limit and the retail price rules (owner), with the payment settings (owner). */}
+        <OwnerOnly owner={owner} lang={lang} testId="settings-payments-locked">
+          <Link href="/settings/payments" style={{ fontSize: 13.5 }} data-testid="settings-payments-link">
+            {t(lang, "payments.link")}
           </Link>
-        </p>
+          <p style={{ margin: "8px 0 0", fontSize: 13.5 }}>
+            <Link href="/settings/pricing" data-testid="settings-pricing-link">
+              {t(lang, "pricingSettings.link")}
+            </Link>
+          </p>
+        </OwnerOnly>
         {/* AA-1067: the traveller cancellation policy (every role reads it; the owner changes it). */}
         <p style={{ margin: "8px 0 0", fontSize: 13.5 }}>
           <Link href="/settings/cancellation" data-testid="settings-cancellation-link">
@@ -154,13 +167,11 @@ export default async function SettingsPage() {
         </Panel>
       )}
       <Panel title={t(lang, "addons.title")} testId="settings-add-ons">
-        {ctx.role === "owner" ? (
+        <OwnerOnly owner={owner} lang={lang} testId="settings-add-ons-locked">
           <Link href={CRM_ADD_ONS_PATH} style={{ fontSize: 13.5 }} data-testid="settings-add-ons-link">
             {t(lang, "addons.link")}
           </Link>
-        ) : (
-          <p style={{ margin: 0, fontSize: 13 }}>{t(lang, "addons.ownerOnly")}</p>
-        )}
+        </OwnerOnly>
         <TripPlannerLink role={ctx.role} lang={lang} />
       </Panel>
       <Panel title={t(lang, "ai.title")} testId="settings-ai">
@@ -175,13 +186,11 @@ export default async function SettingsPage() {
           </Link>
         </p>
         <p style={{ margin: "0 0 8px", fontSize: 13, color: K.muted }}>{t(lang, "settings.accessLogHelp")}</p>
-        {ctx.role === "owner" ? (
+        <OwnerOnly owner={owner} lang={lang} testId="settings-access-log-locked">
           <Link href="/settings/access-log" style={{ fontSize: 13.5 }} data-testid="settings-access-log-link">
             {t(lang, "settings.accessLog")}
           </Link>
-        ) : (
-          <p style={{ margin: 0, fontSize: 13 }}>{t(lang, "settings.accessLogOwnerOnly")}</p>
-        )}
+        </OwnerOnly>
       </Panel>
       <Panel title={t(lang, "settings.language")} testId="settings-language">
         <p style={{ margin: "0 0 12px", fontSize: 13, color: K.muted }}>{t(lang, "settings.languageHelp")}</p>

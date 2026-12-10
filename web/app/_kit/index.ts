@@ -37,6 +37,10 @@ export * from "./core/FormControls";
 // AA-1219: the enabled currencies (CIS setting, AA-1191): one picker for every currency field, a mark for old values.
 export { CurrencySelect, CurrencyNotEnabled, type CurrencySelectProps } from "./core/CurrencySelect";
 export { EnabledCurrenciesProvider, useEnabledCurrencies } from "./core/useEnabledCurrencies";
+// AA-1240: the one "only <role> can …" state (RoleGate / RoleLockNote) and the read-only hint it hands down
+// (WriteOnly hides a write control inside a locked gate).
+export { RoleGate, RoleLockNote, type RoleGateAction, type RoleGateNeed, type RoleGateProps } from "./core/RoleGate";
+export { ReadOnlyProvider, ReadOnlyNote, WriteOnly, useReadOnly } from "./core/ReadOnly";
 export * from "./core/csv";
 export * from "./core/savedViews";
 export { AiNotice } from "./core/AiNotice";

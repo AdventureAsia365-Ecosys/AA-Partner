@@ -3,6 +3,8 @@
 // Settings > Forms, the refund approval threshold of Settings > Payments, a markup kept above AA's current limit, a
 // stored price-check limit outside the range, and the refund limit amount an agent is held to. Spread into
 // lib/i18n.ts (every key exists in both languages: tests/i18n.test.ts).
+// AA-1240: the agency owner's role in the reader's words, for the kit RoleGate / RoleLockNote of every owner-only
+// settings page ("Only the agency owner can change this."): the one owner-only style.
 
 export const settingsUxEn = {
   "forms.error.invalid_origins":
@@ -31,6 +33,7 @@ export const settingsUxEn = {
     "This refund is above your approval limit of {limit}. Ask the owner to approve it.",
   "cancelCharge.needsOwnerLimit":
     "You can lower the charge by up to {limit} (your refund approval limit). Lowering it more is the agency owner's decision.",
+  "roleGate.agencyOwner": "the agency owner",
 } as const;
 
 export const settingsUxVi: Record<keyof typeof settingsUxEn, string> = {
@@ -59,4 +62,5 @@ export const settingsUxVi: Record<keyof typeof settingsUxEn, string> = {
   "invoice.error.above_threshold_limit": "Khoản hoàn này vượt hạn mức duyệt {limit} của bạn. Hãy nhờ chủ doanh nghiệp duyệt.",
   "cancelCharge.needsOwnerLimit":
     "Bạn được giảm phí tối đa {limit} (hạn mức duyệt hoàn tiền của bạn). Giảm nhiều hơn là quyết định của chủ đại lý.",
+  "roleGate.agencyOwner": "chủ đại lý",
 };

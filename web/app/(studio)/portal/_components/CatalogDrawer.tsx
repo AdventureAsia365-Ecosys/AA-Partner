@@ -6,12 +6,14 @@
 // AA-668 (S239): the drawer shows a finished version only. "Request Rewrite" and a version that is
 // still being written or failed open the Writer panel instead (TourRewritePanel.tsx): live
 // progress, Retry, and the result — the inline LiveWriter / failed states that lived here moved.
+// AA-1240: under My Tours' StudioRoleGate a viewer reads the drawer: Edit, Add, Remove, Save and Request rewrite are kit
+// WriteOnly controls and the highlight fields are read-only (useReadOnly); Export DOCX (a read) stays.
 
 import { useQuery } from "@tanstack/react-query";
 import { Download, Save, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { parseContent, parseHighlights, fmtDateTime } from "@/lib/studio/format";
-import { AiNotice, Button, IconButton, K, LinkButton, LoadingScreen, mono, sans, useLang, useT } from "@/app/_kit";
+import { AiNotice, Button, IconButton, K, LinkButton, LoadingScreen, WriteOnly, mono, sans, useLang, useReadOnly, useT } from "@/app/_kit";
 import { DRAWER_MESSAGES } from "./tours.messages";
 import { MasterNewerNotice } from "./MasterNewerNotice";
 import { SeeOriginalToggle } from "./SeeOriginalToggle";
@@ -42,16 +44,18 @@ function CompareRow({ label, yours, onEdit }: { label: string; yours: string; on
       <div style={{ fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em", color: K.muted, marginBottom: 6, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <span>{label}</span>
         {!editing && (
-          <LinkButton
-            size="sm"
-            weight="regular"
-            onClick={() => {
-              setEditing(true);
-              setVal(yours);
-            }}
-          >
-            <span aria-hidden>✏</span> {t("edit")}
-          </LinkButton>
+          <WriteOnly>
+            <LinkButton
+              size="sm"
+              weight="regular"
+              onClick={() => {
+                setEditing(true);
+                setVal(yours);
+              }}
+            >
+              <span aria-hidden>✏</span> {t("edit")}
+            </LinkButton>
+          </WriteOnly>
         )}
       </div>
       {editing ? (
@@ -82,6 +86,7 @@ function CompareRow({ label, yours, onEdit }: { label: string; yours: string; on
 
 function HighlightsCompare({ yours, onChange }: { yours: string[]; onChange: (v: string[]) => void }) {
   const t = useT(DRAWER_MESSAGES);
+  const readOnly = useReadOnly();
   return (
     <div style={{ marginBottom: 14 }}>
       <div style={{ fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em", color: K.muted, marginBottom: 6 }}>
@@ -93,6 +98,7 @@ function HighlightsCompare({ yours, onChange }: { yours: string[]; onChange: (v:
             <span style={{ color: K.accent, fontWeight: 700, flexShrink: 0 }}>•</span>
             <input
               value={h}
+              readOnly={readOnly}
               onChange={(e) => {
                 const n = [...yours];
                 n[i] = e.target.value;
@@ -101,22 +107,26 @@ function HighlightsCompare({ yours, onChange }: { yours: string[]; onChange: (v:
               aria-label={t("highlightN", i + 1)}
               style={{ flex: 1, fontSize: 11, border: `1px solid ${K.line}`, borderRadius: 4, padding: "2px 6px", fontFamily: sans, outline: "none", background: "transparent" }}
             />
-            <IconButton
-              variant="plain"
-              size="xs"
-              tone="danger"
-              onClick={() => onChange(yours.filter((_, j) => j !== i))}
-              label={t("removeHighlightN", i + 1)}
-              title={t("remove")}
-              style={{ flexShrink: 0 }}
-            >
-              <span aria-hidden>×</span>
-            </IconButton>
+            <WriteOnly>
+              <IconButton
+                variant="plain"
+                size="xs"
+                tone="danger"
+                onClick={() => onChange(yours.filter((_, j) => j !== i))}
+                label={t("removeHighlightN", i + 1)}
+                title={t("remove")}
+                style={{ flexShrink: 0 }}
+              >
+                <span aria-hidden>×</span>
+              </IconButton>
+            </WriteOnly>
           </div>
         ))}
-        <LinkButton size="sm" weight="regular" onClick={() => onChange([...yours, ""])}>
-          {t("add")}
-        </LinkButton>
+        <WriteOnly>
+          <LinkButton size="sm" weight="regular" onClick={() => onChange([...yours, ""])}>
+            {t("add")}
+          </LinkButton>
+        </WriteOnly>
       </div>
     </div>
   );
@@ -241,9 +251,11 @@ export function CatalogDrawer(props: CatalogDrawerBody) {
       <div style={{ fontSize: 11.5, color: K.muted, fontFamily: mono }}>{group.rewrite_language}</div>
       <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
         {dirty && (
-          <Button variant="primary" size="sm" disabled={saving} onClick={doSave}>
-            <Save size={12} /> {saving ? t("saving") : t("save")}
-          </Button>
+          <WriteOnly>
+            <Button variant="primary" size="sm" disabled={saving} onClick={doSave}>
+              <Save size={12} /> {saving ? t("saving") : t("save")}
+            </Button>
+          </WriteOnly>
         )}
         {saveOk && !dirty && <span style={{ fontSize: 12, color: K.success, fontWeight: 600 }}>{t("savedTick")}</span>}
         <IconButton variant="plain" size="sm" onClick={props.onClose} label={t("close")} title={t("close")}>
@@ -314,9 +326,11 @@ export function CatalogDrawer(props: CatalogDrawerBody) {
           <Button variant="ghost" disabled={exporting} onClick={() => props.onExportDocx(detail.id)}>
             <Download size={12} /> {exporting ? t("exporting") : t("exportDocx")}
           </Button>
-          <Button variant="secondary" disabled={rewriting} onClick={props.onRequestRewrite}>
-            {rewriting ? t("starting") : t("requestRewrite")}
-          </Button>
+          <WriteOnly>
+            <Button variant="secondary" disabled={rewriting} onClick={props.onRequestRewrite}>
+              {rewriting ? t("starting") : t("requestRewrite")}
+            </Button>
+          </WriteOnly>
           <RewriteQuota note={props.quota} />
         </div>
       </div>

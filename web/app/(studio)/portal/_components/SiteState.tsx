@@ -3,10 +3,13 @@
 // AA-1372 — My Tours: the site-state badge of a version (live / waiting for my approval / not on my site) and the
 // drawer's "My TripPlanner site" panel with "Show on my site" and "Reject" (lib/studio/siteState.ts holds the rules;
 // CIS computes the state). Kit parts only (StatusBadge, Button, tokens): light and dark follow the kit theme.
+// AA-1240: a viewer sees the kit lock note (StudioLockNote, the studio's one "only … can" style) instead of a line of its
+// own; the buttons are kit WriteOnly controls too, so a read-only gate above hides them whatever the role answer.
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, X } from "lucide-react";
-import { Button, K, StatusBadge, useT, type UiLang } from "@/app/_kit";
+import { Button, K, StatusBadge, WriteOnly, useT, type UiLang } from "@/app/_kit";
+import { StudioLockNote } from "./StudioRoleGate";
 import type { ConfirmRequest } from "@/components/useConfirm";
 import {
   SITE_BADGE, canDecide, siteActions, siteExplainKey, siteStateOf, type SiteDecision, type SiteFields, type SiteState,
@@ -60,7 +63,7 @@ export function SitePanel({ version, role, dirty, deciding, onDecide }: SitePane
       <p style={{ margin: "6px 0 0", fontSize: 11.5, color: K.body, lineHeight: 1.5 }}>{t(explain)}</p>
       {actions.show && dirty && <p style={{ margin: "4px 0 0", fontSize: 11.5, color: K.muted }}>{t("saveFirst")}</p>}
       {!canDecide(role) && role !== null && siteStateOf(version) === "waiting_approval" && (
-        <p role="note" style={{ margin: "4px 0 0", fontSize: 11.5, color: K.muted }}>{t("viewerNote")}</p>
+        <div style={{ marginTop: 6 }}><StudioLockNote testId="site-viewer-note" /></div>
       )}
     </section>
   );
@@ -74,6 +77,7 @@ function SiteButtons({ actions, dirty, deciding, onDecide }: {
   if (!actions.show && !actions.reject) return null;
   const busy = deciding !== null;
   return (
+    <WriteOnly>
     <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
       {actions.reject && (
         <Button variant="ghost" size="sm" disabled={busy} onClick={() => onDecide("reject")}>
@@ -86,6 +90,7 @@ function SiteButtons({ actions, dirty, deciding, onDecide }: {
         </Button>
       )}
     </div>
+    </WriteOnly>
   );
 }
 

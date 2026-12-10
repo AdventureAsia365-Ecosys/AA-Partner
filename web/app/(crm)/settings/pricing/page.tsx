@@ -1,8 +1,8 @@
 // web/app/(crm)/settings/pricing/page.tsx — Settings > Pricing (AA-1066, crm-048): the age bands of traveller prices,
 // the discount staff may give without the owner's approval, and the retail price rules the builder applies to a new
-// AA product's suggested sell. Owner only: other roles see why without calling the API.
+// AA product's suggested sell. Owner only: other roles see the kit lock note (AA-1240) without calling the API.
 import Link from "next/link";
-import { ErrorState, K } from "@/app/_kit";
+import { ErrorState, RoleLockNote } from "@/app/_kit";
 import { PageTitle } from "@/components/PageTitle";
 import { PricingSettingsForm } from "@/components/proposals/PricingSettingsForm";
 import { crmCall } from "@/lib/crmApi";
@@ -27,9 +27,7 @@ export default async function PricingSettingsPage() {
       <div data-testid="crm-pricing-settings" style={{ display: "grid", gap: 14, maxWidth: 820 }}>
         {back}
         {title}
-        <p style={{ margin: 0, fontSize: 13, color: K.muted }} data-testid="pricing-owner-only">
-          {t(ctx.lang, "pricingSettings.ownerOnly")}
-        </p>
+        <RoleLockNote need="see" role={t(ctx.lang, "roleGate.agencyOwner")} testId="pricing-owner-only" />
       </div>
     );
   }

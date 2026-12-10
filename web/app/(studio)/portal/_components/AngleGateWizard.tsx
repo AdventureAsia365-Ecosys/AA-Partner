@@ -1,6 +1,6 @@
 "use client";
 // web/app/(studio)/portal/_components/AngleGateWizard.tsx — AA-449 (T8 Angle Gate) + AA-450 (T9 Write
-// + T10-inline quality check), ONE continuous wizard, Goal -> Angle -> Write.
+// + T10-inline quality check), ONE continuous wizard, Goal -> Angle -> Write. AA-1240: a StudioRoleGate; writes are WriteOnly.
 //
 // AA-564 Nhóm 4.2 (2026-09-08) — extracted out of AngleGateTab.tsx (which is now a thin wrapper,
 // see that file) so SlateTab.tsx can render this SAME wizard embedded inline under a Subject row
@@ -65,7 +65,8 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Badge, Button, EmptyState, Eyebrow, LinkButton, LoadingScreen, Modal, K, Section, Spinner, mono, sans, serif, useLang, useT, Pressable } from "@/app/_kit";
+import { Badge, Button, EmptyState, Eyebrow, LinkButton, LoadingScreen, Modal, K, Section, Spinner, WriteOnly, mono, sans, serif, useLang, useT, Pressable } from "@/app/_kit";
+import { StudioRoleGate } from "./StudioRoleGate";
 import { ANGLE_MESSAGES } from "./writer.messages";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -632,7 +633,7 @@ export default function AngleGateWizard({ requestId, embedded = false, onPieceCh
     // single-column reading layout, not a grid; going edge-to-edge would stretch those lines
     // well past a comfortable reading width. 880 meaningfully closes the gap (~77% used) while
     // keeping line length reasonable.
-    <div style={{ display: "flex", flexDirection: "column", gap: embedded ? 16 : 20, maxWidth: embedded ? undefined : 880 }}>
+    <StudioRoleGate fields="disabled" testId="writer-gate"><div style={{ display: "flex", flexDirection: "column", gap: embedded ? 16 : 20, maxWidth: embedded ? undefined : 880 }}>
       <p style={{ fontSize: 12, color: K.muted, margin: 0, lineHeight: 1.5 }}>
         {t("intro")}
       </p>
@@ -643,7 +644,7 @@ export default function AngleGateWizard({ requestId, embedded = false, onPieceCh
       {req && (
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", borderBottom: `1px solid ${K.line2}` }}>
           <Stepper step={step} canChangeAngle={req.status === "approved" && !replaced} onChangeAngle={changeAngle} />
-          {!embedded && <Button variant="ghost" size="sm" onClick={() => void reset()}><RotateCcw size={12} /> {t("startOver")}</Button>}
+          {!embedded && <WriteOnly><Button variant="ghost" size="sm" onClick={() => void reset()}><RotateCcw size={12} /> {t("startOver")}</Button></WriteOnly>}
         </div>
       )}
 
@@ -690,9 +691,9 @@ export default function AngleGateWizard({ requestId, embedded = false, onPieceCh
             })}
           </div>
           <div style={{ marginTop: 12, display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-            <Button variant="primary" disabled={!selectedGoal || generating || replaced} onClick={submitGoal}>
+            <WriteOnly><Button variant="primary" disabled={!selectedGoal || generating || replaced} onClick={submitGoal}>
               {generating ? <>{t("generating")}</> : <><Sparkles size={13} /> {t("generate")}</>}
-            </Button>
+            </Button></WriteOnly>
             {generating && (
               <span role="status" style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 12, color: K.muted }}>
                 <Spinner size={14} /> {embedded ? t("underMinutePanel") : t("underMinute")}
@@ -741,10 +742,10 @@ export default function AngleGateWizard({ requestId, embedded = false, onPieceCh
                   <AngleRankingBadges angle={a} paaTotal={req.dfs_paa_snapshot?.people_also_ask.length ?? 0} />
                   {!a.chosen && (
                     <div style={{ marginTop: 10 }}>
-                      <Button variant={a.recommended ? "primary" : "secondary"} size="sm"
+                      <WriteOnly><Button variant={a.recommended ? "primary" : "secondary"} size="sm"
                         disabled={choosing !== null || replaced} onClick={() => choose(a.idx)}>
                         {busy ? t("starting") : <><Sparkles size={12} /> {t("writeWithAngle")}</>}
-                      </Button>
+                      </Button></WriteOnly>
                     </div>
                   )}
                 </div>
@@ -768,9 +769,9 @@ export default function AngleGateWizard({ requestId, embedded = false, onPieceCh
                 <strong>{t("channelLabel")}</strong> {req.channel ? channelName(req.channel, lang) : "—"}
               </div>
               {!writing && !replaced && (
-                <Button size="sm" variant="secondary" disabled={reopening} onClick={changeAngle}>
+                <WriteOnly><Button size="sm" variant="secondary" disabled={reopening} onClick={changeAngle}>
                   {reopening ? t("reopening") : t("changeAngle")}
-                </Button>
+                </Button></WriteOnly>
               )}
             </div>
           )}
@@ -815,10 +816,10 @@ export default function AngleGateWizard({ requestId, embedded = false, onPieceCh
                 style={{ padding: "9px 12px", background: K.card, border: `1px solid ${K.line}`, borderRadius: 8, color: K.body, fontSize: 13, fontFamily: sans }} />
               <CtaReviewNotice warning={liveCtaWarning} />
               <div>
-                <Button variant="primary" disabled={!ctaInput.trim()}
+                <WriteOnly><Button variant="primary" disabled={!ctaInput.trim()}
                   onClick={() => writeContent(req.request_id, ctaInput.trim())}>
                   <Sparkles size={13} /> {t("writeContent")}
-                </Button>
+                </Button></WriteOnly>
               </div>
             </div>
           )}
@@ -831,9 +832,9 @@ export default function AngleGateWizard({ requestId, embedded = false, onPieceCh
                 <AlertTriangle size={13} /> {t("wentWrong")}
               </div>
               <div>
-                <Button size="sm" variant="primary" disabled={replaced} onClick={() => writeContent(req.request_id)}>
+                <WriteOnly><Button size="sm" variant="primary" disabled={replaced} onClick={() => writeContent(req.request_id)}>
                   <Sparkles size={13} /> {t("retry")}
-                </Button>
+                </Button></WriteOnly>
               </div>
             </div>
           )}
@@ -867,6 +868,6 @@ export default function AngleGateWizard({ requestId, embedded = false, onPieceCh
         />
       )}
       {dialog}
-    </div>
+    </div></StudioRoleGate>
   );
 }

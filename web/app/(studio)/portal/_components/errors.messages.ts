@@ -32,6 +32,8 @@ export const ERROR_MESSAGES = defineMessages(
     decisionForbidden: "Only the account owner or an editor can approve or reject text for your site.",
     versionNotReady: "This version cannot go on your site yet.",
     decisionFailed: (status: number) => `Could not save your decision (${status})`,
+    // AA-1240: CIS 403 studio_role_forbidden on any write the person's Content studio role may not make
+    studioRoleForbidden: "Your role in this Content studio cannot make this change. Ask the account owner.",
     unknown: "Something went wrong — try again.",
   },
   {
@@ -56,6 +58,7 @@ export const ERROR_MESSAGES = defineMessages(
     decisionForbidden: "Chỉ chủ tài khoản hoặc biên tập viên mới duyệt hoặc từ chối được nội dung cho trang của bạn.",
     versionNotReady: "Phiên bản này chưa thể lên trang của bạn.",
     decisionFailed: (status: number) => `Không lưu được quyết định của bạn (${status})`,
+    studioRoleForbidden: "Vai trò của bạn trong Content studio này không thực hiện được thay đổi này. Hãy hỏi chủ tài khoản.",
     unknown: "Đã có lỗi — vui lòng thử lại.",
   },
 );

@@ -10,7 +10,9 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useState } from "react";
-import { Badge, Button, ConfirmModal, DataTable, EmptyState, Field, Input, K, KpiTile, Radio, Section, Select, useHydrated, useToast } from "@/app/_kit";
+import {
+  Badge, Button, ConfirmModal, DataTable, EmptyState, Field, Input, K, KpiTile, Radio, RoleLockNote, Section, Select, useHydrated, useToast,
+} from "@/app/_kit";
 import { bffSend, type BffResult } from "@/lib/bffClient";
 import { type DateLocale, formatDate } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -433,8 +435,11 @@ function LeadsSection({ leads, lang, locale }: { leads: PlannerLeadList | null; 
   );
 }
 
-export function TripPlannerModuleView({ page, leads, owner, lang, locale, send, onRefresh }: {
+export function TripPlannerModuleView({ page, leads, owner, ownerRole, lang, locale, send, onRefresh }: {
   page: PlannerPage; leads: PlannerLeadList | null; owner: boolean; lang: Lang; locale: DateLocale;
+  /** AA-1240: who may change it, in the reader's words, for the kit lock note (default "the agency owner"; the studio
+   *  says "the account owner"). */
+  ownerRole?: string;
   /** The studio page's sender and refresh; the CRM page leaves both out (its BFF, router.refresh()). */
   send?: PlannerSend; onRefresh?: () => void;
 }) {
@@ -448,7 +453,7 @@ export function TripPlannerModuleView({ page, leads, owner, lang, locale, send, 
     <SendContext.Provider value={send ?? crmSend}>
       <div style={{ display: "grid", gap: 12 }} data-testid="tp-module">
         {!planner.in_service && <p role="status" style={{ ...small, color: K.ink }}>{t(lang, "tp.notInService")}</p>}
-        {!owner && <p data-testid="tp-read-only" style={small}>{t(lang, "tp.readOnly")}</p>}
+        {!owner && <RoleLockNote role={ownerRole ?? t(lang, "roleGate.agencyOwner")} testId="tp-read-only" />}
         <SiteSection site={planner} lang={lang} />
         <UsageSection page={page} leads={leads} lang={lang} />
         <RouteSection site={planner} owner={owner} lang={lang} onSaved={refresh} />

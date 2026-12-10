@@ -175,7 +175,6 @@ export const travelOpsEn = {
   // settings
   "travel.settings.title": "Travel",
   "travel.settings.subtitle": "The passport rule and your visa guidance.",
-  "travel.settings.ownerOnly": "Only the owner changes these.",
   "travel.settings.help": "Passport validity rule and your visa guidance per country.",
   "travel.settings.link": "Open travel settings",
   "travel.settings.passport": "Passport rule",
@@ -405,7 +404,6 @@ export const travelOpsVi: Record<keyof typeof travelOpsEn, string> = {
   "travel.manifest.field.departure_flight": "Chuyến bay về",
   "travel.settings.title": "Chuyến đi",
   "travel.settings.subtitle": "Quy định hộ chiếu và hướng dẫn thị thực của bạn.",
-  "travel.settings.ownerOnly": "Chỉ chủ đại lý được thay đổi.",
   "travel.settings.help": "Quy định hạn hộ chiếu và hướng dẫn thị thực theo quốc gia.",
   "travel.settings.link": "Mở cài đặt chuyến đi",
   "travel.settings.passport": "Quy định hộ chiếu",

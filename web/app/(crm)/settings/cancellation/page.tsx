@@ -1,8 +1,9 @@
 // web/app/(crm)/settings/cancellation/page.tsx — Settings > Cancellation policy (AA-1067, crm-049): the agency's
 // charge table for travellers who cancel, by days before departure. Every role reads it (agents see what a cancel
-// will charge); only the owner starts, edits, publishes or retires a version.
+// will charge); only the owner starts, edits, publishes or retires a version (AA-1240: other roles read it under the
+// kit lock note; the view already hides the owner's actions, so the fields stay live).
 import Link from "next/link";
-import { ErrorState } from "@/app/_kit";
+import { ErrorState, RoleGate } from "@/app/_kit";
 import { PageTitle } from "@/components/PageTitle";
 import { CancellationPoliciesView } from "@/components/settings/CancellationPoliciesView";
 import { crmCall } from "@/lib/crmApi";
@@ -24,9 +25,11 @@ export default async function CancellationPolicyPage() {
       <Link href="/settings" style={{ fontSize: 13 }}>
         ← {t(ctx.lang, "settings.title")}
       </Link>
-      <PageTitle title={t(ctx.lang, "policy.title")} subtitle={t(ctx.lang, ctx.role === "owner" ? "policy.subtitle" : "policy.ownerOnly")} />
+      <PageTitle title={t(ctx.lang, "policy.title")} subtitle={t(ctx.lang, "policy.subtitle")} />
       {view.ok ? (
-        <CancellationPoliciesView view={view.data} lang={ctx.lang} locale={ctx.locale} isOwner={ctx.role === "owner"} />
+        <RoleGate allowed={ctx.role === "owner"} role={t(ctx.lang, "roleGate.agencyOwner")} fields="live" testId="cancellation-gate">
+          <CancellationPoliciesView view={view.data} lang={ctx.lang} locale={ctx.locale} isOwner={ctx.role === "owner"} />
+        </RoleGate>
       ) : (
         <ErrorState message={t(ctx.lang, "error.api")} />
       )}

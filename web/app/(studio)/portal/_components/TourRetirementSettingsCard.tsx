@@ -9,13 +9,15 @@
 // API: GET / PATCH /api/tenant/v1/account/tour-retirement (CIS api/routers/v1_account_tour_retirement.py). CIS lets
 // only the Content studio owner change it (editor, viewer, view-as get 403), so the controls are read-only for the
 // others (useStudioRole). The card is not shown when the read fails (503 before the CIS migration, a refused read).
+// AA-1240: the card sits in an owner-only StudioRoleGate: the others read the setting under the kit lock note (the
+// studio's one "only … can" style) instead of a line of its own.
 // UI kit: Card + Checkbox + Field + Input + Button; react-query key ["account", "tour-retirement"].
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Checkbox, Field, Input, K, sans, useLang, useT } from "@/app/_kit";
 import { Card } from "@/app/_kit/local/studio/StudioCard";
-import { useStudioRole } from "@/app/_kit/local/studio/useShellData";
+import { StudioRoleGate, useStudioGate } from "./StudioRoleGate";
 import { RETIRED_PAGES_MESSAGES } from "./retiredPages.messages";
 import {
   TOUR_RETIREMENT_SETTINGS_KEY, getTourRetirementSettings, parseDays, saveTourRetirementSettings,
@@ -62,13 +64,11 @@ export function TourRetirementSettingsForm({ settings, isOwner }: { settings: To
         </Field>
       )}
       <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-        {isOwner ? (
+        {isOwner && (
           <Button size="sm" variant="primary" disabled={!changed || !!daysError || save.isPending}
             onClick={() => save.mutate()} testId="tour-retirement-save">
             {save.isPending ? t("saving") : t("save")}
           </Button>
-        ) : (
-          <span style={{ fontSize: 12, color: K.muted }}>{t("ownerOnly")}</span>
         )}
         <span data-testid="tour-retirement-state" style={{ fontSize: 12, color: K.muted }}>
           {settings.auto_draft ? t("stateOn", settings.notice_days) : t("stateOff")}
@@ -84,7 +84,7 @@ export function TourRetirementSettingsForm({ settings, isOwner }: { settings: To
 
 export function TourRetirementSettingsCard() {
   const t = useT(RETIRED_PAGES_MESSAGES);
-  const role = useStudioRole();
+  const owner = useStudioGate("account").allowed === true;
   const { data, isError } = useQuery({
     queryKey: TOUR_RETIREMENT_SETTINGS_KEY, queryFn: getTourRetirementSettings, retry: false,
   });
@@ -94,7 +94,9 @@ export function TourRetirementSettingsCard() {
       <div style={{ fontSize: 11, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.14em", color: K.muted, marginBottom: 10 }}>
         {t("settingsHeading")}
       </div>
-      <TourRetirementSettingsForm settings={data} isOwner={role === "owner"} />
+      <StudioRoleGate scope="account" fields="disabled" testId="tour-retirement-gate">
+        <TourRetirementSettingsForm settings={data} isOwner={owner} />
+      </StudioRoleGate>
     </Card>
   );
 }

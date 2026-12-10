@@ -1,8 +1,8 @@
 // web/app/(crm)/settings/import/page.tsx — Settings > Import clients (AA-962, card CRM-31 "phased CSV import with dry
 // run"): the four phases, preview, import and the recent imports. Owner only (the API answers other roles 403; the
-// page says so instead of showing the wizard).
+// page shows the kit lock note instead of the wizard, AA-1240).
 import Link from "next/link";
-import { EmptyState } from "@/app/_kit";
+import { RoleLockNote } from "@/app/_kit";
 import { ImportWizard } from "@/components/onboarding/ImportWizard";
 import { PageTitle } from "@/components/PageTitle";
 import { crmCall } from "@/lib/crmApi";
@@ -29,7 +29,7 @@ export default async function ImportPage() {
       {owner ? (
         <ImportWizard recent={recent && recent.ok ? recent.data.imports : null} lang={ctx.lang} locale={ctx.locale} />
       ) : (
-        <EmptyState title={t(ctx.lang, "onb.imp.title")} description={t(ctx.lang, "onb.imp.ownerOnly")} />
+        <RoleLockNote need="see" role={t(ctx.lang, "roleGate.agencyOwner")} testId="import-owner-only" />
       )}
     </div>
   );

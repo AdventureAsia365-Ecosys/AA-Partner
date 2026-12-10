@@ -73,7 +73,7 @@ describe("Settings > Data and privacy trash", () => {
 describe("studio errors (audit B3-4)", () => {
   it("never shows a bare API code as the sentence", () => {
     expect(plainError(new Error("internal"), "Could not load the members.", "en")).toBe("Could not load the members.");
-    expect(plainError(new Error("studio_role_forbidden"), "Fallback.", "en")).toBe("Fallback.");
+    expect(plainError(new Error("unknown_code"), "Fallback.", "en")).toBe("Fallback.");
     expect(plainError(new Error("Quota reached."), "Fallback.", "en")).toBe("Quota reached.");
   });
 });

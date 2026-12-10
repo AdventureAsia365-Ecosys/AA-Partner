@@ -2,9 +2,10 @@
 // validation level, exchange rates automatic / manual and the owner's own rates; CRM-23 slice 2: the invoice settings
 // (prefix, tax, due days, service fees); slice 3: how clients pay the agency (its manual method); AA-1030: the retail markup
 // on AA products the builder suggests a sell price from; AA-1067: the payment schedule template; AA-1072: the agency's
-// own online gateway (VNPay) and the "Book now" switch. Owner only: other roles see why without calling the API.
+// own online gateway (VNPay) and the "Book now" switch. Owner only: other roles see the kit lock note (AA-1240, RoleLockNote
+// need="see") without calling the API.
 import Link from "next/link";
-import { ErrorState, K } from "@/app/_kit";
+import { ErrorState, RoleLockNote } from "@/app/_kit";
 import { PageTitle, Panel } from "@/components/PageTitle";
 import { InvoiceSettingsForm } from "@/components/invoices/InvoiceSettingsForm";
 import { PaymentMethodsForm } from "@/components/invoices/PaymentMethodsForm";
@@ -47,9 +48,7 @@ export default async function PaymentsSettingsPage() {
       <div data-testid="crm-payments-settings" style={{ display: "grid", gap: 14, maxWidth: 820 }}>
         {back}
         <PageTitle title={t(ctx.lang, "payments.title")} subtitle={t(ctx.lang, "payments.subtitle")} />
-        <p style={{ margin: 0, fontSize: 13, color: K.muted }} data-testid="payments-owner-only">
-          {t(ctx.lang, "payments.ownerOnly")}
-        </p>
+        <RoleLockNote need="see" role={t(ctx.lang, "roleGate.agencyOwner")} testId="payments-owner-only" />
       </div>
     );
   }

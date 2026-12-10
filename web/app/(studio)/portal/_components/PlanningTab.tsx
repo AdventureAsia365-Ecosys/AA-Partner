@@ -25,6 +25,9 @@
 // real feedback loop, if built again, gets designed fresh against T9's actual schema, not patched
 // onto the old one.
 //
+// AA-1240: the page sits in a StudioRoleGate (the Slate inside is gated too and stays silent); Apply / Reject of the
+// reallocation are kit WriteOnly controls, Check (a read) stays.
+//
 // API this file still calls (via /api/tenant proxy -> Authorization: Bearer <cis_tenant_token>,
 // api/routers/v1_planning.py — tenant_id always resolved from the JWT):
 //   GET  /api/tenant/v1/planning/trip-reallocation/suggest?year=&quarter=
@@ -32,7 +35,8 @@
 // (<SlateTab/> itself calls GET /v1/slate + POST /v1/subjects/{id}/pick — see that file.)
 
 import { useState, useCallback } from "react";
-import { Badge, Button, K, Section, useT } from "@/app/_kit";
+import { Badge, Button, K, Section, WriteOnly, useT } from "@/app/_kit";
+import { StudioRoleGate } from "./StudioRoleGate";
 import { tourNames } from "@/lib/studio/tourNames";
 import { PLANNING_MESSAGES } from "./writer.messages";
 // AA-511 — the Slate replaces SlotPickerPanel.tsx (Weekly Slots) on this render path. The old
@@ -94,7 +98,7 @@ export default function PlanningTab({ kind = "social" }: { kind?: "social" | "ar
   const t = useT(PLANNING_MESSAGES);
   const article = kind === "article";
   return (
-    <div>
+    <StudioRoleGate testId="planning-gate">
       <SlateTab
         channels={article ? ARTICLE_CHANNELS : SOCIAL_CHANNELS}
         title={article ? t("articleTopics") : t("socialTopics")}
@@ -102,7 +106,7 @@ export default function PlanningTab({ kind = "social" }: { kind?: "social" | "ar
       />
 
       {!article && <ReallocationSection defaultYear={DEFAULT_YEAR} defaultQuarter={DEFAULT_QUARTER} />}
-    </div>
+    </StudioRoleGate>
   );
 }
 
@@ -171,10 +175,12 @@ function ReallocationSection({ defaultYear, defaultQuarter }: { defaultYear: num
                   <TourList ids={suggestion.removed} scores={suggestion.plan.trip_scores} />
                 </div>
               )}
-              <div style={{ display: "flex", gap: 8 }}>
-                <Button variant="primary" size="sm" onClick={() => confirm(true)}>{t("apply")}</Button>
-                <Button variant="ghost" size="sm" onClick={() => confirm(false)}>{t("reject")}</Button>
-              </div>
+              <WriteOnly>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <Button variant="primary" size="sm" onClick={() => confirm(true)}>{t("apply")}</Button>
+                  <Button variant="ghost" size="sm" onClick={() => confirm(false)}>{t("reject")}</Button>
+                </div>
+              </WriteOnly>
             </>
           )}
         </div>
