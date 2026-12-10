@@ -112,10 +112,14 @@ describe("refresh", () => {
     expect(url.searchParams.get("login_hint")).toBe(EMAIL);
   });
 
-  it("no refresh token at all stays a plain sign-in", async () => {
+  it("no refresh token at all stays a plain sign-in, unless the API already said session_revoked", async () => {
     const res = await refresh(request("/auth/refresh?next=/tasks"));
     expect(res.headers.get("location")).toBe(`${ORIGIN}/auth/sign-in?next=%2Ftasks`);
     expect(readReauth(cfg, jarOf(res))).toBeNull();
+    // A silent managed-login answer after the BFF cleared the cookies must not loop through a plain sign-in.
+    const revoked = await refresh(request("/auth/refresh?next=/tasks&revoked=1"));
+    expect(revoked.headers.get("location")).toBe(`${ORIGIN}/auth/sign-in?next=%2Ftasks`);
+    expect(readReauth(cfg, jarOf(revoked))).toEqual({});
   });
 
   it("revoked=1: a renewed token the API still refuses is revoked and the session ends", async () => {

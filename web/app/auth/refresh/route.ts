@@ -5,7 +5,8 @@
 // full one (prompt=login, lib/reauth.ts), so the managed-login session cookie cannot answer it silently. `revoked=1`
 // (a server page whose API call answered `session_revoked`): after renewing, the API is asked once more with the new
 // token; still `session_revoked` (an older browser was seen renewing after a reset, S310) -> the refresh token is
-// revoked, the cookies cleared, the marker set, full sign-in. No refresh token at all stays a plain sign-in.
+// revoked, the cookies cleared, the marker set, full sign-in. No refresh token at all stays a plain sign-in, except
+// with `revoked=1` (the API already refused this person's session): then the marker is set too.
 import type { NextRequest } from "next/server";
 import { requestConfig, type WebConfig } from "@/lib/config";
 import { fetchMemberships } from "@/lib/crmApi";
@@ -26,9 +27,12 @@ export async function GET(request: NextRequest) {
   const signInPath = `/auth/sign-in?next=${encodeURIComponent(next)}`;
   const refresh = readRefresh(cfg, request.cookies);
   const session = readSession(cfg, request.cookies);
-  if (!refresh || (session && session.sub !== refresh.sub)) return signIn(cfg, signInPath);
+  const checkApi = request.nextUrl.searchParams.get(REVOKED_FLAG) === "1";
+  // revoked=1 without a refresh token: the API already said `session_revoked`, so never a plain sign-in (a silent
+  // managed-login answer would come straight back here).
+  if (!refresh) return checkApi ? ended(cfg, signInPath, session, "no_refresh_token") : signIn(cfg, signInPath);
+  if (session && session.sub !== refresh.sub) return signIn(cfg, signInPath);
   try {
-    const checkApi = request.nextUrl.searchParams.get(REVOKED_FLAG) === "1";
     return await renew(cfg, { refresh, session, next, signInPath, checkApi });
   } catch (err) {
     if (err instanceof OAuthError) {
