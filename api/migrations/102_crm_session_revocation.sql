@@ -38,9 +38,10 @@
 -- which the RLS catalogue guard refuses. It stays a platform table without RLS (like crm.setting_definition, crm-064;
 -- listed in the platform tables of tests/integration/test_crm002_tenancy.py), so the file ships in the migration-only
 -- PR: Infra Migration Apply applies it once every job table is idle (root ADR 0017a), before the code PR that reads it
--- (MIG-4; that PR raises readiness to crm-102). Not re-runnable by itself (plain CREATE TRIGGER); DB Migrate never
--- applies a registered key again and the test conftest skips it.
-
+-- (MIG-4; that PR raises readiness to crm-102). Re-runnable as a no-op like every contract file
+-- (tests/integration/test_crm_migrations.py test_reapply_is_a_no_op): CREATE TABLE IF NOT EXISTS, CREATE OR REPLACE
+-- TRIGGER, COMMENT, the registration ON CONFLICT DO NOTHING.
+--
 -- Rollback (a forward crm- file, after the code that reads it is reverted): DROP TABLE crm.session_revocation.
 --
 -- Runs as crm_owner (Migration Apply switch), one BEGIN … COMMIT block, no role DDL.
@@ -63,7 +64,7 @@ CREATE TABLE IF NOT EXISTS crm.session_revocation (
     CONSTRAINT session_revocation_reason_chk CHECK (reason IN ('authenticator_reset')),
     CONSTRAINT session_revocation_actor_chk CHECK (length(created_by) BETWEEN 1 AND 120)
 );
-CREATE TRIGGER session_revocation_set_updated_at
+CREATE OR REPLACE TRIGGER session_revocation_set_updated_at
     BEFORE UPDATE ON crm.session_revocation
     FOR EACH ROW EXECUTE FUNCTION crm.set_updated_at();
 COMMENT ON TABLE crm.session_revocation IS 'AA-1399 (crm-102): when every CRM session of one partner-pool person was last ended (an authenticator reset by the agency owner or AA support). tenant_tx() and the memberships lookup refuse an access token whose auth_time is before revoked_at (401 session_revoked). Platform table keyed by the person (one account, several agencies): no tenant column, no RLS, ids and times only. One row per person, replaced by the next revocation; inert after the refresh-token lifetime (168 h).';
