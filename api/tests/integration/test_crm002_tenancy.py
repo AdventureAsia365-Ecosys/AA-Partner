@@ -110,8 +110,6 @@ PLATFORM_TABLES = {
     "setting_value": "the CRM settings registry's append-only values: platform rows (tenant_id NULL) and an agency's "
     "own override; RLS setting_value_scope (platform rows outside an agency context, an agency's rows in its own), no "
     "trash columns, erased with crm.tenant_settings (crm-064, AA-1096)",
-    "session_revocation": "when every CRM session of one partner-pool person was last ended, keyed by (iss, sub) "
-    "because one account can belong to several agencies; ids and times only (crm-103, AA-1399)",
 }
 # Append-only tenant tables (crm-003): tenant column, RLS and policy as the template, but no updated_at, no trash
 # columns; instead the append-only trigger, and crm_app may only INSERT and SELECT.

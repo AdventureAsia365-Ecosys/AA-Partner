@@ -192,11 +192,6 @@ NON_PERSONAL_COLUMNS: dict[tuple[str, str], str] = {
     ("prep_pack_selection", "group_key"): "the key of an AA prep pack group",
     ("proposal", "hold_set_ref"): "the reference of an AA hold set",
     ("saved_reply", "title"): "the title of a saved reply (agency text; the body is encrypted, crm-015)",
-    ("session_revocation", "cognito_iss"): "the issuer URL of the sign-in token (the partner pool, crm-103)",
-    ("session_revocation", "cognito_sub"): (
-        "the random Cognito id of a partner-pool person, the key of their session revocation (the same pseudonymous "
-        "key as crm.member; DM-6.1 online_id tagging of (iss, sub) is the same follow-up)"
-    ),
     ("setting_definition", "key"): "a setting key (crm.search.enabled ...)",
     ("setting_value", "key"): "a setting key (crm.search.enabled ...)",
     ("supplier_bill", "number"): "the number of a bill a supplier sent the agency",
