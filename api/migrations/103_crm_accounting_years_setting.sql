@@ -1,10 +1,10 @@
--- Migration crm-102: AA-1398 — the years an agency is told to keep its accounting records become a CRM setting the
+-- Migration crm-103: AA-1398 — the years an agency is told to keep its accounting records become a CRM setting the
 -- tech lead edits on CIS Platform > Settings (CRM tab), maker-checker (tech lead S279: every period and window is an
 -- admin-editable setting, never a code literal).
 --
--- Owner: AA-Partner (api/migrations/102_crm_accounting_years_setting.sql). AA-CIS-Infra db/migrations/crm/ holds the
--- byte copy Migration Apply runs. Key crm-102; if the number moves, renumber: file name, this header, Guard 0, the
--- registration below and the tests that name it (git grep '102_' and 'crm-102').
+-- Owner: AA-Partner (api/migrations/103_crm_accounting_years_setting.sql). AA-CIS-Infra db/migrations/crm/ holds the
+-- byte copy Migration Apply runs. Key crm-103; if the number moves, renumber: file name, this header, Guard 0, the
+-- registration below and the tests that name it (git grep '103_' and 'crm-103').
 --
 -- What:
 --   1. One crm.setting_definition row (settings-seed block, read by api/scripts/gen_settings_defaults.py into
@@ -14,7 +14,7 @@
 --                                         88/2015 Art. 41(5)(b), max 30): the period the trip page, the line and
 --                                         supplier refusals, Settings > Data and privacy, the offboarding steps and
 --                                         the plan-ended page name, and the offboarding receipt records.
---   2. Register crm-102.
+--   2. Register crm-103.
 --
 -- Behaviour on apply: none for running code (the reader serves the compiled default, the same value, until a value is
 -- approved). The setting never makes the CRM delete a record earlier: an accounting record leaves only with its
@@ -22,7 +22,7 @@
 --
 -- Class: contract (INSERT of a config row into an existing table; no '-- migrate:' directive). Shipped with its reader
 -- in the code PR like crm-097 and crm-099: the reader falls back to the compiled default and readiness does not wait
--- for crm-102 (root ADR 0017a). It was item 6 of crm-100 until the S310 ship-shape pass: a migration-only PR must not
+-- for crm-103 (root ADR 0017a). It was item 6 of crm-100 until the S310 ship-shape pass: a migration-only PR must not
 -- seed a setting whose reader ships later (the settings lint refuses a seeded setting without a reader). No new table
 -- (no DM-7.1 row), no personal data, no crm.erase_subject change.
 --
@@ -41,14 +41,14 @@ SET LOCAL statement_timeout = '1min';
 DO $$
 BEGIN
     IF current_user <> 'crm_owner' THEN
-        RAISE EXCEPTION 'crm-102: must run as crm_owner (Migration Apply live-owner switch), runs as %', current_user;
+        RAISE EXCEPTION 'crm-103: must run as crm_owner (Migration Apply live-owner switch), runs as %', current_user;
     END IF;
     IF NOT EXISTS (SELECT 1 FROM shared.schema_versions WHERE version = 'crm-064') THEN
-        RAISE EXCEPTION 'crm-102: crm-064 (the settings registry) lands first';
+        RAISE EXCEPTION 'crm-103: crm-064 (the settings registry) lands first';
     END IF;
     IF EXISTS (SELECT 1 FROM shared.schema_versions
-                WHERE version = 'crm-102' AND description NOT LIKE 'CRM accounting years setting:%') THEN
-        RAISE EXCEPTION 'crm-102: the key crm-102 is already held by another migration: renumber one';
+                WHERE version = 'crm-103' AND description NOT LIKE 'CRM accounting years setting:%') THEN
+        RAISE EXCEPTION 'crm-103: the key crm-103 is already held by another migration: renumber one';
     END IF;
 END $$;
 
@@ -74,12 +74,12 @@ ON CONFLICT (key) DO NOTHING;
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM crm.setting_definition WHERE key = 'crm.retention.accounting_years') THEN
-        RAISE EXCEPTION 'crm-102: the accounting years setting is not defined';
+        RAISE EXCEPTION 'crm-103: the accounting years setting is not defined';
     END IF;
 END $$;
 
 INSERT INTO shared.schema_versions (version, applied_at, description)
-VALUES ('crm-102', now(), 'CRM accounting years setting: the years an agency keeps its accounting records (AA-1398)')
+VALUES ('crm-103', now(), 'CRM accounting years setting: the years an agency keeps its accounting records (AA-1398)')
 ON CONFLICT (version) DO NOTHING;
 
 COMMIT;

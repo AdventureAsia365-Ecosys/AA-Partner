@@ -1,6 +1,6 @@
 """AA-1399: a token signed in before the person's sessions were ended is refused (401 ``session_revoked``).
 
-An authenticator reset by the agency owner or AA support records the person in ``crm.session_revocation`` (crm-103,
+An authenticator reset by the agency owner or AA support records the person in ``crm.session_revocation`` (crm-102,
 per ``(iss, sub)``: every agency; :func:`app.members.authenticator.end_sessions`). ``tenant_tx()`` and the memberships
 lookup read it in their membership query (``revoked_after``: the revocation in epoch seconds, rounded UP, because a
 token's ``auth_time`` is whole seconds: a sign-in in the same second as the revocation is refused too and the person

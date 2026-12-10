@@ -14,7 +14,7 @@ The reset (:meth:`app.members.directory.PartnerDirectory.reset_authenticator`) d
 authenticator (Cognito ``AdminDeleteSoftwareToken``); the pool requires MFA, so their next sign-in (own password first)
 enrols a new one (``MFA_SETUP``). Then every session of the person ends (AA-1399), in two parts:
 
-- the CRM records the revocation (``crm.session_revocation``, per person, crm-103): from then on ``tenant_tx()`` and the
+- the CRM records the revocation (``crm.session_revocation``, per person, crm-102): from then on ``tenant_tx()`` and the
   memberships lookup refuse every token signed in before it (401 ``session_revoked``) in every agency, and the web
   clears its cookies and asks for a full sign-in (``prompt=login``: password, then the new authenticator), so neither
   an access token already issued nor the managed-login session cookie gets the person back in;
@@ -58,7 +58,7 @@ SELECT member_id, status, cognito_iss, cognito_sub FROM crm.member
  WHERE member_id = $1 AND deleted_at IS NULL FOR UPDATE
 """
 TENANT_LABEL_SQL = "SELECT display_name FROM crm.tenant WHERE tenant_id = $1"
-# AA-1399 (crm-103): the person's sessions end now (clock time: after the Cognito call, not the transaction start).
+# AA-1399 (crm-102): the person's sessions end now (clock time: after the Cognito call, not the transaction start).
 # A later revocation replaces an earlier one; the actor comes from app.actor (member:<id> or platform:<staff sub>).
 REVOKE_SQL = """
 INSERT INTO crm.session_revocation (cognito_iss, cognito_sub, revoked_at, reason)
