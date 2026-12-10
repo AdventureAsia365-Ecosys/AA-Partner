@@ -13,7 +13,11 @@ ahead: the deploy gate and the DB Migrate idle check count a queued row as busy)
    membership inbox rows received more than 90 days ago (crm-018, DM-7; AA-978 follow-up).
 3. **Trash** past ``purge_after``: relationships, tasks, notes, documents, trips, then clients, each through
    ``crm.erase_subject`` in its own savepoint (a hold, a delete block or a client still on a live trip keeps that one
-   item and is counted). AA-1398 (crm-100, crm-101): a trip, booking line or agency supplier that carries an accounting
+   item and is counted). AA-1268: a relationship is a pair of rows (crm-006 ``traveler_relation_mirror``: erasing one
+   deletes its inverse in the same statement), both trashed with the same ``purge_after``; once one row of a pair is
+   purged (or, in a DRY RUN, would be), its inverse is counted ``trash_relation_already_gone`` and not erased again. An
+   item the erase no longer finds (CRM13, removed earlier in the same run) is counted ``trash_<kind>_already_gone``:
+   nothing was kept. AA-1398 (crm-100, crm-101): a trip, booking line or agency supplier that carries an accounting
    record (``crm.accounting_delete_blockers``: a numbered invoice, a payment, an executed refund, a charge, a
    commission, a supplier bill) or a document that is an accounting voucher (``crm.document_is_accounting_voucher``)
    is never erased. Such an item can only be in the trash if it was trashed before crm-100 / crm-101 (the trash
@@ -127,8 +131,11 @@ REDACT_SQL = """
 UPDATE crm.form_submission SET payload_enc = NULL, payload_redacted_at = now()
  WHERE submission_id = ANY($1::uuid[]) AND payload_redacted_at IS NULL
 """
+# AA-1268: the column naming the other row of a pair that one erase deletes together (crm-006: a relationship and its
+# inverse, kept in step by the traveler_relation_mirror trigger, also for deleted_at / purge_after).
+PAIR_COLUMN = {"relation": "inverse_id"}
 TRASH_DUE_SQL = {
-    kind: f"SELECT {key} AS id FROM crm.{table} "  # noqa: S608 — fixed names
+    kind: f"SELECT {key} AS id, {PAIR_COLUMN.get(kind, 'NULL::uuid')} AS pair FROM crm.{table} "  # noqa: S608
     f"WHERE deleted_at IS NOT NULL AND purge_after <= now() ORDER BY purge_after, {key} LIMIT $1"
     for kind, (table, key) in TRASH_TABLE.items()
 }
@@ -193,8 +200,9 @@ async def _purge_one(
     vault: Vault | None,
     store: DocumentStore | None,
 ) -> str:
-    """One due trash item: erased (``trash_<kind>_purged``), kept (``trash_kept_<code>``), or (AA-1398) moved back out
-    of the trash when it carries an accounting record. Returns the count key."""
+    """One due trash item: erased (``trash_<kind>_purged``), kept (``trash_kept_<code>``), already gone
+    (``trash_<kind>_already_gone``, AA-1268: an earlier erase of the same run took it), or (AA-1398) moved back out of
+    the trash when it carries an accounting record. Returns the count key."""
     if kind == "traveler" and vault is None:
         return "trash_kept_no_keys"
     if await _accounting_record(ctx, kind, object_id):
@@ -207,6 +215,8 @@ async def _purge_one(
         async with ctx.conn.transaction():  # one item per savepoint: a refusal keeps that item only
             await erase.erase(ctx, kind, object_id, dry_run=dry_run, vault=vault, store=store)
     except ServiceError as exc:
+        if exc.code == "subject_not_found":  # AA-1268: in the due list a moment ago; this run's erases removed it
+            return f"trash_{kind}_already_gone"
         return f"trash_kept_{exc.code}"
     return f"trash_{kind}_purged"
 
@@ -238,8 +248,16 @@ async def _steps(
 
     vault = Vault(keys, ctx) if keys is not None else None
     for kind in TRASH_ORDER:
+        gone: set[Any] = set()  # AA-1268: the other rows of the pairs this run erased (or, DRY RUN, would erase)
         for r in await ctx.conn.fetch(TRASH_DUE_SQL[kind], BATCH):
-            counts[await _purge_one(ctx, kind, r["id"], dry_run=dry_run, vault=vault, store=store)] += 1
+            if r["id"] in gone:
+                counts[f"trash_{kind}_already_gone"] += 1
+                continue
+            key = await _purge_one(ctx, kind, r["id"], dry_run=dry_run, vault=vault, store=store)
+            counts[key] += 1
+            pair = r.get("pair")
+            if pair is not None and key == f"trash_{kind}_purged":
+                gone.add(pair)
 
     if not pilot:
         months = await ctx.conn.fetchval(ARCHIVE_MONTHS_SQL, ctx.tenant_id)
