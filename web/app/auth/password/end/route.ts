@@ -17,5 +17,5 @@ export async function POST(request: NextRequest) {
   if (!cfg.authConfigured) return json({ detail: "unavailable" }, 503);
   const stepUp = openStepUp(cfg, request.cookies);
   if (stepUp?.rt) await revoke(cfg, stepUp.rt);
-  return withCookies(json({ ok: true, hadStepUp: !!stepUp }), [clearedStepUp(cfg)]);
+  return withCookies(json({ ok: true, hadStepUp: !!stepUp }), clearedStepUp(cfg));
 }

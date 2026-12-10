@@ -26,15 +26,21 @@ import {
 import {
   everydayRefusal,
   isStepUpState,
+  clearedStepUp,
+  cookieBytes,
+  cookieSizes,
   openStepUp,
   readStepUp,
   STEP_UP_CLOCK_SKEW_S,
   STEP_UP_FRESH_S,
   STEP_UP_STATE_PREFIX,
   STEP_UP_LIFETIME_S,
+  STEP_UP_COOKIE_MAX_BYTES,
   stepUpCookie,
+  stepUpCookies,
   stepUpRefusal,
 } from "@/lib/passwordStepUp";
+import { open, seal } from "@/lib/seal";
 import { clearedCookies, cookieNames, readSession, readTx, refreshCookie, sessionCookie, STEP_UP_PATH, txCookie } from "@/lib/session";
 import { cookieHeader, fakeAccessToken, testConfig } from "./helpers";
 
@@ -71,7 +77,26 @@ function everyday(sub = "sub-1", tid: string | null = "tenant-a"): string {
 }
 
 function stepUp(sub = "sub-1", atExp = now() + 1800) {
-  return stepUpCookie(cfg, { at: "step-up-at", atExp, rt: "step-up-rt", sub, iss: COGNITO_ISS, authTime: now() });
+  return stepUpCookies(cfg, { at: "step-up-at", atExp, rt: "step-up-rt", sub, iss: COGNITO_ISS, authTime: now() });
+}
+
+/** The cookies a response sets (expired ones left out), as a cookie reader. */
+function setCookieJar(res: Response) {
+  return jar(
+    ...res.headers
+      .getSetCookie()
+      .filter((c) => !/Max-Age=0/i.test(c))
+      .map((c) => {
+        const pair = c.split(";")[0];
+        const at = pair.indexOf("=");
+        return { name: pair.slice(0, at), value: pair.slice(at + 1) };
+      }),
+  );
+}
+
+/** A Cookie header of the given cookies. */
+function hdr(cs: { name: string; value: string }[]): string {
+  return cs.map((x) => `${x.name}=${x.value}`).join("; ");
 }
 
 describe("step-up sign-in rules", () => {
@@ -130,25 +155,74 @@ describe("step-up sign-in rules", () => {
 describe("step-up cookie", () => {
   it("is sealed, httpOnly, SameSite=Strict, scoped to /auth/password and never outlives its access token", () => {
     const t = now();
-    const c = stepUpCookie(cfg, { at: "x", atExp: t + 1800, rt: "r", sub: "s", iss: COGNITO_ISS, authTime: t }, t);
+    const c = stepUpCookie(cfg, { at: "x", atExp: t + 1800, sub: "s", iss: COGNITO_ISS, authTime: t }, t);
     expect(c).toMatchObject({ name: "__Secure-aa_crm_pw", httpOnly: true, secure: true, sameSite: "strict", path: STEP_UP_PATH });
     expect(c.maxAge).toBe(STEP_UP_LIFETIME_S);
     expect(c.value).not.toContain("x.");
-    const short = stepUpCookie(cfg, { at: "x", atExp: t + 100, rt: null, sub: "s", iss: COGNITO_ISS, authTime: t }, t);
+    const short = stepUpCookie(cfg, { at: "x", atExp: t + 100, sub: "s", iss: COGNITO_ISS, authTime: t }, t);
     expect(short.maxAge).toBe(100);
     expect(cookieNames(testConfig({ ENVIRONMENT: "local", WEB_PUBLIC_ORIGIN: "http://localhost:3005" })).stepUp).toBe("aa_crm_pw");
   });
 
   it("is read back only for the same person while its access token lives, and cleared with the session", () => {
     const c = stepUp("sub-1");
-    expect(readStepUp(cfg, jar(c), "sub-1")?.at).toBe("step-up-at");
-    expect(readStepUp(cfg, jar(c), "sub-2")).toBeNull();
-    expect(readStepUp(cfg, jar(c), null)).toBeNull();
+    expect(readStepUp(cfg, jar(...c), "sub-1")?.at).toBe("step-up-at");
+    expect(readStepUp(cfg, jar(...c), "sub-2")).toBeNull();
+    expect(readStepUp(cfg, jar(...c), null)).toBeNull();
     const dying = stepUp("sub-1", now() + 30);
-    expect(readStepUp(cfg, jar(dying), "sub-1")).toBeNull();
-    expect(openStepUp(cfg, jar(dying))?.rt).toBe("step-up-rt");
-    expect(openStepUp(cfg, jar({ name: c.name, value: "garbage" }))).toBeNull();
-    expect(clearedCookies(cfg).some((x) => x.name === c.name && x.path === STEP_UP_PATH && x.maxAge === 0)).toBe(true);
+    expect(readStepUp(cfg, jar(...dying), "sub-1")).toBeNull();
+    expect(openStepUp(cfg, jar(...dying))?.rt).toBe("step-up-rt");
+    expect(openStepUp(cfg, jar({ name: c[0].name, value: "garbage" }))).toBeNull();
+    for (const one of c) {
+      expect(clearedCookies(cfg).some((x) => x.name === one.name && x.path === STEP_UP_PATH && x.maxAge === 0)).toBe(true);
+    }
+  });
+});
+
+describe("step-up cookie size (AA-1397)", () => {
+  // Cognito-sized tokens: an access token with the self-service scope is about 1.1-1.3 KB, a refresh token (JWE) about
+  // 1.8 KB. Sealed together they made the 4,470-byte cookie Chrome dropped (S309). The sizes here are on the large side.
+  const bigAccess = (extra = 900) => fakeAccessToken({ scope: `openid ${SELF_SERVICE_SCOPE}`, pad: "a".repeat(extra) });
+  const bigRefresh = "eyJjdHkiOiJKV1QiLCJlbmMiOiJBMjU2R0NNIiwiYWxnIjoiUlNBLU9BRVAifQ." + "r".repeat(2000);
+
+  it("keeps every step-up cookie under 4,000 bytes with Cognito-sized tokens", () => {
+    const t = now();
+    const cookies = stepUpCookies(cfg, { at: bigAccess(), atExp: t + 1800, rt: bigRefresh, sub: "sub-1", iss: COGNITO_ISS, authTime: t }, t);
+    expect(cookies.map((c) => c.name)).toEqual([cookieNames(cfg).stepUp, cookieNames(cfg).stepUpRefresh]);
+    for (const c of cookies) expect(cookieBytes(c)).toBeLessThanOrEqual(STEP_UP_COOKIE_MAX_BYTES);
+    expect(cookieSizes(cookies).tooLarge).toBe(false);
+    // The access cookie never carries the refresh token.
+    const access = open<{ exp: number; rt?: unknown }>(cfg.sessionSecret, "password-step-up", cookies[0].value);
+    expect(access && "rt" in access).toBe(false);
+  });
+
+  it("the old single cookie with both tokens is over the browser limit (the S309 failure)", () => {
+    const t = now();
+    const both = seal(cfg.sessionSecret, "password-step-up", {
+      v: 1, at: bigAccess(), atExp: t + 1800, rt: bigRefresh, sub: "sub-1", iss: COGNITO_ISS, authTime: t, exp: t + 900,
+    });
+    expect(cookieBytes({ name: cookieNames(cfg).stepUp, value: both })).toBeGreaterThan(4096);
+    expect(cookieSizes([{ ...stepUpCookie(cfg, { at: "x", atExp: t + 1800, sub: "s", iss: COGNITO_ISS, authTime: t }, t), value: both }]).tooLarge).toBe(true);
+  });
+
+  it("reads the refresh token only from a cookie sealed for the same person", () => {
+    const t = now();
+    const mine = stepUpCookies(cfg, { at: "at-1", atExp: t + 1800, rt: "rt-1", sub: "sub-1", iss: COGNITO_ISS, authTime: t }, t);
+    const theirs = stepUpCookies(cfg, { at: "at-2", atExp: t + 1800, rt: "rt-2", sub: "sub-2", iss: COGNITO_ISS, authTime: t }, t);
+    expect(openStepUp(cfg, jar(...mine))?.rt).toBe("rt-1");
+    expect(openStepUp(cfg, jar(mine[0], theirs[1]))?.rt).toBeNull();
+    expect(openStepUp(cfg, jar(mine[0]))?.rt).toBeNull();
+    expect(openStepUp(cfg, jar(mine[1]))).toBeNull();
+    // A refresh token sealed for the access cookie's purpose never opens as the refresh cookie.
+    expect(openStepUp(cfg, jar(mine[0], { name: cookieNames(cfg).stepUpRefresh, value: mine[0].value }))?.rt).toBeNull();
+  });
+
+  it("clears both step-up cookies on Path /auth/password", () => {
+    const cleared = clearedStepUp(cfg);
+    expect(cleared.map((c) => [c.name, c.path, c.maxAge])).toEqual([
+      [cookieNames(cfg).stepUp, STEP_UP_PATH, 0],
+      [cookieNames(cfg).stepUpRefresh, STEP_UP_PATH, 0],
+    ]);
   });
 });
 
@@ -240,7 +314,7 @@ describe("step-up routes", () => {
     expect(Math.abs((sealed?.t ?? 0) - now())).toBeLessThanOrEqual(2);
   });
 
-  async function stepUpRound(tokenClaims: Record<string, unknown>, sessionSub = "sub-1") {
+  async function stepUpRound(tokenClaims: Record<string, unknown>, sessionSub = "sub-1", refreshToken = "rt-step") {
     const session = everyday(sessionSub);
     const start = startRoute(request("/auth/password/start", { cookie: session }));
     const state = new URL(start.headers.get("location")!).searchParams.get("state")!;
@@ -250,7 +324,7 @@ describe("step-up routes", () => {
       vi.fn(async (url: string) => {
         calls.push(String(url));
         if (String(url).endsWith("/oauth2/revoke")) return new Response(null, { status: 200 });
-        return Response.json({ access_token: fakeAccessToken(tokenClaims), refresh_token: "rt-step", expires_in: 1800 });
+        return Response.json({ access_token: fakeAccessToken(tokenClaims), refresh_token: refreshToken, expires_in: 1800 });
       }),
     );
     const res = await callback(request(`/auth/callback?code=abc&state=${state}`, { cookie: `${session}; ${cookieHeader(start)}` }));
@@ -264,8 +338,39 @@ describe("step-up routes", () => {
     expect(set).toContain(`${cookieNames(cfg).stepUp}=`);
     expect(set).not.toContain(`${cookieNames(cfg).session}=`);
     expect(calls.some((u) => u.endsWith("/oauth2/revoke"))).toBe(false);
-    const sealed = jar({ name: cookieNames(cfg).stepUp, value: cookieHeader(res).split("=").slice(1).join("=") });
+    const sealed = setCookieJar(res);
     expect(readStepUp(cfg, sealed, "sub-1")?.iss).toBe(COGNITO_ISS);
+    expect(readStepUp(cfg, sealed, "sub-1")?.rt).toBe("rt-step");
+  });
+
+  it("callback sets two cookies under the limit with Cognito-sized tokens and logs their sizes (AA-1397)", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const pad = "a".repeat(900);
+    const rt = "eyJjdHkiOiJKV1QiLCJlbmMiOiJBMjU2R0NNIiwiYWxnIjoiUlNBLU9BRVAifQ." + "r".repeat(2000);
+    const { res } = await stepUpRound({ scope: `openid ${SELF_SERVICE_SCOPE}`, auth_time: now(), iss: COGNITO_ISS, pad }, "sub-1", rt);
+    expect(res.headers.get("location")).toBe(`${ORIGIN}/settings/password`);
+    const set = res.headers.getSetCookie().filter((c) => !/Max-Age=0/i.test(c)).map((c) => c.split(";")[0]);
+    expect(set.map((c) => c.split("=")[0]).sort()).toEqual([cookieNames(cfg).stepUp, cookieNames(cfg).stepUpRefresh].sort());
+    for (const c of set) expect(Buffer.byteLength(c)).toBeLessThanOrEqual(STEP_UP_COOKIE_MAX_BYTES);
+    expect(readStepUp(cfg, setCookieJar(res), "sub-1")?.rt).toBe(rt);
+    const line = info.mock.calls.map((a) => String(a[0])).find((l) => l.includes("crm_web_password_step_up"))!;
+    const logged = JSON.parse(line) as { outcome: string; bytes: number[] };
+    expect(logged.outcome).toBe("ok");
+    expect(logged.bytes).toHaveLength(2);
+    expect(line).not.toContain(pad);
+    info.mockRestore();
+  });
+
+  it("callback refuses a step-up whose cookie would pass the limit, revokes it and logs the real outcome", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const { res, calls } = await stepUpRound({ scope: SELF_SERVICE_SCOPE, auth_time: now(), iss: COGNITO_ISS, pad: "a".repeat(3500) });
+    expect(res.headers.get("location")).toBe(`${ORIGIN}/settings/password?confirm=failed`);
+    expect(res.headers.getSetCookie().some((c) => c.startsWith(`${cookieNames(cfg).stepUp}=`) && !/Max-Age=0/i.test(c))).toBe(false);
+    expect(calls.filter((u) => u.endsWith("/oauth2/revoke"))).toHaveLength(1);
+    const logged = info.mock.calls.map((a) => String(a[0])).join("\n");
+    expect(logged).toContain('"outcome":"cookie_too_large"');
+    expect(logged).not.toContain('"outcome":"ok"');
+    info.mockRestore();
   });
 
   it("callback refuses a step-up of another person, without the scope or not fresh, and revokes its tokens", async () => {
@@ -363,7 +468,7 @@ describe("step-up routes", () => {
     const none = await statusRoute(request("/auth/password/status", { cookie: everyday() }));
     expect(await none.json()).toEqual({ confirmed: false, expiresAt: null });
     const c = stepUp();
-    const yes = await statusRoute(request("/auth/password/status", { cookie: `${everyday()}; ${c.name}=${c.value}` }));
+    const yes = await statusRoute(request("/auth/password/status", { cookie: `${everyday()}; ${hdr(c)}` }));
     const body = (await yes.json()) as { confirmed: boolean; expiresAt: number };
     expect(body.confirmed).toBe(true);
     expect(JSON.stringify(body)).not.toContain("step-up");
@@ -375,18 +480,18 @@ describe("step-up routes", () => {
 
   it("change is same-origin only and needs the session and a step-up of the same person", async () => {
     const c = stepUp();
-    const both = `${everyday()}; ${c.name}=${c.value}`;
+    const both = `${everyday()}; ${hdr(c)}`;
     const body = { current: "old passphrase one", next: "new passphrase two" };
     const foreign = await changeRoute(changeRequest(both, body, { origin: "https://evil.example", "content-type": "application/json" }));
     expect(foreign.status).toBe(403);
-    expect((await changeRoute(changeRequest(`${c.name}=${c.value}`, body))).status).toBe(401);
+    expect((await changeRoute(changeRequest(`${hdr(c)}`, body))).status).toBe(401);
     const noStep = await changeRoute(changeRequest(everyday(), body));
     expect(noStep.status).toBe(401);
     expect(await noStep.json()).toEqual({ detail: "confirm_again" });
-    const otherPerson = await changeRoute(changeRequest(`${everyday("sub-2")}; ${c.name}=${c.value}`, body));
+    const otherPerson = await changeRoute(changeRequest(`${everyday("sub-2")}; ${hdr(c)}`, body));
     expect(otherPerson.status).toBe(401);
     // No agency picked yet: refused, since the attempt could not be audited.
-    const noAgency = await changeRoute(changeRequest(`${everyday("sub-1", null)}; ${c.name}=${c.value}`, body));
+    const noAgency = await changeRoute(changeRequest(`${everyday("sub-1", null)}; ${hdr(c)}`, body));
     expect(noAgency.status).toBe(409);
     expect(await noAgency.json()).toEqual({ detail: "agency_needed" });
     expect((await changeRoute(changeRequest(both, { current: "x" }))).status).toBe(400);
@@ -394,7 +499,7 @@ describe("step-up routes", () => {
 
   it("change calls Cognito, records the outcome, revokes the step-up and clears its cookie", async () => {
     const c = stepUp();
-    const both = `${everyday()}; ${c.name}=${c.value}`;
+    const both = `${everyday()}; ${hdr(c)}`;
     const calls: { url: string; body: string }[] = [];
     vi.stubGlobal(
       "fetch",
@@ -428,7 +533,7 @@ describe("step-up routes", () => {
       }),
     );
     vi.spyOn(console, "info").mockImplementation(() => undefined);
-    const res = await changeRoute(changeRequest(`${everyday()}; ${c.name}=${c.value}`, { current: "old passphrase one", next: "qwertyuiop1234" }));
+    const res = await changeRoute(changeRequest(`${everyday()}; ${hdr(c)}`, { current: "old passphrase one", next: "qwertyuiop1234" }));
     expect(res.status).toBe(422);
     expect(await res.json()).toEqual({ detail: "password_common" });
     expect(urls.map((u) => new URL(u).pathname)).toEqual(["/crm/v1/audit/password-change"]);
@@ -445,10 +550,10 @@ describe("step-up routes", () => {
       }),
     );
     const c = stepUp("sub-1", now() + 10);
-    const res = await endRoute(request("/auth/password/end", { method: "POST", cookie: `${c.name}=${c.value}`, headers: SAME_ORIGIN }));
+    const res = await endRoute(request("/auth/password/end", { method: "POST", cookie: `${hdr(c)}`, headers: SAME_ORIGIN }));
     expect(await res.json()).toEqual({ ok: true, hadStepUp: true });
     expect(revoked[0]).toContain("token=step-up-rt");
-    const foreign = await endRoute(request("/auth/password/end", { method: "POST", cookie: `${c.name}=${c.value}`, headers: { origin: "https://evil.example" } }));
+    const foreign = await endRoute(request("/auth/password/end", { method: "POST", cookie: `${hdr(c)}`, headers: { origin: "https://evil.example" } }));
     expect(foreign.status).toBe(403);
   });
 

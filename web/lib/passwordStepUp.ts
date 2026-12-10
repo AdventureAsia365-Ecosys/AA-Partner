@@ -12,8 +12,12 @@
 //   - A refused step-up (Cognito's `error`, a missing or expired attempt, a state mismatch, a refused token) goes back
 //     to the password page with `?confirm=failed`, still signed in: the step-up state carries STEP_UP_STATE_PREFIX so
 //     the callback recognises it even when the attempt cookie is gone.
-//   - The step-up tokens live only in one sealed, httpOnly, SameSite=Strict cookie on Path /auth/password, for at
-//     most STEP_UP_LIFETIME_S (and never past the access token's own expiry). The page and the BFF never see them.
+//   - The step-up tokens live only in sealed, httpOnly, SameSite=Strict cookies on Path /auth/password, for at most
+//     STEP_UP_LIFETIME_S (and never past the access token's own expiry). The page and the BFF never see them.
+//     AA-1397: the access token and the refresh token are sealed in two cookies (stepUp, stepUpRefresh). Sealed
+//     together they made a 4,470-byte cookie, which Chrome drops without a word (NameValuePairExceedsMaxSize, 4,096),
+//     so no member could change a password. The callback measures each cookie and refuses the step-up
+//     (`cookie_too_large`, logged with the sizes) instead of answering "ok" with a cookie the browser will not keep.
 //   - A successful change, "Done" (POST /auth/password/end) and a refused step-up revoke the step-up refresh token in
 //     Cognito, which also ends its access token. The partner pool requires MFA for everyone, so a password change can
 //     never leave a password-only sign-in (no ADR 0006d decision 3 invariant needed here).
@@ -32,6 +36,12 @@ export const STEP_UP_CLOCK_SKEW_S = 60;
 export const PASSWORD_PAGE = "/settings/password";
 /** Where a refused step-up returns to: the password page, still signed in. */
 export const PASSWORD_PAGE_FAILED = `${PASSWORD_PAGE}?confirm=failed`;
+/**
+ * technical-constant: the largest step-up cookie (name + "=" + value, in bytes) the callback sets. Browsers keep at
+ * most 4,096 bytes of name and value (RFC 6265 section 6.1, Chrome NameValuePairExceedsMaxSize); the margin keeps us
+ * clear of attribute and counting differences between browsers.
+ */
+export const STEP_UP_COOKIE_MAX_BYTES = 4000;
 /** Prefix of a step-up attempt's OAuth state (the everyday state is bare, or "a." from the installed app). */
 export const STEP_UP_STATE_PREFIX = "pw.";
 
@@ -81,28 +91,83 @@ export function everydayRefusal(claims: Pick<AccessClaims, "scopes">): string | 
   return claims.scopes.includes(SELF_SERVICE_SCOPE) ? "scope_unexpected" : null;
 }
 
-export function stepUpCookie(cfg: WebConfig, s: Omit<StepUp, "v" | "exp">, now: number = nowSeconds()): CookieSpec {
+/** The sealed access-token half of a step-up (the refresh token has its own cookie, stepUpRefreshCookie). */
+type StepUpAccess = Omit<StepUp, "rt">;
+
+interface StepUpRefresh {
+  v: 1;
+  rt: string;
+  sub: string;
+  exp: number;
+}
+
+function stepUpSpec(name: string, value: string, cfg: WebConfig, maxAge: number): CookieSpec {
+  return { name, value, httpOnly: true, secure: cfg.secureCookies, sameSite: "strict", path: STEP_UP_PATH, maxAge };
+}
+
+/** The step-up access cookie (no refresh token inside: see stepUpCookies). */
+export function stepUpCookie(cfg: WebConfig, s: Omit<StepUp, "v" | "exp" | "rt">, now: number = nowSeconds()): CookieSpec {
   const exp = Math.min(now + STEP_UP_LIFETIME_S, s.atExp);
-  const value = seal(cfg.sessionSecret, "password-step-up", { v: 1, ...s, exp });
-  return {
-    name: cookieNames(cfg).stepUp,
-    value,
-    httpOnly: true,
-    secure: cfg.secureCookies,
-    sameSite: "strict",
-    path: STEP_UP_PATH,
-    maxAge: Math.max(0, exp - now),
-  };
+  const body: StepUpAccess = { v: 1, at: s.at, atExp: s.atExp, sub: s.sub, iss: s.iss, authTime: s.authTime, exp };
+  return stepUpSpec(cookieNames(cfg).stepUp, seal(cfg.sessionSecret, "password-step-up", { ...body }), cfg, Math.max(0, exp - now));
 }
 
-export function clearedStepUp(cfg: WebConfig): CookieSpec {
-  return { name: cookieNames(cfg).stepUp, value: "", httpOnly: true, secure: cfg.secureCookies, sameSite: "strict", path: STEP_UP_PATH, maxAge: 0 };
+/** The step-up refresh cookie: the same path and lifetime as the access cookie, bound to the same person. */
+export function stepUpRefreshCookie(cfg: WebConfig, rt: string, sub: string, atExp: number, now: number = nowSeconds()): CookieSpec {
+  const exp = Math.min(now + STEP_UP_LIFETIME_S, atExp);
+  const body: StepUpRefresh = { v: 1, rt, sub, exp };
+  return stepUpSpec(cookieNames(cfg).stepUpRefresh, seal(cfg.sessionSecret, "password-step-up-refresh", { ...body }), cfg, Math.max(0, exp - now));
 }
 
-/** The sealed step-up, whatever its access token's state (for revocation), or null. */
+/** Every cookie of one step-up: the access cookie, and the refresh cookie when Cognito issued a refresh token. */
+export function stepUpCookies(cfg: WebConfig, s: Omit<StepUp, "v" | "exp">, now: number = nowSeconds()): CookieSpec[] {
+  const access = stepUpCookie(cfg, s, now);
+  return s.rt ? [access, stepUpRefreshCookie(cfg, s.rt, s.sub, s.atExp, now)] : [access];
+}
+
+/** What a browser counts against its per-cookie limit: the name, "=" and the value, in bytes. */
+export function cookieBytes(c: Pick<CookieSpec, "name" | "value">): number {
+  return Buffer.byteLength(`${c.name}=${c.value}`, "utf8");
+}
+
+/** The sizes of the given cookies, and whether one of them passes STEP_UP_COOKIE_MAX_BYTES. */
+export function cookieSizes(cookies: CookieSpec[]): { bytes: number[]; tooLarge: boolean } {
+  const bytes = cookies.map(cookieBytes);
+  return { bytes, tooLarge: bytes.some((b) => b > STEP_UP_COOKIE_MAX_BYTES) };
+}
+
+/** Expired copies of both step-up cookies. */
+export function clearedStepUp(cfg: WebConfig): CookieSpec[] {
+  const n = cookieNames(cfg);
+  return [stepUpSpec(n.stepUp, "", cfg, 0), stepUpSpec(n.stepUpRefresh, "", cfg, 0)];
+}
+
+/**
+ * The sealed step-up, whatever its access token's state (for revocation), or null. The refresh token comes from its
+ * own cookie and only when it was sealed for the same person; without it `rt` is null.
+ */
 export function openStepUp(cfg: WebConfig, cookies: CookieReader, now: number = nowSeconds()): StepUp | null {
-  const s = open<StepUp>(cfg.sessionSecret, "password-step-up", cookies.get(cookieNames(cfg).stepUp)?.value, now);
+  const s = openAccess(cfg, cookies, now);
+  if (!s) return null;
+  const rt = refreshFor(cfg, cookies, s, now);
+  return { v: 1, at: s.at, atExp: s.atExp, sub: s.sub, iss: s.iss, authTime: s.authTime, exp: s.exp, rt };
+}
+
+type SealedAccess = StepUpAccess & { rt?: unknown };
+
+/** The sealed access cookie when it is well formed, or null. */
+function openAccess(cfg: WebConfig, cookies: CookieReader, now: number): SealedAccess | null {
+  const s = open<SealedAccess>(cfg.sessionSecret, "password-step-up", cookies.get(cookieNames(cfg).stepUp)?.value, now);
   return s && s.v === 1 && typeof s.at === "string" && typeof s.sub === "string" && typeof s.iss === "string" ? s : null;
+}
+
+/** The refresh token of the same person's step-up (its own cookie), or null. */
+function refreshFor(cfg: WebConfig, cookies: CookieReader, s: SealedAccess, now: number): string | null {
+  const value = cookies.get(cookieNames(cfg).stepUpRefresh)?.value;
+  const r = open<StepUpRefresh>(cfg.sessionSecret, "password-step-up-refresh", value, now);
+  if (r && r.v === 1 && r.sub === s.sub && typeof r.rt === "string") return r.rt;
+  // A cookie sealed before the split (rt inside, small enough to be kept) still revokes during the deploy window.
+  return typeof s.rt === "string" ? s.rt : null;
 }
 
 /** A live step-up of the person `sub` (the everyday session's), or null. */

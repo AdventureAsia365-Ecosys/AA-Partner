@@ -196,8 +196,8 @@ describe("sign-out, locale, healthz", () => {
     expect(res.headers.get("location")).toContain("https://auth.example.test/logout");
     expect(revoke).toHaveBeenCalledTimes(1);
     // AA-979 P2b: 3 CRM web cookies + the 6 cis_* Content studio cookies (AA-1025: + cis_partner_ref); AA-1276: + the
-    // Your password step-up cookie.
-    expect(res.headers.getSetCookie().filter((c) => /Max-Age=0/i.test(c)).length).toBe(10);
+    // Your password step-up cookie; AA-1397: + its refresh-token cookie.
+    expect(res.headers.getSetCookie().filter((c) => /Max-Age=0/i.test(c)).length).toBe(11);
   });
 
   it("stores a valid locale and refuses others", async () => {

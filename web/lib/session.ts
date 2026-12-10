@@ -67,14 +67,16 @@ export interface CookieNames {
   refresh: string;
   tx: string;
   locale: string;
-  /** AA-1276: the step-up tokens of Settings > Your password (Path /auth/password, lib/passwordStepUp.ts). */
+  /** AA-1276: the step-up access token of Settings > Your password (Path /auth/password, lib/passwordStepUp.ts). */
   stepUp: string;
+  /** AA-1397: the step-up refresh token, in its own cookie so neither passes the browser's 4 KB cookie limit. */
+  stepUpRefresh: string;
 }
 
 export function cookieNames(cfg: Pick<WebConfig, "secureCookies">): CookieNames {
   return cfg.secureCookies
-    ? { session: "__Host-aa_crm_s", refresh: "__Secure-aa_crm_r", tx: "__Secure-aa_crm_tx", locale: "aa_crm_locale", stepUp: "__Secure-aa_crm_pw" }
-    : { session: "aa_crm_s", refresh: "aa_crm_r", tx: "aa_crm_tx", locale: "aa_crm_locale", stepUp: "aa_crm_pw" };
+    ? { session: "__Host-aa_crm_s", refresh: "__Secure-aa_crm_r", tx: "__Secure-aa_crm_tx", locale: "aa_crm_locale", stepUp: "__Secure-aa_crm_pw", stepUpRefresh: "__Secure-aa_crm_pwr" }
+    : { session: "aa_crm_s", refresh: "aa_crm_r", tx: "aa_crm_tx", locale: "aa_crm_locale", stepUp: "aa_crm_pw", stepUpRefresh: "aa_crm_pwr" };
 }
 
 export interface CookieSpec {
@@ -132,7 +134,7 @@ export function txCookie(cfg: WebConfig, tx: Omit<OAuthTx, "exp">, now = nowSeco
 /** AA-1276: the only path the step-up cookie is sent to (the routes of app/auth/password). */
 export const STEP_UP_PATH = "/auth/password";
 
-/** Expired copies of every session cookie (sign-out, refused refresh), the AA-1276 step-up cookie included. */
+/** Expired copies of every session cookie (sign-out, refused refresh), the AA-1276 step-up cookies included. */
 export function clearedCookies(cfg: WebConfig): CookieSpec[] {
   const n = cookieNames(cfg);
   return [
@@ -140,6 +142,7 @@ export function clearedCookies(cfg: WebConfig): CookieSpec[] {
     spec(cfg, n.refresh, "", "/auth", 0),
     spec(cfg, n.tx, "", "/auth", 0),
     spec(cfg, n.stepUp, "", STEP_UP_PATH, 0),
+    spec(cfg, n.stepUpRefresh, "", STEP_UP_PATH, 0),
   ];
 }
 
