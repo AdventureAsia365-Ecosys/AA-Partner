@@ -129,6 +129,10 @@ export const BFF_ROUTES: readonly BffRoute[] = [
   // calendar from the browser, the exit path the API leaves open after the CRM plan ended. The Content studio's card
   // still calls it through its own handler (lib/studio/calendar.ts, crmCall: both lists).
   { method: "POST", pattern: new RegExp(`^calendar/connections/${UUID}/disconnect$`), tenant: true, card: "AA-1189" },
+  // AA-1011 (S310): the CRM's Settings > Your calendar (a CRM session, agency picked; a CRM-only member has no studio
+  // role) starts and completes the OAuth connect of the member's own calendar from the browser. The page reads the
+  // connections on the server (the GET stays server-only); the studio's card still goes through its own handler.
+  { method: "POST", pattern: /^calendar\/connections\/oauth\/(start|complete)$/, tenant: true, card: "AA-1011" },
   // AA-967 (CRM-35): portability exports (list, queue, single-use link, the ZIP download) and the data-request log.
   // Owner-only checks are the API's.
   { method: "GET", pattern: /^data\/exports$/, tenant: true, card: "AA-967" },
@@ -513,8 +517,8 @@ export const SERVER_ONLY_ROUTES: readonly BffRoute[] = [
   // route handler (app/api/studio/calendar) with the studio's tenant: a studio session picks no CRM agency, so these
   // were 409 `no_agency_selected` through /bff (S294); the API still checks the person's crm.member row. The disconnect
   // is a browser line (BFF_ROUTES, AA-1189 D6) since S299; crmCall reads both lists.
+  // The OAuth start / completion are browser lines (BFF_ROUTES) since S310, for the CRM's Settings > Your calendar.
   { method: "GET", pattern: /^calendar\/connections$/, tenant: true, card: "AA-1011" },
-  { method: "POST", pattern: /^calendar\/connections\/oauth\/(start|complete)$/, tenant: true, card: "AA-1011" },
 ];
 
 export function matchBff(method: string, subPath: string, routes: readonly BffRoute[] = BFF_ROUTES): BffRoute | null {

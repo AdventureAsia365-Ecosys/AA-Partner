@@ -52,6 +52,8 @@ class ConnectStart(BaseModel):
     model_config = ConfigDict(extra="forbid")
     provider: Literal["google", "microsoft"]
     scope: Literal["mine", "agency"] = "mine"
+    # S310: where the consent comes back to (the Content studio card, or the CRM's Settings > Your calendar).
+    return_to: Literal["studio", "crm"] = "studio"
 
 
 class ConnectComplete(BaseModel):
@@ -131,7 +133,9 @@ async def post_connection_start(
     pool = await request_pool(request)
     keys = require_keys(request.app.state.keys)
     async with tenant_tx(pool, caller, tenant_id, action=Action.CALENDAR_FEED_MANAGE) as ctx:
-        return await oauth_sync.start(ctx, Vault(keys, ctx), request.app.state.settings, body.provider, body.scope)
+        return await oauth_sync.start(
+            ctx, Vault(keys, ctx), request.app.state.settings, body.provider, body.scope, body.return_to
+        )
 
 
 @router.post("/calendar/connections/oauth/complete", status_code=201)

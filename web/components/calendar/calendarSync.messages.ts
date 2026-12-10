@@ -1,11 +1,12 @@
-// AA-1011 part 3 — Account > Integrations > Calendar (a member's own Google / Microsoft 365 calendar) in English and
-// Vietnamese.
+// AA-1011 part 3 — the Calendar card (a member's own Google / Microsoft 365 calendar) in English and Vietnamese: the
+// Content studio's Account > Integrations and, since S310, the CRM's Settings > Your calendar (one card,
+// components/calendar/CalendarSyncPanel.tsx).
 import { defineMessages } from "@/app/_kit";
 
 export const CALENDAR_SYNC_MESSAGES = defineMessages(
   {
     title: "Calendar",
-    intro: "Put your departures and tasks into your own Google or Microsoft 365 calendar. The CRM writes them one way; nothing is read from your calendar. Events carry a short trip reference and a link, never a client's name.",
+    intro: "Put your departures and tasks into your own Google or Microsoft 365 calendar. The CRM writes them one way; nothing is read from your calendar. Events carry the trip title and a link back to the CRM, never a client's e-mail, phone number or an amount.",
     loading: "Loading calendar connections",
     google: "Google Calendar",
     microsoft: "Microsoft 365 calendar",
@@ -30,19 +31,22 @@ export const CALENDAR_SYNC_MESSAGES = defineMessages(
     health_needs_reconnect: "Needs a reconnect",
     health_disconnecting: "Disconnecting",
     health_waiting: "First update soon",
+    health_aa_setup: "Adventure Asia is finishing the setup",
+    aaSetupHint: "Nothing to do on your side: Adventure Asia has to finish setting up the calendar service. Your events are added once that is done.",
     connected: "Calendar connected. Your departures and tasks will appear within a few minutes.",
     disconnected: "Disconnecting. The added events leave your calendar within a few minutes.",
     err_mail_oauth_not_configured: "This calendar provider is not set up yet. Try again later.",
     err_oauth_state_expired: "The sign-in took too long. Start the connection again.",
     err_oauth_state_invalid: "This sign-in link is not valid any more. Start the connection again.",
     err_calendar_disconnect_pending: "The last disconnect is still being finished. Try again in a minute.",
+    err_calendar_scope_not_granted: "The calendar permission was not ticked, so nothing was connected. Connect again and, on the Google or Microsoft page, tick the permission to see and edit events in your calendars.",
     err_denied: "You did not allow access, so nothing was connected.",
     err_crm_not_entitled: "The agency's CRM plan has ended, so no calendar can be connected. You can still disconnect one.",
     err_generic: "Something went wrong. Try again.",
   },
   {
     title: "Lịch",
-    intro: "Đưa ngày khởi hành và việc cần làm vào lịch Google hoặc Microsoft 365 của chính bạn. CRM chỉ ghi một chiều, không đọc gì từ lịch của bạn. Sự kiện có mã chuyến đi ngắn và đường dẫn, không bao giờ có tên khách.",
+    intro: "Đưa ngày khởi hành và việc cần làm vào lịch Google hoặc Microsoft 365 của chính bạn. CRM chỉ ghi một chiều, không đọc gì từ lịch của bạn. Sự kiện có tên chuyến đi và đường dẫn về CRM, không bao giờ có e-mail, số điện thoại của khách hay số tiền.",
     loading: "Đang tải kết nối lịch",
     google: "Google Calendar",
     microsoft: "Lịch Microsoft 365",
@@ -67,12 +71,15 @@ export const CALENDAR_SYNC_MESSAGES = defineMessages(
     health_needs_reconnect: "Cần kết nối lại",
     health_disconnecting: "Đang ngắt kết nối",
     health_waiting: "Sắp cập nhật lần đầu",
+    health_aa_setup: "Adventure Asia đang hoàn tất thiết lập",
+    aaSetupHint: "Bạn không cần làm gì: Adventure Asia cần hoàn tất thiết lập dịch vụ lịch. Sự kiện sẽ được thêm khi xong.",
     connected: "Đã kết nối lịch. Ngày khởi hành và việc cần làm sẽ xuất hiện trong vài phút.",
     disconnected: "Đang ngắt kết nối. Các sự kiện đã thêm sẽ rời khỏi lịch trong vài phút.",
     err_mail_oauth_not_configured: "Nhà cung cấp lịch này chưa được thiết lập. Hãy thử lại sau.",
     err_oauth_state_expired: "Đăng nhập quá lâu. Hãy bắt đầu kết nối lại.",
     err_oauth_state_invalid: "Liên kết đăng nhập này không còn hợp lệ. Hãy bắt đầu kết nối lại.",
     err_calendar_disconnect_pending: "Lần ngắt kết nối trước vẫn đang hoàn tất. Hãy thử lại sau một phút.",
+    err_calendar_scope_not_granted: "Bạn chưa đánh dấu quyền truy cập lịch nên chưa có gì được kết nối. Hãy kết nối lại và trên trang của Google hoặc Microsoft, đánh dấu quyền xem và sửa sự kiện trong lịch của bạn.",
     err_denied: "Bạn đã không cho phép truy cập nên chưa có gì được kết nối.",
     err_crm_not_entitled: "Gói CRM của đại lý đã kết thúc nên không kết nối thêm lịch được. Bạn vẫn ngắt kết nối được.",
     err_generic: "Đã có lỗi. Hãy thử lại.",

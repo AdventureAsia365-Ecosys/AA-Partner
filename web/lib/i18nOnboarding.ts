@@ -268,7 +268,7 @@ export const onboardingEn = {
   "onb.h.sms.b":
     "SMS and WhatsApp use your own Twilio account, registered in your agency's name; Twilio bills you directly. In Settings > SMS and WhatsApp, enter the Account SID and Auth Token and your senders, then paste the two webhook addresses shown there into Twilio. Outside the 24-hour WhatsApp window only your approved templates can be sent. A client who texts STOP gets no more messages on that channel.",
   "onb.h.calendar.t": "Calendar",
-  "onb.h.calendar.b": "Open Calendar and copy your feed link into Google Calendar, Outlook or Apple Calendar.",
+  "onb.h.calendar.b": "Open Calendar and copy your feed link into Google Calendar, Outlook or Apple Calendar. To have the CRM add your departures and tasks to your own Google or Microsoft 365 calendar, connect it in Settings › Your calendar.",
   "onb.h.esign.t": "E-sign",
   "onb.h.esign.b": "Signing is built in. If your agency uses its own e-sign provider, its connection shows here.",
 } as const;
@@ -541,7 +541,7 @@ export const onboardingVi: Record<OnboardingKey, string> = {
   "onb.h.sms.b":
     "SMS và WhatsApp dùng tài khoản Twilio của chính bạn, đăng ký dưới tên đại lý; Twilio tính phí trực tiếp cho bạn. Trong Cài đặt > SMS và WhatsApp, nhập Account SID, Auth Token và số gửi, rồi dán hai địa chỉ webhook hiển thị ở đó vào Twilio. Ngoài khung 24 giờ của WhatsApp chỉ gửi được mẫu tin đã duyệt. Khách nhắn STOP sẽ không nhận thêm tin trên kênh đó.",
   "onb.h.calendar.t": "Lịch",
-  "onb.h.calendar.b": "Mở Lịch và sao chép đường dẫn lịch vào Google Calendar, Outlook hoặc Apple Calendar.",
+  "onb.h.calendar.b": "Mở Lịch và sao chép đường dẫn lịch vào Google Calendar, Outlook hoặc Apple Calendar. Muốn CRM tự thêm ngày khởi hành và việc cần làm vào lịch Google hoặc Microsoft 365 của chính bạn, hãy kết nối ở Cài đặt › Lịch của bạn.",
   "onb.h.esign.t": "Ký điện tử",
   "onb.h.esign.b": "Ký điện tử có sẵn trong CRM. Nếu đại lý dùng nhà cung cấp ký điện tử riêng, kết nối đó hiện ở đây.",
 };

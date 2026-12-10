@@ -21,6 +21,7 @@ from app.errors import Conflict, Invalid, Unavailable
 from app.mail import oauth as mail_oauth
 from app.mail.providers import AuthRevoked, Rejected, Transient
 from app.mail.providers.http import HttpClient, HttpRequest, HttpResponse
+from app.mail.providers.oauth_mail import OAuthMailProvider
 from app.settings import Settings
 from tests.unit.mail_fakes import MailVault
 from tests.unit.slice_fakes import MEMBER, OTHER_MEMBER, tenant_ctx
@@ -86,10 +87,14 @@ def _state(url: str) -> str:
 class _Exchange:
     def __init__(self) -> None:
         self.calls: list[str] = []
+        self.accepted: list[frozenset[str] | None] = []
 
-    async def exchange_code(self, code: str, verifier: str, redirect: str) -> dict[str, str]:
+    async def exchange_code(
+        self, code: str, verifier: str, redirect: str, *, accept_scopes: frozenset[str] | None = None
+    ) -> dict[str, str]:
         assert redirect == "https://partner.test/connect/mail/callback" and len(verifier) > 40
         self.calls.append(code)
+        self.accepted.append(accept_scopes)
         return {"refresh_token": "rt-cal", "address": "lan@example.test"}
 
 
@@ -113,6 +118,105 @@ async def test_calendar_consent_asks_only_the_calendar_scope_and_reuses_the_mail
     done = await oauth_sync.complete(ctx, vault, _settings(), {"google": _Client()}, "code-1", q["state"])
     assert (done.provider, done.scope, done.secret["address"]) == ("google", "mine", "lan@example.test")
     assert [a.action for a in ctx.audit_events] == ["calendar_connect_start"]
+
+
+@pytest.mark.asyncio
+async def test_completion_asks_the_provider_for_the_calendar_scope() -> None:
+    ctx = tenant_ctx()
+    vault = MailVault()
+    exchange = _Exchange()
+    state = _state((await oauth_sync.start(ctx, vault, _settings(), "google", "mine"))["authorize_url"])
+    await oauth_sync.complete(ctx, vault, _settings(), {"google": _Client(exchange)}, "code-1", state)
+    assert exchange.accepted == [oauth_sync.ACCEPT_SCOPES["google"]]
+    assert "https://www.googleapis.com/auth/calendar.events" in oauth_sync.ACCEPT_SCOPES["google"]
+    assert "calendars.readwrite" in oauth_sync.ACCEPT_SCOPES["microsoft"]
+
+
+@pytest.mark.asyncio
+async def test_a_consent_without_the_calendar_permission_stores_nothing_and_is_audited() -> None:
+    """S310 live finding: the first consent left the calendar box unticked, the token was stored and every push
+    answered 403. Now the completion refuses it with a code the card words, and one denied audit event (reason only)."""
+    ctx = tenant_ctx(role="agent")
+    vault = MailVault()
+    state = _state((await oauth_sync.start(ctx, vault, _settings(), "google", "mine"))["authorize_url"])
+
+    class NoCalendar:
+        async def exchange_code(self, *_: Any, **__: Any) -> Any:
+            raise Rejected("scope_not_granted")
+
+    with pytest.raises(Conflict) as err:
+        await oauth_sync.complete(ctx, vault, _settings(), {"google": _Client(NoCalendar())}, "c", state)
+    assert err.value.code == "calendar_scope_not_granted"  # type: ignore[attr-defined]
+    denied = [a for a in ctx.audit_events if a.outcome == "denied"]
+    assert [(a.action, a.reason) for a in denied] == [("calendar_connect", "scope_not_granted")]
+    assert "lan@example.test" not in repr(denied) and "rt-" not in repr(denied)
+
+
+G_AUTH = "https://www.googleapis.com/auth"
+
+
+def _id_token(claims: dict[str, Any]) -> str:
+    body = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
+    return f"e30.{body}.sig"
+
+
+@pytest.mark.parametrize(
+    ("endpoints", "host", "granted", "ok"),
+    [
+        (oauth_sync.CAL_GOOGLE, "googleapis", f"openid {G_AUTH}/calendar.events email", True),
+        (oauth_sync.CAL_GOOGLE, "googleapis", f"{G_AUTH}/calendar openid", True),
+        (oauth_sync.CAL_GOOGLE, "googleapis", "openid email", False),  # the calendar box unticked
+        (oauth_sync.CAL_GOOGLE, "googleapis", f"{G_AUTH}/calendar.readonly", False),
+        (oauth_sync.CAL_GOOGLE, "googleapis", None, False),  # no scope in the answer: refused
+        (oauth_sync.CAL_MICROSOFT, "microsoftonline", "https://graph.microsoft.com/Calendars.ReadWrite openid", True),
+        (oauth_sync.CAL_MICROSOFT, "microsoftonline", "Calendars.ReadWrite offline_access", True),
+        (oauth_sync.CAL_MICROSOFT, "microsoftonline", "https://graph.microsoft.com/Calendars.Read", False),
+    ],
+)  # fmt: skip
+@pytest.mark.asyncio
+async def test_the_token_answer_must_grant_a_calendar_write_scope(
+    endpoints: Any, host: str, granted: str | None, ok: bool
+) -> None:
+    body: dict[str, Any] = {"refresh_token": "rt-9", "id_token": _id_token({"email": "Lan@Example.test"})}
+    if granted is not None:
+        body["scope"] = granted
+    script = Script([("POST", host, _resp(200, body))])
+    provider = OAuthMailProvider(endpoints, ("cid", "cs"), HttpClient(script))
+    accept = oauth_sync.ACCEPT_SCOPES[endpoints.provider]
+    if ok:
+        got = await provider.exchange_code("c", "v", "https://partner.test/cb", accept_scopes=accept)
+        assert got == {"refresh_token": "rt-9", "address": "lan@example.test"}
+    else:
+        with pytest.raises(Rejected) as err:
+            await provider.exchange_code("c", "v", "https://partner.test/cb", accept_scopes=accept)
+        assert err.value.code == "scope_not_granted"
+        assert "rt-9" not in str(err.value)
+
+
+@pytest.mark.asyncio
+async def test_the_mailbox_exchange_does_not_check_scopes() -> None:
+    body = {"refresh_token": "rt-9", "id_token": _id_token({"email": "lan@example.test"})}
+    provider = OAuthMailProvider(
+        oauth_sync.CAL_GOOGLE, ("cid", "cs"), HttpClient(Script([("POST", "oauth2", _resp(200, body))]))
+    )
+    assert (await provider.exchange_code("c", "v", "https://partner.test/cb"))["refresh_token"] == "rt-9"
+
+
+@pytest.mark.asyncio
+async def test_a_crm_started_consent_comes_back_to_the_crm_and_still_completes() -> None:
+    ctx = tenant_ctx()
+    vault = MailVault()
+    url = (await oauth_sync.start(ctx, vault, _settings(), "google", "mine", "crm"))["authorize_url"]
+    state = _state(url)
+    assert state.startswith(oauth_sync.CRM_STATE_PREFIX) and state.startswith(oauth_sync.STATE_PREFIX)
+    studio = _state((await oauth_sync.start(ctx, vault, _settings(), "google", "mine"))["authorize_url"])
+    assert studio.startswith("cal.") and not studio.startswith(oauth_sync.CRM_STATE_PREFIX)
+    done = await oauth_sync.complete(ctx, vault, _settings(), {"google": _Client()}, "c", state)
+    assert (done.provider, done.scope) == ("google", "mine")
+    with pytest.raises(Invalid):  # a CRM calendar state never completes a mailbox either
+        await mail_oauth.complete(ctx, vault, _settings(), {"gmail": _Exchange()}, "c", state)
+    with pytest.raises(Invalid):
+        await oauth_sync.start(ctx, vault, _settings(), "google", "mine", "elsewhere")
 
 
 @pytest.mark.asyncio
@@ -151,7 +255,7 @@ async def test_state_checks() -> None:
         await oauth_sync.complete(ctx, vault, _settings(), {}, "c", state)
 
     class Refusing:
-        async def exchange_code(self, *_: Any) -> Any:
+        async def exchange_code(self, *_: Any, **__: Any) -> Any:
             raise Rejected("oauth_code_rejected")
 
     with pytest.raises(Conflict):

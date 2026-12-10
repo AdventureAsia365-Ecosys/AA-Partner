@@ -113,10 +113,17 @@ class OAuthMailProvider:
         )
         return str(body["access_token"]), rotated
 
-    async def exchange_code(self, code: str, verifier: str, redirect_uri: str) -> dict[str, Any]:
+    async def exchange_code(
+        self, code: str, verifier: str, redirect_uri: str, *, accept_scopes: frozenset[str] | None = None
+    ) -> dict[str, Any]:
         """The OAuth completion: code + PKCE verifier -> refresh token and the mailbox address (the ``email`` claim of
         the ID token, read without a signature check: it came straight from the token endpoint over TLS, OIDC Core
-        §3.1.3.7)."""
+        §3.1.3.7).
+
+        ``accept_scopes`` (AA-1011 S310, the calendar connect): the token answer's ``scope`` (space-separated, the
+        scopes the person actually granted; Google's consent lets them untick one) must name at least one of these
+        (compared lowercase), else :class:`Rejected` ``scope_not_granted`` and nothing is returned, so the caller
+        stores no token. An answer without ``scope`` is refused too."""
         client_id, client_secret = self._require_client()
         resp = await self._http.form(
             self.endpoints.token_url,
@@ -133,6 +140,8 @@ class OAuthMailProvider:
         refresh = body.get("refresh_token")
         if resp.status != 200 or not refresh:
             raise Rejected("oauth_code_rejected")
+        if accept_scopes is not None and not granted_scopes(body) & accept_scopes:
+            raise Rejected("scope_not_granted")
         claims = id_token_claims(str(body.get("id_token") or ""))
         address = claims.get("email") or claims.get("preferred_username")
         if not isinstance(address, str) or "@" not in address:
@@ -165,6 +174,12 @@ class OAuthMailProvider:
     async def check(self, secret: dict[str, Any]) -> dict[str, Any] | None:
         _, rotated = await self.access_token(secret)
         return rotated
+
+
+def granted_scopes(body: dict[str, Any]) -> frozenset[str]:
+    """The scopes a token answer says were granted (``scope``, space-separated), lowercase; empty when absent."""
+    scope = body.get("scope")
+    return frozenset(s.lower() for s in scope.split()) if isinstance(scope, str) else frozenset()
 
 
 def id_token_claims(token: str) -> dict[str, Any]:
