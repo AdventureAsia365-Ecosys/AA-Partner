@@ -49,6 +49,8 @@ REFUSALS: dict[str, tuple[type[ServiceError], str]] = {
     # AA-944 (crm-014): the built-in Adventure Asia supplier, a supplier that booking lines still name.
     "CRM22": (Conflict, "aa_supplier_builtin"),
     "CRM27": (Conflict, "supplier_in_use"),
+    # AA-1398 (crm-100): an erase would delete an accounting record (only the agency erase at offboarding does).
+    "CRM58": (Conflict, "accounting_record"),
 }
 
 

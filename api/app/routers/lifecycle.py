@@ -165,6 +165,8 @@ async def _owner_extras(ctx: TenantContext, vault: Vault | None) -> dict[str, An
         "runs": runs,
         "archived_inactive": archived,
         "offboarding": await offboarding.latest(ctx),
+        # AA-1398: the agency holds accounting records: the export is required and theirs to keep 10 years.
+        "accounting_records": await offboarding.accounting_records(ctx),
     }
 
 
@@ -312,6 +314,7 @@ async def get_offboarding(request: Request, caller: CallerDep, tenant_id: Tenant
         # after the CRM plan ended), so this answer carries the three values the panel words its steps with.
         return {
             "offboarding": await offboarding.latest(ctx),
+            "accounting_records": await offboarding.accounting_records(ctx),  # AA-1398
             "backup_purge_days": BACKUP_PURGE_DAYS,
             "offboarding_cool_off_hours": int(getattr(request.app.state.settings, "offboarding_cool_off_hours", 0)),
             "deletion_dry_run": _dry_run(request),

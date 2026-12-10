@@ -5,9 +5,11 @@ import { matchBff } from "@/lib/bff";
 import { MESSAGES, type MessageKey } from "@/lib/i18n";
 import {
   confirmsErase,
+  deleteBlockedNote,
   deleteRefusal,
   deletionReport,
   type Offboarding,
+  offboardingRefusal,
   offboardingStep,
   type Rule,
   ruleWindow,
@@ -111,6 +113,38 @@ describe("trip delete refusal", () => {
     expect(deleteRefusal("legal_hold")).toBe("trip.blocked.legal_hold");
     expect(MESSAGES.vi[deleteRefusal("legal_hold")]).toContain("lưu giữ pháp lý");
     expect(deleteRefusal("not_your_trip")).toBe("trip.error");
+    expect(deleteRefusal("has_supplier_bill")).toBe("trip.blocked.has_supplier_bill");
+  });
+
+  it("AA-1398: says why instead of Delete, cancel for an open trip, kept for a closed one", () => {
+    expect(deleteBlockedNote(undefined, false)).toBeNull();
+    expect(deleteBlockedNote([], true)).toBeNull();
+    expect(deleteBlockedNote(["unknown_code"], false)).toBeNull();
+    expect(deleteBlockedNote(["has_money", "has_aa_line"], false)).toBe("trip.blocked.has_money");
+    expect(deleteBlockedNote(["has_supplier_bill"], true)).toBe("trip.kept.has_supplier_bill");
+    for (const code of ["has_money", "has_commission", "has_supplier_bill"]) {
+      for (const lang of ["en", "vi"] as const) {
+        expect(MESSAGES[lang][deleteBlockedNote([code], false) as MessageKey]).toMatch(/10 (years|năm)/);
+        expect(MESSAGES[lang][deleteBlockedNote([code], true) as MessageKey]).toMatch(/10 (years|năm)/);
+      }
+    }
+    for (const code of ["has_signature", "has_aa_line"]) {
+      expect(MESSAGES.en[deleteBlockedNote([code], true) as MessageKey]).toContain("closed trips");
+      expect(MESSAGES.vi[deleteBlockedNote([code], true) as MessageKey]).toContain("đã đóng");
+    }
+  });
+});
+
+describe("offboarding with accounting records (AA-1398)", () => {
+  it("words the refusals and the written notice in both languages", () => {
+    expect(offboardingRefusal("accounting_export_required")).toBe("data.off.accountingWaive");
+    expect(offboardingRefusal("accounting_export_not_downloaded")).toBe("data.off.accountingDownload");
+    expect(offboardingRefusal("deletion_dry_run")).toBe("data.dryRun");
+    expect(offboardingRefusal("teapot")).toBe("data.error");
+    for (const key of ["data.off.accounting", "data.off.accountingWaive", "data.off.accountingDownload", "data.off.accountingKept"] as const) {
+      expect(MESSAGES.en[key]).toContain("10 years");
+      expect(MESSAGES.vi[key]).toContain("10 năm");
+    }
   });
 });
 

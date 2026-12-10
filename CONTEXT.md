@@ -3340,6 +3340,18 @@ Design v3 §3.5 "Trash, delete block, archive" (R21, R23, Fix B7), §3.6 retenti
   (CRM-16/19/23/25/27): `has_money` (paid / claimed invoice, succeeded or refunded payment), `has_signature`,
   `has_commission` (claimed / received), `has_aa_line` (held / confirmed) -> 409 with the first code, every blocker and
   `alternative = cancel_trip`. Released, expired, cancelled and declined AA lines do not block.
+- **Accounting records never leave through the trash** (AA-1398, crm-100; Accounting Law 88/2015 Art. 13(4), 41(5),
+  Decree 174/2016: vouchers kept 5 or 10 years from the end of the fiscal year): `crm.trip_delete_blockers` also asks
+  `crm.accounting_delete_blockers` (SECURITY DEFINER: the margin policies would hide bills from an assistant), so a
+  trip with any invoice that has a number (not a draft), any payment row, an executed refund, a cancellation charge
+  with an amount (`has_money`), a live partner commission (`has_commission`) or a supplier bill line on its lines
+  (`has_supplier_bill`) is blocked; a booking line with a supplier bill line or a claimed / received commission
+  (`alternative = cancel_line`) and an agency supplier with a supplier bill (`alternative = keep`) are refused at the
+  trash too (`app/lifecycle/trash.py`); every such 409 carries `accounting` (true when a blocker is an accounting
+  record). The trip view answers `delete_blockers`, so the web shows the reason (and Cancel trip) instead of Delete.
+  The daily purge asks the same function before each trip / line / supplier erase and counts
+  `trash_kept_accounting_record` (DRY RUN too); the database refuses the rest (CRM11 for a trip, `crm.guard_accounting_erase`
+  CRM58 `accounting_record` on the nine money tables inside any erase but the agency erase at offboarding).
 - **Restore re-checks Booking**: an AA line the ledger still shows open goes through `app.state.booking_checker`
   (`app/lifecycle/booking.py`; AA-947 fills it with `app.booking.checker.BookingChecker`: `GET /holds/{id}` per hold);
   none configured = 503 `booking_not_configured`, Booking down = 503 `booking_unavailable`, the trip stays in the trash.
@@ -3394,6 +3406,12 @@ Design v3 §3.5 "Trash, delete block, archive" (R21, R23, Fix B7), §3.6 retenti
   the database refuses (a hold placed after the confirmation, CRM16) deleted nothing: the request is `failed`, the
   agency is `active` again and the owner cancels the request. An erase job that meets DRY RUN (switched on after the
   confirmation) is handled the same way (`failed` / `deletion_dry_run`).
+- **Offboarding with accounting records** (AA-1398): while `crm.accounting_delete_blockers('tenant')` finds one, the
+  export cannot be waived (409 `accounting_export_required`, request and accept) and the erase waits until the owner
+  downloaded it (409 `accounting_export_not_downloaded` at the confirmation and in the erase job); the receipt's
+  `accounting` block keeps the record kinds, the export's SHA-256 and download time and the notice code
+  `keep_accounting_export_10_years`; `GET /lifecycle` (owner part) and `GET /lifecycle/offboarding` answer
+  `accounting_records`, and the offboarding panel says in writing that the agency keeps the export 10 years.
 - **DRY RUN**: `LIFECYCLE_DRY_RUN` (default true) makes the daily run count only and every owner erasure / offboarding
   erase answer 409 `deletion_dry_run` with the counts.
 - **Portability exports** (AA-967, `/crm/v1/data/exports`, `app/portability/`, web Settings > Data and privacy "Export

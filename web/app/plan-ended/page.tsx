@@ -110,6 +110,7 @@ function LeavingPart({
         offboarding={leaving.data.offboarding ?? null}
         backupPurgeDays={leaving.data.backup_purge_days ?? 0}
         coolOffHours={leaving.data.offboarding_cool_off_hours ?? 0}
+        accountingRecords={leaving.data.accounting_records ?? []}
         tenantId={tenantId}
         lang={lang}
         locale={locale}

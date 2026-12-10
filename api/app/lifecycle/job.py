@@ -13,7 +13,10 @@ ahead: the deploy gate and the DB Migrate idle check count a queued row as busy)
    membership inbox rows received more than 90 days ago (crm-018, DM-7; AA-978 follow-up).
 3. **Trash** past ``purge_after``: relationships, tasks, notes, documents, trips, then clients, each through
    ``crm.erase_subject`` in its own savepoint (a hold, a delete block or a client still on a live trip keeps that one
-   item and is counted).
+   item and is counted). AA-1398 (crm-100): a trip, booking line or agency supplier that carries an accounting record
+   (``crm.accounting_delete_blockers``: a numbered invoice, a payment, an executed refund, a charge, a commission, a
+   supplier bill) is never erased: it is kept and counted ``trash_kept_accounting_record``, DRY RUN included (the
+   database refuses it too: CRM11 for a trip, CRM58 for the cascade of a line or a supplier).
 4. **Auto-archive**: a client with no trip activity for ``auto_archive_months`` and no open trip is archived with
    reason ``auto_inactive``; the owner then decides on Settings > Data and privacy whether to delete it.
 5. One ``crm.lifecycle_run`` row and one ``lifecycle_run`` audit event per agency (counts only).
@@ -82,6 +85,9 @@ BATCH = 500
 OPEN_STAGES = ("inquiry", "qualifying", "proposal", "booked", "pre_departure", "travelling")
 # AA-944: planning lines before their trips; suppliers last (a purge refuses one that any line still names).
 TRASH_ORDER = ("relation", "task", "note", "document", "booking_line", "trip", "traveler", "agency_supplier")
+# AA-1398 (crm-100): the trash kinds whose erase can reach an accounting record (asked before each erase).
+ACCOUNTING_KINDS = ("trip", "booking_line", "agency_supplier")
+ACCOUNTING_SQL = "SELECT crm.accounting_delete_blockers($1, $2)"
 TRASH_TABLE = {
     "relation": ("traveler_relation", "relation_id"),
     "task": ("task", "task_id"),
@@ -182,6 +188,9 @@ async def _steps(
         for r in await ctx.conn.fetch(TRASH_DUE_SQL[kind], BATCH):
             if kind == "traveler" and vault is None:
                 counts["trash_kept_no_keys"] += 1
+                continue
+            if kind in ACCOUNTING_KINDS and await ctx.conn.fetchval(ACCOUNTING_SQL, kind, r["id"]):
+                counts["trash_kept_accounting_record"] += 1  # never purged (Accounting Law Art. 41(5))
                 continue
             try:
                 async with ctx.conn.transaction():  # one item per savepoint: a refusal keeps that item only

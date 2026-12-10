@@ -12,7 +12,15 @@ import { Panel } from "@/components/PageTitle";
 import { bffDownload, bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang } from "@/lib/i18n";
-import { aaRequestKey, confirmsErase, deletionReport, offboardingStep, totalCount, type Offboarding } from "@/lib/lifecycle";
+import {
+  aaRequestKey,
+  confirmsErase,
+  deletionReport,
+  offboardingRefusal,
+  offboardingStep,
+  totalCount,
+  type Offboarding,
+} from "@/lib/lifecycle";
 
 type Step = ReturnType<typeof offboardingStep>;
 
@@ -33,6 +41,8 @@ export interface OffboardingAnswer {
   backup_purge_days?: number;
   offboarding_cool_off_hours?: number;
   deletion_dry_run?: boolean;
+  /** AA-1398: the agency's accounting records (the export is required and theirs to keep 10 years). */
+  accounting_records?: string[];
 }
 
 const row: React.CSSProperties = { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" };
@@ -197,6 +207,7 @@ function FailedStep(p: StepProps) {
 }
 
 function DoneStep({ off, lang, locale }: StepProps) {
+  const kept = off.receipt?.accounting;
   return (
     <p style={{ margin: 0, fontSize: 13 }}>
       {fmt(t(lang, "data.off.done"), {
@@ -204,6 +215,11 @@ function DoneStep({ off, lang, locale }: StepProps) {
         purge: formatDate(off.backup_purge_by, locale, { year: true }),
       })}
       {off.verified_at && ` ${t(lang, "data.off.verified")}`}
+      {kept && (
+        <span data-testid="data-offboarding-accounting-kept">
+          {` ${fmt(t(lang, "data.off.accountingKept"), { date: formatDate(kept.export_downloaded_at, locale, { year: true }) })}`}
+        </span>
+      )}
     </p>
   );
 }
@@ -220,15 +236,18 @@ const STEPS: Record<Exclude<Step, "request">, (p: StepProps) => React.ReactNode>
   done: DoneStep,
 };
 
-function RequestStep({ lang, busy, send }: { lang: Lang; busy: boolean; send: StepProps["send"] }) {
+function RequestStep({ lang, busy, send, accounting }: { lang: Lang; busy: boolean; send: StepProps["send"]; accounting: boolean }) {
   return (
     <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
       <Button disabled={busy} onClick={() => send("lifecycle/offboarding", { export_waived: false })}>
         {t(lang, "data.off.request")}
       </Button>
-      <Button variant="ghost" disabled={busy} onClick={() => send("lifecycle/offboarding", { export_waived: true })}>
-        {t(lang, "data.off.requestWaive")}
-      </Button>
+      {/* AA-1398: an agency with accounting records takes the export (the API refuses a waiver too). */}
+      {!accounting && (
+        <Button variant="ghost" disabled={busy} onClick={() => send("lifecycle/offboarding", { export_waived: true })}>
+          {t(lang, "data.off.requestWaive")}
+        </Button>
+      )}
     </div>
   );
 }
@@ -240,6 +259,7 @@ export function OffboardingPanel({
   tenantId,
   lang,
   locale,
+  accountingRecords = [],
 }: {
   offboarding: Offboarding | null;
   backupPurgeDays: number;
@@ -247,6 +267,7 @@ export function OffboardingPanel({
   tenantId: string;
   lang: Lang;
   locale: DateLocale;
+  accountingRecords?: string[];
 }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -258,7 +279,7 @@ export function OffboardingPanel({
     setBusy(true);
     const res = await bffSend("POST", path, body);
     setBusy(false);
-    if (!res.ok) setError(res.detail === "deletion_dry_run" ? t(lang, "data.dryRun") : t(lang, "data.error"));
+    if (!res.ok) setError(t(lang, offboardingRefusal(res.detail)));
     else router.refresh();
   }
 
@@ -275,6 +296,12 @@ export function OffboardingPanel({
   return (
     <Panel title={t(lang, "data.off")} testId="data-offboarding">
       <p style={{ margin: "0 0 10px", fontSize: 13, color: K.muted }}>{fmt(t(lang, "data.off.help"), { n: backupPurgeDays })}</p>
+      {accountingRecords.length > 0 && (
+        // AA-1398: the written notice (Accounting Law 88/2015 Art. 41(5)): the agency keeps its records, not AA.
+        <p data-testid="data-offboarding-accounting" style={{ margin: "0 0 10px", fontSize: 13, color: K.amber }}>
+          {t(lang, "data.off.accounting")}
+        </p>
+      )}
       {error && (
         <p role="alert" style={{ margin: "0 0 10px", fontSize: 13, color: K.danger }}>
           {error}
@@ -284,7 +311,7 @@ export function OffboardingPanel({
       {Current && off ? (
         <Current off={off} lang={lang} locale={locale} busy={busy} send={act} download={fetchExport} tenantId={tenantId} coolOffHours={coolOffHours} />
       ) : (
-        <RequestStep lang={lang} busy={busy} send={act} />
+        <RequestStep lang={lang} busy={busy} send={act} accounting={accountingRecords.length > 0} />
       )}
     </Panel>
   );

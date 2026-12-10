@@ -270,6 +270,8 @@ export interface TripView {
   allowed_moves: Stage[];
   /** AA-943: owner / agent may cancel (the API checks the role too). */
   can_cancel?: boolean;
+  /** AA-1398: why the trip cannot be deleted (accounting records, a signature, an AA booking); absent on an older API. */
+  delete_blockers?: string[];
   stage2_link?: Stage2Link | null;
   /** AA-957 (C12): the trip's cancellation, pending while AA cancels its bookings. */
   cancellation?: Cancellation | null;

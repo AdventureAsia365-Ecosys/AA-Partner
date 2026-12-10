@@ -5,10 +5,17 @@
   whose window passed (``app.lifecycle.job``), through ``crm.erase_subject`` like an erasure.
 - **Delete block** (trips): a trip with a succeeded payment, a paid / claimed invoice, a signed signature request, a
   claimed / received commission or an AA line held or confirmed is not deletable: 409 with the first blocker
-  (``has_money`` > ``has_signature`` > ``has_commission`` > ``has_aa_line``), every blocker, and ``alternative =
-  cancel_trip`` (the UI turns Delete into Cancel trip, CRM-27). A trip whose AA lines are all released, expired,
-  cancelled or declined is deletable. A client on a live trip is not deletable (409 ``traveler_on_trip``,
-  ``alternative = archive``).
+  (``has_money`` > ``has_signature`` > ``has_commission`` > ``has_supplier_bill`` > ``has_aa_line``), every blocker,
+  and ``alternative = cancel_trip`` (the UI turns Delete into Cancel trip, CRM-27). A trip whose AA lines are all
+  released, expired, cancelled or declined is deletable. A client on a live trip is not deletable (409
+  ``traveler_on_trip``, ``alternative = archive``).
+- **Accounting records** (AA-1398, crm-100, Accounting Law 88/2015 Art. 13(4), 41(5)): never through the trash. A trip
+  with any invoice that has a number (not a draft), any payment row, an executed refund, a cancellation charge with an
+  amount, a live partner commission or a supplier bill line is blocked (``has_money`` / ``has_commission`` /
+  ``has_supplier_bill``, ``crm.trip_delete_blockers``); a booking line with a supplier bill line or a claimed /
+  received commission (``alternative = cancel_line``) and an agency supplier with a supplier bill (``alternative =
+  keep``) likewise (``crm.accounting_delete_blockers``). ``accounting = true`` in the 409 says the reason is the
+  accounting law (the web says so and that the records are kept 10 years).
 - **Legal hold** (every kind): an object whose erase the hold rule refuses (crm-010 header item 4;
   ``crm.legal_hold_blocks(kind, id)`` = "``crm.erase_subject`` would refuse with CRM10") is not moved to the trash:
   409 ``legal_hold``, a committed ``denied`` audit event. The pre-check and the purge use the same function, so the
@@ -34,10 +41,14 @@ from app import cancellation
 from app.errors import Conflict, Forbidden, Invalid, NotFound
 from app.lifecycle import booking
 from app.lifecycle.window import trash_days
-from app.tenancy import TenantContext
+from app.tenancy import LifecycleContext, TenantContext
 from app.vault import Vault
 
-BLOCKER_ORDER = ("has_money", "has_signature", "has_commission", "has_aa_line")
+BLOCKER_ORDER = ("has_money", "has_signature", "has_commission", "has_supplier_bill", "has_aa_line")
+# AA-1398 (crm-100): the blockers that are accounting records (the law, not the agency, keeps them).
+ACCOUNTING_BLOCKERS = frozenset({"has_money", "has_commission", "has_supplier_bill"})
+# What the web offers instead of Delete, per kind (a supplier has no archive: it stays in the list).
+ACCOUNTING_ALTERNATIVE = {"booking_line": "cancel_line", "agency_supplier": "keep"}
 OPEN_AA_STATUSES = ("requested", "held", "confirmed")
 
 
@@ -84,6 +95,7 @@ RESTORE_SQL = {
     for k, v in KINDS.items()
 }
 BLOCKERS_SQL = "SELECT crm.trip_delete_blockers($1)"
+ACCOUNTING_SQL = "SELECT crm.accounting_delete_blockers($1, $2)"
 HOLD_SQL = "SELECT crm.legal_hold_blocks($1, $2)"
 LIVE_TRIPS_SQL = """
 SELECT count(*) FROM crm.trip_traveler tt JOIN crm.trip t ON t.trip_id = tt.trip_id
@@ -148,9 +160,21 @@ async def _row(ctx: TenantContext, kind: str, object_id: uuid.UUID) -> Any:
     return row
 
 
-async def blockers(ctx: TenantContext, trip_id: uuid.UUID) -> list[str]:
-    codes = list(await ctx.conn.fetchval(BLOCKERS_SQL, trip_id) or [])
+def _ordered(codes: list[str]) -> list[str]:
     return sorted(codes, key=lambda c: BLOCKER_ORDER.index(c) if c in BLOCKER_ORDER else len(BLOCKER_ORDER))
+
+
+async def blockers(ctx: TenantContext | LifecycleContext, trip_id: uuid.UUID) -> list[str]:
+    return _ordered(list(await ctx.conn.fetchval(BLOCKERS_SQL, trip_id) or []))
+
+
+async def accounting_blockers(ctx: TenantContext | LifecycleContext, kind: str, object_id: uuid.UUID) -> list[str]:
+    """AA-1398 (crm-100): why erasing this trip / booking line / agency supplier would take an accounting record."""
+    return _ordered(list(await ctx.conn.fetchval(ACCOUNTING_SQL, kind, object_id) or []))
+
+
+def is_accounting(codes: list[str]) -> bool:
+    return any(c in ACCOUNTING_BLOCKERS for c in codes)
 
 
 async def move_to_trash(ctx: TenantContext, kind: str, object_id: uuid.UUID) -> dict[str, Any]:
@@ -184,9 +208,21 @@ async def move_to_trash(ctx: TenantContext, kind: str, object_id: uuid.UUID) -> 
             ctx.audit("delete", "denied", "trip", str(object_id), reason=codes[0])
             raise Conflict(
                 codes[0],
-                "this trip has money, a signature, a commission or an AA booking",
+                "this trip has an invoice, a payment, a signature, a commission, a supplier bill or an AA booking",
                 blockers=codes,
                 alternative="cancel_trip",
+                accounting=is_accounting(codes),
+            )
+    if kind in ACCOUNTING_ALTERNATIVE:
+        codes = await accounting_blockers(ctx, kind, object_id)
+        if codes:
+            ctx.audit("delete", "denied", kind, str(object_id), reason=codes[0])
+            raise Conflict(
+                codes[0],
+                "accounting records (a supplier bill or a commission) are kept, so this cannot be deleted",
+                blockers=codes,
+                alternative=ACCOUNTING_ALTERNATIVE[kind],
+                accounting=True,
             )
     if kind == "traveler" and await ctx.conn.fetchval(LIVE_TRIPS_SQL, object_id):
         raise Conflict("traveler_on_trip", "the client is on a trip that is not deleted", alternative="archive")

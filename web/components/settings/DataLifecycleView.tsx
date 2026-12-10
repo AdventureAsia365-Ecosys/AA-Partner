@@ -281,6 +281,7 @@ export function DataLifecycleView({
           offboarding={view.offboarding ?? null}
           backupPurgeDays={view.backup_purge_days}
           coolOffHours={view.offboarding_cool_off_hours ?? 0}
+          accountingRecords={view.accounting_records ?? []}
           tenantId={tenantId}
           lang={lang}
           locale={locale}

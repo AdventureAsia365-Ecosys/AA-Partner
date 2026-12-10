@@ -33,12 +33,13 @@ import { Panel } from "@/components/PageTitle";
 import { useConfirm } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
 import { passportTone } from "@/lib/travelOps";
-import { deleteRefusal } from "@/lib/lifecycle";
+import { deleteBlockedNote, deleteRefusal } from "@/lib/lifecycle";
 import { formatDate, formatInstant, type DateLocale } from "@/lib/dates";
 import { leadSourceLabel, type DocumentRow } from "@/lib/clients";
 import { fmt, plural, type Lang, type MessageKey, t } from "@/lib/i18n";
 import type { Role } from "@/lib/nav";
 import {
+  CLOSED_STAGES,
   codeLabel,
   gateRefusal,
   LOST_REASONS,
@@ -135,6 +136,7 @@ export function TripPanel({
   const frozen = cancelPending || (ran !== null && !caughtUp);
   // Closed for planning (C12 §2.7): cancelled, being cancelled, or just cancelled by the dialog (every card reads it).
   const closed = useTripClosed(tripClosedForBilling(stageShown, cancellation));
+  const blockedNote = deleteBlockedNote(view.delete_blockers, (CLOSED_STAGES as readonly string[]).includes(stageShown));
   const markClosed = useMarkTripClosed();
   const me = members.find((m) => m.is_me);
 
@@ -290,7 +292,14 @@ export function TripPanel({
               </Button>
             </span>
           )}
-          {role !== "assistant" && !frozen && (
+          {role !== "assistant" && !frozen && blockedNote && (
+            // AA-1398: an accounting record (invoice with a number, payment, commission, supplier bill), a signature or
+            // an AA booking keeps the trip: say why instead of a Delete the API would refuse (Cancel trip is beside it).
+            <span data-testid="trip-delete-blocked" style={{ fontSize: 12, color: K.muted, maxWidth: 420 }}>
+              {t(lang, blockedNote)}
+            </span>
+          )}
+          {role !== "assistant" && !frozen && !blockedNote && (
             // S262 round 3: not while AA has not confirmed the cancellation (409 cancellation_pending); a cancelled
             // trip can still go to the trash when nothing blocks it (design §3.5).
             <Button
