@@ -1,6 +1,6 @@
 // web/app/(crm)/settings/channels/page.tsx — Settings > SMS and WhatsApp (AA-958, card CRM-28): the agency's own Twilio
 // connection, its webhook addresses, the test and the approved WhatsApp templates. Every role sees the status; the
-// owner connects and changes it (the API decides).
+// owner connects and changes it (the API decides); the others read it under the kit lock note (AA-1240).
 import Link from "next/link";
 import { ErrorState } from "@/app/_kit";
 import { ChannelsSettings } from "@/components/messaging/ChannelsSettings";
@@ -28,7 +28,7 @@ export default async function ChannelsPage() {
       {!view.ok ? (
         <ErrorState message={t(ctx.lang, "error.api")} />
       ) : (
-        <ChannelsSettings view={view.data} lang={ctx.lang} locale={ctx.locale} />
+        <ChannelsSettings view={view.data} owner={ctx.role === "owner"} lang={ctx.lang} locale={ctx.locale} />
       )}
     </div>
   );

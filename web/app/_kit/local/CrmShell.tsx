@@ -255,7 +255,7 @@ function CrmSidebar({
   );
 }
 
-function SearchBox({ dict, onOpen }: { dict: Dict; onOpen: (() => void) | null }) {
+export function SearchBox({ dict, onOpen }: { dict: Dict; onOpen: (() => void) | null }) {
   const style = {
     alignItems: "center",
     gap: 8,
@@ -277,12 +277,16 @@ function SearchBox({ dict, onOpen }: { dict: Dict; onOpen: (() => void) | null }
   return (
     <>
       {/* AA-1230 (WCAG 2.5.3 label in name): no aria-label, so the name is the visible text ("Search clients, trips,
-          bookings Ctrl K"); a separate label hid it from speech control. */}
-      <ListButton data-crm="search" testId="crm-search-open" onClick={onOpen} style={{ ...style, fontWeight: 400 }}>
-        <Search size={15} aria-hidden />
-        <span style={{ flex: 1, textAlign: "left" }}>{dict["shell.search"]}</span>
-        <kbd style={{ fontSize: 11, color: K.muted, border: `1px solid ${K.line}`, borderRadius: 6, padding: "1px 6px" }}>Ctrl K</kbd>
-      </ListButton>
+          bookings Ctrl K"); a separate label hid it from speech control. The data-crm="search" hook sits on a wrapper,
+          not on the kit ListButton: the button's inline display:flex beat the globals.css phone rule, so a phone
+          showed an empty dark box with only "Ctrl K" next to the search icon (S310 live check). */}
+      <span data-crm="search" data-testid="crm-search-box">
+        <ListButton testId="crm-search-open" onClick={onOpen} style={{ ...style, minWidth: 0, fontWeight: 400 }}>
+          <Search size={15} aria-hidden />
+          <span style={{ flex: 1, textAlign: "left" }}>{dict["shell.search"]}</span>
+          <kbd style={{ fontSize: 11, color: K.muted, border: `1px solid ${K.line}`, borderRadius: 6, padding: "1px 6px" }}>Ctrl K</kbd>
+        </ListButton>
+      </span>
       <span data-crm="search-icon">
         <IconButton label={dict["search.open"]} onClick={onOpen}>
           <Search size={18} />

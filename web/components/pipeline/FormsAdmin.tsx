@@ -4,9 +4,11 @@
 // the hourly submission quota (read-only), and refusals that say why, next to the form being edited.
 // AA-943 (CRM-15): the owner's pipeline settings: the agency timezone (the travel-date moves and the call windows),
 // Stage 2 auto-send on Inquiry -> Qualifying, and the weekly call windows the inquiry form offers (R15).
+// AA-1240: the other roles read the forms under the kit lock note; the pipeline settings are the owner's alone (the
+// "see" lock panel in their place).
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, EmptyState, ErrorState, K, mono, useToast } from "@/app/_kit";
+import { Badge, Button, EmptyState, ErrorState, K, RoleLockNote, mono, useToast } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import { bffSend } from "@/lib/bffClient";
 import { fmt, type Lang, type MessageKey, t } from "@/lib/i18n";
@@ -84,7 +86,7 @@ export function FormsAdmin({
 
   return (
     <div style={{ display: "grid", gap: 14 }}>
-      {!isOwner && <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{t(lang, "forms.ownerOnly")}</p>}
+      {!isOwner && <RoleLockNote role={t(lang, "roleGate.agencyOwner")} testId="forms-owner-only" />}
       {clientHosts.length === 0 && <p style={{ margin: 0, fontSize: 13, color: K.amber }}>{t(lang, "forms.noClientHost")}</p>}
       <QuotaNote quota={quota} lang={lang} />
       {isOwner && (
@@ -337,7 +339,7 @@ export function PipelineSettingsPanel({ settings, isOwner, lang }: { settings: P
   if (!isOwner) {
     return (
       <Panel title={t(lang, "pset.title")} testId="pset">
-        <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{t(lang, "pset.ownerOnly")}</p>
+        <RoleLockNote need="see" role={t(lang, "roleGate.agencyOwner")} testId="pset-owner-only" />
       </Panel>
     );
   }

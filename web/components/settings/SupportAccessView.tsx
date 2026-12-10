@@ -2,7 +2,8 @@
 // web/components/settings/SupportAccessView.tsx — Settings > Data and privacy > AA support access (AA-971, card CRM-13b;
 // design v3 WF-12: "owner-only: off -> allow for 24 h (1-7 days), read only, show identity [ ], revoke any time"). Every
 // member sees the state and the last 90 days of AA access (support and emergency); only the owner allows or ends it
-// (the API refuses the others too). Writes go through the BFF allow-list (lib/bff.ts).
+// (the API refuses the others too). Writes go through the BFF allow-list (lib/bff.ts). AA-1240: the others read the
+// state and the history under the page's one kit lock note (settings/data/page.tsx), so this panel adds no line.
 import type { ColumnDef } from "@tanstack/react-table";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -116,8 +117,8 @@ export function SupportAccessView({ view, lang, locale }: { view: SupportAccess;
           )}
         </div>
 
-        {view.can_manage ? (
-          view.grant ? (
+        {view.can_manage &&
+          (view.grant ? (
             <div>
               <Button size="sm" variant="secondary" disabled={!hydrated || busy}
                 onClick={() => send("support-access/revoke", undefined, "support.ended")}>
@@ -159,12 +160,7 @@ export function SupportAccessView({ view, lang, locale }: { view: SupportAccess;
                 </Button>
               </div>
             </form>
-          )
-        ) : (
-          <p style={{ margin: 0, fontSize: 13, color: K.muted }} data-testid="support-owner-only">
-            {tr("support.ownerOnly")}
-          </p>
-        )}
+          ))}
         {message && (
           <p role="status" style={{ margin: 0, fontSize: 13, color: message.tone === "danger" ? K.danger : K.success }}>
             {message.text}
