@@ -53,6 +53,10 @@ def _last(ctx: Any) -> tuple[str, str, str | None]:
     return event.action, event.outcome, event.reason
 
 
+def _rows(ctx: Any) -> list[tuple[str, str, str | None]]:
+    return [(e.action, e.outcome, e.reason) for e in ctx.audit_events]
+
+
 @pytest.mark.asyncio
 async def test_the_owner_resets_a_member_signs_them_out_and_tells_them() -> None:
     ctx = tenant_ctx(_conn(_member()))
@@ -61,7 +65,12 @@ async def test_the_owner_resets_a_member_signs_them_out_and_tells_them() -> None
     assert out == {"member_id": str(OTHER_MEMBER), "authenticator": "reset", "signed_out": True, "notified": True}
     assert directory.mfa_reset == ["s-1"] and directory.signed_out == ["s-1"]
     assert directory.accounts["mai@juniper.example"]["status"] == "CONFIRMED"  # the password is never touched
-    assert _last(ctx) == ("member_mfa_reset", "allowed", "by_owner")
+    # AA-1399: the CRM revocation of the person (every agency), then the sign-out outcome on its own row.
+    assert ctx.conn.sql("INSERT INTO crm.session_revocation") == [(PARTNER_ISSUER, "s-1")]
+    assert _rows(ctx) == [
+        ("member_mfa_reset", "allowed", "by_owner"),
+        ("member_sessions_end", "allowed", "signed_out_everywhere"),
+    ]
     [mail] = mailer.sent
     assert mail.to == "mai@juniper.example" and mail.kind == "authenticator_reset_notice"
     assert "the owner of Juniper Coast Tours" in mail.text and "chủ đại lý Juniper Coast Tours" in mail.text
@@ -91,7 +100,7 @@ async def test_a_member_of_another_agency_is_not_found() -> None:
 @pytest.mark.parametrize(
     ("row", "directory_on", "error", "code"),
     [
-        ({"status": "disabled"}, True, Conflict, "member_not_active"),
+        ({"status": "disabled"}, True, Conflict, "member_not_active"),  # the owner: an active member only
         ({"status": "invited"}, True, Conflict, "member_not_active"),
         ({"iss": "https://cognito-idp.example.test/other"}, True, Conflict, "not_partner_account"),
         ({"sub": None}, True, Conflict, "not_partner_account"),
@@ -109,6 +118,7 @@ async def test_refusals_leave_a_denied_row_and_call_nothing(
         )
     assert exc.value.code == code and directory.mfa_reset == []
     assert _last(ctx) == ("member_mfa_reset", "denied", code)
+    assert ctx.conn.sql("crm.session_revocation") == []  # a refused reset ends no session
 
 
 @pytest.mark.asyncio
@@ -154,7 +164,12 @@ async def test_a_gone_account_and_a_failed_notice() -> None:
     ctx = tenant_ctx(_conn(_member()))
     out = await authenticator.reset(ctx, directory, BrokenMailer(), OTHER_MEMBER, by="by_owner", actor_member_id=MEMBER)
     assert out["authenticator"] == "reset" and out["signed_out"] is False and out["notified"] is False
-    assert _last(ctx) == ("member_mfa_reset", "allowed", "by_owner")
+    # AA-1399: Cognito did not sign the person out, but the CRM revocation holds: the row says so.
+    assert ctx.conn.sql("INSERT INTO crm.session_revocation") == [(PARTNER_ISSUER, "s-1")]
+    assert _rows(ctx)[-2:] == [
+        ("member_mfa_reset", "allowed", "by_owner"),
+        ("member_sessions_end", "allowed", "crm_sessions_only"),
+    ]
 
 
 @pytest.mark.asyncio
@@ -181,10 +196,40 @@ async def test_aa_support_resets_with_the_ticket_on_the_row(monkeypatch: pytest.
         ticket_ref="SUP-7",
     )
     assert out["authenticator"] == "reset" and directory.mfa_reset == ["s-1"]
-    event = ctx.audit_events[-1]
-    assert (event.action, event.outcome, event.reason) == ("member_mfa_reset", "allowed", "by_aa_support")
-    assert tuple(event.object_ids) == TICKET_IDS
+    reset_row, end_row = ctx.audit_events
+    assert (reset_row.action, reset_row.outcome, reset_row.reason) == ("member_mfa_reset", "allowed", "by_aa_support")
+    assert tuple(reset_row.object_ids) == TICKET_IDS
+    assert (end_row.action, end_row.reason, tuple(end_row.object_ids)) == (
+        "member_sessions_end",
+        "signed_out_everywhere",
+        TICKET_IDS,
+    )
     assert "Adventure Asia support" in mailer.sent[0].text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("status", "reset"), [("disabled", True), ("invited", False)])
+async def test_aa_support_also_resets_a_removed_member(status: str, reset: bool) -> None:
+    """AA-1399: a removed member who lost the phone is helped by AA support (the owner cannot: not on the team any
+    more); a member who never joined has no account to reset."""
+    from app.tenancy import SystemContext
+
+    ctx = SystemContext(conn=_conn(_member(status=status)), tenant_id=uuid.UUID(int=1), actor="platform:staff-1")
+    directory = _directory()
+    if reset:
+        out = await authenticator.reset(ctx, directory, None, OTHER_MEMBER, by="by_aa_support")
+        assert out["authenticator"] == "reset" and directory.mfa_reset == ["s-1"] and directory.signed_out == ["s-1"]
+        assert _rows(ctx)[0] == ("member_mfa_reset", "allowed", "by_aa_support")
+        return
+    with pytest.raises(Conflict) as exc:
+        await authenticator.reset(ctx, directory, None, OTHER_MEMBER, by="by_aa_support")
+    assert exc.value.code == "member_not_active" and directory.mfa_reset == []
+
+
+@pytest.mark.asyncio
+async def test_self_is_never_a_reset_origin() -> None:
+    with pytest.raises(ValueError, match="unknown reset origin"):
+        await authenticator.reset(tenant_ctx(_conn(_member())), _directory(), None, OTHER_MEMBER, by="self")
 
 
 @pytest.mark.asyncio

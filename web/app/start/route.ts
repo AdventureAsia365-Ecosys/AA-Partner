@@ -12,6 +12,7 @@ import { REFRESH_MARKER, safeNext, withRefreshMarker } from "@/lib/hosts";
 import { decideLanding, START_PATH, type Landing } from "@/lib/landing";
 import { readLastPlace } from "@/lib/lastPlace";
 import { loadAgencies, openAgency } from "@/lib/openAgency";
+import { isRevoked, refreshPath } from "@/lib/reauth";
 import { redirectTo, withCookies } from "@/lib/respond";
 import { accessValid, readSession } from "@/lib/session";
 
@@ -26,6 +27,9 @@ export async function GET(request: NextRequest) {
   const session = readSession(cfg, request.cookies);
   if (!accessValid(session)) return redirectTo(cfg, `/auth/refresh?next=${encodeURIComponent(self)}`);
   const view = await loadAgencies(cfg, session);
+  // AA-1399: the person's sessions were ended (authenticator reset): /auth/refresh?revoked=1 ends this one and starts a
+  // full sign-in (lib/reauth.ts), even when the Content studio still lists agencies.
+  if (isRevoked(view.crm)) return redirectTo(cfg, refreshPath(self, "session_revoked"));
   // The API refused a token this web accepts: renew once, then show the chooser's error state instead of looping.
   if (refusedOnce(view.crm, request)) return redirectTo(cfg, `/auth/refresh?next=${encodeURIComponent(withRefreshMarker(self))}`);
   if (!view.crm.ok && view.agencies.length === 0) return redirectTo(cfg, chooser(next));

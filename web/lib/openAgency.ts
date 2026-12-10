@@ -32,8 +32,9 @@ import {
 export interface AgencyView {
   /** The one list (both sources merged); empty when neither answered. */
   agencies: AgencyEntry[];
-  /** The CRM's answer: its memberships, or the status it failed with (0 = unreachable). */
-  crm: { ok: true; data: Membership[] } | { ok: false; status: number };
+  /** The CRM's answer: its memberships, or the status it failed with (0 = unreachable) and, AA-1399, its reason code
+   *  (`session_revoked`: the person's sessions were ended, lib/reauth.ts). */
+  crm: { ok: true; data: Membership[] } | { ok: false; status: number; detail?: string };
   /** CIS did not answer (no URL, refused, down): only the CRM agencies are known. */
   studioUnknown: boolean;
 }
@@ -46,7 +47,7 @@ export async function loadAgencies(cfg: WebConfig, session: Session, fetchImpl?:
   ]);
   return {
     agencies: mergeAgencies(crm.ok ? crm.data : [], studios),
-    crm: crm.ok ? { ok: true, data: crm.data } : { ok: false, status: crm.status },
+    crm: crm.ok ? { ok: true, data: crm.data } : { ok: false, status: crm.status, detail: crm.detail },
     studioUnknown: studios === null,
   };
 }

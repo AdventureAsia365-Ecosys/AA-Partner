@@ -25,8 +25,8 @@ export const authenticatorEn = {
   "team.mfaReset": "Reset authenticator",
   "team.confirm.mfaResetTitle": "Reset the authenticator app of {name}?",
   "team.confirm.mfaResetBody":
-    "Do this only when they lost their authenticator app and you are sure it is them asking (call them). Their old app stops working and they are signed out everywhere; at their next sign-in, after their own password, they scan a QR code to set up a new app. They get an e-mail about it, and the reset is in the access log.",
-  "team.mfaResetDone": "Authenticator reset. They set up a new app at their next sign-in.",
+    "Do this only when they lost their authenticator app and you are sure it is them asking (call them). Their old app stops working at once and every AA Partner session of theirs ends: each browser where they are signed in, in any agency, goes to the sign-in page at its next step and asks for their password, then a QR code to set up a new app. Their password does not change. They get an e-mail about it, and the reset is in the access log.",
+  "team.mfaResetDone": "Authenticator reset and every session of theirs ended. At their next sign-in they enter their password and set up a new app.",
   "team.error.self_reset": "You cannot reset your own authenticator here. Use Settings > Your password, or ask Adventure Asia support.",
   "team.error.member_not_active": "This member is not active.",
   "team.error.not_partner_account": "This member does not sign in with an AA Partner account.",
@@ -57,8 +57,8 @@ export const authenticatorVi: Record<keyof typeof authenticatorEn, string> = {
   "team.mfaReset": "Đặt lại ứng dụng xác thực",
   "team.confirm.mfaResetTitle": "Đặt lại ứng dụng xác thực của {name}?",
   "team.confirm.mfaResetBody":
-    "Chỉ làm việc này khi họ mất ứng dụng xác thực và bạn chắc chắn chính họ đang yêu cầu (hãy gọi điện cho họ). Ứng dụng cũ sẽ không dùng được nữa và họ bị đăng xuất khỏi mọi nơi; ở lần đăng nhập tiếp theo, sau mật khẩu của họ, họ quét mã QR để cài ứng dụng mới. Họ sẽ nhận e-mail báo việc này, và việc đặt lại có trong nhật ký truy cập.",
-  "team.mfaResetDone": "Đã đặt lại. Họ sẽ cài ứng dụng mới ở lần đăng nhập tiếp theo.",
+    "Chỉ làm việc này khi họ mất ứng dụng xác thực và bạn chắc chắn chính họ đang yêu cầu (hãy gọi điện cho họ). Ứng dụng cũ ngừng hoạt động ngay và mọi phiên AA Partner của họ kết thúc: mỗi trình duyệt họ đang đăng nhập, ở bất kỳ đại lý nào, sẽ chuyển tới trang đăng nhập ở thao tác tiếp theo và hỏi mật khẩu của họ, rồi mã QR để cài ứng dụng mới. Mật khẩu của họ không đổi. Họ sẽ nhận e-mail báo việc này, và việc đặt lại có trong nhật ký truy cập.",
+  "team.mfaResetDone": "Đã đặt lại và kết thúc mọi phiên của họ. Ở lần đăng nhập tiếp theo họ nhập mật khẩu và cài ứng dụng mới.",
   "team.error.self_reset": "Bạn không thể tự đặt lại ứng dụng xác thực của mình ở đây. Hãy dùng Cài đặt > Mật khẩu của bạn, hoặc nhờ bộ phận hỗ trợ của Adventure Asia.",
   "team.error.member_not_active": "Thành viên này không còn hoạt động.",
   "team.error.not_partner_account": "Thành viên này không đăng nhập bằng tài khoản AA Partner.",

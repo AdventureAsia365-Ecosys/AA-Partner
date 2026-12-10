@@ -220,6 +220,51 @@ export async function claimInvitation(cfg: WebConfig, token: string, fetchImpl: 
   };
 }
 
+/** AA-1399: what the invitation page names before "Open invitation" (nothing is claimed by reading it). */
+export type InvitePreview =
+  | { ok: true; agency: string | null; role: InvitedRole | null; opened: boolean }
+  | { ok: false; detail: JoinError | null };
+
+/**
+ * AA-1399: the API's public preview (server to server): the agency's name and the invited role, read only. A used or
+ * expired invitation comes back as its join error (the page says so at once); anything else (unknown token, which is
+ * also how a Content studio invitation answers, an outage) is `detail: null` and the page stays as it was.
+ */
+export async function previewInvitation(
+  cfg: WebConfig, token: string, fetchImpl: typeof fetch = fetch, viewerAddress: string | null = null,
+): Promise<InvitePreview> {
+  let res: Response;
+  try {
+    res = await fetchImpl(`${cfg.crmApiOrigin}/crm/public/v1/invitations/preview`, {
+      method: "POST",
+      headers: previewHeaders(viewerAddress),
+      body: JSON.stringify({ token }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(API_TIMEOUT_MS),
+    });
+  } catch {
+    return { ok: false, detail: null };
+  }
+  return previewAnswer(res.ok, (await res.json().catch(() => null)) as Record<string, unknown> | null);
+}
+
+/** The API's public limit keys on CloudFront-Viewer-Address; without it every join-page view would share the web
+ * task's own egress address (one bucket for every visitor). CloudFront sets the header on the page request. */
+function previewHeaders(viewerAddress: string | null): Record<string, string> {
+  const headers: Record<string, string> = { Accept: "application/json", "Content-Type": "application/json" };
+  if (viewerAddress) headers["CloudFront-Viewer-Address"] = viewerAddress;
+  return headers;
+}
+
+/** The preview answer as the page reads it: a used or expired invitation as its join error, anything else unknown. */
+function previewAnswer(ok: boolean, json: Record<string, unknown> | null): InvitePreview {
+  if (!ok || !json) {
+    const detail = typeof json?.detail === "string" ? json.detail : "";
+    return { ok: false, detail: detail === "invitation_expired" || detail === "invitation_used" ? detail : null };
+  }
+  return { ok: true, agency: agencyName(json.agency), role: invitedRole(json.role), opened: json.state === "claimed" };
+}
+
 /** AA-1397: where "Forgot your password?" leads (managed login's reset page, then back to accepting the invitation). */
 export const FORGOT_PASSWORD_HREF = `/auth/sign-in?forgot=1&next=${encodeURIComponent("/join/accept")}`;
 

@@ -701,6 +701,17 @@ registry the CIS alerts catalogue reads: every check with its setting keys and v
   cookies `__Host-aa_crm_s` (access token, identity, agency picked) and `__Secure-aa_crm_r` (refresh token, Path
   `/auth` only); no token reaches page JavaScript. The proxy sends a page without a valid access token to
   `/auth/refresh`, which renews it or falls back to sign-in.
+- **Ended sessions** (AA-1399, `web/lib/reauth.ts`, api `app.session_revocation.refuse_revoked`): an authenticator reset by the
+  owner or AA support records the person in `crm.session_revocation` (crm-102, per `(iss, sub)`, every agency) besides
+  Cognito's global sign-out; `tenant_tx()` and the memberships lookup refuse a token whose `auth_time` is before it
+  (401 `session_revoked`; no `auth_time` = refused once a revocation exists). The web clears its session cookies and
+  sets the sealed marker `__Secure-aa_crm_reauth` (Path `/auth`) when the BFF gets that answer, when Cognito refuses a
+  refresh token, or when `/auth/refresh?revoked=1` (sent by the server pages: `crmContext`, `/start`,
+  `/select-agency`) renews into the same refusal (then it also revokes the refresh token). `/auth/sign-in` with the
+  marker asks managed login for `prompt=login` (password and the authenticator even with a live managed-login session,
+  which Cognito's global sign-out does not end) and `login_hint` (the person's own e-mail); the callback drops it. A
+  first sign-in is unchanged. Not covered: the Content studio's CIS API, which checks partner tokens itself (an access
+  token lives at most 30 minutes there).
 - **Your password** (AA-1276, root ADR 0006f, the partner-pool form of ADR 0006d;
   `docs/implementation-notes/AA-1276.md`): Settings > Your password (`/settings/password`, every role) lets a member
   change their own password. "Confirm it's you" (`GET /auth/password/start`) starts a step-up sign-in: code + PKCE,
@@ -740,12 +751,15 @@ registry the CIS alerts catalogue reads: every check with its setting keys and v
   (`POST /crm/v1/team/members/{id}/authenticator-reset`, `team_manage`, lapsed-plan exempt, confirm step, never
   oneself: 403 `self_reset`) and AA support (`POST /crm/ops/v1/tenants/{tid}/members/{mid}/authenticator-reset`,
   `crm-platform-admin`, ticket required, crm.ops.v1 1.19): `app/members/authenticator.py` reads the member in the
-  agency's own transaction (another agency's member: 404), refuses an inactive member (409 `member_not_active`) or one
-  of another pool (409 `not_partner_account`), calls `AdminDeleteSoftwareToken` (503 `reset_not_configured` before
-  the Infra grant, 502 `reset_failed`, 404 `account_not_found`; no token registered counts as reset), signs the person
-  out and mails them (`authenticator_reset_notice`, best effort); the next sign-in answers `MFA_SETUP` and managed
-  login enrols a new app. One `member_mfa_reset` row (`by_owner` / `by_aa_support`, or `denied` with the refusal).
-  The password is never touched.
+  agency's own transaction (another agency's member: 404), refuses an inactive member (409 `member_not_active`;
+  AA-1399: AA support may reset a removed, `disabled` member, for a person invited back; never one who did not join)
+  or one of another pool (409 `not_partner_account`), calls `AdminDeleteSoftwareToken` (503 `reset_not_configured`
+  before the Infra grant, 502 `reset_failed`, 404 `account_not_found`; no token registered counts as reset), ends every
+  session of the person (AA-1399, "Ended sessions" above: the CRM revocation, then Cognito's global sign-out) and
+  mails them (`authenticator_reset_notice`, best effort); the next sign-in answers `MFA_SETUP` and managed login enrols
+  a new app. One `member_mfa_reset` row (`by_owner` / `by_aa_support`, or `denied` with the refusal) and, after a
+  reset, one `member_sessions_end` row (`signed_out_everywhere`, or `crm_sessions_only` when the Cognito sign-out
+  failed). The password is never touched.
 - **Client-host cookies** carry the `__Secure-` prefix (S294 hardening; they are path-scoped, so `__Host-` does not
   fit): `__Secure-aa_proposal_link`, `__Secure-aa_portal_link`, `__Secure-aa_portal_s`, `__Secure-aa_partner_link`,
   `__Secure-aa_partner_s` (`api/tests/unit/test_aa1111_cookie_prefixes.py`).
@@ -3272,7 +3286,9 @@ Design v3 §6.3 CRM-22 (M4, R38, R9; F4 / WF-5 A-05; Q1 2.3); migration crm-022;
   `already_claimed` answer goes into its own notice cookie so it never overwrites a password, and "Open invitation"
   submits once). AA-1397: the claim answer also carries `agency` (display name) and `role`, and an `already_claimed`
   answer `account` (`set_up` / `not_set_up`, read with `ListUsers` by the claimed sub; absent when unknown). The join
-  pages name the agency and the role and word only the true case (new account; existing account, also a member removed
+  pages name the agency and the role (AA-1399: already before "Open invitation", from the read-only public
+  `POST /crm/public/v1/invitations/preview` `{agency, role, state}`, public rate limit, no claim / account / audit row;
+  a used or expired invitation says so before the button) and word only the true case (new account; existing account, also a member removed
   earlier; opened before and set up; opened before and never set up; unknown), with "Forgot your password?"
   (`/auth/sign-in?forgot=1&next=/join/accept` -> managed login `/forgotPassword`, log line
   `crm_web_forgot_password_started`) wherever the person signs in with their own password. The invitation mail words

@@ -26,6 +26,13 @@ class ServiceError(Exception):
         return {"detail": self.code, "message": self.message, **self.extra}
 
 
+class Unauthorized(ServiceError):
+    """401 from inside the service layer (AA-1399: ``session_revoked``, a token signed in before the person's sessions
+    were ended; the web clears its cookies and asks for a full sign-in)."""
+
+    status_code = 401
+
+
 class Forbidden(ServiceError):
     status_code = 403
 

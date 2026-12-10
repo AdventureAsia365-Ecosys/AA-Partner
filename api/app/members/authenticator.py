@@ -12,9 +12,23 @@ and inviting them again does not help (the ``CONFIRMED`` account comes back with
 
 The reset (:meth:`app.members.directory.PartnerDirectory.reset_authenticator`) deletes the person's registered
 authenticator (Cognito ``AdminDeleteSoftwareToken``); the pool requires MFA, so their next sign-in (own password first)
-enrols a new one (``MFA_SETUP``). Then every session of the person
-is signed out (best effort) and the person gets an AA system mail saying who reset it and what to do next (best
+enrols a new one (``MFA_SETUP``). Then every session of the person ends (AA-1399), in two parts:
+
+- the CRM records the revocation (``crm.session_revocation``, per person, crm-102): from then on ``tenant_tx()`` and the
+  memberships lookup refuse every token signed in before it (401 ``session_revoked``) in every agency, and the web
+  clears its cookies and asks for a full sign-in (``prompt=login``: password, then the new authenticator), so neither
+  an access token already issued nor the managed-login session cookie gets the person back in;
+- Cognito ``AdminUserGlobalSignOut`` revokes the person's refresh tokens (best effort: when it fails, the CRM refusal
+  above still holds).
+
+One ``member_sessions_end`` row records the outcome (reason ``signed_out_everywhere``, or ``crm_sessions_only`` when
+the Cognito sign-out failed). Then the person gets an AA system mail saying who reset it and what to do next (best
 effort: the reset is done either way). The password is never touched.
+
+AA-1399: AA support may also reset the authenticator of a member the agency **removed** (status ``disabled``), for a
+person who lost the phone and is invited back (accepting a new invitation needs a sign-in, which needs the
+authenticator). The agency owner may not: a removed member is no longer on their team. A member who never joined
+(``invited``) has no account to reset.
 
 Audit: one ``member_mfa_reset`` row on the member per decided attempt, in the agency's access log: ``allowed`` with
 the reason ``by_owner`` / ``by_aa_support`` / ``self`` (the web records a member's own replacement from Settings
@@ -44,6 +58,17 @@ SELECT member_id, status, cognito_iss, cognito_sub FROM crm.member
  WHERE member_id = $1 AND deleted_at IS NULL FOR UPDATE
 """
 TENANT_LABEL_SQL = "SELECT display_name FROM crm.tenant WHERE tenant_id = $1"
+# AA-1399 (crm-102): the person's sessions end now (clock time: after the Cognito call, not the transaction start).
+# A later revocation replaces an earlier one; the actor comes from app.actor (member:<id> or platform:<staff sub>).
+REVOKE_SQL = """
+INSERT INTO crm.session_revocation (cognito_iss, cognito_sub, revoked_at, reason)
+VALUES ($1, $2, clock_timestamp(), 'authenticator_reset')
+ON CONFLICT (cognito_iss, cognito_sub) DO UPDATE
+   SET revoked_at = greatest(crm.session_revocation.revoked_at, EXCLUDED.revoked_at),
+       reason = EXCLUDED.reason, created_by = EXCLUDED.created_by
+"""
+# The member statuses a reset accepts, by who resets: the owner only an active member; AA support a removed one too.
+RESETTABLE = {"by_owner": frozenset({"active"}), "by_aa_support": frozenset({"active", "disabled"})}
 
 # Who reset it: the reason of an ``allowed`` row (and the wording of the notice mail).
 RESET_REASONS = ("by_owner", "by_aa_support", "self")
@@ -81,14 +106,14 @@ async def reset(
 ) -> dict[str, Any]:
     """Reset the authenticator of ``member_id`` in the context's agency. ``by`` is ``by_owner`` (with the owner's own
     ``actor_member_id``, which may not be the target) or ``by_aa_support``. Refusals raise after a ``denied`` row."""
-    if by not in RESET_REASONS:
+    if by not in RESETTABLE:  # "self" is the member's own replacement (Settings), never this call
         raise ValueError("unknown reset origin")
     if by == "by_owner":  # the matrix again inside the helper (tenant_tx checked it too): owner only
         require(ctx, Action.TEAM_MANAGE, object_kind="member", object_id=str(member_id))
     if actor_member_id is not None and actor_member_id == member_id:
         refusal = Forbidden("self_reset", "replace your own authenticator in Settings")
         raise _refused(ctx, member_id, "self_reset", refusal)
-    directory, sub = await _partner_account(ctx, directory, member_id)
+    directory, sub = await _partner_account(ctx, directory, member_id, RESETTABLE[by])
     try:
         outcome = await directory.reset_authenticator(sub)
     except ServiceError as exc:
@@ -97,12 +122,7 @@ async def reset(
     if outcome == GONE:
         raise _refused(ctx, member_id, "account_gone", NotFound("account_not_found", "the sign-in account is gone"))
     ctx.audit("member_mfa_reset", "allowed", "member", str(member_id), reason=by, object_ids=object_ids)
-    signed_out = False
-    try:
-        await directory.global_sign_out(sub)
-        signed_out = True
-    except Exception as exc:  # noqa: BLE001 — the authenticator is reset; sessions end at their own expiry
-        log.warning("crm_member_sign_out_failed member=%s error=%s", member_id, type(exc).__name__)
+    signed_out = await end_sessions(ctx, directory, sub, member_id, object_ids=object_ids)
     agency = await ctx.conn.fetchval(TENANT_LABEL_SQL, ctx.tenant_id) or "AA Partner"
     notified = await _notify(directory, mailer, sub, agency=str(agency), by=by, member_id=member_id)
     log.info(
@@ -111,15 +131,39 @@ async def reset(
     return {"member_id": str(member_id), "authenticator": "reset", "signed_out": signed_out, "notified": notified}
 
 
+async def end_sessions(
+    ctx: AnyContext, directory: PartnerDirectory, sub: str, member_id: uuid.UUID, *, object_ids: tuple[str, ...] = ()
+) -> bool:
+    """AA-1399: end every session of the person: the CRM revocation first (it always holds, whatever Cognito
+    answers), then Cognito's global sign-out (refresh tokens; best effort). One ``member_sessions_end`` row with the
+    outcome. True when Cognito signed the person out too."""
+    await ctx.conn.execute(REVOKE_SQL, directory.issuer, sub)
+    signed_out = False
+    try:
+        await directory.global_sign_out(sub)
+        signed_out = True
+    except Exception as exc:  # noqa: BLE001 — the CRM refusal holds; Cognito refresh tokens end at their expiry
+        log.warning("crm_member_sign_out_failed member=%s error=%s", member_id, type(exc).__name__)
+    ctx.audit(
+        "member_sessions_end",
+        "allowed",
+        "member",
+        str(member_id),
+        reason="signed_out_everywhere" if signed_out else "crm_sessions_only",
+        object_ids=object_ids,
+    )
+    return signed_out
+
+
 async def _partner_account(
-    ctx: AnyContext, directory: PartnerDirectory | None, member_id: uuid.UUID
+    ctx: AnyContext, directory: PartnerDirectory | None, member_id: uuid.UUID, statuses: frozenset[str]
 ) -> tuple[PartnerDirectory, str]:
-    """The partner pool and the ``sub`` of an active member of the context's agency; refusals raise (after a
-    ``denied`` row once the member is known)."""
+    """The partner pool and the ``sub`` of a member of the context's agency whose status is one of ``statuses``;
+    refusals raise (after a ``denied`` row once the member is known)."""
     row = await ctx.conn.fetchrow(MEMBER_SQL, member_id)
     if row is None:
         raise NotFound("member_not_found")
-    if row["status"] != "active":
+    if row["status"] not in statuses:
         raise _refused(ctx, member_id, "member_not_active", Conflict("member_not_active", "the member is not active"))
     if directory is None:
         raise _refused(
