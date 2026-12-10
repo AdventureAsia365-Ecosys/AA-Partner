@@ -10,6 +10,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, I18nProvider, WriteOnly } from "@/app/_kit";
 import { StudioLockNote, StudioRoleGate } from "@/app/(studio)/portal/_components/StudioRoleGate";
 import { PutBackList } from "@/app/(studio)/portal/_components/PutBackList";
+import { TourRewritePanel } from "@/app/(studio)/portal/_components/TourRewritePanel";
+import type { Version } from "@/app/(studio)/portal/_components/catalogApi";
 import { StudioError, isStudioRoleForbidden, plainError } from "@/app/(studio)/portal/_components/studioError";
 import { studioLangStore } from "@/lib/studio/lang";
 import { studioGateAllowed } from "@/lib/studio/roleGate";
@@ -135,6 +137,29 @@ describe("a viewer on the Publish lists", () => {
     expect(text()).toContain("Harbour Lantern day walk");
     expect(q("[data-testid=put-back-button-p1]")).toBeNull();
     expect(q("[data-testid=publish-note]")).not.toBeNull();
+  });
+});
+
+describe("a failed rewrite opened from My Tours", () => {
+  // the rewrite panel's own Retry is the second way to the same write as the table's Retry
+  const failed = { id: "v-9", status: "pending", edit_source: "ai_generated", job_status: "stopped_budget", job_stop_code: null } as unknown as Version;
+  const panel = () => createElement(StudioRoleGate, { testId: "tours" }, createElement(TourRewritePanel, {
+    target: { versionId: "v-9", publishedTourId: "pt-9", title: "Lantern Bay river day", language: "en-US" },
+    version: failed, retries: 0, retrying: false, exporting: false,
+    onClose: () => {}, onRetry: () => {}, onOpenResult: () => {}, onExportDocx: () => {},
+  }));
+
+  it("shows a viewer that writing did not finish, without Retry", async () => {
+    stubApi("viewer");
+    await mount(panel());
+    expect(document.querySelector("[data-testid=tour-rewrite-failed]")).not.toBeNull();
+    expect(document.querySelector("[data-testid=tour-rewrite-retry]")).toBeNull();
+  });
+
+  it("keeps Retry for an editor", async () => {
+    stubApi("editor");
+    await mount(panel());
+    expect(document.querySelector("[data-testid=tour-rewrite-retry]")).not.toBeNull();
   });
 });
 
