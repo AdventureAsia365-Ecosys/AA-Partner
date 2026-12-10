@@ -101,8 +101,9 @@ async function searchPricedTour(page: Page): Promise<PoolRow> {
  *  card and the drawer at the current viewport and scheme. Leaves the drawer closed. */
 async function checkCardAndDrawer(page: Page, row: PoolRow, vp: typeof DESKTOP | typeof MOBILE, scheme: string) {
   const name = row.aa_name ?? '';
+  // AA-1230: the card button is named by its visible text; find the card by its name line, open it by its test id.
   const card = page.getByTestId('marketplace-card')
-    .filter({ has: page.getByRole('button', { name: `Open ${name}`, exact: true }) }).first();
+    .filter({ has: page.getByTestId('marketplace-card-name').getByText(name, { exact: true }) }).first();
   await expect(card, `${vp.name}: no Marketplace card for "${name}"`).toBeVisible({ timeout: 15000 });
   const cardPrice = card.getByTestId('marketplace-from-price');
   await expect(cardPrice, `${vp.name}: the "${name}" card shows no from price`).toBeVisible({ timeout: 10000 });
@@ -112,7 +113,7 @@ async function checkCardAndDrawer(page: Page, row: PoolRow, vp: typeof DESKTOP |
   await card.scrollIntoViewIfNeeded();
   await card.screenshot({ path: `${PORTAL_RESULTS_DIR}/aa1029-from-price-card-${vp.name}-${scheme}.png` });
 
-  await card.getByRole('button', { name: `Open ${name}`, exact: true }).click();
+  await card.getByTestId('marketplace-card-open').click();
   const drawer = page.getByRole('dialog');
   await expect(drawer, `${vp.name}: the tour drawer did not open`).toBeVisible({ timeout: 10000 });
   await expect(drawer).toContainText(name);

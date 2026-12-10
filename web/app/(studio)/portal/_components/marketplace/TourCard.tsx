@@ -163,7 +163,9 @@ export function TourCard({
             style={{ width: 16, height: 16, margin: 0, accentColor: K.accent, cursor: "pointer" }} />
         </label>
       )}
-      <div role="button" tabIndex={0} aria-label={t("openTour", name)}
+      {/* AA-1230 (WCAG 2.5.3 label in name): no aria-label; the button's name is the card's visible text, which
+          already holds the tour name. An "Open <name>" label hid the country, duration and price a sighted user reads. */}
+      <div role="button" tabIndex={0} data-testid={testId ? `${testId}-open` : undefined}
         onClick={onOpen}
         onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(); } }}
         style={{ flex: 1, display: "flex", flexDirection: "column", cursor: "pointer", minWidth: 0, borderRadius: 12, outlineOffset: 2 }}>
@@ -176,7 +178,7 @@ export function TourCard({
             {intensity && <Chip icon={<Gauge size={11} aria-hidden />}>{intensity}</Chip>}
             {isNew && <Chip tone="accent">{t("isNew")}</Chip>}
           </div>
-          <div style={{ ...clamp(2), fontFamily: serif, fontSize: 15.5, fontWeight: 600, color: K.ink, lineHeight: 1.35, overflowWrap: "break-word" }}>
+          <div data-testid={testId ? `${testId}-name` : undefined} style={{ ...clamp(2), fontFamily: serif, fontSize: 15.5, fontWeight: 600, color: K.ink, lineHeight: 1.35, overflowWrap: "break-word" }}>
             {name}
           </div>
           {subtitle && (
