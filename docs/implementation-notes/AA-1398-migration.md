@@ -55,9 +55,10 @@ The code PR keeps its notes in `AA-1398.md`; this file covers the migration-only
 - **Bill-to snapshot** `crm.invoice.bill_to_name_enc` (pii:name, set once, numbered invoices only): the invoice is
   rendered from it before the live lead, so a kept invoice keeps its buyer after the client erase. The CRM holds no
   buyer address or country in plain form (nationality is a different, sensitive field), so the snapshot is the name
-  only. It is kept under the accounting exception (GDPR Art. 17(3)(b); Decree 13/2023 legal obligation; the buyer
-  name is an invoice field under Decree 123/2020 Art. 10): the first crm-101 header claim that the law dropped the
-  buyer name was unverified and is gone.
+  only. It is kept under the accounting exception (GDPR Art. 17(3)(b), the legal-obligation exception). The first
+  crm-101 header relied on the Accounting Law's buyer-name item being repealed (Law 56/2024, S310 review); invoice
+  content rules sit in Decree 123/2020 (as amended), which counsel has not confirmed, so the header no longer claims
+  the name may go: keeping the name as issued holds either way.
 - **Free text kept with money rows**: invoice memo and line descriptions, refund request reason and decision note,
   cancellation charge reason, commission note stay unchanged and are named on the receipt (code PR): an issued
   invoice is sealed (CRM31) and these fields explain the money movement the voucher records.

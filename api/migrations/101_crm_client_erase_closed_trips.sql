@@ -67,8 +67,10 @@
 --      the bill-to name as issued (review fix: the invoice read the lead at view time, so after the erase a numbered
 --      invoice showed no buyer). Set once (crm.guard_set_once: at issue, or by the client erase for an invoice issued
 --      before this file), only on a numbered invoice; kept by the client erase under the accounting exception
---      (GDPR Art. 17(3)(b), Decree 13/2023 Art. 17 legal obligation; Decree 123/2020 Art. 10 names the buyer on an
---      invoice). The CRM holds no buyer address or country in plain form, so the snapshot is the name only.
+--      (GDPR Art. 17(3)(b), the legal-obligation exception of the personal data law). The S310 review found the
+--      Accounting Law's own buyer-name item repealed (Law 56/2024), but invoice content rules sit in Decree 123/2020
+--      (as amended) and counsel has not confirmed them: keeping the name the invoice was issued to is the side that
+--      holds either way. The CRM holds no buyer address or country in plain form, so the snapshot is the name only.
 --   8. crm.ops_release_purge_chk unchanged: a kept trip's release is deleted (crm_owner passes crm.guard_ops_release,
 --      as a trip erase's cascade does), not marked purged.
 --
