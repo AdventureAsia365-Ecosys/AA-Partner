@@ -4,9 +4,11 @@
 // "Disconnect" for a publish channel connection (WordPress / Facebook): a confirm step (kit
 // ConfirmModal), then DELETE /api/tenant/v1/integrations/{wordpress|facebook}. The backend removes
 // the connection row and wipes the saved credentials. Published posts stay on the channel.
+// AA-1240: an account write (owner only): hidden inside a locked StudioRoleGate (the kit WriteOnly).
 
 import { useState } from "react";
-import { ConfirmModal, K, LinkButton, useT } from "@/app/_kit";
+import { ConfirmModal, K, LinkButton, WriteOnly, useLang, useT } from "@/app/_kit";
+import { plainError } from "./studioError";
 import { DISCONNECT_MESSAGES } from "./tours.messages";
 
 export function DisconnectConnection({ integration, label, onDisconnected }: {
@@ -15,6 +17,7 @@ export function DisconnectConnection({ integration, label, onDisconnected }: {
   onDisconnected: () => void;
 }) {
   const t = useT(DISCONNECT_MESSAGES);
+  const lang = useLang();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -26,7 +29,7 @@ export function DisconnectConnection({ integration, label, onDisconnected }: {
       const res = await fetch(`/api/tenant/v1/integrations/${integration}`, { method: "DELETE" });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        setError(body.detail || t("failed", label));
+        setError(plainError(typeof body.detail === "string" ? body.detail : "", t("failed", label), lang)); // AA-1240: no bare code
         return;
       }
       setOpen(false);
@@ -39,7 +42,7 @@ export function DisconnectConnection({ integration, label, onDisconnected }: {
   }
 
   return (
-    <>
+    <WriteOnly>
       <LinkButton tone="danger" onClick={() => { setError(null); setOpen(true); }}
         style={{ alignSelf: "flex-start", textDecoration: "underline" }}>
         {t("disconnect", label)}
@@ -64,6 +67,6 @@ export function DisconnectConnection({ integration, label, onDisconnected }: {
           </div>
         }
       />
-    </>
+    </WriteOnly>
   );
 }

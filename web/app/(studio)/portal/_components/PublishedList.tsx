@@ -8,13 +8,15 @@
 //
 // API: GET /api/tenant/v1/publish-log (tenant-safe rows: no errors/keys/actors).
 // UI kit: DataTable + ConfirmModal + Toast + Badge/StatusBadge, react-query key ["publish-log"].
+// AA-1240: Unpublish is an owner / editor action: a kit WriteOnly, hidden under the
+// Publish page's StudioRoleGate for a viewer, who reads the list.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, Undo2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import {
   AiNotice, ApiError, Badge, Button, ConfirmModal, type ColumnDef, DataTable, Section, StatusBadge, ToastProvider, apiGet,
-  apiSend, useFormat, useLang, useT, useToast, K, sans,
+  apiSend, useFormat, useLang, useT, useToast, K, sans, WriteOnly,
 } from "@/app/_kit";
 import { PUBLISH_MESSAGES } from "./publish.messages";
 import { ServedBadge, afterUnpublishSentence, type ServedFields } from "./ServedBadge";
@@ -142,9 +144,11 @@ function PublishedListInner({ onUnpublished }: { onUnpublished?: () => void }) {
                 </a>
               )}
               {r.status === "published" && (
-                <Button variant="danger" size="sm" onClick={() => setConfirmRow(r)} style={{ whiteSpace: "nowrap" }}>
-                  <Undo2 size={12} /> {r.live_post_of_discontinued_tour ? t("removePost") : t("unpublish")}
-                </Button>
+                <WriteOnly>
+                  <Button variant="danger" size="sm" onClick={() => setConfirmRow(r)} style={{ whiteSpace: "nowrap" }}>
+                    <Undo2 size={12} /> {r.live_post_of_discontinued_tour ? t("removePost") : t("unpublish")}
+                  </Button>
+                </WriteOnly>
               )}
             </div>
           );

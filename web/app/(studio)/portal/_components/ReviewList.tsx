@@ -16,16 +16,19 @@
 // tested). Constraints kept from AA-501/AA-519/AA-614: tenant-safe projection (no gate data; a held piece is
 // "ready" and its publish is refused by the API without a reason), copy-lock (no content text in the table, only
 // its title and word count). Deep link ?piece= opens that piece's drawer; ?view= picks a built-in view.
+// AA-1240: the list sits in a StudioRoleGate: a viewer reads, filters and exports under one lock note; Publish, Write
+// again, Publish selected and the drawer's Edit are kit WriteOnly controls (CIS refuses a viewer's write anyway).
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
 import { Download, ExternalLink, Eye, FileDown, RefreshCw, Save, Send, Trash2, X } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { ServedBadge } from "./ServedBadge";
+import { StudioRoleGate } from "./StudioRoleGate";
 import { plainError } from "./studioError";
 import {
   AiNotice, Badge, Button, ConfirmModal, type ColumnDef, DataTable, Drawer, IconButton, LinkButton, ListButton, StatusBadge,
-  ToastProvider, deleteView, listViews, saveView, useFormat, useHydrated, useIsPhone, useLang, useT, useToast, K, sans,
+  ToastProvider, WriteOnly, deleteView, listViews, saveView, useFormat, useHydrated, useIsPhone, useLang, useT, useToast, K, sans,
   type Translator, type UiLang,
 } from "@/app/_kit";
 import { REVIEW_LIST_MESSAGES } from "./publish.messages";
@@ -510,14 +513,16 @@ function ReviewListInner() {
             <Button size="sm" variant="secondary" onClick={() => bulkExport(selectedRows)}>
               <Download size={13} /> {t("exportSelected")}
             </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => { askBulkPublish(selectedRows); clearSelection(); }}
-              title={connections.wordpress ? t("publishSelectedTitle") : t("connectWp")}
-            >
-              <Send size={13} /> {t("publishSelected")}
-            </Button>
+            <WriteOnly>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => { askBulkPublish(selectedRows); clearSelection(); }}
+                title={connections.wordpress ? t("publishSelectedTitle") : t("connectWp")}
+              >
+                <Send size={13} /> {t("publishSelected")}
+              </Button>
+            </WriteOnly>
           </>
         )}
       />
@@ -632,16 +637,18 @@ function RowActions({
               title={canExport ? t("export") : t("nothingYet")} label={t("export")} aria-haspopup="menu" aria-expanded={menuOpen}>
         <FileDown size={13} />
       </IconButton>
-      {status !== "published" && (
-        <IconButton size="sm" disabled={!!publishReason} onClick={stop(onPublish)}
-                title={publishReason ?? t("publish")} label={t("publish")}>
-          <Send size={13} />
+      <WriteOnly>
+        {status !== "published" && (
+          <IconButton size="sm" disabled={!!publishReason} onClick={stop(onPublish)}
+                  title={publishReason ?? t("publish")} label={t("publish")}>
+            <Send size={13} />
+          </IconButton>
+        )}
+        <IconButton size="sm" disabled={!!regenReason} onClick={stop(onRegenerate)}
+                title={regenReason ?? t("writeAgain")} label={t("writeAgain")}>
+          <RefreshCw size={13} />
         </IconButton>
-      )}
-      <IconButton size="sm" disabled={!!regenReason} onClick={stop(onRegenerate)}
-              title={regenReason ?? t("writeAgain")} label={t("writeAgain")}>
-        <RefreshCw size={13} />
-      </IconButton>
+      </WriteOnly>
       {menuOpen && canExport && (
         <div role="menu" style={menuStyle}>
           {item.channel === "blog" && (
@@ -696,7 +703,9 @@ const menuStyle: React.CSSProperties = {
 export function ReviewList() {
   return (
     <ToastProvider>
-      <ReviewListInner />
+      <StudioRoleGate testId="my-content-gate">
+        <ReviewListInner />
+      </StudioRoleGate>
     </ToastProvider>
   );
 }

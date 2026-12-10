@@ -24,6 +24,7 @@ import {
   mono, sans, useFormat, useLang, useT, type Translator,
 } from "@/app/_kit";
 import { useStudioRole } from "@/app/_kit/local/studio/useShellData";
+import { StudioLockNote, useStudioGate } from "./StudioRoleGate";
 import { STUDIO_APPS_KEY, fetchStudioApps } from "@/app/_kit/local/studio/studioApps";
 import { CRM_HOME_PATH } from "@/lib/nav";
 import { STUDIO_TRIP_PLANNER_PATH } from "@/lib/studio/tripPlanner";
@@ -162,7 +163,8 @@ export function PlannerManageLink({ addOn, role }: { addOn: Pick<AddOn, "product
 }
 
 function AddOnCard({ addOn, isOwner, role, inService, crmMember }: {
-  addOn: AddOn; isOwner: boolean; role: string | null; inService: boolean; crmMember: boolean;
+  /** May request add-ons (the account owner); null while the role is not known. */
+  addOn: AddOn; isOwner: boolean | null; role: string | null; inService: boolean; crmMember: boolean;
 }) {
   const t = useT(ADDONS_MESSAGES);
   const { formatDate } = useFormat();
@@ -240,9 +242,10 @@ function AddOnCard({ addOn, isOwner, role, inService, crmMember }: {
             </span>
             {error && <span role="alert" style={{ fontSize: 12.5, color: K.danger }}>{error}</span>}
           </>
-        ) : (
-          <p style={small}>{t("ownerOnly")}</p>
-        ))}
+        ) : isOwner === false ? (
+          // AA-1240: the studio's one "only … can" style (the kit lock note); nothing while the role is not known.
+          <StudioLockNote scope="account" testId={`add-on-owner-only-${addOn.product}`} />
+        ) : null)}
       </div>
     </Section>
   );
@@ -252,6 +255,7 @@ export function AccountAddOns() {
   const t = useT(ADDONS_MESSAGES);
   const lang = useLang();
   const role = useStudioRole();
+  const owner = useStudioGate("account").allowed;
   const apps = useQuery({ queryKey: STUDIO_APPS_KEY, queryFn: fetchStudioApps, staleTime: 5 * 60_000, retry: false });
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ACCOUNT_ADD_ONS_QUERY_KEY,
@@ -268,7 +272,7 @@ export function AccountAddOns() {
         </div>
       )}
       {data && data.add_ons.map((a) => (
-        <AddOnCard key={a.product} addOn={a} isOwner={role === "owner"} role={role} inService={data.in_service}
+        <AddOnCard key={a.product} addOn={a} isOwner={owner} role={role} inService={data.in_service}
           crmMember={apps.data?.crmMember === true} />
       ))}
     </div>

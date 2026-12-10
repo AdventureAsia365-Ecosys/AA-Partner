@@ -16,12 +16,16 @@
 //
 // AA-831: the connect form's help text names all three permissions and the Live-mode rule, and
 // links to the step-by-step guide at /portal/help/facebook (portal/help/facebook/page.tsx).
+//
+// AA-1240: an account write (CIS: the owner only), gated like WordPressConnect.tsx.
 
 import Link from "next/link";
 import { useState, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, XCircle, Loader2, ArrowRight } from "lucide-react";
-import { Button, K, Section, mono, useFormat, useT } from "@/app/_kit";
+import { Button, K, Section, WriteOnly, mono, useFormat, useLang, useT } from "@/app/_kit";
+import { StudioRoleGate } from "./StudioRoleGate";
+import { plainError } from "./studioError";
 import { inputStyle, labelStyle } from "./WordPressConnect";
 import { CONNECT_MESSAGES } from "./connect.messages";
 import { DisconnectConnection } from "./DisconnectConnection";
@@ -78,6 +82,7 @@ export function useFacebookStatus() {
  * only fail later at publish time, so "Test & Connect" confirms it works first. */
 export function FacebookConnectForm({ onConnected }: { onConnected?: () => void }) {
   const t = useT(CONNECT_MESSAGES);
+  const lang = useLang();
   const [pageId, setPageId] = useState("");
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
@@ -103,7 +108,7 @@ export function FacebookConnectForm({ onConnected }: { onConnected?: () => void 
       });
       if (!saveRes.ok) {
         const body = await saveRes.json().catch(() => ({}));
-        setError(body.detail || t("saveFailed"));
+        setError(plainError(typeof body.detail === "string" ? body.detail : "", t("saveFailed"), lang)); // AA-1240: no bare code
         return;
       }
 
@@ -115,7 +120,7 @@ export function FacebookConnectForm({ onConnected }: { onConnected?: () => void 
         setToken("");
         onConnected?.();
       } else {
-        setError(testBody.last_verify_error || testBody.detail || t("testFailed"));
+        setError(testBody.last_verify_error || plainError(typeof testBody.detail === "string" ? testBody.detail : "", t("testFailed"), lang));
       }
     } catch {
       setError(t("network"));
@@ -126,6 +131,7 @@ export function FacebookConnectForm({ onConnected }: { onConnected?: () => void 
   }
 
   return (
+    <StudioRoleGate scope="account" fields="disabled" testId="fb-connect-gate">
     <Section title={t("fbConnectTitle")}>
       {/* AA-831 — all three permissions, the Live-mode requirement and where each value comes
           from. The names render as separate inline chips with explicit {" "}/{", "} separators:
@@ -186,13 +192,16 @@ export function FacebookConnectForm({ onConnected }: { onConnected?: () => void 
         </div>
       )}
 
-      <Button variant="primary" onClick={handleConnect} disabled={busy}>
-        {busy ? (
-          <><Loader2 size={13} style={{ animation: "spin 1s linear infinite" }} />
-            {step === "saving" ? t("saving") : t("testingConnection")}</>
-        ) : t("testConnect")}
-      </Button>
+      <WriteOnly>
+        <Button variant="primary" onClick={handleConnect} disabled={busy}>
+          {busy ? (
+            <><Loader2 size={13} style={{ animation: "spin 1s linear infinite" }} />
+              {step === "saving" ? t("saving") : t("testingConnection")}</>
+          ) : t("testConnect")}
+        </Button>
+      </WriteOnly>
     </Section>
+    </StudioRoleGate>
   );
 }
 
@@ -218,9 +227,11 @@ export function FacebookStatusCard({ status, onRetest, onDisconnected }: {
 
   return (
     <Section title={t("fbPageTitle")} actions={
-      <Button size="sm" variant="secondary" onClick={retest} disabled={testing}>
-        {testing ? t("testing") : t("testConnection")}
-      </Button>
+      <WriteOnly>
+        <Button size="sm" variant="secondary" onClick={retest} disabled={testing}>
+          {testing ? t("testing") : t("testConnection")}
+        </Button>
+      </WriteOnly>
     }>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
         {verified ? <CheckCircle2 size={16} color={K.success} /> : <XCircle size={16} color={K.amber} />}

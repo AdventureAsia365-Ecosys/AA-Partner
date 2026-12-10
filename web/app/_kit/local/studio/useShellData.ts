@@ -37,6 +37,17 @@ export function useStudioRole(): string | null {
   return data?.content_studio_role ?? null;
 }
 
+/** AA-1240 — the role with its load state, so a page can tell "not known yet" from "no role" (the kit RoleGate keeps
+ *  write controls hidden until the answer; lib/studio/roleGate.ts). Same query key, so one call serves every caller. */
+export function useStudioRoleState(): { role: string | null; status: LoadStatus } {
+  const { data, status } = useQuery({
+    queryKey: ["tenant-me"],
+    queryFn: () => apiGet<TenantMe>("/api/tenant/me"),
+    staleTime: 5 * 60_000,
+  });
+  return { role: data?.content_studio_role ?? null, status };
+}
+
 /** AA-760 — the tenant name is "" while /api/tenant/me is loading (the shell shows a skeleton, not a
  *  generic name); the "Partner" fallback is used only once the call has answered without a name. */
 export function useTenantMe(): { tenantName: string; planTier: string; status: LoadStatus } {

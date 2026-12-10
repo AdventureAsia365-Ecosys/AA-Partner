@@ -9,10 +9,12 @@
 //
 // API: GET /api/tenant/v1/publish-log/retired-pages, POST /api/tenant/v1/publish-log/{publish_id}/move-to-draft.
 // UI kit: Section + Button + Badge + Toast; react-query key ["publish-log", "retired-pages"].
+// AA-1240: Move to draft is an owner / editor action: a kit WriteOnly, hidden under the
+// Publish page's StudioRoleGate for a viewer, who reads the list.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, FileDown } from "lucide-react";
-import { Badge, Button, Section, ToastProvider, useLang, useT, useToast, K, sans } from "@/app/_kit";
+import { Badge, Button, Section, ToastProvider, WriteOnly, useLang, useT, useToast, K, sans } from "@/app/_kit";
 import { fmtDate } from "@/lib/studio/format";
 import { RETIRED_PAGES_MESSAGES } from "./retiredPages.messages";
 import {
@@ -93,10 +95,12 @@ function RetiredPagesListInner({ onMoved }: { onMoved?: () => void }) {
                 </a>
               )}
               {p.can_move_to_draft ? (
-                <Button size="sm" variant="secondary" disabled={moveM.isPending} onClick={() => void confirmed(p)}
-                  testId={`move-to-draft-button-${p.publish_id}`} style={{ whiteSpace: "nowrap" }}>
-                  <FileDown size={12} /> {busy ? t("moving") : t("moveToDraft")}
-                </Button>
+                <WriteOnly>
+                  <Button size="sm" variant="secondary" disabled={moveM.isPending} onClick={() => void confirmed(p)}
+                    testId={`move-to-draft-button-${p.publish_id}`} style={{ whiteSpace: "nowrap" }}>
+                    <FileDown size={12} /> {busy ? t("moving") : t("moveToDraft")}
+                  </Button>
+                </WriteOnly>
               ) : (
                 <span style={{ fontSize: 12, color: K.muted }}>{t("facebookNote")}</span>
               )}

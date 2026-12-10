@@ -108,7 +108,8 @@ describe("Account › Add-ons", () => {
     stubApi([available("crm"), available("tripplanner")], "editor");
     const { q, text } = await mount();
     expect(q("[data-testid=add-on-request-crm]")).toBeNull();
-    expect(text()).toContain("Only the workspace owner can request an add-on.");
+    // AA-1240: the studio's one "only … can" style (the kit lock note), never a line of its own.
+    expect(q("[data-testid=add-on-owner-only-crm]")?.textContent).toContain("Only the account owner can change this.");
   });
 
   it("shows a pending request, a decline with its reason, and an active CRM with its link", async () => {

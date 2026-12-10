@@ -223,14 +223,18 @@ describe("Settings › automatic drafts of posts about a discontinued tour", () 
     expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(0);
   });
 
-  it("is read-only for an editor or viewer", async () => {
-    stubApi({});
-    const { q, text } = await mount(createElement(TourRetirementSettingsForm,
-      { settings: { ...SETTINGS, auto_draft: true, notice_days: 5 }, isOwner: false }));
-    expect((q("[data-testid=tour-retirement-auto]") as HTMLInputElement).disabled).toBe(true);
-    expect(q("[data-testid=tour-retirement-save]")).toBeNull();
-    expect(text()).toContain("Only the Content studio owner can change this setting.");
-    expect(text()).toContain("On: posts move to draft 5 days after the tour stops.");
+  it("is read-only for an editor or viewer, under the kit lock note (AA-1240)", async () => {
+    for (const role of ["editor", "viewer"]) {
+      stubApi({
+        "GET /api/tenant/v1/account/tour-retirement": () => Response.json({ ...SETTINGS, auto_draft: true, notice_days: 5 }),
+        "GET /api/tenant/me": () => Response.json({ content_studio_role: role }),
+      });
+      const { q } = await mount(createElement(TourRetirementSettingsCard));
+      expect((q("[data-testid=tour-retirement-auto]") as HTMLInputElement).disabled).toBe(true);
+      expect(q("[data-testid=tour-retirement-save]")).toBeNull();
+      expect(q("[data-testid=tour-retirement-gate-note]")?.textContent).toContain("Only the account owner can change this.");
+      expect(q("[data-testid=tour-retirement-state]")?.textContent).toBe("On: posts move to draft 5 days after the tour stops.");
+    }
   });
 
   it("the card hides itself when the setting cannot be read (before the CIS migration)", async () => {

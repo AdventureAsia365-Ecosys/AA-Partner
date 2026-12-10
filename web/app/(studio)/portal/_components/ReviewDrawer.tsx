@@ -8,11 +8,12 @@
 // fact) and the search context it used (people-also-ask, related terms): internal input of the
 // writer, not the agency's content (tenant-sees-content-only rule). tests/studio/reviewDrawer.test.ts
 // keeps it out.
+// AA-1240: Edit is an owner / editor action (a kit WriteOnly under My Content's StudioRoleGate); a viewer reads and exports.
 
 import { Download, Loader2, Pencil, Save, X } from "lucide-react";
 import { useState } from "react";
 import { type ReviewItem } from "./reviewListApi";
-import { AiNotice, Button, K, sans, useT } from "@/app/_kit";
+import { AiNotice, Button, K, WriteOnly, sans, useT } from "@/app/_kit";
 import { REVIEW_DRAWER_MESSAGES } from "./publish.messages";
 import { MarkdownBody } from "./markdownText";
 
@@ -109,9 +110,11 @@ export function ReviewDrawer({
           </div>
         ) : (
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>
-              <Pencil size={12} /> {t("edit")}
-            </Button>
+            <WriteOnly>
+              <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>
+                <Pencil size={12} /> {t("edit")}
+              </Button>
+            </WriteOnly>
             {item.channel === "blog" ? (
               <>
                 <Button variant="secondary" size="sm" onClick={() => onExport(item, "text")}>

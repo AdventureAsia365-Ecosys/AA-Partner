@@ -8,7 +8,6 @@ export const tripPlannerEn = {
   "tp.manage": "Manage the Trip planner",
   "tp.notActive": "Your agency does not have the Trip planner yet. Request it on the Add-ons page.",
   "tp.notInService": "Your account is not in service, so the planner is not shown to travellers now.",
-  "tp.readOnly": "Only the agency owner can change these settings.",
   "tp.unavailable": "Not available right now. Try again in a few minutes.",
   // site link
   "tp.site.title": "Planner address",
@@ -121,7 +120,6 @@ export const tripPlannerVi: Record<keyof typeof tripPlannerEn, string> = {
   "tp.manage": "Quản lý Trip planner",
   "tp.notActive": "Đại lý của bạn chưa có Trip planner. Hãy yêu cầu trên trang Tiện ích bổ sung.",
   "tp.notInService": "Tài khoản của bạn hiện không hoạt động nên planner chưa hiển thị cho khách.",
-  "tp.readOnly": "Chỉ chủ đại lý mới thay đổi được các thiết lập này.",
   "tp.unavailable": "Hiện chưa có dữ liệu. Hãy thử lại sau vài phút.",
   "tp.site.title": "Địa chỉ planner",
   "tp.site.about": "Hãy chia sẻ địa chỉ này, hoặc gắn mã nút mở planner từ trang Tiện ích bổ sung lên website của bạn.",

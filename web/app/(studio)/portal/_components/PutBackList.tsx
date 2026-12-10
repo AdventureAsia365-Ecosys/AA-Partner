@@ -8,10 +8,12 @@
 //
 // API: GET /api/tenant/v1/publish-log/put-back, POST /api/tenant/v1/publish-log/{publish_id}/put-back.
 // UI kit: Section + Button + Badge + Toast; react-query key ["publish-log", "put-back"].
+// AA-1240: Put back online is an owner / editor action: a kit WriteOnly, hidden under the
+// Publish page's StudioRoleGate for a viewer, who reads the list.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, UploadCloud } from "lucide-react";
-import { Badge, Button, Section, ToastProvider, useLang, useT, useToast, K, sans } from "@/app/_kit";
+import { Badge, Button, Section, ToastProvider, WriteOnly, useLang, useT, useToast, K, sans } from "@/app/_kit";
 import { PUT_BACK_MESSAGES } from "./putBack.messages";
 import { PUT_BACK_ANCHOR, PUT_BACK_QUERY_KEY, isOnline, listPutBack, outcomeText, putBack, type PutBackPage } from "./putBackApi";
 import { plainError } from "./studioError";
@@ -81,10 +83,12 @@ function PutBackListInner({ onPutBack }: { onPutBack?: () => void }) {
                   {t("viewPage")} <ExternalLink size={11} />
                 </a>
               )}
-              <Button size="sm" variant="primary" disabled={putBackM.isPending} onClick={() => void confirmed(p)}
-                testId={`put-back-button-${p.publish_id}`} style={{ whiteSpace: "nowrap" }}>
-                <UploadCloud size={12} /> {busy ? t("puttingBack") : t("putBack")}
-              </Button>
+              <WriteOnly>
+                <Button size="sm" variant="primary" disabled={putBackM.isPending} onClick={() => void confirmed(p)}
+                  testId={`put-back-button-${p.publish_id}`} style={{ whiteSpace: "nowrap" }}>
+                  <UploadCloud size={12} /> {busy ? t("puttingBack") : t("putBack")}
+                </Button>
+              </WriteOnly>
             </div>
           </div>
         );

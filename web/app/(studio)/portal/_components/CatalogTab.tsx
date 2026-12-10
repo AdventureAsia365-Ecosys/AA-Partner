@@ -22,7 +22,8 @@ import * as XLSX from "xlsx";
 import { CtaLink } from "@/app/_kit/local/studio/StudioCard";
 import { catalogExportRows, catalogTsv, catalogWorkbook, exportDisclosure } from "@/lib/studio/catalogExport";
 import { dispositionFileName } from "@/lib/studio/downloadHeaders";
-import { AiNotice, Button, type ColumnDef, DataTable, Drawer, ToastProvider, apiGet, useToast, K, sans, useLang, useT } from "@/app/_kit";
+import { AiNotice, Button, type ColumnDef, DataTable, Drawer, ToastProvider, WriteOnly, apiGet, useToast, K, sans, useLang, useT } from "@/app/_kit";
+import { StudioRoleGate } from "./StudioRoleGate";
 import { useConfirm } from "@/components/useConfirm";
 import { usageMeter, type BillingFigures, type Quota } from "@/lib/studio/account";
 import { rewriteQuotaNote } from "@/lib/studio/tours";
@@ -302,9 +303,11 @@ function CatalogInner() {
               {isAllowanceHeld(v) ? (
                 <AllowanceHeldActions resetsAt={v.allowance_resets_at} />
               ) : isRewriteFailed(v) ? (
-                <Button variant="secondary" size="sm" disabled={retryM.isPending} onClick={() => retryM.mutate(v.id)}>
-                  {retryM.isPending ? t("retrying") : t("retry")}
-                </Button>
+                <WriteOnly>
+                  <Button variant="secondary" size="sm" disabled={retryM.isPending} onClick={() => retryM.mutate(v.id)}>
+                    {retryM.isPending ? t("retrying") : t("retry")}
+                  </Button>
+                </WriteOnly>
               ) : isAiWriting(v) ? (
                 <Button variant="secondary" size="sm" onClick={() => openRewritePanel(v)}>
                   {t("viewProgress")}
@@ -452,7 +455,11 @@ function CatalogInner() {
 export default function CatalogTab() {
   return (
     <ToastProvider>
-      <CatalogInner />
+      {/* AA-1240: a viewer reads My Tours under one lock note; Retry, the drawer's edits, Save, Request rewrite and the
+          site decision are kit WriteOnly controls. */}
+      <StudioRoleGate testId="my-tours-gate">
+        <CatalogInner />
+      </StudioRoleGate>
     </ToastProvider>
   );
 }

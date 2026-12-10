@@ -65,7 +65,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Calendar, ChevronRight, Sparkles, X, Zap, AlertTriangle, ClipboardList, CheckCircle2 } from "lucide-react";
 import { Card, CardHead, CtaLink, StickyBar } from "@/app/_kit/local/studio/StudioCard";
-import { Badge, Button, EmptyState, LinkButton, ToastProvider, K, mono, sans, serif, useLang, useT, Pressable, type Translator, type UiLang } from "@/app/_kit";
+import { Badge, Button, EmptyState, LinkButton, ToastProvider, WriteOnly, K, mono, sans, serif, useLang, useT, Pressable, type Translator, type UiLang } from "@/app/_kit";
+import { StudioRoleGate } from "./StudioRoleGate";
 import { badgeTone } from "@/lib/studio/format";
 import { SLATE_MESSAGES } from "./writer.messages";
 import { channelName } from "./channelLabels";
@@ -163,7 +164,10 @@ export default function SlateTab({ channels, title, intro }: {
 }) {
   return (
     <ToastProvider>
-      <SlateTabInner channels={channels} title={title} intro={intro} />
+      {/* AA-1240: a viewer reads the Slate under one lock note; Update, Pick, Skip and Continue are WriteOnly. */}
+      <StudioRoleGate testId="slate-gate">
+        <SlateTabInner channels={channels} title={title} intro={intro} />
+      </StudioRoleGate>
     </ToastProvider>
   );
 }
@@ -278,9 +282,11 @@ function SlateTabInner({ channels, title, intro }: { channels?: readonly string[
                 {data.refresh?.status === "failed" && <>{t("lastFailed")}</>}
               </span>
             )}
-            <Button variant="secondary" disabled={refreshing} onClick={requestRefresh}>
-              {refreshing ? t("updating") : t("update")}
-            </Button>
+            <WriteOnly>
+              <Button variant="secondary" disabled={refreshing} onClick={requestRefresh}>
+                {refreshing ? t("updating") : t("update")}
+              </Button>
+            </WriteOnly>
             {refreshError && <span style={{ color: K.danger }}>{refreshError}</span>}
           </div>
         )}
@@ -636,6 +642,7 @@ function SubjectRow({ subject, onPicked, writer }: {
           )}
         </div>
         {subject.state === "proposed" && (
+          <WriteOnly>
           <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
             <Button variant="primary" size="sm" disabled={picking} onClick={pick}>
               {picking ? t("picking") : <><Sparkles size={12} /> {t("pickToWrite")} <ChevronRight size={12} /></>}
@@ -646,14 +653,17 @@ function SubjectRow({ subject, onPicked, writer }: {
               {cutting ? t("skipping") : <><X size={12} /> {t("skipTopic")}</>}
             </Button>
           </div>
+          </WriteOnly>
         )}
         {/* AA-668 — a Subject picked earlier in this visit reopens its Writer panel. */}
         {subject.state !== "proposed" && knownTarget && (
+          <WriteOnly>
           <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
             <Button variant="secondary" size="sm" disabled={isExpanded} onClick={() => openWriter(knownTarget)}>
               <Sparkles size={12} /> {t("continue")} <ChevronRight size={12} />
             </Button>
           </div>
+          </WriteOnly>
         )}
       </div>
       {dialog}

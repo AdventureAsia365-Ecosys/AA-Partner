@@ -26,13 +26,17 @@
 // failed load shows an error with Retry instead of an empty form that could be saved over the
 // real one. Tenant copy: no "29 core brand standards", "rewrite", "quality thresholds" or
 // "system prompt" (tenant sees content only).
+// AA-1240: the form sits in a StudioRoleGate (fields disabled): a viewer reads the brand under one lock note; the
+// upload box, Save and Restore are kit WriteOnly controls.
 
 import { useState, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, History, Upload, Check, RotateCcw } from "lucide-react";
 import {
-  Button, EmptyState, Field, IconButton, Input, LinkButton, LoadingScreen, Textarea, apiGet, K, mono, sans, serif, useLang, useT,
+  Button, EmptyState, Field, IconButton, Input, LinkButton, LoadingScreen, Textarea, WriteOnly, apiGet, K, mono, serif, useLang, useT,
 } from "@/app/_kit";
+import { StudioRoleGate } from "./StudioRoleGate";
+import { plainError } from "./studioError";
 import { BRAND_MESSAGES } from "./brand.messages";
 import { fmtDate } from "@/lib/studio/format";
 import { CtaReviewNotice, ctaWarningFrom, useCtaReviewCheck, type CtaWarning } from "./CtaReviewNotice";
@@ -168,14 +172,16 @@ export default function BrandTab() {
   }
 
   return (
-    <BrandForm
-      key={formKey}
-      data={q.data}
-      result={result}
-      clearResult={() => setResult(null)}
-      onSaved={async (r) => { await q.refetch(); setResult(r); setFormKey(k => k + 1); }}
-      onReset={() => setFormKey(k => k + 1)}
-    />
+    <StudioRoleGate fields="disabled" testId="brand-gate">
+      <BrandForm
+        key={formKey}
+        data={q.data}
+        result={result}
+        clearResult={() => setResult(null)}
+        onSaved={async (r) => { await q.refetch(); setResult(r); setFormKey(k => k + 1); }}
+        onReset={() => setFormKey(k => k + 1)}
+      />
+    </StudioRoleGate>
   );
 }
 
@@ -252,7 +258,7 @@ function BrandForm({ data, result, clearResult, onSaved, onReset }: {
         return;
       } else {
         // AA-741 (S229): was silently ignored — the tenant saw nothing when a save failed.
-        setSaveError(typeof body.detail === "string" ? body.detail : t("saveFailed"));
+        setSaveError(plainError(typeof body.detail === "string" ? body.detail : "", t("saveFailed"), lang)); // AA-1240: no bare code
       }
     } catch {
       setSaveError(t("saveOffline"));
@@ -297,7 +303,7 @@ function BrandForm({ data, result, clearResult, onSaved, onReset }: {
       const body = await r.json().catch(() => ({}));
       if (!r.ok) {
         setUploadStatus("error");
-        setBriefNotes([typeof body.detail === "string" ? body.detail : t("readFailed")]);
+        setBriefNotes([plainError(typeof body.detail === "string" ? body.detail : "", t("readFailed"), lang)]);
         return;
       }
       const f = body.fields ?? {};
@@ -448,6 +454,7 @@ function BrandForm({ data, result, clearResult, onSaved, onReset }: {
         )}
 
         {/* Upload */}
+        <WriteOnly>
         <div style={{ background: K.card, border: `1px solid ${K.line}`, borderRadius: 12, padding: 22, marginBottom: 22 }}>
           <div style={{ fontSize: 11, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.12em", color: K.muted, marginBottom: 14 }}>{t("upload")}</div>
           <input type="file" ref={fileRef} accept=".pdf,.docx" style={{ display: "none" }}
@@ -467,6 +474,7 @@ function BrandForm({ data, result, clearResult, onSaved, onReset }: {
             <div style={{ fontSize: 11, color: K.muted2, fontFamily: mono, marginTop: 6 }}>{t("uploadHint")}</div>
           </div>
         </div>
+        </WriteOnly>
 
         {briefNotes.length > 0 && (
           <div role="status" style={{ padding: "12px 14px", marginBottom: 16, background: K.amberSoft, border: `1px solid ${K.accentSoft}`, borderRadius: 8 }}>
@@ -479,9 +487,11 @@ function BrandForm({ data, result, clearResult, onSaved, onReset }: {
 
         {/* Save row */}
         <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
-          <Button variant="primary" size="lg" disabled={saving || !dirty} onClick={save}>
-            {saving ? t("saving") : t("saveVersion")}
-          </Button>
+          <WriteOnly>
+            <Button variant="primary" size="lg" disabled={saving || !dirty} onClick={save}>
+              {saving ? t("saving") : t("saveVersion")}
+            </Button>
+          </WriteOnly>
           {saved && <span style={{ fontSize: 13, color: K.success, fontWeight: 600 }}><Check size={14} style={{ display: "inline" }} /> {t("saved")}</span>}
           {dirty && !saved && !saveError && <span style={{ fontSize: 13, color: K.amber }}>{t("unsaved")}</span>}
           {saveError && <span role="alert" style={{ fontSize: 13, color: K.danger }}>{saveError}</span>}
@@ -511,9 +521,11 @@ function BrandForm({ data, result, clearResult, onSaved, onReset }: {
                     <div style={{ fontSize: 10.5, color: K.muted2, marginTop: 3, fontFamily: mono }}>{fmtDate(h.updated_at, lang)}</div>
                   </div>
                   {!h.is_active && (
-                    <Button size="sm" variant="secondary" onClick={() => restoreVersion(h)}>
-                      <RotateCcw size={10} /> {t("restore")}
-                    </Button>
+                    <WriteOnly>
+                      <Button size="sm" variant="secondary" onClick={() => restoreVersion(h)}>
+                        <RotateCcw size={10} /> {t("restore")}
+                      </Button>
+                    </WriteOnly>
                   )}
                 </div>
                 {h.system_prompt && (

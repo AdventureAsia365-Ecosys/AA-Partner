@@ -13,6 +13,7 @@ import {
   ApiError, apiGet, Button, downloadCsv, EmptyState, ErrorState, Input, K, PageHeader, sans, Select, SkeletonBar, useLang,
 } from "@/app/_kit";
 import { useStudioRole } from "@/app/_kit/local/studio/useShellData";
+import { StudioLockNote } from "../_components/StudioRoleGate";
 import { AaTariffTable } from "@/components/aaTariff/AaTariffView";
 import { coverageText, tariffErrorKey, tariffNotes, type TariffView } from "@/lib/aaTariff";
 import { formatDate } from "@/lib/dates";
@@ -91,9 +92,8 @@ function Notice({ state, lang, detail, onRetry }: {
   onRetry: () => void;
 }) {
   const tr = (key: string) => t(lang, key as MessageKey);
-  if (state === "no_access") {
-    return <p data-testid="studio-prices-no-access" style={{ margin: 0, fontSize: 13 }}>{tr("studioPrices.noAccess")}</p>;
-  }
+  // AA-1240: the studio's one "only … can" style (the kit lock note): AA prices are the owner's and editors' to see.
+  if (state === "no_access") return <StudioLockNote need="see" testId="studio-prices-no-access" />;
   if (state === "not_linked") {
     return (
       <div data-testid="studio-prices-not-linked">

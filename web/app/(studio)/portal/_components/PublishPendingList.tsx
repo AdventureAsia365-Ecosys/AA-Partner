@@ -16,6 +16,9 @@
 // AA-1088 (M3): a piece CIS could not fully confirm against the trip is refused with a 409
 // (content_needs_final_check). The card shows the reason in the UI language and, for the account
 // owner (can_publish_anyway), a "Publish anyway" button that sends the owner's choice (CIS audits it).
+//
+// AA-1240: Publish is an owner / editor action: a kit WriteOnly, hidden under the Publish page's StudioRoleGate for a
+// viewer, who reads what is ready.
 
 import { useState, useEffect, useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -24,7 +27,7 @@ import { Card, CardHead, StickyBar } from "@/app/_kit/local/studio/StudioCard";
 import { stripMarkdown } from "./markdownText";
 import { PUBLISH_LOG_QUERY_KEY, channelName } from "./PublishedList";
 import { channelName as channelLabel } from "./channelLabels";
-import { AiNotice, Button, EmptyState, K, sans, useFormat, useLang, useT, type Translator } from "@/app/_kit";
+import { AiNotice, Button, EmptyState, K, WriteOnly, sans, useFormat, useLang, useT, type Translator } from "@/app/_kit";
 import { PUBLISH_MESSAGES } from "./publish.messages";
 import { STUDIO_CONFIRM_MESSAGES } from "./confirm.messages";
 import { useConfirm } from "@/components/useConfirm";
@@ -216,14 +219,16 @@ export function PublishPendingList({ connected, reloadSignal = 0 }: {
                       {publishClosedLabel(p, lang)}
                     </span>
                   ) : channelConnected ? (
-                    <Button
-                      size="sm" variant="primary"
-                      onClick={() => void confirmPublish(p)}
-                      disabled={busy}
-                      style={{ flexShrink: 0 }}
-                    >
-                      {busy ? <><Loader2 size={12} style={{ animation: "spin 1s linear infinite" }} /> {t("publishing")}</> : t("publish")}
-                    </Button>
+                    <WriteOnly>
+                      <Button
+                        size="sm" variant="primary"
+                        onClick={() => void confirmPublish(p)}
+                        disabled={busy}
+                        style={{ flexShrink: 0 }}
+                      >
+                        {busy ? <><Loader2 size={12} style={{ animation: "spin 1s linear infinite" }} /> {t("publishing")}</> : t("publish")}
+                      </Button>
+                    </WriteOnly>
                   ) : (
                     <span style={{ flexShrink: 0, fontSize: 12, color: K.muted, alignSelf: "center" }}>
                       {t("connectFirst", channelName(p.channel))}
@@ -247,11 +252,13 @@ export function PublishPendingList({ connected, reloadSignal = 0 }: {
                     <span style={{ flex: "1 1 240px", minWidth: 0 }}>{result.last_error}</span>
                     {/* AA-1088: only the account owner, only after the final-read refusal */}
                     {result.can_publish_anyway && channelConnected && !workClosed(p) && (
-                      <span data-testid="publish-anyway" style={{ flexShrink: 0 }}>
-                        <Button size="sm" variant="secondary" disabled={busy} onClick={() => void confirmPublish(p, true)}>
-                          {t("publishAnyway")}
-                        </Button>
-                      </span>
+                      <WriteOnly>
+                        <span data-testid="publish-anyway" style={{ flexShrink: 0 }}>
+                          <Button size="sm" variant="secondary" disabled={busy} onClick={() => void confirmPublish(p, true)}>
+                            {t("publishAnyway")}
+                          </Button>
+                        </span>
+                      </WriteOnly>
                     )}
                   </div>
                 )}

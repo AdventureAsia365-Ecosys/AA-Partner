@@ -6,9 +6,12 @@
 // CIS for the site settings with the studio token, the CRM API for TripPlanner's usage, leads and key with the
 // person's partner token; lib/studio/tripPlanner.ts). The owner and editors see it; only the owner changes it (CIS and
 // the CRM API check again). Kit: PageHeader, ErrorState, SkeletonBar; react-query keys ["studio-trip-planner", ...].
+// AA-1240: a viewer gets the kit lock note (need "see": the page is not theirs to read), an editor reads the settings
+// under it (need "change", the view's own RoleLockNote): the studio's one "only … can" style.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, apiGet, apiSend, ErrorState, PageHeader, SkeletonBar, sans, useLang } from "@/app/_kit";
 import { useStudioRole } from "@/app/_kit/local/studio/useShellData";
+import { StudioLockNote, useStudioGate } from "../../_components/StudioRoleGate";
 import { TripPlannerModuleView, type PlannerSend } from "@/components/settings/TripPlannerModuleView";
 import { ADD_ONS_PATH } from "@/lib/apps";
 import { type Lang, t } from "@/lib/i18n";
@@ -51,8 +54,9 @@ function Body({ role, lang }: { role: string | null; lang: Lang }) {
   const qc = useQueryClient();
   const canSee = role === "owner" || role === "editor";
   const { page, leads } = usePlanner(canSee);
+  const ownerWords = useStudioGate("account").role;
   if (role === null || (canSee && page.isLoading)) return <SkeletonBar h={160} r={12} />;
-  if (!canSee) return <p data-testid="tp-no-access" style={{ margin: 0, fontSize: 13 }}>{t(lang, "tp.err.noAccess")}</p>;
+  if (!canSee) return <StudioLockNote need="see" testId="tp-no-access" />;
   if (page.error) {
     const err = failure(page.error);
     return <ErrorState message={t(lang, loadErrorKey(err.status, err.detail))} onRetry={() => void page.refetch()} />;
@@ -60,6 +64,7 @@ function Body({ role, lang }: { role: string | null; lang: Lang }) {
   if (!page.data) return null;
   return (
     <TripPlannerModuleView
+      ownerRole={ownerWords}
       page={page.data}
       leads={leads.data ?? null}
       owner={role === "owner"}

@@ -15,11 +15,14 @@
 // retired tour stay online by default; each WordPress page has a one-click "Move to draft".
 // AA-761: a connected channel shows a one-line summary (health of the last test + "Manage"); the status card with
 // "Test connection", "Change credentials" and Disconnect lives on Account › Integrations.
+// AA-1240: one StudioRoleGate around the page: a viewer reads every list under one lock note and gets no Publish, Put
+// back, Move to draft or Unpublish button (each a kit WriteOnly); the channel forms carry their own owner-only gate.
 import Link from "next/link";
 import { useState } from "react";
 import { Settings2 } from "lucide-react";
 import { K, PageHeader, sans, useT } from "@/app/_kit";
 import { SectionSkeleton } from "../../_components/SectionSkeleton";
+import { StudioRoleGate } from "../../_components/StudioRoleGate";
 import { PAGES_MESSAGES } from "../content.messages";
 import { useWordPressStatus, WordPressConnectForm } from "../../_components/WordPressConnect";
 import { useFacebookStatus, FacebookConnectForm } from "../../_components/FacebookConnect";
@@ -60,6 +63,7 @@ export default function T11PublishPage() {
         ) : undefined}
       />
 
+      <StudioRoleGate testId="publish-gate">
       <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
         <div style={{
           display: "grid", gap: 16, alignItems: "start",
@@ -90,6 +94,7 @@ export default function T11PublishPage() {
 
         <PublishedList onUnpublished={() => setPendingReload(n => n + 1)} />
       </div>
+      </StudioRoleGate>
     </div>
   );
 }

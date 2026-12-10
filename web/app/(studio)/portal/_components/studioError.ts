@@ -77,7 +77,21 @@ export function detailOf(body: unknown): string {
 /** One lower-case word or snake_case code with no space: an API code, never text for the tenant. */
 const MACHINE_CODE = /^[a-z][a-z0-9]*(_[a-z0-9]+)*$/;
 
+/** AA-1240: the CIS code of a write the person's Content studio role may not make (403, api/middleware/tenant_role.py). */
+export const STUDIO_ROLE_FORBIDDEN = "studio_role_forbidden";
+
+/** True when an error is CIS's studio_role_forbidden refusal, whatever carried the code (the StudioError's or ApiError's
+ *  detail or code, or a bare Error whose message is the code). */
+export function isStudioRoleForbidden(e: unknown): boolean {
+  if (e instanceof ApiError) return e.code === STUDIO_ROLE_FORBIDDEN || e.detail.trim() === STUDIO_ROLE_FORBIDDEN;
+  if (e instanceof StudioError) return e.detail.trim() === STUDIO_ROLE_FORBIDDEN;
+  if (e instanceof Error) return e.message.trim() === STUDIO_ROLE_FORBIDDEN;
+  return typeof e === "string" && e.trim() === STUDIO_ROLE_FORBIDDEN;
+}
+
 export function plainError(e: unknown, fallback: string, lang: UiLang): string {
+  // AA-1240: a role refusal has its own sentence in the UI language (never the code, never the fallback's "try again").
+  if (isStudioRoleForbidden(e)) return translator(ERROR_MESSAGES, lang)("studioRoleForbidden");
   let msg: string;
   if (e instanceof StudioError) {
     msg = e.detail || (translator(ERROR_MESSAGES, lang) as (k: string, ...a: unknown[]) => string)(e.code, e.status);
@@ -88,7 +102,7 @@ export function plainError(e: unknown, fallback: string, lang: UiLang): string {
   } else {
     msg = e instanceof Error ? e.message : typeof e === "string" ? e : "";
   }
-  // AA-1221 (S300 audit B3-4): a bare machine code ("internal", "studio_role_forbidden") is not a sentence: fallback.
+  // AA-1221 (S300 audit B3-4): a bare machine code ("internal") is not a sentence: fallback.
   if (MACHINE_CODE.test(msg.trim())) msg = "";
   return (msg || fallback).replace(/^(tour_discontinued|tour_paused):\s*/, "");
 }

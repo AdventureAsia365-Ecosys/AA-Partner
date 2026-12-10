@@ -10,6 +10,10 @@
 // AA-815: FacebookConnect.tsx sits next to this one (same shape: status hook, connect form,
 // status card) and both cards carry a Disconnect action (DisconnectConnection.tsx).
 //
+// AA-1240: a channel connection is an account write (CIS: the owner only). The connect form sits in its own owner-only
+// StudioRoleGate (fields disabled, the button a kit WriteOnly); the status card's Test connection and Disconnect are
+// WriteOnly under the Integrations page's gate.
+//
 // API: /api/tenant/v1/integrations/wordpress (GET status, POST save, DELETE disconnect) +
 //      /api/tenant/v1/integrations/wordpress/test (POST) — proxied through the generic
 //      /api/tenant/[...path] route (Bearer cis_tenant_token attached server-side), same
@@ -19,7 +23,9 @@ import { useState, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, XCircle, Loader2 } from "lucide-react";
 import { DisconnectConnection } from "./DisconnectConnection";
-import { Button, K, Section, sans, useFormat, useT } from "@/app/_kit";
+import { Button, K, Section, WriteOnly, sans, useFormat, useLang, useT } from "@/app/_kit";
+import { StudioRoleGate } from "./StudioRoleGate";
+import { plainError } from "./studioError";
 import { CONNECT_MESSAGES } from "./connect.messages";
 
 export interface WordPressStatus {
@@ -59,6 +65,7 @@ export const labelStyle: React.CSSProperties = {
  * "Test & Connect" always confirms it works before declaring success. */
 export function WordPressConnectForm({ onConnected }: { onConnected?: () => void }) {
   const t = useT(CONNECT_MESSAGES);
+  const lang = useLang();
   const [siteUrl, setSiteUrl] = useState("");
   const [username, setUsername] = useState("");
   const [appPassword, setAppPassword] = useState("");
@@ -86,7 +93,7 @@ export function WordPressConnectForm({ onConnected }: { onConnected?: () => void
       });
       if (!saveRes.ok) {
         const body = await saveRes.json().catch(() => ({}));
-        setError(body.detail || t("saveFailed"));
+        setError(plainError(typeof body.detail === "string" ? body.detail : "", t("saveFailed"), lang)); // AA-1240: no bare code
         return;
       }
 
@@ -98,7 +105,7 @@ export function WordPressConnectForm({ onConnected }: { onConnected?: () => void
         setAppPassword("");
         onConnected?.();
       } else {
-        setError(testBody.last_verify_error || testBody.detail || t("testFailed"));
+        setError(testBody.last_verify_error || plainError(typeof testBody.detail === "string" ? testBody.detail : "", t("testFailed"), lang));
       }
     } catch {
       setError(t("network"));
@@ -109,6 +116,7 @@ export function WordPressConnectForm({ onConnected }: { onConnected?: () => void
   }
 
   return (
+    <StudioRoleGate scope="account" fields="disabled" testId="wp-connect-gate">
     <Section title={t("wpConnectTitle")}>
       <p style={{ fontSize: 13, color: K.muted, marginTop: 0, marginBottom: 18, lineHeight: 1.5 }}>
         {t("wpIntro1")} <strong>{t("wpAppPassword")}</strong> {t("wpIntro2")}
@@ -150,13 +158,16 @@ export function WordPressConnectForm({ onConnected }: { onConnected?: () => void
         </div>
       )}
 
-      <Button variant="primary" onClick={handleConnect} disabled={busy}>
-        {busy ? (
-          <><Loader2 size={13} style={{ animation: "spin 1s linear infinite" }} />
-            {step === "saving" ? t("saving") : t("testingConnection")}</>
-        ) : t("testConnect")}
-      </Button>
+      <WriteOnly>
+        <Button variant="primary" onClick={handleConnect} disabled={busy}>
+          {busy ? (
+            <><Loader2 size={13} style={{ animation: "spin 1s linear infinite" }} />
+              {step === "saving" ? t("saving") : t("testingConnection")}</>
+          ) : t("testConnect")}
+        </Button>
+      </WriteOnly>
     </Section>
+    </StudioRoleGate>
   );
 }
 
@@ -185,9 +196,11 @@ export function WordPressStatusCard({ status, onRetest, onDisconnected }: {
 
   return (
     <Section title={t("wpConnectionTitle")} actions={
-      <Button size="sm" variant="secondary" onClick={retest} disabled={testing}>
-        {testing ? t("testing") : t("testConnection")}
-      </Button>
+      <WriteOnly>
+        <Button size="sm" variant="secondary" onClick={retest} disabled={testing}>
+          {testing ? t("testing") : t("testConnection")}
+        </Button>
+      </WriteOnly>
     }>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
         {verified ? <CheckCircle2 size={16} color={K.success} /> : <XCircle size={16} color={K.amber} />}

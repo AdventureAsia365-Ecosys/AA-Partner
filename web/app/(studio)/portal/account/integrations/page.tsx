@@ -9,10 +9,14 @@
 // AA-761: each channel's health next to its title (the last test's result) — the "Test connection" lives here now,
 // Publish only shows a summary that links back. AA-1036 R3 slice 3: the API key card went with the tenant API keys.
 // AA-1011 part 3: the Calendar card (the member's own Google / Microsoft 365 calendar, one-way push from the CRM).
+// AA-1240: the two channel sections sit in one owner-only StudioRoleGate (CIS: channel connections are the owner's):
+// an editor or viewer reads their state under one lock note, with no Test, Change or Disconnect. The Calendar card stays
+// outside it: it is the person's own calendar, decided by their CRM role (it shows no Connect without one).
 import { useState } from "react";
-import { Badge, LinkButton, PageHeader, type Tone, K, useLang, useT } from "@/app/_kit";
+import { Badge, LinkButton, PageHeader, SPACE, type Tone, K, WriteOnly, useLang, useT } from "@/app/_kit";
 import { connectionHealth, healthLabel, type ConnectionHealth } from "@/lib/studio/account";
 import { SectionSkeleton } from "../../_components/SectionSkeleton";
+import { StudioRoleGate } from "../../_components/StudioRoleGate";
 import { INTEGRATIONS_MESSAGES } from "./integrations.messages";
 import { useWordPressStatus, WordPressConnectForm, WordPressStatusCard } from "../../_components/WordPressConnect";
 import { useFacebookStatus, FacebookConnectForm, FacebookStatusCard } from "../../_components/FacebookConnect";
@@ -60,13 +64,17 @@ export default function T11PublishConnectionPage() {
       <PageHeader title={t("title")} description={t("sub")} />
 
       <div style={{ display: "flex", flexDirection: "column", gap: 28 }}>
+        <StudioRoleGate scope="account" testId="integrations-gate">
+        <div style={{ display: "flex", flexDirection: "column", gap: SPACE.xl }}>
         <section style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           <SectionTitle title={t("wordpress")} health={wpPending ? null : connectionHealth(wp.status)} testId="wp-health" />
           {wpPending && <SectionSkeleton label={t("loadingWp")} />}
           {!wpPending && wpConnected && wp.status && !changingWp && (
             <>
               <WordPressStatusCard status={wp.status} onRetest={wp.refresh} onDisconnected={wp.refresh} />
-              <LinkButton tone="muted" size="sm" onClick={() => setChangingWp(true)} style={changeLinkStyle}>{t("changeCredentials")}</LinkButton>
+              <WriteOnly>
+                <LinkButton tone="muted" size="sm" onClick={() => setChangingWp(true)} style={changeLinkStyle}>{t("changeCredentials")}</LinkButton>
+              </WriteOnly>
             </>
           )}
           {!wpPending && (!wpConnected || changingWp) && (
@@ -80,13 +88,17 @@ export default function T11PublishConnectionPage() {
           {!fbPending && fbConnected && fb.status && !changingFb && (
             <>
               <FacebookStatusCard status={fb.status} onRetest={fb.refresh} onDisconnected={fb.refresh} />
-              <LinkButton tone="muted" size="sm" onClick={() => setChangingFb(true)} style={changeLinkStyle}>{t("changePage")}</LinkButton>
+              <WriteOnly>
+                <LinkButton tone="muted" size="sm" onClick={() => setChangingFb(true)} style={changeLinkStyle}>{t("changePage")}</LinkButton>
+              </WriteOnly>
             </>
           )}
           {!fbPending && (!fbConnected || changingFb) && (
             <FacebookConnectForm onConnected={() => { setChangingFb(false); fb.refresh(); }} />
           )}
         </section>
+        </div>
+        </StudioRoleGate>
 
         <section style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           <SectionTitle title={t("calendar")} health={null} testId="calendar-health" />
