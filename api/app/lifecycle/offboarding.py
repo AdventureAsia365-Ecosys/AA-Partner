@@ -37,6 +37,20 @@ with :func:`cancel`. Meanwhile the owner's own :func:`request` answers 409 ``dat
 The crm-011 trigger (CRM18) holds the same rules in the database: AA can never accept, confirm or run a request.
 :func:`data_request` is the L1 console's view of a request (ids, kind, a coarse status; no counts, no receipt).
 
+**Accounting records** (AA-1398, Accounting Law 88/2015 Art. 41(5), Decree 174/2016 Art. 12-15: the agency keeps its
+accounting vouchers for years from the end of the fiscal year; the erase deletes AA's copy): while the agency has one
+(``crm.accounting_delete_blockers('tenant')``: a numbered invoice, a payment, an executed refund, a cancellation charge,
+a commission, a supplier bill), the export cannot be waived (409 ``accounting_export_required``, request and accept) and
+the erase waits until the owner downloaded an export that holds every record (409 ``accounting_export_not_downloaded``,
+or ``accounting_export_stale`` when ``crm.accounting_digest()`` differs from the ``export_accounting_digest`` the export
+job took before it read the tables: the agency works on during the cool-off and may issue an invoice after the export
+was built; the confirmation and the erase job both check; a digest, not a timestamp, so a write of a transaction older
+than the export is seen too). The period is the CRM setting ``crm.retention.accounting_years``
+(:func:`accounting_years`, never a literal). The receipt records it under ``accounting`` (the record kinds, the export's
+SHA-256, build and download times, ``notice`` = ``keep_accounting_export`` and ``years``) and the web shows the owner,
+in writing, how long the export is theirs to keep (``accounting_records`` and ``accounting_retention_years`` in ``GET
+/lifecycle/offboarding``).
+
 The audit is not erased: it has no personal data, the hourly export keeps running for an offboarded agency until its
 partitions drop (crm-007 offboarding path), and the Object Lock archive keeps it 7 years.
 """
@@ -62,6 +76,7 @@ from app.jobs.queue import Job
 from app.jobs.worker import Handler, PermanentError
 from app.lifecycle import erase
 from app.lifecycle.rules import BACKUP_PURGE_DAYS, EXPORT_FILE_DAYS
+from app.lifecycle.window import accounting_years
 from app.platform_settings import flag
 from app.portability import builder as portability
 from app.portability import exports as portability_exports
@@ -101,7 +116,7 @@ CANCEL_SQL = "UPDATE crm.erasure_request SET status = 'cancelled' WHERE request_
 EXPORT_DONE_SQL = """
 UPDATE crm.erasure_request
    SET status = 'export_ready', export_object_key = $2, export_sha256 = $3, failure_class = NULL,
-       export_expires_at = now() + make_interval(days => $4)
+       export_expires_at = now() + make_interval(days => $4), export_built_at = now(), export_accounting_digest = $5
  WHERE request_id = $1 AND status = 'requested'
 """
 FAILURE_SQL = "UPDATE crm.erasure_request SET failure_class = $2 WHERE request_id = $1"
@@ -126,6 +141,12 @@ FAILED_SQL = "UPDATE crm.erasure_request SET status = 'failed', failure_class = 
 RETRY_SQL = "UPDATE crm.erasure_request SET status = 'erasing', failure_class = NULL WHERE request_id = $1"
 # Scope tenant = ANY active hold of the agency (agency, trip or client): the erase reaches every subject.
 HOLD_SQL = "SELECT crm.legal_hold_blocks('tenant', NULL)"
+# AA-1398 (crm-100): the agency's accounting records (codes: has_money, has_commission, has_supplier_bill).
+ACCOUNTING_SQL = "SELECT crm.accounting_delete_blockers('tenant', $1)"
+# AA-1398 (crm-100): the agency's accounting records as one digest; the export job takes it before it reads the
+# tables, the confirmation and the erase compare (a different digest: the export no longer holds every record).
+ACCOUNTING_DIGEST_SQL = "SELECT crm.accounting_digest()"
+ACCOUNTING_NOTICE = "keep_accounting_export"  # worded by the web (EN / VI) with the years the receipt records
 
 
 def export_key(tenant_id: uuid.UUID, request_id: uuid.UUID) -> str:
@@ -194,6 +215,61 @@ async def latest(ctx: TenantContext) -> dict[str, Any] | None:
     return view(await ctx.conn.fetchrow(LATEST_SQL))
 
 
+async def accounting_records(ctx: TenantContext | LifecycleContext) -> list[str]:
+    """AA-1398: the kinds of accounting record the agency holds (empty = none): the export is then required, downloaded
+    before the erase, and the owner is told how long to keep it (:func:`accounting_years`)."""
+    return list(await ctx.conn.fetchval(ACCOUNTING_SQL, ctx.tenant_id) or [])
+
+
+async def accounting_export_refusal(ctx: TenantContext | LifecycleContext, row: Any) -> tuple[str, list[str]] | None:
+    """AA-1398: why the erase may not delete the agency's accounting records yet, or None. The owner must hold every
+    record: an export downloaded (a waived one included: records may have been written after the request), and built
+    against the records as they are now (``export_accounting_digest``; NULL = built before crm-100: stale)."""
+    codes = await accounting_records(ctx)
+    if not codes:
+        return None
+    if _get(row, "export_downloaded_at") is None:
+        return "accounting_export_not_downloaded", codes
+    if not await export_is_current(ctx, _get(row, "export_accounting_digest")):
+        return "accounting_export_stale", codes
+    return None
+
+
+async def export_is_current(ctx: TenantContext | LifecycleContext, digest: str | None) -> bool:
+    """AA-1398: the export taken against ``digest`` still holds every accounting record (no record written, changed or
+    deleted since). None (built before crm-100, or never built) is not current."""
+    return digest is not None and digest == await ctx.conn.fetchval(ACCOUNTING_DIGEST_SQL)
+
+
+REFUSAL_TEXT = {
+    "accounting_export_not_downloaded": "download the export first: it holds your accounting records",
+    "accounting_export_stale": "accounting records changed after the export was built: cancel and ask for a new export",
+}
+
+
+async def _accounting_export_downloaded(ctx: TenantContext, row: Any, request_id: uuid.UUID) -> None:
+    refusal = await accounting_export_refusal(ctx, row)
+    if refusal is not None:
+        code, codes = refusal
+        ctx.audit("offboarding_erase", "denied", "erasure_request", str(request_id), reason=code)
+        raise Conflict(code, REFUSAL_TEXT[code], accounting_records=codes,
+                       accounting_retention_years=accounting_years())  # fmt: skip
+
+
+async def _no_waiver_with_accounting(ctx: TenantContext, action: str, waived: bool) -> None:
+    if not waived:
+        return
+    codes = await accounting_records(ctx)
+    if codes:
+        ctx.audit(action, "denied", "tenant", str(ctx.tenant_id), reason="accounting_export_required")
+        raise Conflict(
+            "accounting_export_required",
+            "the agency has accounting records: take the export and keep it",
+            accounting_records=codes,
+            accounting_retention_years=accounting_years(),
+        )
+
+
 async def request(ctx: TenantContext, *, export_waived: bool) -> dict[str, Any]:
     _owner(ctx, "offboarding_request")
     open_row = await ctx.conn.fetchrow(OPEN_SQL)
@@ -204,6 +280,7 @@ async def request(ctx: TenantContext, *, export_waived: bool) -> dict[str, Any]:
     if await ctx.conn.fetchval(HOLD_SQL):
         ctx.audit("offboarding_request", "denied", "tenant", str(ctx.tenant_id), reason="legal_hold")
         raise Conflict("legal_hold", "an active legal hold in the agency suspends offboarding")
+    await _no_waiver_with_accounting(ctx, "offboarding_request", export_waived)
     counts = await erase.erase(ctx, "tenant", ctx.tenant_id, dry_run=True)
     row = await ctx.conn.fetchrow(INSERT_SQL, ctx.tenant_id, json.dumps(counts), export_waived)
     if not export_waived:
@@ -285,6 +362,7 @@ async def confirm_erase(
         raise Conflict("erase_scheduled", "the deletion is already confirmed and waits for its cool-off")
     if row["status"] == "requested" and not row["export_waived"]:
         raise Conflict("export_not_ready", "wait for the export, or waive it")
+    await _accounting_export_downloaded(ctx, row, request_id)
     if await ctx.conn.fetchval(HOLD_SQL):
         ctx.audit("offboarding_erase", "denied", "tenant", str(ctx.tenant_id), reason="legal_hold")
         raise Conflict("legal_hold", "an active legal hold in the agency suspends offboarding")
@@ -410,6 +488,7 @@ async def accept(ctx: TenantContext, request_id: uuid.UUID, *, export_waived: bo
         if await ctx.conn.fetchval(HOLD_SQL):
             ctx.audit("offboarding_accept", "denied", "tenant", str(ctx.tenant_id), reason="legal_hold")
             raise Conflict("legal_hold", "an active legal hold in the agency suspends offboarding")
+        await _no_waiver_with_accounting(ctx, "offboarding_accept", waived)
         counts = await erase.erase(ctx, "tenant", ctx.tenant_id, dry_run=True)
     await ctx.conn.execute(ACCEPT_SQL, request_id, waived, json.dumps(counts))
     if not waived:
@@ -462,11 +541,16 @@ async def _export(
             await ctx.conn.execute(FAILURE_SQL, request_id, "export_not_configured")
             return {"request_id": str(request_id), "status": "export_not_configured"}
         vault = Vault(keys, ctx)
+        # AA-1398: the digest first, then the tables: a record committed in between is in the export but not in the
+        # digest (a false "stale", the safe side); one committed after the table read changes the digest.
+        digest = await ctx.conn.fetchval(ACCOUNTING_DIGEST_SQL)
         content = await build_export(ctx, vault)
         sealed = await vault.encrypt("erasure_request", "export", request_id, content, purpose="export")
         key = export_key(tenant_id, request_id)
         await store.put(key, sealed)
-        await ctx.conn.execute(EXPORT_DONE_SQL, request_id, key, hashlib.sha256(sealed).hexdigest(), EXPORT_FILE_DAYS)
+        await ctx.conn.execute(
+            EXPORT_DONE_SQL, request_id, key, hashlib.sha256(sealed).hexdigest(), EXPORT_FILE_DAYS, digest
+        )
         ctx.audit("export_create", "allowed", "erasure_request", str(request_id), reason="offboarding")
     log.info("offboarding_export tenant_id=%s request_id=%s bytes=%d", tenant_id, request_id, len(sealed))
     return {"request_id": str(request_id), "status": "export_ready"}
@@ -488,6 +572,12 @@ async def _erase(
                 return {"request_id": str(request_id), "status": "skipped"}
             if row["status"] == "failed":
                 await ctx.conn.execute(RETRY_SQL, request_id)
+            # AA-1398: the accounting records the erase deletes must be in the agency's hands (a downloaded export
+            # built after the last of them: the agency may have issued an invoice during the cool-off).
+            refusal = await accounting_export_refusal(ctx, row)
+            if refusal is not None:
+                raise Conflict(refusal[0], REFUSAL_TEXT[refusal[0]])
+            accounting = await accounting_records(ctx)
             # AA-967: the agency's portability exports are cancelled with the rows (their objects hold the data; the
             # rows stay). Every bucket object (exports, documents, the offboarding export) is only collected here and
             # deleted last, after the erase, the verify and the receipt: a refusal on the way deletes no file.
@@ -513,6 +603,17 @@ async def _erase(
                 "backup_purge_by": backup_purge_by.isoformat(),
                 "kept": ["audit_event", "erasure_request", "lifecycle_run", "legal_hold", "export_job", "data_request"],
                 "copies_outside_aa": list(COPIES_OUTSIDE),
+                # AA-1398: the accounting records AA deleted, and the export the owner downloaded and keeps (years).
+                "accounting": None
+                if not accounting
+                else {
+                    "records": accounting,
+                    "export_sha256": row["export_sha256"],
+                    "export_built_at": row["export_built_at"].isoformat(),
+                    "export_downloaded_at": row["export_downloaded_at"].isoformat(),
+                    "notice": ACCOUNTING_NOTICE,
+                    "years": accounting_years(),
+                },
                 # AA-967: what the erase job checked before it reported done.
                 "exports_withdrawn": withdrawn,
                 "verify": {

@@ -139,6 +139,12 @@ CLIENT_WHERE: dict[str, tuple[str, str]] = {
         " WHERE l.traveler_id = $1)",
         "traveler",
     ),
+    # AA-1398 (crm-101): the client's own documents (an accounting voucher among them stays after the erase, still
+    # theirs to see now) and the trip-level documents the erase removes from a kept closed trip with them.
+    "document": (
+        "traveler_id = $1 OR document_id IN (SELECT unnest(crm.client_erase_document_ids($1)))",
+        "traveler",
+    ),
     "signature_request": ("traveler_id = $1 OR signer_traveler_id = $1", "traveler"),
     "signature_event": ("traveler_id = $1 OR signer_traveler_id = $1", "traveler"),
     "meeting_slot": (

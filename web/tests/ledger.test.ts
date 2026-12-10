@@ -47,7 +47,7 @@ describe("ledger helpers", () => {
   });
 
   it("words every refusal code in both languages", () => {
-    for (const code of ["line_incomplete", "duplicate_confirmation_no", "aa_line_read_only", "fx_rate_missing", "supplier_in_use"]) {
+    for (const code of ["line_incomplete", "duplicate_confirmation_no", "aa_line_read_only", "fx_rate_missing", "supplier_in_use", "has_supplier_bill", "has_commission"]) {
       const key = errorKey(code) as keyof typeof MESSAGES.en;
       expect(MESSAGES.en[key]).toBeTruthy();
       expect(MESSAGES.vi[key]).toBeTruthy();

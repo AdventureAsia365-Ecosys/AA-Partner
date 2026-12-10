@@ -120,6 +120,7 @@ def _conn(invoice: dict[str, Any] | None = None, lines: list[dict[str, Any]] | N
     conn.on("AT TIME ZONE", TODAY)
     if invoice is not None:
         conn.on("FROM crm.invoice WHERE invoice_id = $1", invoice)
+        conn.on("SELECT bill_to_name_enc FROM crm.invoice", invoice.get("bill_to_name_enc"))
     conn.on("FROM crm.invoice_line WHERE invoice_id", lines if lines is not None else [_line(1)])
     return conn
 
@@ -491,6 +492,31 @@ async def test_document_and_bill_to() -> None:
     assert await inv.bill_to(tenant_ctx(blank), FakeVault(), TRIP) is None  # type: ignore[arg-type]
     draft = await inv.document(tenant_ctx(_conn(_invoice())), FakeVault(), INVOICE)  # type: ignore[arg-type]
     assert draft["filename"] == "draft-invoice.html" and "DRAFT" in draft["html"]
+
+
+@pytest.mark.asyncio
+async def test_the_bill_to_is_sealed_at_issue_and_read_before_the_lead() -> None:
+    """AA-1398 (crm-101): the invoice keeps the name it was issued to: sealed at issue (with a vault), and by the client
+    erase for an invoice issued before; the document reads the seal first, so it still names the buyer after the lead
+    is erased."""
+    lead = {"traveler_id": LEAD, "display_name_enc": enc("traveler", "display_name_enc", "Grace Lee")}
+    conn = _conn(_invoice()).on("FROM crm.payment_schedule s", _schedule()).on("crm.invoice_sequence", 3)
+    conn.on("tt.role = 'lead'", lead).on("AND bill_to_name_enc IS NULL AND", [{"invoice_id": INVOICE}])
+    vault = FakeVault()
+    await inv.issue(tenant_ctx(conn), INVOICE, vault=vault)  # type: ignore[arg-type]
+    [(invoice_id, sealed)] = conn.sql("SET bill_to_name_enc = $2")
+    assert invoice_id == INVOICE and sealed == b"enc:invoice.bill_to_name_enc:Grace Lee"
+    # No lead any more (erased) and nothing to seal: nothing written.
+    gone = ScriptedConn().on("AND bill_to_name_enc IS NULL AND", [{"invoice_id": INVOICE}])
+    assert await inv.seal_bill_to(tenant_ctx(gone), vault, TRIP) == 0  # type: ignore[arg-type]
+    assert not gone.sql("SET bill_to_name_enc")
+    assert await inv.seal_bill_to(tenant_ctx(ScriptedConn()), vault, TRIP) == 0  # type: ignore[arg-type]
+    # The document of an invoice whose lead was erased: the sealed name, never an empty bill-to.
+    kept = _conn(_invoice(status="paid", number="INV-000002", issue_date=TODAY, due_on=TODAY, issued_at=NOW,
+                          paid_at=NOW, bill_to_name_enc=enc("invoice", "bill_to_name_enc", "Grace Lee")))  # fmt: skip
+    out = await inv.document(tenant_ctx(kept), FakeVault(), INVOICE)  # type: ignore[arg-type]
+    assert "Grace Lee" in out["html"]
+    assert not kept.sql("tt.role = 'lead'")
 
 
 def _view(**over: Any) -> dict[str, Any]:

@@ -39,6 +39,7 @@ import asyncpg
 from app import cancellation, stages
 from app.errors import Conflict, Invalid, NotFound
 from app.invoices import included, render
+from app.invoices.bill_to import bill_to, invoice_bill_to, seal_bill_to  # noqa: F401 (the module's API)
 from app.ledger import agency_extras, fx
 from app.payments import claims, reminders
 from app.tenancy import AnyContext, TenantContext
@@ -793,7 +794,10 @@ def _actor(ctx: AnyContext) -> str:
     return actor if isinstance(actor, str) else f"member:{ctx.member_id}"
 
 
-async def issue(ctx: TenantContext, invoice_id: uuid.UUID) -> dict[str, Any]:
+async def issue(ctx: TenantContext, invoice_id: uuid.UUID, *, vault: Vault | None = None) -> dict[str, Any]:
+    """Issue a draft: the next number, due date, sealed. With ``vault`` (AA-1398, crm-101) the bill-to name is sealed on
+    the invoice as issued (the lead's display name now); without one the client erase seals it before it removes the
+    lead (:func:`seal_bill_to`)."""
     row = await _row(ctx, invoice_id, lock=True)
     if row["status"] != "draft":
         raise Conflict("invoice_not_draft", "this invoice is issued or void already")
@@ -815,6 +819,8 @@ async def issue(ctx: TenantContext, invoice_id: uuid.UUID) -> dict[str, Any]:
     except asyncpg.PostgresError as exc:
         raise _translate(exc) from None
     await ctx.conn.execute(COMMITMENT_SQL, row["trip_id"], "open", source_ref(invoice_id))
+    if vault is not None:
+        await seal_bill_to(ctx, vault, row["trip_id"], invoice_id)
     ctx.audit("invoice_issue", "allowed", "invoice", str(invoice_id), reason=row["kind"])
     await stages.touch(ctx, row["trip_id"])
     return await full(ctx, invoice_id)
@@ -845,22 +851,6 @@ async def void(ctx: TenantContext, invoice_id: uuid.UUID, reason: Any) -> dict[s
 # ── the document ──────────────────────────────────────────────────────────────────────────────────
 
 AGENCY_NAME_SQL = "SELECT display_name FROM crm.tenant"
-LEAD_NAME_SQL = """
-SELECT t.traveler_id, t.display_name_enc
-  FROM crm.trip_traveler tt JOIN crm.traveler t ON t.traveler_id = tt.traveler_id
- WHERE tt.trip_id = $1 AND tt.role = 'lead' AND tt.deleted_at IS NULL AND t.deleted_at IS NULL
- LIMIT 1
-"""
-
-
-async def bill_to(ctx: TenantContext, vault: Vault, trip_id: uuid.UUID) -> str | None:
-    """The trip lead's display name (what every agency view shows), read now: an invoice copies no name."""
-    lead = await ctx.conn.fetchrow(LEAD_NAME_SQL, trip_id)
-    if lead is None or lead["display_name_enc"] is None:
-        return None
-    name = await vault.decrypt("traveler", "display_name_enc", lead["traveler_id"], lead["display_name_enc"],
-                               tenant_id=ctx.tenant_id)  # fmt: skip
-    return name.strip() or None
 
 
 async def document(ctx: TenantContext, vault: Vault, invoice_id: uuid.UUID) -> dict[str, Any]:
@@ -878,7 +868,7 @@ async def document(ctx: TenantContext, vault: Vault, invoice_id: uuid.UUID) -> d
     html = render.render(
         invoice,
         agency_name=agency,
-        bill_to=await bill_to(ctx, vault, uuid.UUID(invoice["trip_id"])),
+        bill_to=await invoice_bill_to(ctx, vault, invoice_id, uuid.UUID(invoice["trip_id"])),
         pay_instructions=pay_by,
         payments=invoice["payments"],
         balance=invoice["balance_amount"] if invoice["payments"] else None,

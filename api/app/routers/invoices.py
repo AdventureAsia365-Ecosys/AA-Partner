@@ -169,8 +169,9 @@ async def post_invoice_issue(
     request: Request, caller: CallerDep, tenant_id: TenantDep, invoice_id: uuid.UUID
 ) -> dict[str, Any]:
     pool = await request_pool(request)
+    keys = request.app.state.keys  # AA-1398: the bill-to is sealed at issue when the vault is configured
     async with tenant_tx(pool, caller, tenant_id, action=Action.PAYMENT_MARK_RECEIVED) as ctx:
-        return await service.issue(ctx, invoice_id)
+        return await service.issue(ctx, invoice_id, vault=Vault(keys, ctx) if keys is not None else None)
 
 
 @router.post("/invoices/{invoice_id}/void")

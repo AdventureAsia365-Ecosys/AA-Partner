@@ -50,6 +50,14 @@ Migrate exempt: a row exists only while it is due or running):
 
    A tenant the CRM holds no agency for gets the same three reports over its studio invitations only.
 
+   **Accounting records** (AA-1398): decision D2 erases the agency after its exit window whether or not the owner took
+   the export, so this erase deletes AA's copy of the agency's accounting records (the agency is the accounting entity
+   and keeps its own; the plan-ended page told the owner in writing to download the export and how long to keep it,
+   ``crm.retention.accounting_years``). The dry run and the apply say which case it is, in a second audit event
+   ``tenant_erasure_accounting`` (:func:`accounting_state`: ``accounting_records_exported``, ``…_export_stale`` or
+   ``…_not_exported``); the plan's table entries already name every accounting table and its row count
+   (``crm.invoice``, ``crm.payment``, ``crm.supplier_bill``, …), so the approved plan shows what goes.
+
 CIS's answer is recorded on the report (``accepted``, or ``refused:<code>``: settled, not posted again); a 401 / 429 /
 5xx or a network error leaves it for the next run. Payloads and results are counts only; reports carry ids, codes,
 hashes and counts only.
@@ -78,7 +86,13 @@ from app.jobs.kinds import TENANT_ERASE
 from app.jobs.queue import Job
 from app.lifecycle import erase, saga_store
 from app.lifecycle import saga_rules as rules
-from app.lifecycle.offboarding import CANARY, HOLD_SQL, _canary_unreadable
+from app.lifecycle.offboarding import (
+    CANARY,
+    HOLD_SQL,
+    _canary_unreadable,
+    accounting_records,
+    export_is_current,
+)
 from app.platform_settings import flag
 from app.portability import exports as portability_exports
 from app.tenancy import LifecycleContext, lifecycle_tx
@@ -104,6 +118,13 @@ SETTLED = frozenset({200, 201})
 RETRY_LATER = frozenset({401, 408, 425, 429})
 AGENCY_SQL = "SELECT status, is_pilot, is_synthetic, display_name FROM crm.tenant WHERE tenant_id = $1"
 LIVE_KEYS_SQL = "SELECT count(*) FROM crm.tenant_key WHERE destroyed_at IS NULL"
+# AA-1398: the newest offboarding export the owner downloaded (its accounting digest), for the accounting audit of the
+# erase.
+DOWNLOADED_EXPORT_SQL = """
+SELECT export_accounting_digest FROM crm.erasure_request
+ WHERE scope = 'tenant' AND export_downloaded_at IS NOT NULL
+ ORDER BY export_built_at DESC NULLS LAST LIMIT 1
+"""
 OPEN_REQUESTS_SQL = """
 SELECT request_id, export_object_key FROM crm.erasure_request
  WHERE scope = 'tenant' AND status IN ('requested', 'export_ready', 'failed')
@@ -134,6 +155,20 @@ class _AlreadyMade(RuntimeError):
 async def _agency(ctx: LifecycleContext) -> dict[str, Any]:
     row = await ctx.conn.fetchrow(AGENCY_SQL, ctx.tenant_id)
     return dict(row)
+
+
+async def accounting_state(ctx: LifecycleContext | None, agency: dict[str, Any] | None) -> str | None:
+    """AA-1398: whether the erase takes accounting records the owner holds (None: no agency, already offboarded, or no
+    accounting record). ``accounting_records_exported``: a downloaded export built after the last record;
+    ``accounting_records_export_stale``: one built before a record; ``accounting_records_not_exported``: none."""
+    if ctx is None or agency is None or agency["status"] == "offboarded" or not await accounting_records(ctx):
+        return None
+    downloaded = await ctx.conn.fetchrow(DOWNLOADED_EXPORT_SQL)
+    if downloaded is None:
+        return "accounting_records_not_exported"
+    if not await export_is_current(ctx, downloaded["export_accounting_digest"]):
+        return "accounting_records_export_stale"
+    return "accounting_records_exported"
 
 
 async def plan(
@@ -348,6 +383,7 @@ class TenantErase:
             req, mode, environment=self._environment, agency=agency, apply_enabled=flag(self._apply_enabled),
             now=self._now(),
         )  # fmt: skip
+        accounting = None if code is not None or mode == "verify" else await accounting_state(ctx, agency)
         if code is not None:
             out = body("refused", error_code=code)
         elif mode == "verify":
@@ -369,6 +405,9 @@ class TenantErase:
                 reason=out["error_code"] or out["status"],
                 object_ids=(f"cis_erasure:{req.request_id}",),
             )
+            if accounting is not None and out["status"] == "ok":  # AA-1398: the accounting records this erase takes
+                ctx.audit("tenant_erasure_accounting", "allowed", "tenant", str(ctx.tenant_id), reason=accounting,
+                          object_ids=(f"cis_erasure:{req.request_id}",))  # fmt: skip
         # Last, still before the commit (as offboarding._erase): the bucket objects of the apply. A bucket error is not
         # a refusal (not a ServiceError): rows, keys and report roll back and the next run redoes the apply.
         try:

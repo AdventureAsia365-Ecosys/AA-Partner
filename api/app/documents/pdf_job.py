@@ -183,7 +183,7 @@ async def build(ctx: AnyContext, vault: Vault, trip_id: uuid.UUID, kind: str,
             if view["status"] in invoices.RECEIVABLE or view["status"] == "draft"
             else []
         )
-        bill = await invoices.bill_to(ctx, vault, trip_id)  # type: ignore[arg-type]
+        bill = await invoices.invoice_bill_to(ctx, vault, subject_id, trip_id)  # type: ignore[arg-type]
         note = await agency_extras.disclaimer(ctx.conn, ctx.tenant_id, locale)  # AA-1147: under the agency's services
         content = renders.invoice(view, locale, agency=agency, bill_to=bill, pay_instructions=pay_by, disclaimer=note)
         return content, f"invoice-{view.get('number') or 'draft'}.pdf"

@@ -10,7 +10,8 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Badge, Button, DataTable, Field, Input, K, useHydrated } from "@/app/_kit";
 import { bffSend } from "@/lib/bffClient";
 import { REVEAL_REASONS } from "@/lib/clients";
-import { plural, t, type Lang, type MessageKey } from "@/lib/i18n";
+import { fmt, plural, t, type Lang, type MessageKey } from "@/lib/i18n";
+import { accountingYears } from "@/lib/lifecycle";
 import { percentText } from "@/lib/pipeline";
 import { errorKey, seesMargin, type Supplier } from "@/lib/ledger";
 
@@ -91,7 +92,7 @@ export function SuppliersView({
     const res = await bffSend<unknown>(method, path, body);
     setBusy(false);
     if (!res.ok) {
-      setError(tr(errorKey(res.detail)));
+      setError(fmt(tr(errorKey(res.detail)), { years: accountingYears(res.body) })); // AA-1398: has_supplier_bill
       return false;
     }
     router.refresh();

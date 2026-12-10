@@ -62,28 +62,50 @@ describe("exports", () => {
 
 describe("client erasure", () => {
   it("counts what goes, names what stays and why, and maps refusals", () => {
-    const counts = { traveler: 1, consent: 2, document_object: 3, signature_event_kept: 2, referrer_unlinked: 1 };
-    expect(erasedCount(counts)).toBe(3);
-    const lines = erasureLines(
-      { traveler_id: ID, dry_run: true, counts, kept: { signature_event: 2 }, exceptions: ["signed_agreements_claim_period", "accounting_records"], exports_withdrawn: 1 },
-      "en",
-    );
+    const counts = { traveler: 1, consent: 2, document_object: 3, signature_event_kept: 2, referrer_unlinked: 1, kept_trips: 2, kept_trips_shared: 1, kept_vouchers: 4 };
+    expect(erasedCount(counts)).toBe(3); // the kept_* counts of what stays are not erased records
+    const kept_trips = [
+      { trip_id: ID, shared: false, codes: ["has_money"] },
+      { trip_id: ID, shared: true, codes: ["has_signature"] },
+    ];
+    const accounting = { codes: ["has_money"], trips: 1, vouchers_kept: 4, text_kept: ["invoice.memo"], years: 12 };
+    const exceptions = ["signed_agreements_claim_period", "closed_trip_kept", "accounting_records", "shared_trip_content", "future_code"];
+    const lines = erasureLines({ traveler_id: ID, dry_run: true, counts, kept: { signature_event: 2 }, kept_trips, accounting, exceptions, exports_withdrawn: 1 }, "en");
     expect(lines[0]).toContain("3 records");
     expect(lines.some((l) => l.includes("2 signed records"))).toBe(true);
-    expect(lines.some((l) => l.includes("Invoices and payments"))).toBe(true);
+    expect(lines.some((l) => l.includes("2 closed trips stay without the client"))).toBe(true);
+    expect(lines.some((l) => l.includes("Accounting records stay 12 years") && l.includes("numbered invoices"))).toBe(true);
+    expect(lines.some((l) => l.includes("1 kept trips have other travellers"))).toBe(true);
+    // AA-1398 review: a shared trip names every trip-level kind that stays (tickets and other documents, the title,
+    // tasks, day notes...), and the kept-trip line no longer claims everything about the client is erased.
+    const shared = lines.find((l) => l.includes("have other travellers")) ?? "";
+    for (const kind of ["trip title", "tasks", "messages", "tickets", "visa letters", "proposal text", "day notes", "forms"]) {
+      expect(shared, kind).toContain(kind);
+    }
+    expect(lines.some((l) => l.includes("on a trip they travelled alone"))).toBe(true);
+    expect(MESSAGES.en["data.era.exception.closed_trip_kept"]).not.toContain("What was written about the client on them is erased");
+    expect(MESSAGES.vi["data.era.exception.shared_trip_content"]).toContain("vé");
+    expect(lines.some((l) => l.includes("future_code"))).toBe(false);
     expect(lines.some((l) => l.includes("1 exports"))).toBe(true);
+    // A kept trip held by a signature only, no evidence of the client: the trip line, never "signed records".
+    const signedOnly = erasureLines(
+      { traveler_id: ID, dry_run: true, counts: { traveler: 1, kept_trips: 1 }, kept: {}, kept_trips: [kept_trips[1]], accounting: null, exceptions: ["closed_trip_kept", "shared_trip_content"], exports_withdrawn: 0 },
+      "vi",
+    );
+    expect(signedOnly.some((l) => l.includes("1 chuyến đã đóng"))).toBe(true);
+    expect(signedOnly.some((l) => l.includes("bản ghi đã ký"))).toBe(false);
     expect(erasureRefusal("traveler_on_trip")).toBe("data.era.refused.traveler_on_trip");
-    // CRM12 refuses while any of the client's trips is outside the trash: a cancelled trip still blocks, so the
-    // words name the actions that unblock it (Delete trip, Remove from trip), never "cancel" (S260 F2).
+    // AA-1398 (crm-101): CRM12 refuses only an open trip or a closed trip with nothing to keep: the words name the
+    // actions that unblock it (finish or cancel, Delete trip, Remove from trip), no longer "a cancelled trip counts".
     const onTrip = MESSAGES.en["data.era.refused.traveler_on_trip"];
     expect(onTrip).toContain(MESSAGES.en["trip.delete"]);
     expect(onTrip).toContain(MESSAGES.en["trip.removeTraveller"]);
-    expect(onTrip).toContain("trash");
-    expect(onTrip).not.toMatch(/cancel or delete/i);
+    expect(onTrip).toContain("open trip");
+    expect(onTrip).not.toMatch(/cancelled trip counts/i);
     const onTripVi = MESSAGES.vi["data.era.refused.traveler_on_trip"];
     expect(onTripVi).toContain(MESSAGES.vi["trip.delete"]);
     expect(onTripVi).toContain(MESSAGES.vi["trip.removeTraveller"]);
-    expect(onTripVi).toContain("thùng rác");
+    expect(onTripVi).not.toContain("chuyến đã huỷ vẫn tính");
     expect(erasureRefusal("data_request_closed")).toBe("data.era.refused.data_request_closed");
     expect(erasureRefusal("other")).toBeNull();
     expect(addDays("2026-10-01", 30)).toBe("2026-10-31");
@@ -104,6 +126,9 @@ describe("words", () => {
       ...["tenant", "traveler"].map((k) => `data.exp.scope.${k}`),
       "data.era.exception.signed_agreements_claim_period",
       "data.era.exception.accounting_records",
+      "data.era.exception.closed_trip_kept",
+      "data.era.exception.shared_trip_content",
+      "docs.accountingVoucher",
       "data.off.scheduled",
       "data.off.coolOff",
     ];

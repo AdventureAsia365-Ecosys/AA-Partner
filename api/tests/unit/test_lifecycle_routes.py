@@ -154,6 +154,10 @@ def test_erasure_dry_run_then_real(pools: LocalPools, monkeypatch: pytest.Monkey
             "counts": {"traveler": 1, "signature_event_kept": 1, "terms_acceptance_kept": 0},
             # AA-967: what is kept (crm-025 claim-period evidence) and why, and the exports the erase would withdraw.
             "kept": {"signature_event": 1, "terms_acceptance": 0},
+            # AA-1398 (crm-101): no closed trip kept, so no accounting exception.
+            "kept_trips": [],
+            "accounting": None,
+            "shared_content_kept": [],
             "exceptions": ["signed_agreements_claim_period"],
             "exports_withdrawn": 0,
         }
