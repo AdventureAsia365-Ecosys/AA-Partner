@@ -7,7 +7,7 @@
 // values from GET /lifecycle/offboarding. Writes go through the BFF allow-list (lib/bff.ts).
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Button, K } from "@/app/_kit";
+import { Button, K, SPACE, TYPE } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import { bffDownload, bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
@@ -298,7 +298,7 @@ export function OffboardingPanel({
       <p style={{ margin: "0 0 10px", fontSize: 13, color: K.muted }}>{fmt(t(lang, "data.off.help"), { n: backupPurgeDays })}</p>
       {accountingRecords.length > 0 && (
         // AA-1398: the written notice (Accounting Law 88/2015 Art. 41(5)): the agency keeps its records, not AA.
-        <p data-testid="data-offboarding-accounting" style={{ margin: "0 0 10px", fontSize: 13, color: K.amber }}>
+        <p data-testid="data-offboarding-accounting" style={{ margin: `0 0 ${SPACE.md}`, fontSize: TYPE.small, color: K.amber }}>
           {t(lang, "data.off.accounting")}
         </p>
       )}

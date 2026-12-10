@@ -177,6 +177,24 @@ def is_accounting(codes: list[str]) -> bool:
     return any(c in ACCOUNTING_BLOCKERS for c in codes)
 
 
+async def _refuse_blocked(ctx: TenantContext, kind: str, object_id: uuid.UUID) -> None:
+    """The delete block: a trip (crm-010 ledger + AA-1398 accounting records), a booking line or an agency supplier
+    with an accounting record (crm-100) -> 409 with the first code, every code, the alternative, a denied event."""
+    if kind == "trip":
+        codes = await blockers(ctx, object_id)
+        message = "this trip has an invoice, a payment, a signature, a commission, a supplier bill or an AA booking"
+        alternative = "cancel_trip"
+    elif kind in ACCOUNTING_ALTERNATIVE:
+        codes = await accounting_blockers(ctx, kind, object_id)
+        message = "accounting records (a supplier bill or a commission) are kept, so this cannot be deleted"
+        alternative = ACCOUNTING_ALTERNATIVE[kind]
+    else:
+        return
+    if codes:
+        ctx.audit("delete", "denied", kind, str(object_id), reason=codes[0])
+        raise Conflict(codes[0], message, blockers=codes, alternative=alternative, accounting=is_accounting(codes))
+
+
 async def move_to_trash(ctx: TenantContext, kind: str, object_id: uuid.UUID) -> dict[str, Any]:
     spec = _kind(kind)
     if ctx.member_role not in spec.roles:
@@ -202,28 +220,7 @@ async def move_to_trash(ctx: TenantContext, kind: str, object_id: uuid.UUID) -> 
         # S262 round 3 (C12 §2.7): AA has not confirmed the cancel yet; the trip stays until it does.
         ctx.audit("delete", "denied", "trip", str(object_id), reason="cancellation_pending")
         raise Conflict("cancellation_pending", "this trip is being cancelled; wait until AA confirms")
-    if kind == "trip":
-        codes = await blockers(ctx, object_id)
-        if codes:
-            ctx.audit("delete", "denied", "trip", str(object_id), reason=codes[0])
-            raise Conflict(
-                codes[0],
-                "this trip has an invoice, a payment, a signature, a commission, a supplier bill or an AA booking",
-                blockers=codes,
-                alternative="cancel_trip",
-                accounting=is_accounting(codes),
-            )
-    if kind in ACCOUNTING_ALTERNATIVE:
-        codes = await accounting_blockers(ctx, kind, object_id)
-        if codes:
-            ctx.audit("delete", "denied", kind, str(object_id), reason=codes[0])
-            raise Conflict(
-                codes[0],
-                "accounting records (a supplier bill or a commission) are kept, so this cannot be deleted",
-                blockers=codes,
-                alternative=ACCOUNTING_ALTERNATIVE[kind],
-                accounting=True,
-            )
+    await _refuse_blocked(ctx, kind, object_id)
     if kind == "traveler" and await ctx.conn.fetchval(LIVE_TRIPS_SQL, object_id):
         raise Conflict("traveler_on_trip", "the client is on a trip that is not deleted", alternative="archive")
     purge_after = await ctx.conn.fetchval(TRASH_SQL[kind], object_id, _me(ctx), await trash_days(ctx))

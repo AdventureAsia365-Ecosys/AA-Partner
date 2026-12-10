@@ -213,6 +213,21 @@ async def accounting_records(ctx: TenantContext | LifecycleContext) -> list[str]
     return list(await ctx.conn.fetchval(ACCOUNTING_SQL, ctx.tenant_id) or [])
 
 
+async def _accounting_export_downloaded(ctx: TenantContext, row: Any, request_id: uuid.UUID) -> None:
+    """AA-1398: the agency must hold its accounting records before AA's copy goes (a waived export included: records may
+    have been written after the request)."""
+    if _get(row, "export_downloaded_at") is not None:
+        return
+    codes = await accounting_records(ctx)
+    if codes:
+        ctx.audit("offboarding_erase", "denied", "erasure_request", str(request_id), reason="accounting_export")
+        raise Conflict(
+            "accounting_export_not_downloaded",
+            "download the export first: it holds your accounting records, keep it 10 years",
+            accounting_records=codes,
+        )
+
+
 async def _no_waiver_with_accounting(ctx: TenantContext, action: str, waived: bool) -> None:
     if not waived:
         return
@@ -318,15 +333,7 @@ async def confirm_erase(
         raise Conflict("erase_scheduled", "the deletion is already confirmed and waits for its cool-off")
     if row["status"] == "requested" and not row["export_waived"]:
         raise Conflict("export_not_ready", "wait for the export, or waive it")
-    if _get(row, "export_downloaded_at") is None and (codes := await accounting_records(ctx)):
-        # AA-1398: the agency must hold its accounting records before AA's copy goes (a waived export included: records
-        # may have been written after the request).
-        ctx.audit("offboarding_erase", "denied", "erasure_request", str(request_id), reason="accounting_export")
-        raise Conflict(
-            "accounting_export_not_downloaded",
-            "download the export first: it holds your accounting records, keep it 10 years",
-            accounting_records=codes,
-        )
+    await _accounting_export_downloaded(ctx, row, request_id)
     if await ctx.conn.fetchval(HOLD_SQL):
         ctx.audit("offboarding_erase", "denied", "tenant", str(ctx.tenant_id), reason="legal_hold")
         raise Conflict("legal_hold", "an active legal hold in the agency suspends offboarding")

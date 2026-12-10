@@ -70,7 +70,7 @@ describe("client erasure", () => {
     );
     expect(lines[0]).toContain("3 records");
     expect(lines.some((l) => l.includes("2 signed records"))).toBe(true);
-    expect(lines.some((l) => l.includes("Invoices and payments"))).toBe(true);
+    expect(lines.some((l) => l.includes("Invoices, payments and commissions"))).toBe(true);
     expect(lines.some((l) => l.includes("1 exports"))).toBe(true);
     expect(erasureRefusal("traveler_on_trip")).toBe("data.era.refused.traveler_on_trip");
     // CRM12 refuses while any of the client's trips is outside the trash: a cancelled trip still blocks, so the
