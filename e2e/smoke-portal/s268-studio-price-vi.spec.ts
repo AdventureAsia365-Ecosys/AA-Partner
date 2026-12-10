@@ -3,7 +3,7 @@
 // Read only: nothing here writes, rewrites or meters; the language choice is a cookie of this browser context only.
 //
 //   - AA-1029 (from price): the Marketplace (/portal/tours) searched for one live Dev tour whose AA-Booking
-//     price.from.v1 row is a USD per-person price for 2 (read live). The card and the tour drawer both show "From $<it> per person" and
+//     price.from.v1 row is a USD per-person price for 2 (read live). The card and the tour drawer both show "From <it> USD per person" (kit money rule) and
 //     the caveat line; screenshots of the card and the drawer at 1440 and 390, light and dark. Dev data drift fails
 //     fast with a message naming the tour and what the pool API answered (no row, a null price, another price), not
 //     with a locator timeout.
@@ -53,8 +53,10 @@ async function assertClean(watcher: PageWatcher): Promise<void> {
 const PRICED_TOUR = 'Okinawa from Naha';
 /** The row's shape this check expects; the amount itself is read live (Booking reprices: 235 -> 245 on 13/11/2026). */
 const EXPECTED_PRICE = { currency: 'USD', pax: 2 };
-/** FromPriceLine's text for a whole-dollar row (TourCard.tsx; marketplace.messages.ts + lib.messages.ts, English). */
-const priceLine = (row: PoolRow) => `From $${Number(row.from_price!.amount)} per person`;
+/** FromPriceLine's text for a whole-dollar row (TourCard.tsx; marketplace.messages.ts + lib.messages.ts, English). The kit money
+ *  rule writes the amount with grouping and then the currency code, e.g. "From 1,225 USD per person". */
+const priceLine = (row: PoolRow) =>
+  `From ${Number(row.from_price!.amount).toLocaleString('en-US')} ${EXPECTED_PRICE.currency} per person`;
 const PRICE_NOTE = "Suggested retail (RRP) for 2 travellers, not your agency's price.";
 
 type PoolRow = {
@@ -95,7 +97,7 @@ async function searchPricedTour(page: Page): Promise<PoolRow> {
   return row!;
 }
 
-/** The card's price block and the drawer's price line both say "From $<price> per person" plus the caveat; captures the
+/** The card's price block and the drawer's price line both say "From <price> USD per person" (kit money rule) plus the caveat; captures the
  *  card and the drawer at the current viewport and scheme. Leaves the drawer closed. */
 async function checkCardAndDrawer(page: Page, row: PoolRow, vp: typeof DESKTOP | typeof MOBILE, scheme: string) {
   const name = row.aa_name ?? '';
