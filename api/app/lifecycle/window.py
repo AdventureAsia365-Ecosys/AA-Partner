@@ -1,6 +1,7 @@
 """The agency's trash window (AA-942; design §3.5, Fix E3): ``crm.tenant_settings.trash_days``; an agency without a
-settings row gets the platform default (AA-1096 L4: ``crm.agency_defaults.trash_days``, 7, admin-editable). A leaf
-module (only type imports from the app, and the settings reader) so every module that trashes a row can read it.
+settings row gets the platform default (AA-1096 L4: ``crm.agency_defaults.trash_days``, 30 since AA-1268 crm-104,
+admin-editable). A leaf module (only type imports from the app, and the settings reader) so every module that trashes a
+row can read it.
 
 It also holds the accounting period (AA-1398): the years an agency keeps its accounting records, the CRM setting
 ``crm.retention.accounting_years`` (floor 10, Accounting Law 88/2015 Art. 41(5)), which the trash refusals, the trip

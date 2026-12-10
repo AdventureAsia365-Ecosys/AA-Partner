@@ -333,7 +333,7 @@ async def test_list_trash_decrypts_names_and_logs_one_list_view() -> None:
     conn = ScriptedConn().on("UNION ALL", rows)
     ctx = tenant_ctx(conn, role="agent")
     got = await trash.list_trash(ctx, FakeVault())  # type: ignore[arg-type]
-    assert [i["label"] for i in got["items"]] == ["Vietnam 10 nights", "Hoa", "a.pdf"] and got["trash_days"] == 30  # AA-1268 (crm-104): the default
+    assert [i["label"] for i in got["items"]] == ["Vietnam 10 nights", "Hoa", "a.pdf"] and got["trash_days"] == 30
     assert conn.sql("UNION ALL")[0][0] == f"member:{MEMBER}"  # not the owner: own deletions only
     [event] = ctx.audit_events
     assert event.action == "list_view" and event.object_ids == (str(REQ), str(MEMBER))
