@@ -31,6 +31,11 @@ CONTROL_KEYS = frozenset(
         "kind",
         "limit",
         "mode",
+        "outcome",  # AA-1011 S310: a calendar push run's outcome (pushed, removed, failed); before it, every
+        # connect / disconnect row ended failed here although the push had run
+        "provider",  # AA-1011: google | microsoft (a calendar push result)
+        "provider_reason",  # AA-1011: a provider's error reason code (insufficientPermissions), letters and _ only
+        "provider_status",  # AA-1011: the provider's HTTP status of that error
         "purpose",
         "reason_code",
         "region",  # AA-962: the ISO country code of an import's local phone numbers (VN, AU)

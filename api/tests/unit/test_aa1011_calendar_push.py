@@ -55,23 +55,25 @@ def test_plan_creates_updates_and_deletes() -> None:
     got = push.plan([keep, change, new], remote)
     assert [e.key for e in got.creates] == ["task-c"]
     assert got.updates == [("r2", change)]
-    assert got.deletes == ["r3", "r4"] and got.size == 4
+    assert [r.event_id for r in got.deletes] == ["r3", "r4"] and got.size == 4
 
 
-def test_to_push_writes_no_title_and_links_back() -> None:
+def test_to_push_writes_a_readable_title_and_links_back() -> None:
     tz = dt.UTC
     departure = {"kind": "departure", "id": f"departure-{TRIP}", "date": dt.date(2030, 3, 20), "all_day": True,
-                 "trip_id": TRIP, "title": "Mr Example family trip"}  # fmt: skip
-    pushed = push.to_push(departure, tz, "https://partner.test")
-    assert pushed.summary == "Departure · trip 00000000" and "Example" not in pushed.summary + pushed.description
-    assert pushed.description.endswith(f"/pipeline/{TRIP}")
+                 "trip_id": TRIP, "title": "Lotus coast, 5 nights", "travellers": 3}  # fmt: skip
+    pushed = push.to_push(departure, tz, "https://portal.test")
+    assert pushed.summary == "Departure: Lotus coast, 5 nights (3 travellers)"
+    assert pushed.description == f"Open in the CRM: https://portal.test/pipeline/{TRIP}"
     at = dt.datetime(2030, 3, 20, 9, tzinfo=tz)
     task = {"kind": "task", "id": "task-1", "date": at.date(), "starts_at": at, "all_day": False, "trip_id": None,
-            "task_kind": "call_client"}  # fmt: skip
-    pushed = push.to_push(task, tz, "https://partner.test")
-    assert pushed.summary == "Task due: call client" and pushed.ends_at == at + dt.timedelta(minutes=15)
-    assert pushed.description.endswith("/tasks")
+            "task_kind": "collect_deposit"}  # fmt: skip
+    pushed = push.to_push(task, tz, "https://portal.test")
+    assert pushed.summary == "Task: Collect deposit" and pushed.ends_at == at + dt.timedelta(minutes=15)
+    assert pushed.description == "Open in the CRM: https://portal.test/tasks"
     assert push.to_push(task, tz, "").description == "From your partner CRM"
+    vi = push.to_push(departure, tz, "https://portal.test", locale="vi")
+    assert vi.summary == "Khởi hành: Lotus coast, 5 nights (3 khách)" and vi.description.startswith("Mở trong CRM: ")
 
 
 # ── sync_connection ──────────────────────────────────────────────────────────────────────────────
@@ -138,7 +140,9 @@ def _runtime(client: Any) -> push.Runtime:
     return push.Runtime(keys=object(), clients={"google": client}, web_origin="https://partner.test")  # type: ignore[arg-type]
 
 
-DEPARTURE = {"kind": "departure", "id": "departure-a", "date": dt.date(2030, 3, 20), "all_day": True, "trip_id": TRIP}
+DEPARTURE = {"kind": "departure", "id": f"departure-{TRIP}", "date": dt.date(2030, 3, 20), "all_day": True,
+             "trip_id": TRIP, "title": "Lotus coast", "travellers": 2}  # fmt: skip
+TASK_ID = "00000000-0000-4000-8000-00000000b001"
 RETURN = {"kind": "return", "id": "return-a", "date": dt.date(2030, 3, 25), "all_day": True, "trip_id": TRIP}
 
 
@@ -148,12 +152,17 @@ async def test_push_writes_the_missing_events_in_the_window_and_records_the_resu
 ) -> None:
     conn, seen = _setup(monkeypatch, _row(), [DEPARTURE, RETURN])
     client = FakeCalendar(
-        remote=[RemoteEvent("r9", "task-gone", "x")], rotated={"refresh_token": "rt-2", "address": "a"}
+        remote=[RemoteEvent("r9", f"task-{TASK_ID}", "x"), RemoteEvent("r8", "legacy-key", "x")],
+        rotated={"refresh_token": "rt-2", "address": "a"},
     )
     caplog.set_level(logging.DEBUG)
     out = await push.sync_connection(conn, _runtime(client), TENANT, CONN, now=NOW)  # type: ignore[arg-type]
-    assert out == {"outcome": "pushed", "left_count": 0, "created_count": 1, "deleted_count": 1}
-    assert ("create", "departure-a") in client.calls and ("delete", "r9") in client.calls
+    # ids, codes and counts only: a key of another shape is counted, never listed (S310)
+    assert out == {"outcome": "pushed", "calendar_connection_id": str(CONN), "provider": "google",
+                   "created_count": 1, "updated_count": 0, "deleted_count": 2, "left_count": 0,
+                   "created_trip_ids": [TRIP], "deleted_task_ids": [TASK_ID]}  # fmt: skip
+    check_payload(out)
+    assert ("create", f"departure-{TRIP}") in client.calls and ("delete", "r9") in client.calls
     assert not any(c == ("create", "return-a") for c in client.calls)  # only departures and tasks
     assert seen == {"start": dt.date(2030, 3, 3), "end": dt.date(2030, 7, 8), "member_id": MEMBER}
     assert (
@@ -162,6 +171,7 @@ async def test_push_writes_the_missing_events_in_the_window_and_records_the_resu
     )
     assert conn.sql("UPDATE crm.calendar_connection")[0] == (CONN, None, 1)
     assert REFRESH not in caplog.text and "rt-2" not in caplog.text
+    assert "lan@example.test" not in json.dumps(out) + caplog.text and "Lotus" not in json.dumps(out) + caplog.text
 
 
 @pytest.mark.asyncio
@@ -227,7 +237,9 @@ async def test_a_removal_retries_an_outage_until_its_last_attempt_then_deletes_t
     assert conn.sql("DELETE FROM crm.integration_credential") == []
     assert conn.sql("UPDATE crm.integration_credential SET secret_enc")  # the rotated token is kept for the retry
     out = await push.sync_connection(conn, _runtime(client), TENANT, CONN, now=NOW, final_attempt=True)  # type: ignore[arg-type]
-    assert out == {"outcome": "removed_with_error", "reason_code": "unreachable"}
+    assert out == {"outcome": "removed_with_error", "calendar_connection_id": str(CONN), "provider": "google",
+                   "created_count": 0, "updated_count": 0, "deleted_count": 0,
+                   "reason_code": "unreachable"}  # fmt: skip
     assert conn.sql("DELETE FROM crm.integration_credential") == [(CRED,)]
     conn2, _ = _setup(monkeypatch, _row(status="revoked"))
     out = await push.sync_connection(conn2, _runtime(FakeCalendar(error=AuthRevoked("auth_revoked"))), TENANT, CONN,
@@ -250,9 +262,91 @@ async def test_a_refused_push_keeps_the_connection_with_its_failure_class(
 ) -> None:
     conn, _ = _setup(monkeypatch, _row(), [DEPARTURE])
     out = await push.sync_connection(conn, _runtime(FakeCalendar(error=error)), TENANT, CONN, now=NOW)  # type: ignore[arg-type]
-    assert out == {"outcome": outcome, "reason_code": code}
+    assert out["outcome"] == outcome and out["reason_code"] == code and out["calendar_connection_id"] == str(CONN)
     assert conn.sql("UPDATE crm.calendar_connection")[0] == (CONN, code, None)
     assert conn.sql("DELETE FROM crm.integration_credential") == []
+
+
+@pytest.mark.asyncio
+async def test_a_403_records_the_provider_reason_in_the_result_and_the_log_never_the_message(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """S309: the first live push failed with a bare 403. The real Google client on a scripted transport: the result
+    and the log name the reason code and the status; the token, the message and the address never appear."""
+    conn, _ = _setup(monkeypatch, _row(), [DEPARTURE])
+    leaky = {"error": {"code": 403, "message": "insufficient scopes for lan@example.test",
+                       "errors": [{"reason": "insufficientPermissions", "message": "lan@example.test"}]}}  # fmt: skip
+    script = Script([
+        ("POST", "oauth2.googleapis.com/token", HttpResponse(200, b'{"access_token": "at-secret-1"}')),
+        ("GET", "calendars/primary/events?", HttpResponse(403, json.dumps(leaky).encode())),
+    ])  # fmt: skip
+    client = oauth_sync.GoogleCalendar(oauth_sync.CAL_GOOGLE, ("gid", "gs"), HttpClient(script))
+    caplog.set_level(logging.DEBUG)
+    out = await push.sync_connection(conn, _runtime(client), TENANT, CONN, now=NOW)  # type: ignore[arg-type]
+    assert out == {"outcome": "auth_failed", "calendar_connection_id": str(CONN), "provider": "google",
+                   "created_count": 0, "updated_count": 0, "deleted_count": 0, "reason_code": "permission_missing",
+                   "provider_reason": "insufficientPermissions", "provider_status": 403}  # fmt: skip
+    check_payload(out, what="result")
+    assert "provider_reason=insufficientPermissions" in caplog.text and "provider_status=403" in caplog.text
+    text = json.dumps(out) + caplog.text
+    assert "lan@example.test" not in text and "at-secret-1" not in text and REFRESH not in text
+    assert "insufficient scopes" not in text
+    assert conn.sql("UPDATE crm.calendar_connection")[0] == (CONN, "permission_missing", None)
+
+
+@pytest.mark.asyncio
+async def test_a_run_stopped_half_way_keeps_what_it_wrote_and_lists_at_most_the_cap(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    trips = [str(uuid.UUID(int=0xA000 + i)) for i in range(push.IDS_CAP + 10)]
+    items = [dict(DEPARTURE, id=f"departure-{t}", trip_id=t) for t in trips]
+    conn, _ = _setup(monkeypatch, _row(), items)
+    out = await push.sync_connection(conn, _runtime(FakeCalendar()), TENANT, CONN, now=NOW)  # type: ignore[arg-type]
+    assert out["created_count"] == len(trips) and out["created_trip_ids"] == trips[: push.IDS_CAP]
+    check_payload(out, what="result")
+
+    class FailsOnUpdate(FakeCalendar):
+        async def update(self, token: str, connection_id: Any, external: str, event: PushEvent) -> None:
+            raise Transient("unreachable", provider_reason="backendError", provider_status=503)
+
+    conn, _ = _setup(monkeypatch, _row(), [DEPARTURE, dict(DEPARTURE, id=f"departure-{trips[0]}", trip_id=trips[0])])
+    client = FailsOnUpdate(remote=[RemoteEvent("r1", f"departure-{trips[0]}", "stale")])
+    out = await push.sync_connection(conn, _runtime(client), TENANT, CONN, now=NOW)  # type: ignore[arg-type]
+    assert out["outcome"] == "failed" and out["created_trip_ids"] == [TRIP] and out["created_count"] == 1
+    assert (out["reason_code"], out["provider_reason"], out["provider_status"]) == ("unreachable", "backendError", 503)
+
+
+@pytest.mark.asyncio
+async def test_the_sweep_counts_failure_classes_and_names_the_failed_connections(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    second = uuid.UUID(int=8)
+
+    async def fake_sync(pool: Any, runtime: Any, tenant: Any, connection: Any, *, now: Any, final_attempt: bool = True):  # noqa: ANN202
+        if connection == CONN:
+            return {"outcome": "pushed", "provider": "google", "created_count": 2, "updated_count": 1,
+                    "deleted_count": 0, "created_trip_ids": [TRIP]}  # fmt: skip
+        return {"outcome": "auth_failed", "provider": "google", "reason_code": "permission_missing",
+                "provider_reason": "insufficientPermissions", "provider_status": 403}  # fmt: skip
+
+    class Agency:
+        tenant_id = TENANT
+
+    async def agencies(pool: Any) -> list[Any]:
+        return [Agency()]
+
+    async def ids(pool: Any, tenant: Any) -> list[uuid.UUID]:
+        return [CONN, second]
+
+    monkeypatch.setattr(push, "sync_connection", fake_sync)
+    monkeypatch.setattr(push.registry, "agencies", agencies)
+    monkeypatch.setattr(push, "_connections", ids)
+    out = await push.build_handler(_runtime(FakeCalendar()))(object(), _job({"purpose": "slot_schedule"}))  # type: ignore[arg-type]
+    assert out == {"status": "ok", "auth_failed_count": 1, "pushed_count": 1, "created_count": 2, "updated_count": 1,
+                   "deleted_count": 0, "reason_permission_missing_count": 1, "error_count": 0, "reason_code": None,
+                   "provider_reason": "insufficientPermissions",
+                   "failed_calendar_connection_ids": [str(second)]}  # fmt: skip
+    check_payload(out, what="result")
 
 
 @pytest.mark.asyncio
@@ -289,7 +383,9 @@ async def test_handler_runs_one_connection_or_sweeps_every_agency(monkeypatch: p
     monkeypatch.setattr(push, "sync_connection", fake_sync)
     handler = push.build_handler(_runtime(FakeCalendar()))
     one = {"tenant_id": str(TENANT), "calendar_connection_id": str(CONN), "mode": "connect"}
-    assert await handler(object(), _job(one, attempt=3)) == {"status": "ok", "outcome": "pushed"}  # type: ignore[arg-type]
+    got = await handler(object(), _job(one, attempt=3))  # type: ignore[arg-type]
+    assert got == {"status": "ok", "calendar_connection_id": str(CONN), "outcome": "pushed"}
+    check_payload(got, what="result")  # S310: the worker's guard failed every connect / disconnect row on "outcome"
     assert calls[-1] == (TENANT, CONN, True)
     locked = dict(one, calendar_connection_id=str(CRED))
     assert (await handler(object(), _job(locked)))["outcome"] == "skipped_agency"  # type: ignore[arg-type]
@@ -308,8 +404,9 @@ async def test_handler_runs_one_connection_or_sweeps_every_agency(monkeypatch: p
     monkeypatch.setattr(push.registry, "agencies", agencies)
     monkeypatch.setattr(push, "_connections", ids)
     out = await handler(object(), _job({"purpose": "slot_schedule"}, max_attempts=1))  # type: ignore[arg-type]
-    assert out == {"status": "partial", "pushed_count": 1, "skipped_agency_count": 1, "error_count": 1,
-                   "reason_code": "RuntimeError"}  # fmt: skip
+    assert out == {"status": "partial", "pushed_count": 1, "skipped_agency_count": 1, "created_count": 0,
+                   "updated_count": 0, "deleted_count": 0, "error_count": 1, "reason_code": "RuntimeError",
+                   "provider_reason": None, "failed_calendar_connection_ids": [str(uuid.UUID(int=7))]}  # fmt: skip
     check_payload(out)
     assert await push.build_handler(push.Runtime(keys=None, clients={}))(object(), _job({})) == {  # type: ignore[arg-type]
         "status": "not_configured"

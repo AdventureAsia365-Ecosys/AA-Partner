@@ -279,6 +279,56 @@ async def test_failure_classes(status: int, body: dict[str, Any], error: type, c
     assert exc.value.code == code  # type: ignore[attr-defined]
 
 
+LEAKY_MESSAGE = "Request had insufficient scopes for lan@example.test token ya29.a0Secret"
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "error", "code", "reason"),
+    [
+        (403, {"error": {"code": 403, "message": LEAKY_MESSAGE, "status": "PERMISSION_DENIED",
+                         "errors": [{"reason": "insufficientPermissions", "message": LEAKY_MESSAGE}]}},
+         AuthRevoked, "permission_missing", "insufficientPermissions"),
+        (403, {"error": {"code": 403, "status": "PERMISSION_DENIED", "details": [
+            {"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "ACCESS_TOKEN_SCOPE_INSUFFICIENT"}]}},
+         AuthRevoked, "permission_missing", "ACCESS_TOKEN_SCOPE_INSUFFICIENT"),
+        (403, {"error": {"errors": [{"reason": "rateLimitExceeded"}]}}, Transient, "rate_limited", "rateLimitExceeded"),
+        (403, {"error": {"errors": [{"reason": "quotaExceeded"}]}}, Transient, "rate_limited", "quotaExceeded"),
+        (403, {"error": {"errors": [{"reason": "accessNotConfigured", "message": LEAKY_MESSAGE}]}},
+         Rejected, "vendor_rejected", "accessNotConfigured"),
+        (403, {"error": {"code": "ErrorAccessDenied", "message": LEAKY_MESSAGE}}, AuthRevoked, "permission_missing",
+         "ErrorAccessDenied"),  # Microsoft Graph
+        # an unknown but well-formed reason is kept as it came, the class stays permission_missing
+        (403, {"error": {"errors": [{"reason": "domainPolicy"}]}}, AuthRevoked, "permission_missing", "domainPolicy"),
+        # nothing code-shaped: never the message, an address or a token
+        (403, {"error": {"code": 403, "message": LEAKY_MESSAGE, "errors": [{"reason": "lan@example.test"}]}},
+         AuthRevoked, "permission_missing", "unknown"),
+        (403, {"error": {"errors": [{"reason": "ya29.a0Secret-token"}]}}, AuthRevoked, "permission_missing", "unknown"),
+        (403, {}, AuthRevoked, "permission_missing", "unknown"),
+        (401, {"error": {"code": 401, "errors": [{"reason": "authError"}]}}, AuthRevoked, "auth_revoked", "authError"),
+        (400, {"error": "invalid_request"}, Rejected, "vendor_rejected", "invalid_request"),
+        (503, {"error": {"code": 503, "status": "UNAVAILABLE"}}, Transient, "unreachable", "UNAVAILABLE"),
+    ],
+)  # fmt: skip
+@pytest.mark.asyncio
+async def test_a_failure_carries_the_provider_reason_and_status_never_the_message(
+    status: int, body: dict[str, Any], error: type, code: str, reason: str
+) -> None:
+    client, _ = _google([("PUT", "events", _resp(status, body))])
+    with pytest.raises(error) as exc:
+        await client.update("at", CONN, "e1", _event())
+    assert (exc.value.code, exc.value.provider_reason, exc.value.provider_status) == (code, reason, status)  # type: ignore[attr-defined]
+    shown = f"{exc.value} {exc.value.provider_reason}"  # type: ignore[attr-defined]
+    assert "lan@example.test" not in shown and "ya29" not in shown and "insufficient scopes" not in shown
+
+
+def test_provider_reason_reads_only_code_shaped_values() -> None:
+    assert oauth_sync.provider_reason({"error": {"errors": "not a list", "code": 403, "status": 7}}) == "unknown"
+    assert oauth_sync.provider_reason({"error": {"errors": [{}], "status": "PERMISSION_DENIED"}}) == "PERMISSION_DENIED"
+    assert oauth_sync.provider_reason({"error": {"code": "x" * 65}}) == "unknown"  # over 64 characters
+    assert oauth_sync.provider_reason({"error": "invalid_grant"}) == "invalid_grant"
+    assert oauth_sync.provider_reason({}) == "unknown"
+
+
 @pytest.mark.asyncio
 async def test_google_list_and_write_failures_raise() -> None:
     client, _ = _google([("GET", "events?", _resp(401)), ("POST", "events", _resp(500)), ("PUT", "events", _resp(403))])

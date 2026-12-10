@@ -18,11 +18,17 @@ from typing import Any, Protocol
 
 
 class ProviderError(Exception):
-    """Base of the typed failures (a code, never a provider message: it may echo an address)."""
+    """Base of the typed failures (a code, never a provider message: it may echo an address).
 
-    def __init__(self, code: str) -> None:
+    ``provider_reason`` / ``provider_status`` (AA-1011, S310): the provider's own error reason code (a short token such
+    as ``insufficientPermissions``, checked by the raiser, never free text) and the HTTP status, for the job result and
+    the log; None when the raiser has none."""
+
+    def __init__(self, code: str, *, provider_reason: str | None = None, provider_status: int | None = None) -> None:
         super().__init__(code)
         self.code = code
+        self.provider_reason = provider_reason
+        self.provider_status = provider_status
 
 
 class AuthRevoked(ProviderError):
