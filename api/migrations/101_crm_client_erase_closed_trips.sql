@@ -489,8 +489,7 @@ BEGIN
                            p_subject, NULL, p_dry_run, 'traveler_id = NULL'));
         FOREACH v_step SLICE 1 IN ARRAY ARRAY[
             ['proposal', 'link_id IN (SELECT l.link_id FROM crm.client_link l WHERE l.traveler_id = $1)',
-             'accepted_name_erased_at = CASE WHEN accepted_name_enc IS NOT NULL THEN now() '
-             'ELSE accepted_name_erased_at END, accepted_name_enc = NULL, link_id = NULL'],
+             'accepted_name_erased_at = coalesce(accepted_name_erased_at, CASE WHEN accepted_name_enc IS NOT NULL THEN now() END), accepted_name_enc = NULL, link_id = NULL'],
             ['signature_request', 'traveler_id = $1 OR signer_traveler_id = $1', ''],
             ['otp_challenge', 'traveler_id = $1', ''],
             ['traveler_access', 'traveler_id = $1', ''],
