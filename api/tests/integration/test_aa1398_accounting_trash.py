@@ -198,6 +198,9 @@ async def test_a_client_of_a_kept_trip_is_erased_with_an_honest_receipt(
     await _as_owner(admin, tenant, "UPDATE crm.trip SET stage = 'lost', lost_reason_code = 'price' WHERE trip_id = $1",
                     trip)  # fmt: skip
     invoice = await _invoice(admin, tenant, trip, "service_fee", "100", "0", "USD", status="open")
+    # The lead travels alone (the intake may have added companions): the sole kept trip path.
+    await _as_owner(admin, tenant, "DELETE FROM crm.trip_traveler WHERE trip_id = $1 AND traveler_id <> $2", trip,
+                    a["lead"])  # fmt: skip
     note = await _as_owner(
         admin, tenant, "INSERT INTO crm.note (trip_id, kind, body_enc) VALUES ($1, 'internal', $2) RETURNING note_id",
         trip, b"\x03" * 40,
