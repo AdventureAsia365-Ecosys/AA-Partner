@@ -233,15 +233,11 @@ export type InvitePreview =
 export async function previewInvitation(
   cfg: WebConfig, token: string, fetchImpl: typeof fetch = fetch, viewerAddress: string | null = null,
 ): Promise<InvitePreview> {
-  // The API's public limit keys on CloudFront-Viewer-Address; without it every join-page view would share the web
-  // task's own egress address (one bucket for every visitor). CloudFront sets the header on the page request.
-  const headers: Record<string, string> = { Accept: "application/json", "Content-Type": "application/json" };
-  if (viewerAddress) headers["CloudFront-Viewer-Address"] = viewerAddress;
   let res: Response;
   try {
     res = await fetchImpl(`${cfg.crmApiOrigin}/crm/public/v1/invitations/preview`, {
       method: "POST",
-      headers,
+      headers: previewHeaders(viewerAddress),
       body: JSON.stringify({ token }),
       cache: "no-store",
       signal: AbortSignal.timeout(API_TIMEOUT_MS),
@@ -249,8 +245,20 @@ export async function previewInvitation(
   } catch {
     return { ok: false, detail: null };
   }
-  const json = (await res.json().catch(() => null)) as Record<string, unknown> | null;
-  if (!res.ok || !json) {
+  return previewAnswer(res.ok, (await res.json().catch(() => null)) as Record<string, unknown> | null);
+}
+
+/** The API's public limit keys on CloudFront-Viewer-Address; without it every join-page view would share the web
+ * task's own egress address (one bucket for every visitor). CloudFront sets the header on the page request. */
+function previewHeaders(viewerAddress: string | null): Record<string, string> {
+  const headers: Record<string, string> = { Accept: "application/json", "Content-Type": "application/json" };
+  if (viewerAddress) headers["CloudFront-Viewer-Address"] = viewerAddress;
+  return headers;
+}
+
+/** The preview answer as the page reads it: a used or expired invitation as its join error, anything else unknown. */
+function previewAnswer(ok: boolean, json: Record<string, unknown> | null): InvitePreview {
+  if (!ok || !json) {
     const detail = typeof json?.detail === "string" ? json.detail : "";
     return { ok: false, detail: detail === "invitation_expired" || detail === "invitation_used" ? detail : null };
   }
