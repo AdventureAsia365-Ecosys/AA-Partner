@@ -39,6 +39,7 @@ import asyncpg
 from app import cancellation, stages
 from app.errors import Conflict, Invalid, NotFound
 from app.invoices import included, render
+from app.invoices.bill_to import bill_to, invoice_bill_to, seal_bill_to  # noqa: F401 (the module's API)
 from app.ledger import agency_extras, fx
 from app.payments import claims, reminders
 from app.tenancy import AnyContext, TenantContext
@@ -850,62 +851,6 @@ async def void(ctx: TenantContext, invoice_id: uuid.UUID, reason: Any) -> dict[s
 # ── the document ──────────────────────────────────────────────────────────────────────────────────
 
 AGENCY_NAME_SQL = "SELECT display_name FROM crm.tenant"
-LEAD_NAME_SQL = """
-SELECT t.traveler_id, t.display_name_enc
-  FROM crm.trip_traveler tt JOIN crm.traveler t ON t.traveler_id = tt.traveler_id
- WHERE tt.trip_id = $1 AND tt.role = 'lead' AND tt.deleted_at IS NULL AND t.deleted_at IS NULL
- LIMIT 1
-"""
-
-
-# AA-1398 (crm-101): the bill-to name as issued, sealed once on a numbered invoice (crm.invoice.bill_to_name_enc).
-SNAPSHOT_SQL = "SELECT bill_to_name_enc FROM crm.invoice WHERE invoice_id = $1"
-UNSEALED_SQL = """
-SELECT invoice_id FROM crm.invoice
- WHERE trip_id = $1 AND number IS NOT NULL AND bill_to_name_enc IS NULL AND ($2::uuid IS NULL OR invoice_id = $2)
- ORDER BY invoice_id
-"""
-SEAL_SQL = "UPDATE crm.invoice SET bill_to_name_enc = $2 WHERE invoice_id = $1 AND bill_to_name_enc IS NULL"
-
-
-async def seal_bill_to(ctx: AnyContext, vault: Vault, trip_id: uuid.UUID, invoice_id: uuid.UUID | None = None) -> int:
-    """AA-1398 (crm-101): seal the lead's display name on the trip's numbered invoices that have no bill-to yet (one
-    invoice: ``invoice_id``). Called at issue and by the client erase before the lead goes, so a kept invoice still
-    names the buyer it was issued to. No lead or no name: nothing is sealed. Returns the invoices sealed."""
-    pending = [r["invoice_id"] for r in await ctx.conn.fetch(UNSEALED_SQL, trip_id, invoice_id)]
-    if not pending:
-        return 0
-    name = await _lead_name(ctx, vault, trip_id)
-    if name is None:
-        return 0
-    for pid in pending:
-        sealed = await vault.encrypt("invoice", "bill_to_name_enc", pid, name)
-        await ctx.conn.execute(SEAL_SQL, pid, sealed)
-    return len(pending)
-
-
-async def _lead_name(ctx: AnyContext, vault: Vault, trip_id: uuid.UUID) -> str | None:
-    lead = await ctx.conn.fetchrow(LEAD_NAME_SQL, trip_id)
-    if lead is None or lead["display_name_enc"] is None:
-        return None
-    name = await vault.decrypt("traveler", "display_name_enc", lead["traveler_id"], lead["display_name_enc"],
-                               tenant_id=ctx.tenant_id)  # fmt: skip
-    return name.strip() or None
-
-
-async def invoice_bill_to(ctx: AnyContext, vault: Vault, invoice_id: uuid.UUID, trip_id: uuid.UUID) -> str | None:
-    """The bill-to of one invoice: the name sealed at issue (crm-101), else the trip lead now (a draft, or an invoice
-    issued before the snapshot whose client is still there)."""
-    blob = await ctx.conn.fetchval(SNAPSHOT_SQL, invoice_id)
-    if blob is not None:
-        name = await vault.decrypt("invoice", "bill_to_name_enc", invoice_id, blob, tenant_id=ctx.tenant_id)
-        return name.strip() or None
-    return await bill_to(ctx, vault, trip_id)
-
-
-async def bill_to(ctx: AnyContext, vault: Vault, trip_id: uuid.UUID) -> str | None:
-    """The trip lead's display name (what every agency view shows), read now (a draft has no sealed bill-to)."""
-    return await _lead_name(ctx, vault, trip_id)
 
 
 async def document(ctx: TenantContext, vault: Vault, invoice_id: uuid.UUID) -> dict[str, Any]:

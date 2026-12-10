@@ -59,8 +59,7 @@ from app.esign import terms as esign_terms
 from app.intake import stage1
 from app.payments import claims, gateway, schedule_plan
 from app.portal.public import check_origin
-from app.proposals import builder, client_page, events, holds, inclusions, prep_packs
-from app.proposals.body import open_body
+from app.proposals import body, builder, client_page, events, holds, inclusions, prep_packs
 from app.settings import Settings
 from app.tenancy import AnyContext, client_link_tx
 from app.vault import KeyProvider, Vault
@@ -214,7 +213,7 @@ async def _page(ctx: AnyContext, keys: KeyProvider, link: Any, row: Any) -> dict
         "status": row["status"],
         "kind": row["kind"],
         "trip": {"title": row["title"], "start_date": _iso(row["start_date"]), "end_date": _iso(row["end_date"])},
-        "body": await open_body(vault, row["proposal_id"], row["body_enc"]),
+        "body": await body.open_body(vault, row["proposal_id"], row["body_enc"]),
         "currency": row["currency"],
         "terms": None
         if terms is None

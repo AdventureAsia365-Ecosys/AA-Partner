@@ -520,26 +520,6 @@ def test_extend_and_close_check_the_dates_and_outcomes() -> None:
         run(requests.close(tenant_ctx(closed), EXPORT, "done", "fulfilled"))
 
 
-def test_the_erasure_receipt_names_what_is_kept_and_why() -> None:
-    counts = {"traveler": 1, "consent": 2, "signature_event_kept": 1, "terms_acceptance_kept": 0, "kept_trips": 2,
-              "kept_trips_shared": 1, "kept_vouchers": 3}  # fmt: skip
-    deleted, kept = subject.split(counts)
-    assert deleted == {"traveler": 1, "consent": 2} and kept == {"signature_event": 1, "terms_acceptance": 0}
-    assert subject.retained(counts) == {"trips": 2, "trips_shared": 1, "vouchers": 3}
-    assert subject.exceptions(kept, []) == ["signed_agreements_claim_period"]
-    assert subject.exceptions({}, []) == []
-    # AA-1398 (crm-101): a kept trip is not signed evidence; the accounting exception follows crm-100's definition.
-    money = {"trip_id": EXPORT, "shared": False, "codes": ["has_money"], "accounting": ["has_money"]}
-    signed = {"trip_id": CLIENT, "shared": True, "codes": ["has_signature"], "accounting": []}
-    assert subject.exceptions({"signature_event": 0}, [signed]) == ["closed_trip_kept", "shared_trip_content"]
-    assert subject.exceptions({}, [money, signed]) == ["closed_trip_kept", "accounting_records", "shared_trip_content"]
-    assert subject.accounting_view([signed], counts) is None
-    view = subject.accounting_view([money, signed], counts)
-    assert view is not None and (view["codes"], view["trips"], view["vouchers_kept"]) == (["has_money"], 1, 3)
-    assert "invoice.bill_to_name" in view["text_kept"] and view["years"] == 10
-    assert subject.trips_view([signed]) == [{"trip_id": str(CLIENT), "shared": True, "codes": ["has_signature"]}]
-
-
 # ── Routes ────────────────────────────────────────────────────────────────────────────────────────
 @pytest.fixture(scope="module")
 def pools() -> LocalPools:

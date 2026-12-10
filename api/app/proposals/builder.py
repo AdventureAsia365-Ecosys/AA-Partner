@@ -384,8 +384,7 @@ def _charged(s: dict[str, Any], picks: dict[str, str] | None, deposit_pct: Any) 
     sums = rules.totals(choice, _option_map(s))
     pct = s.get("discount_pct")
     if pct:
-        # AA-1066: the discount comes off the charged total (pay-on-arrival items are never discounted); the margin
-        # is the discounted total less the net.
+        # AA-1066: the discount comes off the charged total (never a pay-on-arrival item); margin = discounted - net.
         subtotal = sums["sell_total"]
         off = rules.money(subtotal * Decimal(pct) / 100)
         sums["subtotal"], sums["discount"], sums["sell_total"] = subtotal, off, subtotal - off
