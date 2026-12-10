@@ -1,6 +1,9 @@
 // GET /auth/sign-in?next=/path — start the Cognito managed-login flow (code + PKCE). AA-935.
 // AA-1386 (iOS installed-app spike): a sign-in whose `next` carries the installed app's launch marker gets an "a."
 // state prefix and one PII-free log line, so the callback can tell app sign-ins apart (lib/agencyApp.ts).
+// AA-1397: `?forgot=1` opens managed login's "Forgot your password?" page instead (the partner pool sends a code to
+// the verified e-mail address); after the reset the person signs in and comes back here like any sign-in. One
+// PII-free log line: the web never sees the reset itself (Cognito does it).
 import type { NextRequest } from "next/server";
 import { isAppLaunch, launchState } from "@/lib/agencyApp";
 import { requestConfig } from "@/lib/config";
@@ -21,6 +24,8 @@ export function GET(request: NextRequest) {
   const app = isAppLaunch(next);
   const tx = { state: launchState(randomToken(), app), verifier: randomToken(48), nonce: randomToken(), next };
   if (app) console.info(JSON.stringify({ event: "crm_web_sign_in_started", launch: "app" }));
-  const res = redirectExternal(authorizeUrl(cfg, { ...tx, lang: langOf(locale) }));
+  const forgot = request.nextUrl.searchParams.get("forgot") === "1";
+  if (forgot) console.info(JSON.stringify({ event: "crm_web_forgot_password_started" }));
+  const res = redirectExternal(authorizeUrl(cfg, { ...tx, lang: langOf(locale), forgot }));
   return withCookies(res, [txCookie(cfg, tx)]);
 }

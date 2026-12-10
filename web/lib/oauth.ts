@@ -82,7 +82,7 @@ export function callbackUrl(cfg: OAuthClient): string {
  */
 export function authorizeUrl(
   cfg: OAuthClient,
-  p: { state: string; verifier: string; nonce: string; lang: "en" | "vi"; stepUp?: boolean },
+  p: { state: string; verifier: string; nonce: string; lang: "en" | "vi"; stepUp?: boolean; forgot?: boolean },
 ): string {
   const q = new URLSearchParams({
     response_type: "code",
@@ -96,6 +96,9 @@ export function authorizeUrl(
     lang: p.lang,
   });
   if (p.stepUp) q.set("prompt", "login");
+  // AA-1397: managed login's "Forgot your password?" page takes the authorize parameters and, after the reset, goes
+  // on to its sign-in page and back to the callback like any sign-in (never with the step-up scope).
+  if (p.forgot && !p.stepUp) return `${cfg.cognitoDomain}/forgotPassword?${q.toString()}`;
   return `${cfg.cognitoDomain}/oauth2/authorize?${q.toString()}`;
 }
 

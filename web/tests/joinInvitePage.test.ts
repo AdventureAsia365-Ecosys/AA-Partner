@@ -87,7 +87,7 @@ describe("/join/invite", () => {
     invited();
     claimed({ state: "already_claimed", email: "kim@agency.example", temporaryPassword: null });
     const html = await page();
-    expect(html).toContain("If you never saw a one-time password, ask the agency owner or Adventure Asia for a new invitation.");
+    expect(html).toContain("If you never saw or never used the one-time password, ask the agency owner or Adventure Asia for a new invitation");
     expect(MESSAGES.vi["join.alreadyClaimedHelp"]).toContain("Adventure Asia");
     expect(MESSAGES.vi["join.opening"]).toBeTruthy();
   });

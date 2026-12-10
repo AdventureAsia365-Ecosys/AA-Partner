@@ -4,7 +4,10 @@ pool is AA system mail through AA's SES, never the agency's own mailbox; AA-939)
 Two messages, each in English then Vietnamese in one mail (the person's language is not known before they sign in):
 
 - the **invitation**: the agency's name, the role, the join link ``<PARTNER_WEB_ORIGIN>/join?t=<token>`` and the
-  expiry. The token is the only secret in it; it is single-use, and its SHA-256 is all the database keeps;
+  expiry. The token is the only secret in it; it is single-use, and its SHA-256 is all the database keeps. AA-1397:
+  the text is true for a new address (a one-time password on the join page) and for an address that already has an
+  account (another agency, or a member removed earlier: no password, sign in as usual), and names the two ways back
+  in (Forgot your password? on the sign-in page; the owner or AA support resets a lost authenticator);
 - the **owner recovery notice** (Q1 6.3): AA opened an owner recovery, the date it can complete, and how to cancel
   (any member, from the banner in the CRM);
 - the **data request notice** (AA-941, S-01): AA raised an agency export or deletion request that only the owner can
@@ -73,8 +76,14 @@ def invitation_message(to: str, *, agency: str, role: str, link: str, expires_at
             "",
             f"Accept the invitation: {link}",
             "",
-            "You will get a one-time sign-in password on that page, then choose your own password and set up an",
-            "authenticator app (two-step sign-in is required for every AA Partner account).",
+            "New to AA Partner? That page shows a one-time sign-in password. At the first sign-in you choose your",
+            "own password and set up an authenticator app (two-step sign-in is required for every AA Partner account).",
+            "",
+            "Already have an AA Partner account with this address (from another agency, or from an earlier time with",
+            f"{agency})? That page shows no password: sign in with your own password and authenticator app.",
+            'Forgot your password? Choose "Forgot your password?" on the sign-in page and we e-mail you a code.',
+            f"Lost your authenticator app? Ask the owner of {agency} or Adventure Asia support to reset it.",
+            "",
             f"The link works once and expires on {_date(expires_at)}. If you did not expect it, ignore this mail.",
             "",
             "---",
@@ -83,8 +92,14 @@ def invitation_message(to: str, *, agency: str, role: str, link: str, expires_at
             "",
             f"Nhận lời mời: {link}",
             "",
-            "Trang đó sẽ hiện một mật khẩu đăng nhập dùng một lần; sau đó bạn tự đặt mật khẩu và cài ứng dụng",
-            "xác thực (mọi tài khoản AA Partner đều phải đăng nhập hai bước).",
+            "Lần đầu dùng AA Partner? Trang đó sẽ hiện một mật khẩu đăng nhập dùng một lần. Ở lần đăng nhập đầu tiên",
+            "bạn tự đặt mật khẩu và cài ứng dụng xác thực (mọi tài khoản AA Partner đều phải đăng nhập hai bước).",
+            "",
+            "Địa chỉ này đã có tài khoản AA Partner (từ một đại lý khác, hoặc từ trước đây với",
+            f"{agency})? Trang đó sẽ không hiện mật khẩu: hãy đăng nhập bằng mật khẩu và ứng dụng xác thực của bạn.",
+            "Quên mật khẩu? Chọn liên kết quên mật khẩu ở trang đăng nhập, chúng tôi sẽ gửi mã qua e-mail.",
+            f"Mất ứng dụng xác thực? Hãy nhờ chủ đại lý {agency} hoặc bộ phận hỗ trợ của Adventure Asia đặt lại.",
+            "",
             f"Liên kết chỉ dùng được một lần và hết hạn vào {_date(expires_at)}.",
             "Nếu bạn không chờ thư này, hãy bỏ qua.",
             "",

@@ -1,11 +1,12 @@
 // web/app/join/accept/page.tsx — after sign-in, accept the invitation (AA-939). Needs a session (the proxy sends a
 // visitor without one to sign-in). The form POSTs /join/confirm, which binds the membership to this account. EN/VI.
+// AA-1397: names the agency and the role from the claim answer while it is still in the browser.
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { CenteredCard, linkButton } from "@/components/CenteredCard";
-import { K, Button } from "@/app/_kit";
-import { t, type MessageKey } from "@/lib/i18n";
-import { inviteCookieNames, joinError, openInvite } from "@/lib/invite";
+import { K, Button, TEXT } from "@/app/_kit";
+import { fmt, t, type MessageKey } from "@/lib/i18n";
+import { inviteCookieNames, joinError, openInvite, shownAnswer } from "@/lib/invite";
 import { contentStudioHref } from "@/lib/nav";
 import { serverContext } from "@/lib/serverContext";
 
@@ -38,6 +39,12 @@ export default async function JoinAcceptPage({
   const jar = await cookies();
   const token = cfg.authConfigured ? openInvite(cfg, jar.get(inviteCookieNames(cfg).token)?.value) : null;
   const problem = error ? joinError(error) : !token ? "no_invitation" : null;
+  // AA-1397: name the agency and the role while the claim answer of this invitation is still in the browser (15 min).
+  const claim = token ? shownAnswer(cfg, jar, token) : null;
+  const named =
+    claim?.agency && claim.role
+      ? fmt(t(lang, "join.acceptAs"), { agency: claim.agency, role: t(lang, `role.${claim.role}` as MessageKey) })
+      : null;
   return (
     <CenteredCard testId="crm-join-accept">
       <div style={{ display: "grid", gap: 14, justifyItems: "start" }}>
@@ -54,6 +61,11 @@ export default async function JoinAcceptPage({
         ) : (
           <form method="post" action="/join/confirm" style={{ display: "grid", gap: 10 }}>
             <p style={{ margin: 0, fontSize: 13.5, color: K.muted }}>{t(lang, "join.acceptHelp")}</p>
+            {named ? (
+              <p style={{ margin: 0, ...TEXT.body, color: K.ink, fontWeight: 600 }} data-testid="join-accept-as">
+                {named}
+              </p>
+            ) : null}
             <Button type="submit" variant="primary" testId="join-accept">
               {t(lang, "join.accept")}
             </Button>
