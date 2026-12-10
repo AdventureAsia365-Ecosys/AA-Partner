@@ -49,4 +49,4 @@ async def test_the_accounting_years_setting_has_its_floor_and_matches_the_compil
         True,
     )
     assert ps.ACCOUNTING_RETENTION_YEARS == "crm.retention.accounting_years"
-    assert ps.clamped_default(ps.ACCOUNTING_RETENTION_YEARS) == 10
+    assert ps.definition(ps.ACCOUNTING_RETENTION_YEARS).default_value == 10
