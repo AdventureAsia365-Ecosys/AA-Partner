@@ -41,6 +41,7 @@ from app.errors import Conflict, Invalid, NotFound
 from app.esign import terms as esign_terms
 from app.portal import access, progress
 from app.proposals import holds
+from app.proposals.body import open_body
 from app.tenancy import AnyContext, TenantContext
 from app.vault import Vault
 
@@ -265,7 +266,7 @@ async def _view(vault: Vault, row: Any) -> dict[str, Any]:
         "status": row["status"],
         "kind": row.get("kind", "text"),
         "published_at": _iso(row.get("published_at")),
-        "body": await vault.decrypt("proposal", "body_enc", row["proposal_id"], row["body_enc"]),
+        "body": await open_body(vault, row["proposal_id"], row["body_enc"]),
         "currency": row["currency"],
         "total_amount": _money(row["total_amount"]),
         "deposit_amount": _money(row["deposit_amount"]),
@@ -402,11 +403,7 @@ async def update_draft(
     if row["status"] != "draft":
         raise Conflict("proposal_not_draft", "only a draft is edited; draft a new version")
     await cancellation.ensure_not_cancelled(ctx, row["trip_id"])  # S262: read-only once the trip is cancelled
-    text = (
-        _body(changes["body"])
-        if "body" in changes
-        else await vault.decrypt("proposal", "body_enc", proposal_id, row["body_enc"])
-    )
+    text = _body(changes["body"]) if "body" in changes else await open_body(vault, proposal_id, row["body_enc"])
     currency = changes.get("currency", row["currency"])
     if currency.strip() != row["currency"].strip():
         currencies.refuse_unless_enabled(currency, allowed)
@@ -451,7 +448,7 @@ async def send(ctx: TenantContext, vault: Vault, proposal_id: uuid.UUID) -> dict
     row = await pin_current_terms(ctx, row)
     row = await cancel_policy.pin(ctx, row)  # AA-1067: the agency's cancellation policy goes out with the text
     terms = await _terms(ctx, row["terms_doc_id"], published=True)
-    body = await vault.decrypt("proposal", "body_enc", proposal_id, row["body_enc"])
+    body = await open_body(vault, proposal_id, row["body_enc"])
     digest = price_hash(
         proposal_id=proposal_id,
         version=row["version"],

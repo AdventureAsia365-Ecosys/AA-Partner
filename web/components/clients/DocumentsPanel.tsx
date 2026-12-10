@@ -12,7 +12,8 @@ import { Panel } from "@/components/PageTitle";
 import { bffSend } from "@/lib/bffClient";
 import { DOC_KINDS, REVEAL_REASONS, fileProblem, fileSize, fromBase64, label, lineFor, lineTitle, toBase64, type DocKind, type DocumentRow } from "@/lib/clients";
 import { formatDate, type DateLocale } from "@/lib/dates";
-import { type Lang, type MessageKey, t } from "@/lib/i18n";
+import { fmt, type Lang, type MessageKey, t } from "@/lib/i18n";
+import { accountingYears } from "@/lib/lifecycle";
 import type { Role } from "@/lib/nav";
 
 const field: React.CSSProperties = {
@@ -140,8 +141,10 @@ export function DocumentsPanel({
     setBusy(true);
     const res = await bffSend(method, `documents/${doc.document_id}`, body);
     setBusy(false);
-    if (!res.ok) setError(t(lang, "trip.error"));
-    else router.refresh();
+    if (!res.ok) {
+      // AA-1398: an accounting voucher (an invoice PDF, a billed supplier confirmation) is kept by the accounting law.
+      setError(res.detail === "accounting_voucher" ? fmt(t(lang, "docs.accountingVoucher"), { years: accountingYears(res.body) }) : t(lang, "trip.error"));
+    } else router.refresh();
   }
 
   return (

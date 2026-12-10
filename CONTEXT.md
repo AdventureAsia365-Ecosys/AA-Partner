@@ -471,6 +471,9 @@ AWS names follow the CRM naming contract of AA-CIS-Infra `cicd_crm.tf`: everythi
 | `crm-094` | `api/migrations/094_crm_aa_final_quote.sql` | AA-1359 (**contract**: ALTER of `crm.booking_line` and `crm.proposal` + two new CHECKs, so MIG-4, its own migration-only PR, applied before the code PR raises readiness): `booking_line.aa_final` (jsonb, AA lines only, `booking_line_aa_final_chk`: the final quote of the line's AA hold as the last hold answer gave it, status `applied` only: the business owner's decision D4b = C of 04/12/2026 applies every final price at once, B2B prices under `b2b_*` keys), `proposal.hold_final_status` (builder versions only, `applied`, `proposal_hold_final_chk`); written by the Booking sync, members cannot change `aa_final` (crm-014 / crm-065 guard CRM24); no backfill, no new table, no personal data, no erase change |
 | `crm-097` | `api/migrations/097_crm_thresholds_settings.sql` | AA-1341 (**contract**, settings seed only, shipped with its readers in the code PR): nineteen `crm.setting_definition` rows for the thresholds that were code constants (S300 UI audit CRM batches 2, 3, 5, 7, 8): pipeline quiet / stalled days, first reply hours, morning e-mail hour, the Reports targets, ready-again months, the traveller reveal reason threshold and hourly limit, the Travelling now windows, four list caps, and the staff console's board windows, look-back, deletion warning and break-glass default; defaults equal the old constants; no new table, no personal data |
 | `crm-099` | `api/migrations/099_crm_retention_growth_settings.sql` | AA-1396 (**contract**, settings seed only, shipped with its readers in the code PR like crm-097): three `crm.setting_definition` rows of the DM-7.2 growth stop of the live retention runs, area retention, platform scope, impact high, maker-checker: `crm.retention.growth_factor` (2), `crm.retention.lifecycle_growth_floor` (500 items per agency, one `crm_lifecycle` batch), `crm.retention.audit_growth_floor` (1 monthly partition); defaults equal the rule of the CIS / Booking / TripPlanner retention kinds, nothing changes on apply. |
+| `crm-100` | `api/migrations/100_crm_accounting_delete_block.sql` | AA-1398 (**contract**, MIG-4: a replaced function and triggers on nine existing tables): accounting records never leave through the trash. `crm.accounting_delete_blockers(scope, subject)` (SECURITY DEFINER, explicit `app.tenant_id`; scopes trip, booking_line, agency_supplier, tenant) answers `has_money` (an invoice with a number, any payment row, an executed refund, a cancellation charge with an amount), `has_commission` (a partner commission not cancelled, a supplier commission claimed / received), `has_supplier_bill` (a supplier bill, or a bill line on the trip's lines / the line); `crm.trip_delete_blockers` = the crm-010 ledger codes plus that answer for the trip (so `crm.erase_subject` refuses such a trip with CRM11); `crm.guard_accounting_erase()` BEFORE DELETE on invoice, invoice_line, payment, refund_request, cancellation_charge, partner_commission, commission, supplier_bill, supplier_bill_line refuses an accounting row in every context (a direct DELETE, a cascade from a trip / sales partner / line, any erase scope) except the agency erase (`app.erase_scope` = tenant) of an offboarding agency (SQLSTATE CRM58 `accounting_record`), and a BEFORE TRUNCATE trigger refuses TRUNCATE on eight of them (payment had one); `crm.accounting_digest()` (the offboarding export's freshness: stored in `crm.erasure_request.export_accounting_digest` before the export reads the tables, compared at confirmation and erase) and `crm.erasure_request.export_built_at` (the setting `crm.retention.accounting_years` is crm-102, seeded with its reader in the code PR). No new table, no `crm.erase_subject` change |
+| `crm-101` | `api/migrations/101_crm_client_erase_closed_trips.sql` | AA-1398 (**contract**, MIG-4, same migration-only PR as crm-100): `crm.erase_subject` (the crm-038 text) names its scope in `app.erase_scope`, locks the client's trips and refuses a client erase (CRM12) only while `crm.client_erase_blocking_trips(traveler)` names a trip: an open trip, or a closed trip (completed, lost, cancelled) whose delete block is empty (delete it first). A closed trip that keeps a record (accounting, signature, AA booking; `crm.client_erase_kept_trips`) stays without the client and loses the content that names them: when they were its only traveller, its trip-level content (notes, documents but accounting vouchers, conversations and supplier threads, the ops release, voucher details, AI drafts, proposal bodies and accepted names, dispatch rows, links, tasks, the free-text title, reset to `Trip XXXXXXXX`); when other travellers remain, the party documents, the ops release, AI drafts and voucher details. `crm.client_erase_document_ids` (the S3 keys the erase deletes) and `crm.document_is_accounting_voucher` (an invoice PDF on a trip with a numbered invoice, a supplier confirmation on a billed line; the trash refuses it). `crm.proposal.body_enc` nullable; `crm.invoice.bill_to_name_enc` (pii:name, set once, numbered invoices only: the bill-to as issued, kept with the record). No new table |
+| `crm-102` | `api/migrations/102_crm_accounting_years_setting.sql` | AA-1398 (**contract**, settings seed only, not in this migration-only PR: it ships with its reader in the AA-1398 code PR like crm-099): the `crm.setting_definition` row `crm.retention.accounting_years` (10 years, floor 10 = the longest class of Accounting Law 88/2015 Art. 41(5)(b), max 30, platform, impact high, maker-checker): the period every retention sentence (trip page, line and supplier refusals, Settings > Data and privacy, offboarding steps, plan-ended page) names and the offboarding receipt records; read by `app/lifecycle/window.py`, never a reason to delete a record earlier. Readiness does not wait for it (the reader serves the compiled default) |
 
 Flow (data standards D8 / MIG-4): the file merges here first, then a byte copy goes to AA-CIS-Infra
 `db/migrations/crm/` (Migration Copy Guard compares it with this repo's `main`), then DB Migrate `check` -> `apply`
@@ -2265,18 +2268,28 @@ design's fallback, §5.10). Implementation notes: `docs/implementation-notes/AA-
   link to the trip, never a title, name or amount; 30 days back to 365 ahead; counters written at most every 10
   minutes. A member's own Google / Microsoft 365 calendar gets a one-way push since AA-1011 (below).
 - **Calendar push (AA-1011 part 3, crm-089 / crm-090; implementation notes `docs/implementation-notes/AA-1011.md`).**
-  Account > Integrations > Calendar (`web/app/(studio)/portal/_components/CalendarSyncCard.tsx`): every role connects
-  their own calendar by OAuth through AA's clients (`MAIL_OAUTH`: Google `calendar.events`, Graph
+  The Calendar card (`web/components/calendar/CalendarSyncPanel.tsx`, S310) sits on the Content studio's Account >
+  Integrations (`web/app/(studio)/portal/_components/CalendarSyncCard.tsx`) and on the CRM's **Settings > Your
+  calendar** (`/settings/calendar`, `web/components/calendar/CrmCalendarSync.tsx`, for a CRM-only member with no studio
+  role; it reads the connections on the server and writes through the BFF: the OAuth start / complete and the
+  disconnect are `BFF_ROUTES` lines, the read stays server-only): every role connects their own calendar by OAuth
+  through AA's clients (`MAIL_OAUTH`: Google `calendar.events`, Graph
   `Calendars.ReadWrite` + `offline_access`; Microsoft answers 503 `mail_oauth_not_configured` until the Entra values
   exist). The redirect URI is the mailbox's `/connect/mail/callback`: a calendar state carries the prefix `cal.` (the
-  callback sends it to `/portal/account/integrations?calendar_code&calendar_state`) and is sealed to its own AAD column
-  (`oauth_state.calendar_state`), so it never completes a mailbox nor the other way round. The refresh token is the
+  callback sends it to `/portal/account/integrations?calendar_code&calendar_state`; a start with `return_to: "crm"`
+  gets `cal.crm.` and goes back to `/settings/calendar`) and is sealed to its own AAD column
+  (`oauth_state.calendar_state`), so it never completes a mailbox nor the other way round. The completion checks the
+  granted scope of the token answer (S310, `oauth_sync.ACCEPT_SCOPES`: Google `calendar.events` or `calendar`, Graph
+  `Calendars.ReadWrite`): without it nothing is stored, 409 `calendar_scope_not_granted`, one `calendar_connect` denied
+  audit event (reason `scope_not_granted`). A connection whose push recorded `vendor_rejected` reads "Adventure Asia is
+  finishing the setup" on the card (no reconnect asked). The refresh token is the
   member's own `crm.integration_credential` row (provider `google_calendar` / `microsoft_calendar`, integration DEK);
   only `app/calendar/oauth_sync.py` opens it (the `decrypt_secret` lint). `crm.calendar_connection` (one per member and
   provider, scope `mine` / `agency`, active -> revoked) carries the address (mail DEK) and the push counters. Routes
   `/crm/v1/calendar/connections` (GET), `.../oauth/start`, `.../oauth/complete`, `.../{id}/disconnect` (action
-  `calendar_feed_manage`; a disconnect: the member or an owner). The card reaches them through the studio's route
-  handler `/api/studio/calendar` (`web/lib/studio/calendar.ts`; server-only allow-list lines, never the browser `/bff`:
+  `calendar_feed_manage`; a disconnect: the member or an owner; the start takes `return_to` `studio` / `crm`). The
+  studio card reaches them through the studio's route
+  handler `/api/studio/calendar` (`web/lib/studio/calendar.ts`; through `crmCall`, never the browser `/bff`:
   a studio session picks no CRM agency, so `/bff` answered 409 `no_agency_selected` on page load, S294) with the
   person's partner token and the studio's verified tenant; its read answers 200 `available: false` when the person has
   no CRM role in that agency (no CRM agency, a locked agency), and the card then says the calendar comes with a CRM role.
@@ -3356,6 +3369,41 @@ Design v3 §3.5 "Trash, delete block, archive" (R21, R23, Fix B7), §3.6 retenti
   (CRM-16/19/23/25/27): `has_money` (paid / claimed invoice, succeeded or refunded payment), `has_signature`,
   `has_commission` (claimed / received), `has_aa_line` (held / confirmed) -> 409 with the first code, every blocker and
   `alternative = cancel_trip`. Released, expired, cancelled and declined AA lines do not block.
+- **Accounting records never leave through the trash** (AA-1398, crm-100; Accounting Law 88/2015 Art. 13(4), 41(5),
+  Decree 174/2016: vouchers kept 5 or 10 years from the end of the fiscal year): `crm.trip_delete_blockers` also asks
+  `crm.accounting_delete_blockers` (SECURITY DEFINER: the margin policies would hide bills from an assistant), so a
+  trip with any invoice that has a number (not a draft, nor a draft voided before issue), any payment row, an executed refund, a cancellation charge
+  with an amount (`has_money`), a live partner commission (`has_commission`) or a supplier bill line on its lines
+  (`has_supplier_bill`) is blocked; a booking line with a supplier bill line or a claimed / received commission
+  (`alternative = cancel_line`) and an agency supplier with a supplier bill (`alternative = keep`) are refused at the
+  trash too (`app/lifecycle/trash.py`); every such 409 carries `accounting` (true when a blocker is an accounting
+  record) and then `accounting_retention_years`. The trip view answers `delete_blockers` and
+  `accounting_retention_years`, so the web shows the reason (and Cancel trip) instead of Delete. The period is the CRM
+  setting `crm.retention.accounting_years` (crm-100: default and floor 10, maker-checker; `app.lifecycle.window
+  .accounting_years`), never a literal: every EN / VI sentence takes `{years}`. A document that backs an accounting
+  record (`crm.document_is_accounting_voucher`: an invoice PDF on a trip with a numbered invoice, a supplier
+  confirmation on a billed line) is refused by both delete paths (409 `accounting_voucher`, `app/lifecycle/vouchers.py`).
+  The daily purge asks the same functions before each trip / line / supplier / document erase; an item that carries a
+  record can only be in the trash from before crm-100 / crm-101, so the run moves it back out of the trash (a
+  `restore` event, reason `accounting_record`; counted `trash_restored_accounting_record`, DRY RUN only counts) instead
+  of leaving it in a trash it could neither leave nor be restored from. The database refuses the rest
+  (CRM11 for a trip; `crm.guard_accounting_erase` CRM58 `accounting_record` on the nine money tables for every delete,
+  a direct one or a cascade from a trip / sales partner / line, but the agency erase at offboarding; TRUNCATE refused).
+- **A client of a closed trip that keeps a record** (AA-1398, crm-101): the client is erased on time and the trip stays
+  without them (`crm.client_erase_blocking_trips` refuses only an open trip or a closed trip with nothing to keep; the
+  client's trash pre-check asks it too). The erase also removes the trip content that names the client: on a trip they
+  travelled alone, every trip-level note, document but the accounting vouchers (S3 objects with them:
+  `crm.client_erase_document_ids`, which `app/lifecycle/erase.py` collects the keys of), conversation and supplier
+  thread, the ops release, voucher details, AI drafts, proposal bodies (`crm.proposal.body_enc` NULL: readers show an
+  empty body through `app/proposals/body.py`), and the title (a code title); on a shared trip, only the party documents,
+  the ops release, AI drafts and voucher details (every other trip-level kind stays with the other travellers: the
+  receipt lists them, `shared_content_kept`). Kept: the money rows with their memos and notes, the vouchers, the
+  signed evidence, and the invoice's bill-to name as issued (`crm.invoice.bill_to_name_enc`, sealed at issue with a
+  vault, else by every live client erase before the lead goes: `app.invoices.bill_to.seal_for_client_erase`, run by
+  `app.lifecycle.erase.erase` for scope traveler, so the erasure request and the trash purge both seal, from the lead
+  even when that client is in the trash; the invoice page and PDF read it first). The receipt (`app/portability/subject.py`) lists `kept_trips` (codes, shared) and the exceptions
+  `closed_trip_kept`, `accounting_records` (crm-100 definition, `accounting` block: codes, vouchers kept, the free
+  text kept, the years) and `shared_trip_content`; a kept trip is never counted as signed evidence.
 - **Restore re-checks Booking**: an AA line the ledger still shows open goes through `app.state.booking_checker`
   (`app/lifecycle/booking.py`; AA-947 fills it with `app.booking.checker.BookingChecker`: `GET /holds/{id}` per hold);
   none configured = 503 `booking_not_configured`, Booking down = 503 `booking_unavailable`, the trip stays in the trash.
@@ -3410,6 +3458,17 @@ Design v3 §3.5 "Trash, delete block, archive" (R21, R23, Fix B7), §3.6 retenti
   the database refuses (a hold placed after the confirmation, CRM16) deleted nothing: the request is `failed`, the
   agency is `active` again and the owner cancels the request. An erase job that meets DRY RUN (switched on after the
   confirmation) is handled the same way (`failed` / `deletion_dry_run`).
+- **Offboarding with accounting records** (AA-1398): while `crm.accounting_delete_blockers('tenant')` finds one, the
+  export cannot be waived (409 `accounting_export_required`, request and accept) and the erase waits until the owner
+  downloaded an export that holds every accounting record (409 `accounting_export_not_downloaded`, or
+  `accounting_export_stale` when `crm.accounting_digest()` differs from `export_accounting_digest`, the digest the
+  export job took before it read the tables: no clock, so a record of a transaction older than the export is seen; at
+  the confirmation and in the erase job); the receipt's `accounting` block keeps the record kinds, the export's SHA-256, build and download times, the
+  notice code `keep_accounting_export` and `years`; `GET /lifecycle` (owner part) and `GET /lifecycle/offboarding`
+  answer `accounting_records` (and both `accounting_retention_years`), and the offboarding panel says in writing how
+  many years the agency keeps the export. The AA-driven tenant erase after the exit window (decision D2) does not wait
+  for a download: it audits `tenant_erasure_accounting` (`accounting_records_exported` / `…_export_stale` /
+  `…_not_exported`).
 - **DRY RUN**: `LIFECYCLE_DRY_RUN` (default true) makes the daily run count only and every owner erasure / offboarding
   erase answer 409 `deletion_dry_run` with the counts.
 - **Portability exports** (AA-967, `/crm/v1/data/exports`, `app/portability/`, web Settings > Data and privacy "Export

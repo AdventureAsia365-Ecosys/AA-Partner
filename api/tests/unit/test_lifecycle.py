@@ -151,6 +151,7 @@ async def test_erase_decrypts_the_profile_pointer_for_a_traveller() -> None:
         ("CRM14", Conflict, "tenant_not_offboarding"),
         ("CRM15", Conflict, "profile_token_mismatch"),
         ("CRM16", Unavailable, "erase_incomplete"),
+        ("CRM58", Conflict, "accounting_record"),  # AA-1398 (crm-100)
     ],
 )
 @pytest.mark.asyncio
@@ -213,11 +214,7 @@ async def test_move_to_trash_refusals() -> None:
     conn = ScriptedConn().on("FROM crm.note WHERE", _row(created_by="member:someone"))
     with codes(Forbidden, "not_your_note"):
         await trash.move_to_trash(tenant_ctx(conn, role="assistant"), "note", ID)
-    conn = ScriptedConn().on("FROM crm.trip WHERE", _row()).on("trip_delete_blockers", ["has_aa_line", "has_money"])
-    with codes(Conflict, "has_money") as err:
-        await trash.move_to_trash(tenant_ctx(conn), "trip", ID)
-    assert err.info.value.extra == {"blockers": ["has_money", "has_aa_line"], "alternative": "cancel_trip"}
-    conn = ScriptedConn().on("FROM crm.traveler WHERE", _row()).on("SELECT count(*) FROM crm.trip_traveler", 1)
+    conn = ScriptedConn().on("FROM crm.traveler WHERE", _row()).on("client_erase_blocking_trips", 1)  # AA-1398 crm-101
     with codes(Conflict, "traveler_on_trip"):
         await trash.move_to_trash(tenant_ctx(conn), "traveler", ID)
     # Review S249: whatever a hold reaches (legal_hold_blocks = the erase would refuse) is not moved to the trash

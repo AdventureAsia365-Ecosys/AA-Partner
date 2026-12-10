@@ -22,6 +22,7 @@ import asyncpg
 
 from app.documents.store import DocumentStore
 from app.errors import Conflict, NotFound, ServiceError, Unavailable
+from app.invoices.bill_to import seal_for_client_erase
 from app.tenancy import LifecycleContext, TenantContext, as_eraser
 from app.vault import Vault
 
@@ -31,7 +32,9 @@ SCOPES = ("trip", "traveler", "task", "note", "document", "relation", "booking_l
 POINTER_SQL = "SELECT profile_token_enc FROM crm.traveler WHERE traveler_id = $1"
 DOC_KEYS_SQL: dict[str, str] = {
     "trip": "SELECT s3_key FROM crm.document WHERE trip_id = $1",
-    "traveler": "SELECT s3_key FROM crm.document WHERE traveler_id = $1",
+    # AA-1398 (crm-101): the client's own documents but the accounting vouchers of a kept trip, plus the trip-level
+    # documents a kept trip loses with them (the same function crm.erase_subject deletes by).
+    "traveler": "SELECT s3_key FROM crm.document WHERE document_id = ANY (crm.client_erase_document_ids($1))",
     "document": "SELECT s3_key FROM crm.document WHERE document_id = $1",
     "tenant": "SELECT s3_key FROM crm.document WHERE $1::uuid IS NOT NULL",
 }
@@ -49,6 +52,8 @@ REFUSALS: dict[str, tuple[type[ServiceError], str]] = {
     # AA-944 (crm-014): the built-in Adventure Asia supplier, a supplier that booking lines still name.
     "CRM22": (Conflict, "aa_supplier_builtin"),
     "CRM27": (Conflict, "supplier_in_use"),
+    # AA-1398 (crm-100): an erase would delete an accounting record (only the agency erase at offboarding does).
+    "CRM58": (Conflict, "accounting_record"),
 }
 
 
@@ -83,11 +88,7 @@ async def erase(
     ``pending``: collect the document object keys there instead of deleting them (the caller deletes them last)."""
     if scope not in SCOPES:
         raise ValueError(f"unknown erase scope {scope!r}")
-    token = None
-    if scope == "traveler":
-        if vault is None:
-            raise ValueError("a traveller erase needs the vault (the F2 pointer)")
-        token = await profile_token(ctx, vault, subject)
+    token = await _traveler_prepare(ctx, vault, subject, dry_run=dry_run) if scope == "traveler" else None
     keys: list[str] = []
     if scope in DOC_KEYS_SQL:
         keys = [r["s3_key"] for r in await ctx.conn.fetch(DOC_KEYS_SQL[scope], subject)]
@@ -111,6 +112,20 @@ async def erase(
         await delete_objects(store, keys)
     counts["document_object"] = len(keys)
     return counts
+
+
+async def _traveler_prepare(
+    ctx: TenantContext | LifecycleContext, vault: Vault | None, subject: uuid.UUID, *, dry_run: bool
+) -> uuid.UUID | None:
+    """A client erase: the decrypted F2 pointer, and (live, AA-1398 crm-101) the kept trips' numbered invoices sealed
+    with the name they were issued to (every client erase passes here: the erasure request, the trash purge, the
+    old-client purge)."""
+    if vault is None:
+        raise ValueError("a traveller erase needs the vault (the F2 pointer)")
+    token = await profile_token(ctx, vault, subject)
+    if not dry_run:
+        await seal_for_client_erase(ctx, vault, subject)
+    return token
 
 
 async def delete_objects(store: DocumentStore | None, keys: list[str]) -> None:

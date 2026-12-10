@@ -2,12 +2,16 @@
 // offboarding step, the trip delete refusal), the BFF allow-list lines, and the EN/VI strings the page needs.
 import { describe, expect, it } from "vitest";
 import { matchBff } from "@/lib/bff";
-import { MESSAGES, type MessageKey } from "@/lib/i18n";
+import { fmt, MESSAGES, type MessageKey } from "@/lib/i18n";
 import {
+  ACCOUNTING_YEARS_FLOOR,
+  accountingYears,
   confirmsErase,
+  deleteBlockedNote,
   deleteRefusal,
   deletionReport,
   type Offboarding,
+  offboardingRefusal,
   offboardingStep,
   type Rule,
   ruleWindow,
@@ -111,6 +115,58 @@ describe("trip delete refusal", () => {
     expect(deleteRefusal("legal_hold")).toBe("trip.blocked.legal_hold");
     expect(MESSAGES.vi[deleteRefusal("legal_hold")]).toContain("lưu giữ pháp lý");
     expect(deleteRefusal("not_your_trip")).toBe("trip.error");
+    expect(deleteRefusal("has_supplier_bill")).toBe("trip.blocked.has_supplier_bill");
+  });
+
+  it("AA-1398: says why instead of Delete, cancel for an open trip, kept for a closed one", () => {
+    expect(deleteBlockedNote(undefined, false)).toBeNull();
+    expect(deleteBlockedNote([], true)).toBeNull();
+    expect(deleteBlockedNote(["unknown_code"], false)).toBeNull();
+    expect(deleteBlockedNote(["has_money", "has_aa_line"], false)).toBe("trip.blocked.has_money");
+    expect(deleteBlockedNote(["has_supplier_bill"], true)).toBe("trip.kept.has_supplier_bill");
+    for (const code of ["has_money", "has_commission", "has_supplier_bill"]) {
+      for (const lang of ["en", "vi"] as const) {
+        expect(fmt(MESSAGES[lang][deleteBlockedNote([code], false) as MessageKey], { years: 11 })).toMatch(/11 (years|năm)/);
+        expect(fmt(MESSAGES[lang][deleteBlockedNote([code], true) as MessageKey], { years: 11 })).toMatch(/11 (years|năm)/);
+      }
+    }
+    for (const code of ["has_signature", "has_aa_line"]) {
+      expect(MESSAGES.en[deleteBlockedNote([code], true) as MessageKey]).toContain("closed trips");
+      expect(MESSAGES.vi[deleteBlockedNote([code], true) as MessageKey]).toContain("đã đóng");
+    }
+  });
+});
+
+describe("offboarding with accounting records (AA-1398)", () => {
+  it("words the refusals and the written notice in both languages", () => {
+    expect(offboardingRefusal("accounting_export_required")).toBe("data.off.accountingWaive");
+    expect(offboardingRefusal("accounting_export_not_downloaded")).toBe("data.off.accountingDownload");
+    expect(offboardingRefusal("deletion_dry_run")).toBe("data.dryRun");
+    expect(offboardingRefusal("teapot")).toBe("data.error");
+    expect(offboardingRefusal("accounting_export_stale")).toBe("data.off.accountingStale");
+    const keys = ["data.off.accounting", "data.off.accountingWaive", "data.off.accountingDownload", "data.off.accountingKept", "data.off.accountingStale"] as const;
+    for (const key of keys) {
+      expect(fmt(MESSAGES.en[key], { years: 12 })).toContain("12 years");
+      expect(fmt(MESSAGES.vi[key], { years: 12 })).toContain("12 năm");
+    }
+  });
+
+  it("names the years of the CRM setting, never a number of its own", () => {
+    // Every accounting sentence takes {years} (crm.retention.accounting_years), so a changed setting reaches the words.
+    const accountingKeys = Object.keys(MESSAGES.en).filter(
+      (k) => /^(trip\.(blocked|kept)\.has_(money|commission|supplier_bill)|ledger\.error\.has_(supplier_bill|commission)|data\.off\.accounting|data\.how\.kept_with_trip_accounting)/.test(k),
+    ) as MessageKey[];
+    expect(accountingKeys.length).toBe(14);
+    for (const key of accountingKeys) {
+      for (const lang of ["en", "vi"] as const) {
+        expect(MESSAGES[lang][key]).toContain("{years}");
+        expect(MESSAGES[lang][key]).not.toMatch(/\b10 (years|năm)/);
+      }
+    }
+    expect(accountingYears({ accounting_retention_years: 12 })).toBe(12);
+    expect(accountingYears({ accounting_retention_years: 3 })).toBe(ACCOUNTING_YEARS_FLOOR); // never below the floor
+    expect(accountingYears({ detail: "has_money" })).toBe(ACCOUNTING_YEARS_FLOOR); // an older API omits it
+    expect(accountingYears(undefined)).toBe(ACCOUNTING_YEARS_FLOOR);
   });
 });
 

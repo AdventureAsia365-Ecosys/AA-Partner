@@ -38,6 +38,7 @@ import { bffSend } from "@/lib/bffClient";
 import { useDisplayZone } from "@/components/useDisplayZone";
 import { formatDate, formatInstant, type DateLocale } from "@/lib/dates";
 import { fmt, plural, t, type Lang, type MessageKey } from "@/lib/i18n";
+import { accountingYears } from "@/lib/lifecycle";
 import {
   canToggleShown,
   errorKey,
@@ -128,7 +129,8 @@ export function LinesPanel({
   function refusal(detail: string, body: unknown): string {
     if (detail === "trip_cancelled") return tr("ledger.closed"); // S262 round 3: the page was out of date
     if (aaErrorKey(detail) !== "ledger.error.other") return tr(aaErrorKey(detail));
-    const text = tr(errorKey(detail));
+    // AA-1398: an accounting refusal names the years the API read from the CRM setting.
+    const text = fmt(tr(errorKey(detail)), { years: accountingYears(body) });
     if (detail !== "line_incomplete") return text;
     const missing = missingCodes(body).map((m) => tr(`ledger.missing.${m}`));
     return fmt(text, { missing: missing.join(", ") });

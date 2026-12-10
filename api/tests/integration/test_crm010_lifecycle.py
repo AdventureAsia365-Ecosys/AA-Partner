@@ -158,7 +158,12 @@ async def test_r_delete_a_trip_with_a_paid_invoice_is_409_has_money(
         async with tenant_tx(app_pool, a["owner"], a["tenant"]) as ctx:
             await trash.move_to_trash(ctx, "trip", a["trip"])
     assert err.value.code == "has_money" and err.value.status_code == 409
-    assert err.value.extra == {"blockers": ["has_money", "has_aa_line"], "alternative": "cancel_trip"}
+    assert err.value.extra == {
+        "blockers": ["has_money", "has_aa_line"],
+        "alternative": "cancel_trip",
+        "accounting": True,
+        "accounting_retention_years": 10,  # AA-1398: the CRM setting crm.retention.accounting_years
+    }
     [event] = await _events(admin, a["tenant"], "delete")
     assert (event["outcome"], event["reason"], event["object_id"]) == ("denied", "has_money", str(a["trip"]))
     rows = await _sql(app_pool, a["tenant"], "SELECT deleted_at FROM crm.trip WHERE trip_id = $1", a["trip"])

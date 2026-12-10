@@ -4,6 +4,7 @@
 // returns codes, numbers and dates only).
 
 import { fmt, t, type Lang, type MessageKey } from "./i18n";
+import { accountingYears } from "./lifecycle";
 
 export type ExportStatus = "queued" | "building" | "ready" | "failed" | "cancelled" | "expired";
 
@@ -72,11 +73,31 @@ export interface RequestsView {
   today: string;
 }
 
+/** AA-1398 (crm-101): a closed trip that stays without the client (its delete-block codes; shared = other travellers). */
+export interface KeptTrip {
+  trip_id: string;
+  shared: boolean;
+  codes: string[];
+}
+
+/** AA-1398: the accounting exception as the receipt names it (crm-100 definition of an accounting record). */
+export interface ErasureAccounting {
+  codes: string[];
+  trips: number;
+  vouchers_kept: number;
+  text_kept: string[];
+  years: number;
+}
+
 export interface ErasureAnswer {
   traveler_id: string;
   dry_run: boolean;
   counts: Record<string, number>;
   kept: Record<string, number>;
+  kept_trips?: KeptTrip[];
+  accounting?: ErasureAccounting | null;
+  /** AA-1398: the trip-level kinds a shared kept trip keeps for the other travellers (empty without one). */
+  shared_content_kept?: string[];
   exceptions: string[];
   exports_withdrawn: number;
   request_id?: string;
@@ -117,10 +138,13 @@ export function shortDigest(hex: string | null | undefined): string {
   return (hex.slice(0, 16).match(/.{1,4}/g) ?? []).join(" ");
 }
 
-/** Records an erasure removes: every count except the kept evidence, the unlinks and the object count. */
+/**
+ * Records an erasure removes: every count except the kept evidence, the unlinks, the object count and (AA-1398,
+ * crm-101) the `kept_*` counts of what stays with a kept closed trip.
+ */
 export function erasedCount(counts: Record<string, number>): number {
   return Object.entries(counts)
-    .filter(([k]) => !k.endsWith("_kept") && !k.endsWith("_unlinked") && k !== "document_object")
+    .filter(([k]) => !k.endsWith("_kept") && !k.endsWith("_unlinked") && !k.startsWith("kept_") && k !== "document_object")
     .reduce((sum, [, n]) => sum + (Number.isFinite(n) ? n : 0), 0);
 }
 
@@ -128,16 +152,34 @@ export function keptCount(kept: Record<string, number>): number {
   return Object.values(kept).reduce((sum, n) => sum + (Number.isFinite(n) ? n : 0), 0);
 }
 
-/** The lines the erasure preview shows, in the page's language. */
+/** The exceptions the page words (anything else the API adds later is left out, never shown as a raw code). */
+const ERASURE_EXCEPTIONS = new Set(["signed_agreements_claim_period", "closed_trip_kept", "accounting_records", "shared_trip_content"]);
+
+/**
+ * The lines the erasure preview and receipt show, in the page's language. `kept` counts only signed evidence; a kept
+ * closed trip (AA-1398) has its own lines: how many trips stay without the client, the accounting records they keep
+ * (with the years of the accounting setting), and the shared trips' content that stays with the other travellers.
+ */
 export function erasureLines(a: ErasureAnswer, lang: Lang): string[] {
   const lines = [fmt(t(lang, "data.era.preview"), { n: erasedCount(a.counts) })];
   const kept = keptCount(a.kept);
   if (kept > 0) lines.push(fmt(t(lang, "data.era.kept"), { n: kept }));
   for (const code of a.exceptions) {
-    if (code !== "signed_agreements_claim_period" || kept === 0) lines.push(t(lang, `data.era.exception.${code}` as MessageKey));
+    const line = exceptionLine(a, code, kept, lang);
+    if (line) lines.push(line);
   }
   if (a.exports_withdrawn > 0) lines.push(fmt(t(lang, "data.era.exports"), { n: a.exports_withdrawn }));
   return lines;
+}
+
+/** One exception of the answer in the page's words, or null (worded already, or a code the page does not know). */
+function exceptionLine(a: ErasureAnswer, code: string, kept: number, lang: Lang): string | null {
+  if (!ERASURE_EXCEPTIONS.has(code)) return null;
+  if (code === "signed_agreements_claim_period") return kept > 0 ? null : t(lang, "data.era.exception.signed_agreements_claim_period");
+  const trips = a.kept_trips ?? [];
+  if (code === "closed_trip_kept") return fmt(t(lang, "data.era.exception.closed_trip_kept"), { n: trips.length });
+  if (code === "shared_trip_content") return fmt(t(lang, "data.era.exception.shared_trip_content"), { n: trips.filter((k) => k.shared).length });
+  return fmt(t(lang, "data.era.exception.accounting_records"), { years: accountingYears({ accounting_retention_years: a.accounting?.years }) });
 }
 
 const ERASURE_REFUSALS = new Set(["traveler_on_trip", "legal_hold", "data_request_closed"]);

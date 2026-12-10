@@ -11,6 +11,18 @@ state never completes a mailbox connection nor the other way round, and it carri
 (the prefix only routes; the sealed part decides). Without a provider's client pair the start answers 503
 ``mail_oauth_not_configured`` (Microsoft until the Entra values exist).
 
+**Where the consent comes back** (S310): the card that started it says ``return_to``: ``studio`` (Content studio >
+Account > Integrations, the prefix :data:`STATE_PREFIX`) or ``crm`` (the CRM's Settings > Your calendar, for a member
+with no studio role, the prefix :data:`CRM_STATE_PREFIX`). Both prefixes start with ``cal.``, so the mailbox still
+refuses either; the base64url sealed part never holds a dot, so the two never overlap.
+
+**The granted scope** (S310, the first live connect stored a token without the calendar permission and every push
+answered 403): Google's consent screen lets the person untick a scope, and the token answer's ``scope`` says what was
+granted. The completion needs ``calendar.events`` (or the full ``calendar``) from Google, ``Calendars.ReadWrite``
+from Microsoft (:data:`ACCEPT_SCOPES`); without it nothing is stored, the member gets 409 ``calendar_scope_not_granted``
+(the card asks them to tick the calendar permission and try again) and one ``calendar_connect`` denied audit event
+with the reason ``scope_not_granted`` (no token, no address).
+
 **The token** is the member's own ``crm.integration_credential`` row (provider ``google_calendar`` /
 ``microsoft_calendar``), sealed under the agency integration DEK (``Vault.encrypt_secret``); this module is the only
 calendar code that opens it (:func:`open_secret`, the ``decrypt_secret`` lint of ``tests/unit/test_vault_rules.py``).
@@ -61,7 +73,10 @@ from app.vault import Vault
 PROVIDERS = ("google", "microsoft")
 SCOPES = ("mine", "agency")
 CREDENTIAL_PROVIDER = {"google": "google_calendar", "microsoft": "microsoft_calendar"}
-STATE_PREFIX = mail_oauth.CALENDAR_STATE_PREFIX  # "cal.": the web callback routes on it
+STATE_PREFIX = mail_oauth.CALENDAR_STATE_PREFIX  # "cal.": the web callback routes on it (back to the studio)
+CRM_STATE_PREFIX = STATE_PREFIX + "crm."  # "cal.crm.": back to the CRM's Settings > Your calendar (S310)
+RETURNS = ("studio", "crm")
+SCOPE_REFUSED = "scope_not_granted"  # the audit reason of a consent without the calendar permission
 STATE_TABLE = "oauth_state"
 STATE_COLUMN = "calendar_state"
 
@@ -80,6 +95,14 @@ CAL_MICROSOFT = OAuthEndpoints(
     scopes=("openid", "email", "offline_access", "https://graph.microsoft.com/Calendars.ReadWrite"),
 )
 CAL_ENDPOINTS = {"google": CAL_GOOGLE, "microsoft": CAL_MICROSOFT}
+# The granted scopes that let the push write events (lowercase; Microsoft may answer a Graph scope with or without
+# its resource prefix). The full Google ``calendar`` scope is a superset of ``calendar.events``.
+ACCEPT_SCOPES = {
+    "google": frozenset(
+        {"https://www.googleapis.com/auth/calendar.events", "https://www.googleapis.com/auth/calendar"}
+    ),
+    "microsoft": frozenset({"https://graph.microsoft.com/calendars.readwrite", "calendars.readwrite"}),
+}
 
 GOOGLE_EVENTS_URL = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
 GRAPH_EVENTS_URL = "https://graph.microsoft.com/v1.0/me/events"
@@ -114,10 +137,13 @@ class Completed:
     secret: dict[str, Any]  # {refresh_token, address}
 
 
-async def start(ctx: TenantContext, vault: Vault, settings: Settings, provider: str, scope: str) -> dict[str, Any]:
-    """The consent URL for the member's own calendar (state sealed for this member, ``STATE_TTL_S``)."""
-    if provider not in CAL_ENDPOINTS or scope not in SCOPES:
-        raise Invalid("invalid_provider", "google or microsoft; scope mine or agency")
+async def start(
+    ctx: TenantContext, vault: Vault, settings: Settings, provider: str, scope: str, return_to: str = "studio"
+) -> dict[str, Any]:
+    """The consent URL for the member's own calendar (state sealed for this member, ``STATE_TTL_S``); ``return_to``
+    picks the visible state prefix the web callback routes on."""
+    if provider not in CAL_ENDPOINTS or scope not in SCOPES or return_to not in RETURNS:
+        raise Invalid("invalid_provider", "google or microsoft; scope mine or agency; return_to studio or crm")
     client = settings.mail_oauth_client(provider)
     if client is None:
         raise Unavailable("mail_oauth_not_configured", f"the {provider} OAuth client is not configured")
@@ -137,7 +163,7 @@ async def start(ctx: TenantContext, vault: Vault, settings: Settings, provider: 
         "redirect_uri": mail_oauth.redirect_uri(settings),
         "response_type": "code",
         "scope": " ".join(endpoints.scopes),
-        "state": STATE_PREFIX + _b64(sealed),
+        "state": (CRM_STATE_PREFIX if return_to == "crm" else STATE_PREFIX) + _b64(sealed),
         "code_challenge": _b64(hashlib.sha256(verifier.encode()).digest()),
         "code_challenge_method": "S256",
     }
@@ -156,7 +182,8 @@ async def complete(
     """The code + the sealed state -> the refresh token and the account's address (never stored here)."""
     if not code or len(code) > 4096 or not state.startswith(STATE_PREFIX) or len(state) > 4096:
         raise Invalid("oauth_state_invalid")
-    sealed = _unb64(state[len(STATE_PREFIX) :])
+    prefix = CRM_STATE_PREFIX if state.startswith(CRM_STATE_PREFIX) else STATE_PREFIX
+    sealed = _unb64(state[len(prefix) :])
     opened = await vault.decrypt(STATE_TABLE, STATE_COLUMN, ctx.member_id, sealed, purpose=MAIL_PURPOSE)
     try:
         payload = json.loads(opened)
@@ -174,8 +201,14 @@ async def complete(
     if client is None:
         raise Unavailable("mail_oauth_not_configured", "the calendar client is not configured")
     try:
-        secret = await client.oauth.exchange_code(code, str(payload["v"]), mail_oauth.redirect_uri(settings))
+        secret = await client.oauth.exchange_code(
+            code, str(payload["v"]), mail_oauth.redirect_uri(settings), accept_scopes=ACCEPT_SCOPES[payload["p"]]
+        )
     except ProviderError as exc:
+        if exc.code == SCOPE_REFUSED:
+            # The consent left the calendar permission unticked: no token is kept (the caller never stores one).
+            ctx.audit("calendar_connect", "denied", "calendar_connection", reason=SCOPE_REFUSED)
+            raise Conflict("calendar_scope_not_granted", "tick the calendar permission and connect again") from None
         raise Conflict(exc.code, "the provider did not accept the authorization") from None
     return Completed(provider=payload["p"], scope=payload["s"], secret=secret)
 

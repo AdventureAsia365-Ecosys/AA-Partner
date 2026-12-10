@@ -61,6 +61,32 @@ export interface Offboarding {
   confirmed?: boolean;
   erase_not_before?: string | null;
   verified_at?: string | null;
+  // AA-1398: after the erase, the accounting records AA deleted and the export the owner keeps (null: none).
+  receipt?: {
+    accounting?: { records: string[]; export_downloaded_at: string; notice: string; years?: number } | null;
+  };
+}
+
+/**
+ * AA-1398: the years an agency keeps its accounting records, as the API reads them from the CRM setting
+ * ``crm.retention.accounting_years`` (``accounting_retention_years`` on the trip view, GET /lifecycle, GET
+ * /lifecycle/offboarding and the accounting 409s). Only an older API omits it: then the setting's floor, the longest
+ * period of the Vietnamese Accounting Law (Art. 41(5)), never a shorter number.
+ */
+export const ACCOUNTING_YEARS_FLOOR = 10;
+
+export function accountingYears(source: unknown): number {
+  const years = (source as { accounting_retention_years?: unknown } | null | undefined)?.accounting_retention_years;
+  return typeof years === "number" && Number.isInteger(years) && years >= ACCOUNTING_YEARS_FLOOR ? years : ACCOUNTING_YEARS_FLOOR;
+}
+
+/** AA-1398: the offboarding refusals about accounting records -> the sentence the panel shows (else the generic one). */
+export function offboardingRefusal(detail: string): MessageKey {
+  if (detail === "deletion_dry_run") return "data.dryRun";
+  if (detail === "accounting_export_required") return "data.off.accountingWaive";
+  if (detail === "accounting_export_not_downloaded") return "data.off.accountingDownload";
+  if (detail === "accounting_export_stale") return "data.off.accountingStale"; // a record written after the export
+  return "data.error";
 }
 
 /** AA-1096 L4: the range of each window the owner may pick, set by AA on the platform (an API before it omits it). */
@@ -95,6 +121,10 @@ export interface LifecycleView {
   runs?: LifecycleRun[];
   archived_inactive?: { traveler_id: string; display_name: string; archived_at: string }[];
   offboarding?: Offboarding | null;
+  /** AA-1398: the kinds of accounting record the agency holds (export required); absent on an older API. */
+  accounting_records?: string[];
+  /** AA-1398: the years the agency keeps them (the CRM setting; read it with accountingYears). */
+  accounting_retention_years?: number;
 }
 
 export type TrashKind = "trip" | "traveler" | "task" | "note" | "document";
@@ -171,13 +201,25 @@ export function aaRequestKey(o: Offboarding): MessageKey {
   return o.purpose === "export_only" ? "data.aa.export" : "data.aa.deletion";
 }
 
+/** The trip delete blockers the API names (crm-010 ledger + AA-1398 accounting records), in its display order. */
+export const TRIP_BLOCKERS = ["has_money", "has_signature", "has_commission", "has_supplier_bill", "has_aa_line"] as const;
+
 /** The 409 detail of a refused trip delete -> the message key the trip page shows (a blocker: "Cancel trip" instead;
  * a legal hold: wait for its release). */
 export function deleteRefusal(detail: string): MessageKey {
   if (detail === "cancellation_pending") return "move.error.cancellation_pending"; // S262 round 3: AA has not confirmed
-  return ["has_money", "has_signature", "has_commission", "has_aa_line", "legal_hold"].includes(detail)
-    ? (`trip.blocked.${detail}` as MessageKey)
-    : "trip.error";
+  return [...TRIP_BLOCKERS, "legal_hold"].includes(detail) ? (`trip.blocked.${detail}` as MessageKey) : "trip.error";
+}
+
+/**
+ * AA-1398: the sentence the trip page shows instead of Delete when the trip view lists delete blockers (the API orders
+ * them, the first one is worded). An open trip is told to cancel instead (the Cancel trip button is beside it); a closed
+ * trip (completed, lost, cancelled) stays in the closed list. Null = nothing blocks: Delete is offered.
+ */
+export function deleteBlockedNote(blockers: readonly string[] | undefined, closed: boolean): MessageKey | null {
+  const first = (blockers ?? []).find((b) => (TRIP_BLOCKERS as readonly string[]).includes(b));
+  if (!first) return null;
+  return (closed ? `trip.kept.${first}` : `trip.blocked.${first}`) as MessageKey;
 }
 
 /**

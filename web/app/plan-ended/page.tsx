@@ -28,6 +28,7 @@ import { type ApiResult, crmCall, fetchMe, fetchMemberships } from "@/lib/crmApi
 import { type DateLocale, formatDate } from "@/lib/dates";
 import { withRefreshMarker } from "@/lib/hosts";
 import { fmt, type Lang, t } from "@/lib/i18n";
+import { accountingYears } from "@/lib/lifecycle";
 import { CRM_HOME_PATH, contentStudioHref } from "@/lib/nav";
 import { PLAN_ENDED_PATH, type PlanLapse, planLapseOf, renewText } from "@/lib/planLapse";
 import type { ExportsView, RequestsView } from "@/lib/portability";
@@ -110,6 +111,8 @@ function LeavingPart({
         offboarding={leaving.data.offboarding ?? null}
         backupPurgeDays={leaving.data.backup_purge_days ?? 0}
         coolOffHours={leaving.data.offboarding_cool_off_hours ?? 0}
+        accountingRecords={leaving.data.accounting_records ?? []}
+        accountingYears={accountingYears(leaving.data)}
         tenantId={tenantId}
         lang={lang}
         locale={locale}

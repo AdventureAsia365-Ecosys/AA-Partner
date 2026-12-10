@@ -18,7 +18,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { Badge, Button, DateField, K, serif, useHydrated } from "@/app/_kit";
+import { Badge, Button, DateField, K, serif, TYPE, useHydrated } from "@/app/_kit";
 import { DocumentsPanel } from "@/components/clients/DocumentsPanel";
 import { AaCancelCard } from "@/components/pipeline/AaCancelCard";
 import { TourRetiredCard } from "@/components/pipeline/TourRetiredCard";
@@ -33,12 +33,13 @@ import { Panel } from "@/components/PageTitle";
 import { useConfirm } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
 import { passportTone } from "@/lib/travelOps";
-import { deleteRefusal } from "@/lib/lifecycle";
+import { accountingYears, deleteBlockedNote, deleteRefusal } from "@/lib/lifecycle";
 import { formatDate, formatInstant, type DateLocale } from "@/lib/dates";
 import { leadSourceLabel, type DocumentRow } from "@/lib/clients";
 import { fmt, plural, type Lang, type MessageKey, t } from "@/lib/i18n";
 import type { Role } from "@/lib/nav";
 import {
+  CLOSED_STAGES,
   codeLabel,
   gateRefusal,
   LOST_REASONS,
@@ -71,6 +72,69 @@ const field: React.CSSProperties = {
   color: K.ink,
   maxWidth: "100%",
 };
+
+/**
+ * Delete (to the trash, AA-942), or, when the trip view lists delete blockers (AA-1398: an accounting record such as an
+ * invoice with a number, a payment, a commission or a supplier bill; a signature; an AA booking), the sentence saying
+ * why the trip is kept instead of a Delete the API would refuse (Cancel trip is beside it while the trip is open).
+ */
+function TripDeleteControl({
+  trip,
+  lang,
+  busy,
+  blockedNote,
+  years,
+  confirm,
+  setBusy,
+  setError,
+}: {
+  trip: { trip_id: string; title: string };
+  lang: Lang;
+  busy: boolean;
+  blockedNote: MessageKey | null;
+  /** AA-1398: the years the accounting law keeps the records (accountingYears of the trip view). */
+  years: number;
+  confirm: ReturnType<typeof useConfirm>["confirm"];
+  setBusy: (busy: boolean) => void;
+  setError: (error: string | null) => void;
+}) {
+  const router = useRouter();
+  if (blockedNote) {
+    return (
+      <span data-testid="trip-delete-blocked" style={{ fontSize: TYPE.caption, color: K.muted, maxWidth: 420 }}>
+        {fmt(t(lang, blockedNote), { years })}
+      </span>
+    );
+  }
+  // S262 round 3: not while AA has not confirmed the cancellation (409 cancellation_pending); a cancelled trip can
+  // still go to the trash when nothing blocks it (design §3.5).
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      disabled={busy}
+      onClick={async () => {
+        // AA-942: to the trash (Settings > Data and privacy restores it); a refusal names the blocker.
+        const ok = await confirm({
+          title: fmt(t(lang, "trip.confirm.deleteTitle"), { title: trip.title }),
+          body: t(lang, "trip.deleteConfirm"),
+          confirmLabel: t(lang, "trip.delete"),
+          destructive: true,
+          testId: "trip-delete-confirm",
+        });
+        if (ok === null) return;
+        setBusy(true);
+        setError(null);
+        const res = await bffSend("DELETE", `trips/${trip.trip_id}`);
+        setBusy(false);
+        if (res.ok) router.push("/pipeline");
+        else setError(fmt(t(lang, deleteRefusal(res.detail)), { years: accountingYears(res.body ?? { accounting_retention_years: years }) }));
+      }}
+    >
+      {t(lang, "trip.delete")}
+    </Button>
+  );
+}
 
 export function TripPanel({
   view,
@@ -135,6 +199,7 @@ export function TripPanel({
   const frozen = cancelPending || (ran !== null && !caughtUp);
   // Closed for planning (C12 §2.7): cancelled, being cancelled, or just cancelled by the dialog (every card reads it).
   const closed = useTripClosed(tripClosedForBilling(stageShown, cancellation));
+  const blockedNote = deleteBlockedNote(view.delete_blockers, (CLOSED_STAGES as readonly string[]).includes(stageShown));
   const markClosed = useMarkTripClosed();
   const me = members.find((m) => m.is_me);
 
@@ -291,33 +356,7 @@ export function TripPanel({
             </span>
           )}
           {role !== "assistant" && !frozen && (
-            // S262 round 3: not while AA has not confirmed the cancellation (409 cancellation_pending); a cancelled
-            // trip can still go to the trash when nothing blocks it (design §3.5).
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={busy}
-              onClick={async () => {
-                // AA-942: to the trash (Settings > Data and privacy restores it); a trip with money, a signature, a
-                // commission or a held / confirmed AA line is refused and the agent is told to cancel it instead.
-                const ok = await confirm({
-                  title: fmt(t(lang, "trip.confirm.deleteTitle"), { title: trip.title }),
-                  body: t(lang, "trip.deleteConfirm"),
-                  confirmLabel: t(lang, "trip.delete"),
-                  destructive: true,
-                  testId: "trip-delete-confirm",
-                });
-                if (ok === null) return;
-                setBusy(true);
-                setError(null);
-                const res = await bffSend("DELETE", `trips/${trip.trip_id}`);
-                setBusy(false);
-                if (res.ok) router.push("/pipeline");
-                else setError(t(lang, deleteRefusal(res.detail)));
-              }}
-            >
-              {t(lang, "trip.delete")}
-            </Button>
+            <TripDeleteControl trip={trip} lang={lang} busy={busy} blockedNote={blockedNote} years={accountingYears(view)} confirm={confirm} setBusy={setBusy} setError={setError} />
           )}
           {lostOpen && (
             <span style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>

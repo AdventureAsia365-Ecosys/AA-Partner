@@ -57,6 +57,7 @@ from app.ledger import agency_items
 from app.margin import sees_margin
 from app.payments import schedule_plan
 from app.proposals import aa_days, discount, inclusions, option_fields, prep_packs, pricing, retail, rounding, rules
+from app.proposals.body import open_body
 from app.proposals.day_map import with_points as day_map_points
 from app.proposals.option_fields import rules_json as _rules_json
 from app.proposals.service import (
@@ -383,8 +384,7 @@ def _charged(s: dict[str, Any], picks: dict[str, str] | None, deposit_pct: Any) 
     sums = rules.totals(choice, _option_map(s))
     pct = s.get("discount_pct")
     if pct:
-        # AA-1066: the discount comes off the charged total (pay-on-arrival items are never discounted); the margin
-        # is the discounted total less the net.
+        # AA-1066: the discount comes off the charged total (never a pay-on-arrival item); margin = discounted - net.
         subtotal = sums["sell_total"]
         off = rules.money(subtotal * Decimal(pct) / 100)
         sums["subtotal"], sums["discount"], sums["sell_total"] = subtotal, off, subtotal - off
@@ -578,7 +578,7 @@ async def view(ctx: TenantContext, vault: Vault, proposal_id: uuid.UUID, *, audi
                 "client_picks_since_copy": max(0, since),
                 "selection_seq": b["selection_seq"],
             }
-    body = await vault.decrypt("proposal", "body_enc", proposal_id, row["body_enc"])
+    body = await open_body(vault, proposal_id, row["body_enc"])
     out = {
         "proposal_id": str(proposal_id),
         "trip_id": str(row["trip_id"]),
@@ -886,7 +886,7 @@ async def _copy(
     lineage = source_trip_id is None
     if src["kind"] != KIND:
         raise Conflict("proposal_not_builder", "only a builder version is copied")
-    body = await vault.decrypt("proposal", "body_enc", source_id, src["body_enc"])
+    body = await open_body(vault, source_id, src["body_enc"])
     terms_doc_id = src["terms_doc_id"]
     if terms_doc_id is not None and src["terms_status"] != "published":
         # S262 round 3: the source's terms were retired since it went out; the copy starts with the current version.
@@ -1852,7 +1852,7 @@ async def publish(
                 picks=picks,
             )
     sums = _charged(s, None, row["deposit_pct"])
-    body = await vault.decrypt("proposal", "body_enc", proposal_id, row["body_enc"])
+    body = await open_body(vault, proposal_id, row["body_enc"])
     # AA-1070 crm-35: the AA tours' lists are copied into the version while it is still a draft (then frozen, CRM35).
     await inclusions.snapshot_aa(ctx, proposal_id, row["trip_id"], s)
     digest = price_hash(row, body, terms_sha, s, sums, await inclusions.lines(ctx, proposal_id))

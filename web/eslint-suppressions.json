@@ -466,14 +466,6 @@
       "count": 57
     }
   },
-  "app/(studio)/portal/_components/CalendarSyncCard.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 8
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 6
-    }
-  },
   "app/(studio)/portal/_components/CatalogDrawer.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 13

@@ -4,10 +4,11 @@
 // (POST mailbox/oauth/complete, crossSiteGuard). A GET with a side effect could be triggered by a sibling host
 // (it.com is a public suffix, AA-911); and the sealed state opens only for the member who started it, in their agency.
 // AA-1011: a calendar consent uses the same redirect URI; its state starts with "cal.", so the browser goes back to
-// Account > Integrations instead (the prefix only routes: the API opens a calendar state for a calendar only).
+// Account > Integrations instead (the prefix only routes: the API opens a calendar state for a calendar only); S310:
+// "cal.crm." (started on the CRM's Settings > Your calendar) goes back to that page.
 import type { NextRequest } from "next/server";
 import { requestConfig } from "@/lib/config";
-import { CALENDAR_RETURN, isCalendarState } from "@/lib/calendarSync";
+import { calendarReturnPath, isCalendarState } from "@/lib/calendarSync";
 import { callbackParams } from "@/lib/mail";
 import { redirectTo } from "@/lib/respond";
 
@@ -16,10 +17,12 @@ export const dynamic = "force-dynamic";
 export async function GET(request: NextRequest) {
   const cfg = requestConfig(request);
   const params = callbackParams(request.nextUrl.searchParams);
-  if (isCalendarState(request.nextUrl.searchParams.get("state"))) {
-    if ("error" in params) return redirectTo(cfg, `${CALENDAR_RETURN}?calendar_error=${params.error}`);
+  const state = request.nextUrl.searchParams.get("state");
+  if (isCalendarState(state)) {
+    const back = calendarReturnPath(state);
+    if ("error" in params) return redirectTo(cfg, `${back}?calendar_error=${params.error}`);
     const q = new URLSearchParams({ calendar_code: params.code, calendar_state: params.state });
-    return redirectTo(cfg, `${CALENDAR_RETURN}?${q.toString()}`);
+    return redirectTo(cfg, `${back}?${q.toString()}`);
   }
   if ("error" in params) return redirectTo(cfg, `/settings/mailbox?oauth_error=${params.error}`);
   const q = new URLSearchParams({ code: params.code, state: params.state });

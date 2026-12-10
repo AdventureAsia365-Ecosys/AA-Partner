@@ -201,6 +201,8 @@ async def test_trip_detail_decrypts_party_notes_and_safe_answers() -> None:
     assert ctx.audit_events[0].action == "view"
     assert out["trip"]["intake_completeness"]["s2"] == 40 and out["can_cancel"] is False
     assert out["stage2_link"] is None and out["tasks"][0]["priority"] == "normal"
+    # AA-1398: the delete block the web shows instead of Delete (none here: the fake answers nothing).
+    assert out["delete_blockers"] == [] and conn.sql("crm.trip_delete_blockers") == [(TRIP,)]
 
 
 async def test_trip_detail_unknown_is_404() -> None:
