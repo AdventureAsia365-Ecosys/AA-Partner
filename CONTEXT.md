@@ -3366,11 +3366,13 @@ Design v3 §3.5 "Trash, delete block, archive" (R21, R23, Fix B7), §3.6 retenti
   travelled alone, every trip-level note, document but the accounting vouchers (S3 objects with them:
   `crm.client_erase_document_ids`, which `app/lifecycle/erase.py` collects the keys of), conversation and supplier
   thread, the ops release, voucher details, AI drafts, proposal bodies (`crm.proposal.body_enc` NULL: readers show an
-  empty body through `app/proposals/body.py`), and the title (a code title); on a shared trip, the party documents,
-  the ops release, AI drafts and voucher details. Kept: the money rows with their memos and notes, the vouchers, the
+  empty body through `app/proposals/body.py`), and the title (a code title); on a shared trip, only the party documents,
+  the ops release, AI drafts and voucher details (every other trip-level kind stays with the other travellers: the
+  receipt lists them, `shared_content_kept`). Kept: the money rows with their memos and notes, the vouchers, the
   signed evidence, and the invoice's bill-to name as issued (`crm.invoice.bill_to_name_enc`, sealed at issue with a
-  vault, else by the erase before the lead goes: `app.invoices.service.seal_bill_to`; the invoice page and PDF read
-  it first). The receipt (`app/portability/subject.py`) lists `kept_trips` (codes, shared) and the exceptions
+  vault, else by every live client erase before the lead goes: `app.invoices.bill_to.seal_for_client_erase`, run by
+  `app.lifecycle.erase.erase` for scope traveler, so the erasure request and the trash purge both seal, from the lead
+  even when that client is in the trash; the invoice page and PDF read it first). The receipt (`app/portability/subject.py`) lists `kept_trips` (codes, shared) and the exceptions
   `closed_trip_kept`, `accounting_records` (crm-100 definition, `accounting` block: codes, vouchers kept, the free
   text kept, the years) and `shared_trip_content`; a kept trip is never counted as signed evidence.
 - **Restore re-checks Booking**: an AA line the ledger still shows open goes through `app.state.booking_checker`
