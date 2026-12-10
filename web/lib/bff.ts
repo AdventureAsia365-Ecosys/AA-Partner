@@ -93,6 +93,8 @@ export const BFF_ROUTES: readonly BffRoute[] = [
   { method: "DELETE", pattern: new RegExp(`^team/invitations/${UUID}$`), tenant: true, card: "AA-939" },
   { method: "PATCH", pattern: new RegExp(`^team/members/${UUID}$`), tenant: true, card: "AA-939" },
   { method: "POST", pattern: new RegExp(`^team/members/${UUID}/remove$`), tenant: true, card: "AA-939" },
+  // AA-1397: the owner resets a member's lost authenticator app (API: owner only, never oneself).
+  { method: "POST", pattern: new RegExp(`^team/members/${UUID}/authenticator-reset$`), tenant: true, card: "AA-1397" },
   { method: "GET", pattern: /^team\/reassign-queue$/, tenant: true, card: "AA-939" },
   { method: "POST", pattern: /^team\/reassign$/, tenant: true, card: "AA-939" },
   { method: "GET", pattern: /^plan$/, tenant: true, card: "AA-939" },
@@ -485,6 +487,8 @@ export const SERVER_ONLY_ROUTES: readonly BffRoute[] = [
   // AA-1276: the outcome of a Settings > Your password attempt, sent by /auth/password/change (same reason: a browser
   // route would let any member add password events at will).
   { method: "POST", pattern: /^audit\/password-change$/, tenant: true, card: "AA-1276" },
+  // AA-1397: the outcome of a member's own authenticator reset, sent by /auth/password/authenticator.
+  { method: "POST", pattern: /^audit\/authenticator-reset$/, tenant: true, card: "AA-1397" },
   // S270: the currencies the AA prices page offers (owner / agent, API Action.AA_TARIFF_VIEW); the page reads it on the
   // server before the tariff, the browser never asks for it.
   { method: "GET", pattern: /^aa\/tariff\/currencies$/, tenant: true, card: "AA-1029/AA-1030" },

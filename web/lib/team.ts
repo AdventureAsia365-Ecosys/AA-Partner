@@ -88,6 +88,13 @@ export const TEAM_ERRORS = [
   "member_disabled",
   "mail_not_configured",
   "invitations_not_configured",
+  // AA-1397: the authenticator reset's refusals.
+  "self_reset",
+  "member_not_active",
+  "not_partner_account",
+  "account_not_found",
+  "reset_not_configured",
+  "reset_failed",
 ] as const;
 
 export function teamError(detail: string): (typeof TEAM_ERRORS)[number] | null {

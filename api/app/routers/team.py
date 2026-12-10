@@ -11,6 +11,7 @@ Route                                          What                             
 ``DELETE /team/invitations/{id}``              revoke a pending invitation                     owner (team_manage)
 ``PATCH  /team/members/{id}``                  change the role (409 last_owner)                owner (team_manage)
 ``POST   /team/members/{id}/remove``           disable + sign out; trips to the reassign queue owner (team_manage)
+``POST   /team/members/{id}/authenticator-reset``  AA-1397: reset a member's authenticator app owner (team_manage)
 ``GET    /team/reassign-queue``                open trips / clients of inactive members        owner (reassign)
 ``POST   /team/reassign``                      move them to an active member                   owner (reassign)
 ``GET    /plan``                               plan, member limit, seats used, features        owner (plan_view)
@@ -31,7 +32,7 @@ from app.auth.identity_config import AGENCY
 from app.auth.route_guard import Caller, class_router, current_caller
 from app.db import request_pool
 from app.errors import Unavailable
-from app.members import recovery
+from app.members import authenticator, recovery
 from app.members import team as team_service
 from app.members.mail import require_mailer
 from app.permissions import Action
@@ -120,6 +121,24 @@ async def post_remove(
     pool = await request_pool(request)
     async with tenant_tx(pool, caller, tenant_id, action=Action.TEAM_MANAGE) as ctx:
         return await team_service.remove_member(ctx, request.app.state.directory, member_id)
+
+
+@router.post("/team/members/{member_id}/authenticator-reset")
+async def post_authenticator_reset(
+    request: Request, caller: CallerDep, tenant_id: TenantDep, member_id: uuid.UUID
+) -> dict[str, Any]:
+    """AA-1397: the owner resets an active member's lost authenticator (never their own: 403 ``self_reset``). Open on a
+    lapsed plan (security upkeep, ``app.plan_lapse.EXEMPT_ROUTES``)."""
+    pool = await request_pool(request)
+    async with tenant_tx(pool, caller, tenant_id, action=Action.TEAM_MANAGE, lapsed_ok=True) as ctx:
+        return await authenticator.reset(
+            ctx,
+            request.app.state.directory,
+            request.app.state.mailer,
+            member_id,
+            by="by_owner",
+            actor_member_id=ctx.member_id,
+        )
 
 
 @router.get("/team/reassign-queue")

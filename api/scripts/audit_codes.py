@@ -48,6 +48,9 @@ REASON_SETS: tuple[tuple[str, str, str, str], ...] = (
     ("app.commissions.service", "WRITE_OFF_REASONS", "", "members"),
     ("app.duty.service", "BULK_REASONS", "", "members"),  # duty of care bulk reveal
     ("app.lifecycle.rules", "ARCHIVE_REASONS", "", "members"),
+    ("app.members.authenticator", "RESET_REASONS", "", "members"),  # AA-1397: who reset an authenticator
+    ("app.members.authenticator", "REFUSALS", "", "members"),  # AA-1397: a refused authenticator reset
+    ("app.members.authenticator", "SELF_REFUSALS", "", "members"),  # AA-1397: a member's own reset that failed
     ("app.lifecycle.rules", "HOLD_REASONS", "", "members"),  # legal hold placed
     ("app.members.mail", "BREAKGLASS_REASONS", "", "members"),  # AA emergency access opened
     ("app.members.recovery", "REASONS", "", "members"),  # owner recovery opened by AA

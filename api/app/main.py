@@ -99,6 +99,7 @@ from app.routers import (
     ops,
     ops_checks,
     ops_connection_shares,
+    ops_member_mfa,
     ops_privacy_evidence,
     ops_release,
     ops_settings,
@@ -409,6 +410,7 @@ def create_app(
     app.include_router(ops_connection_shares.router)  # AA-1143: crm.ops.v1 1.16 /llm/connection-shares (crm-079)
     app.include_router(ops_checks.router)  # AA-1171: crm.ops.v1 1.17 /ops-checks (the CIS alerts catalogue)
     app.include_router(ops_privacy_evidence.router)  # AA-1174: crm.ops.v1 1.18 /privacy-evidence (CIS Compliance)
+    app.include_router(ops_member_mfa.router)  # AA-1397: crm.ops.v1 1.19 member authenticator reset (ticket)
     app.include_router(support_access.router)
     app.include_router(staff.router)
     app.include_router(staff_ops.router)

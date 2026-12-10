@@ -17,12 +17,12 @@ pull's next run (a CIS event within its 2-minute slot, every agency at the hourl
 States (:class:`Lapse`): ``grace`` while ``now < crm_lapsed_at + crm.plan.lapse_grace_days`` (the agency works as
 before; ``/crm/v1/me`` carries ``plan_lapse`` so the web shows a banner), ``ended`` after it. ``tenant_tx()`` refuses an
 ``ended`` agency on every route except the few that pass ``lapsed_ok=True`` (:data:`EXEMPT_ROUTES`, kept equal to the
-code by ``tests/unit/test_aa1189_plan_lapse.py``): the session bootstrap, the sign-in and password-change records,
-the agency's data export and data-request log, leaving AA Partner, asking Adventure Asia for the CRM again, a client's
-erasure, and listing and disconnecting a member's own calendars. Staff, ops, public and webhook routes never open
-``tenant_tx()``; the Content studio's own routes do not either, but its Calendar card relays to the CRM's calendar
-routes: past the grace period it still lists the member's calendars and disconnects them, and a new connection is
-refused. The pilot agency never lapses.
+code by ``tests/unit/test_aa1189_plan_lapse.py``): the session bootstrap, the sign-in, password-change and
+authenticator-reset records (and the owner's authenticator reset of a member, AA-1397), the agency's data export and
+data-request log, leaving AA Partner, asking Adventure Asia for the CRM again, a client's erasure, and listing and
+disconnecting a member's own calendars. Staff, ops, public and webhook routes never open ``tenant_tx()``; the Content
+studio's own routes do not either, but its Calendar card relays to the CRM's calendar routes: past the grace period it
+still lists the member's calendars and disconnects them, and a new connection is refused. The pilot agency never lapses.
 
 Jobs and feeds (:func:`guard_job`, :func:`blocked`): the tenant-scoped jobs that act outward or spend money skip an
 agency past its grace period (a ``denied`` audit event, normally once per agency, job kind and UTC day; no retry):
@@ -77,6 +77,10 @@ EXEMPT_ROUTES: frozenset[tuple[str, str]] = frozenset(
         ("GET", "/me"),
         ("POST", "/audit/sign-in"),
         ("POST", "/audit/password-change"),
+        # AA-1397: a member's own authenticator reset (Settings) and the owner's reset of a member's lost one are
+        # security upkeep, like the password change: they stay open on a lapsed plan and keep their audit rows.
+        ("POST", "/audit/authenticator-reset"),
+        ("POST", "/team/members/{member_id}/authenticator-reset"),
         ("GET", "/data/exports"),
         ("POST", "/data/exports"),
         ("POST", "/data/exports/{export_id}/link"),

@@ -7,6 +7,7 @@ Route                                           What                            
 ``GET  /audit/events/export?format=csv|jsonl``  the same rows as a file (at most 50,000)           owner
 ``POST /audit/sign-in``                         records that the caller opened this agency         every role
 ``POST /audit/password-change``                 records the caller's own password change attempt   every role
+``POST /audit/authenticator-reset``             AA-1397: the caller's own authenticator reset      every role
 ==============================================  =================================================  ================
 
 A non-owner reading the log gets 403 ``role_forbidden`` from the permission matrix (``tenant_tx(action=)``, AA-939;
@@ -122,6 +123,24 @@ class PasswordChangeEvent(BaseModel):
         "confirm_again",
         "unavailable",
     ]
+
+
+class AuthenticatorResetEvent(BaseModel):
+    """AA-1397: the outcome code of a member's own authenticator replacement in Settings (never a code or secret)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    outcome: Literal["reset", "wrong_code", "confirm_again", "try_later", "reset_failed", "unavailable"]
+
+
+@router.post("/audit/authenticator-reset")
+async def record_authenticator_reset(
+    request: Request, caller: CallerDep, tenant_id: TenantDep, body: AuthenticatorResetEvent
+) -> dict[str, Any]:
+    pool = await request_pool(request)
+    # Exempt from a lapsed plan like ``password-change`` (security upkeep on /auth/password/*).
+    async with tenant_tx(pool, caller, tenant_id, action=Action.SESSION_VIEW, lapsed_ok=True) as ctx:
+        return audit_log.record_authenticator_reset(ctx, body.outcome)
 
 
 @router.post("/audit/password-change")

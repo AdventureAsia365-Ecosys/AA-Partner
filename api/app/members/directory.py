@@ -1,8 +1,8 @@
 """The partner pool admin calls of the CRM API (root ADR 0006b decisions 1 and 5; AA-939).
 
 The IAM allow-list of the API's task role on the partner pool is exactly ``AdminCreateUser``, ``ListUsers``,
-``AdminDisableUser``, ``AdminUserGlobalSignOut`` and (S263, root ADR 0006b amendment A1) ``AdminDeleteUser``
-(AA-CIS-Infra ``identity_partner.tf``). This module uses four:
+``AdminDisableUser``, ``AdminUserGlobalSignOut``, (S263, root ADR 0006b amendment A1) ``AdminDeleteUser`` and
+(AA-1397, amendment A2) ``AdminDeleteSoftwareToken`` (AA-CIS-Infra ``identity_partner.tf``). This module uses:
 
 - :meth:`PartnerDirectory.create_or_find` (claim step): ``AdminCreateUser`` with ``MessageAction=SUPPRESS`` (Cognito
   never mails anything), ``email_verified=true`` and a random temporary password that the claim page shows once; the
@@ -25,6 +25,14 @@ The IAM allow-list of the API's task role on the partner pool is exactly ``Admin
   not changed after ``untouched_since``. The state is read again right before the delete, here, so whatever the caller
   decided, an account with its own password (``CONFIRMED`` or any other status) is never deleted by this code.
 
+- :meth:`PartnerDirectory.reset_authenticator` (AA-1397, the agency owner or AA support resets a lost authenticator):
+  ``ListUsers`` by ``sub``, then ``AdminDeleteSoftwareToken``. The pool requires MFA and no other factor is on, so the
+  person's next sign-in (own password first) makes them enrol a new authenticator (Cognito's ``MFA_SETUP``). The
+  password is never touched. (``AdminSetUserMFAPreference`` with TOTP off is refused by Cognito while the pool requires
+  MFA.) No token registered (``ResourceNotFoundException``: never enrolled, or already reset) is a done reset too.
+  Before the Infra grant is applied Cognito answers ``AccessDeniedException``: 503 ``reset_not_configured``; any other
+  Cognito failure is 502 ``reset_failed`` (the call is idempotent: press again).
+
 ``AdminDisableUser`` is not called by the app: a person may belong to several agencies, and removal from one is a
 membership change, not an account change.
 
@@ -44,7 +52,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from app.errors import Conflict, Unavailable
+from app.errors import Conflict, ServiceError, Unavailable
 
 # The partner pool's password policy (identity_partner.tf): >= 14 characters, no character-class rules. The temporary
 # password is 24 characters with each class present (harmless, and still valid if classes come back).
@@ -72,11 +80,21 @@ class AccountState:
     last_modified: dt.datetime | None
 
 
-# The outcomes of :meth:`PartnerDirectory.delete_never_signed_in`.
+# The outcomes of :meth:`PartnerDirectory.delete_never_signed_in` (and GONE for reset_authenticator).
 DELETED = "deleted"
 GONE = "gone"
 SIGNED_IN = "signed_in"
 CHANGED_SINCE = "changed_since"
+
+
+# AA-1397: the outcome of :meth:`PartnerDirectory.reset_authenticator` when the authenticator was deleted.
+RESET = "reset"
+
+
+class ResetFailed(ServiceError):
+    """AA-1397: Cognito refused the authenticator reset for another reason than a missing grant (502)."""
+
+    status_code = 502
 
 
 def delete_verdict(state: AccountState | None, untouched_since: dt.datetime) -> str | None:
@@ -112,6 +130,8 @@ class PartnerDirectory(Protocol):
     async def account_state(self, sub: str) -> AccountState | None: ...
 
     async def delete_never_signed_in(self, sub: str, *, untouched_since: dt.datetime) -> str: ...
+
+    async def reset_authenticator(self, sub: str) -> str: ...
 
 
 def _attr(user: dict[str, Any], name: str) -> str | None:
@@ -238,6 +258,30 @@ class CognitoDirectory:
             return GONE
         return DELETED
 
+    def _reset_authenticator(self, sub: str) -> str:
+        user = self._by_sub(sub)
+        if user is None:
+            return GONE
+        idp = self._idp()
+        try:
+            idp.admin_delete_software_token(UserPoolId=self.pool_id, Username=user["Username"])
+        except Exception as exc:  # noqa: BLE001 — mapped to a stable code; the class name only, never the message
+            code = getattr(exc, "response", {}).get("Error", {}).get("Code", "")
+            if code == "UserNotFoundException":
+                return GONE
+            if code == "ResourceNotFoundException":  # no authenticator registered: nothing left to reset
+                return RESET
+            if code == "AccessDeniedException":
+                raise Unavailable("reset_not_configured", "the authenticator reset is not set up yet") from None
+            raise ResetFailed("reset_failed", "the authenticator could not be reset; try again") from None
+        return RESET
+
+    async def reset_authenticator(self, sub: str) -> str:
+        """AA-1397: delete the registered authenticator (TOTP software token) of the account with this ``sub``, so the
+        next sign-in enrols a new one. Returns :data:`RESET` or :data:`GONE` (no such account); 503
+        ``reset_not_configured`` before the Infra grant, 502 ``reset_failed`` otherwise."""
+        return await asyncio.to_thread(self._reset_authenticator, sub)
+
     async def delete_never_signed_in(self, sub: str, *, untouched_since: dt.datetime) -> str:
         """``AdminDeleteUser`` of the account with this ``sub`` only when it is still ``FORCE_CHANGE_PASSWORD`` and
         unchanged since ``untouched_since`` (read again here, right before the delete). Returns :data:`DELETED`,
@@ -254,6 +298,7 @@ class MemoryDirectory:
         self.signed_out: list[str] = []
         self.resent: list[str] = []
         self.deleted: list[str] = []
+        self.mfa_reset: list[str] = []
 
     def add(self, email: str, *, status: str = "CONFIRMED", modified: dt.datetime | None = None) -> str:
         sub = str(uuid.uuid4())
@@ -286,6 +331,14 @@ class MemoryDirectory:
     async def account_state(self, sub: str) -> AccountState | None:
         found = next((a for a in self.accounts.values() if a["sub"] == sub), None)
         return None if found is None else AccountState(status=found["status"], last_modified=found.get("modified"))
+
+    async def reset_authenticator(self, sub: str) -> str:
+        found = next((a for a in self.accounts.values() if a["sub"] == sub), None)
+        if found is None:
+            return GONE
+        found["mfa"] = False
+        self.mfa_reset.append(sub)
+        return RESET
 
     async def delete_never_signed_in(self, sub: str, *, untouched_since: dt.datetime) -> str:
         refused = delete_verdict(await self.account_state(sub), untouched_since)
