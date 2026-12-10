@@ -631,14 +631,22 @@ async def _all_rows(pool: asyncpg.Pool, ids: dict[str, Any]) -> None:
         )
 
 
-async def test_the_trip_erase_takes_the_lifecycle_rows(app_pool: asyncpg.Pool) -> None:
+async def test_the_trip_erase_keeps_a_paid_trip_and_the_agency_erase_takes_the_lifecycle_rows(
+    app_pool: asyncpg.Pool,
+) -> None:
     ids = await _lifecycle(app_pool)
     await _all_rows(app_pool, ids)
-    done = await _erase(app_pool, ids["tenant"], "trip", ids["trip"])
+    # AA-1398 (crm-100): the payment is an accounting record, so no trip erase takes the trip (CRM11, dry run too).
+    for dry_run in (True, False):
+        with pytest.raises(asyncpg.PostgresError, match="delete_blocked") as err:
+            await _erase(app_pool, ids["tenant"], "trip", ids["trip"], dry_run=dry_run)
+        assert err.value.sqlstate == "CRM11"
+    assert await _count(app_pool, ids["tenant"], "payment") == 1
+    await _run(app_pool, ids["tenant"], "UPDATE crm.tenant SET status = 'offboarding'")
+    done = await _erase(app_pool, ids["tenant"], "tenant", ids["tenant"])
     for table in ("signature_request", "otp_challenge", "traveler_access", "payment", "payment_schedule", "proposal"):
         assert done["counts"][table] >= 1, table
         assert await _count(app_pool, ids["tenant"], table) == 0, table
-    assert await _count(app_pool, ids["tenant"], "agreement_doc") == 2  # the agency's terms stay
 
 
 async def test_the_traveller_erase_takes_their_portal_rows(app_pool: asyncpg.Pool) -> None:
