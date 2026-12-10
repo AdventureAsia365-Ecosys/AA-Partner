@@ -83,13 +83,16 @@ describe("calendar routes of the studio handler", () => {
   ] as const)("%s /%j -> %s %s", (method, segments, upMethod, sub, view) => {
     const route = calendarRoute(method, segments);
     expect(route).toMatchObject({ method: upMethod, sub, view });
-    // Every upstream path is on the server allow-list (crmCall). Only the disconnect is also a browser /bff line: the
-    // "plan ended" page of a CRM session uses it (AA-1189 D6, S299); the read and the OAuth steps stay server-only.
+    // Every upstream path is on the server allow-list (crmCall reads both lists). The disconnect is also a browser /bff
+    // line (the "plan ended" page of a CRM session, AA-1189 D6, S299), the OAuth steps too since S310 (the CRM's
+    // Settings > Your calendar); the read stays server-only.
     if (sub.endsWith("/disconnect")) {
       expect(matchBff(upMethod, sub, BFF_ROUTES)?.card).toBe("AA-1189");
-    } else {
+    } else if (view) {
       expect(matchBff(upMethod, sub, SERVER_ONLY_ROUTES)?.card).toBe("AA-1011");
       expect(matchBff(upMethod, sub, BFF_ROUTES)).toBeNull();
+    } else {
+      expect(matchBff(upMethod, sub, BFF_ROUTES)?.card).toBe("AA-1011");
     }
   });
 

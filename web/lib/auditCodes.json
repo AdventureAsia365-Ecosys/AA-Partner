@@ -756,6 +756,7 @@
     "saved",
     "schedule_void",
     "scheduled",
+    "scope_not_granted",
     "seal_rejected",
     "search_not_enabled",
     "security",

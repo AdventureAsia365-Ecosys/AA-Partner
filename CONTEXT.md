@@ -2251,18 +2251,28 @@ design's fallback, §5.10). Implementation notes: `docs/implementation-notes/AA-
   link to the trip, never a title, name or amount; 30 days back to 365 ahead; counters written at most every 10
   minutes. A member's own Google / Microsoft 365 calendar gets a one-way push since AA-1011 (below).
 - **Calendar push (AA-1011 part 3, crm-089 / crm-090; implementation notes `docs/implementation-notes/AA-1011.md`).**
-  Account > Integrations > Calendar (`web/app/(studio)/portal/_components/CalendarSyncCard.tsx`): every role connects
-  their own calendar by OAuth through AA's clients (`MAIL_OAUTH`: Google `calendar.events`, Graph
+  The Calendar card (`web/components/calendar/CalendarSyncPanel.tsx`, S310) sits on the Content studio's Account >
+  Integrations (`web/app/(studio)/portal/_components/CalendarSyncCard.tsx`) and on the CRM's **Settings > Your
+  calendar** (`/settings/calendar`, `web/components/calendar/CrmCalendarSync.tsx`, for a CRM-only member with no studio
+  role; it reads the connections on the server and writes through the BFF: the OAuth start / complete and the
+  disconnect are `BFF_ROUTES` lines, the read stays server-only): every role connects their own calendar by OAuth
+  through AA's clients (`MAIL_OAUTH`: Google `calendar.events`, Graph
   `Calendars.ReadWrite` + `offline_access`; Microsoft answers 503 `mail_oauth_not_configured` until the Entra values
   exist). The redirect URI is the mailbox's `/connect/mail/callback`: a calendar state carries the prefix `cal.` (the
-  callback sends it to `/portal/account/integrations?calendar_code&calendar_state`) and is sealed to its own AAD column
-  (`oauth_state.calendar_state`), so it never completes a mailbox nor the other way round. The refresh token is the
+  callback sends it to `/portal/account/integrations?calendar_code&calendar_state`; a start with `return_to: "crm"`
+  gets `cal.crm.` and goes back to `/settings/calendar`) and is sealed to its own AAD column
+  (`oauth_state.calendar_state`), so it never completes a mailbox nor the other way round. The completion checks the
+  granted scope of the token answer (S310, `oauth_sync.ACCEPT_SCOPES`: Google `calendar.events` or `calendar`, Graph
+  `Calendars.ReadWrite`): without it nothing is stored, 409 `calendar_scope_not_granted`, one `calendar_connect` denied
+  audit event (reason `scope_not_granted`). A connection whose push recorded `vendor_rejected` reads "Adventure Asia is
+  finishing the setup" on the card (no reconnect asked). The refresh token is the
   member's own `crm.integration_credential` row (provider `google_calendar` / `microsoft_calendar`, integration DEK);
   only `app/calendar/oauth_sync.py` opens it (the `decrypt_secret` lint). `crm.calendar_connection` (one per member and
   provider, scope `mine` / `agency`, active -> revoked) carries the address (mail DEK) and the push counters. Routes
   `/crm/v1/calendar/connections` (GET), `.../oauth/start`, `.../oauth/complete`, `.../{id}/disconnect` (action
-  `calendar_feed_manage`; a disconnect: the member or an owner). The card reaches them through the studio's route
-  handler `/api/studio/calendar` (`web/lib/studio/calendar.ts`; server-only allow-list lines, never the browser `/bff`:
+  `calendar_feed_manage`; a disconnect: the member or an owner; the start takes `return_to` `studio` / `crm`). The
+  studio card reaches them through the studio's route
+  handler `/api/studio/calendar` (`web/lib/studio/calendar.ts`; through `crmCall`, never the browser `/bff`:
   a studio session picks no CRM agency, so `/bff` answered 409 `no_agency_selected` on page load, S294) with the
   person's partner token and the studio's verified tenant; its read answers 200 `available: false` when the person has
   no CRM role in that agency (no CRM agency, a locked agency), and the card then says the calendar comes with a CRM role.

@@ -5,6 +5,7 @@
 // permissions.aa_tariff_view; nothing shown to the assistant). AA-1066: Pricing (owner) under Payments.
 // AA-1070 crm-35: Proposal lines (the inclusion library) under Payments. AA-1276: Your password (every role).
 // AA-1240: an owner-only entry is a kit RoleGate need="see": the owner gets the link, every other role the one lock note.
+// AA-1011 (S310): Your calendar (every role: the member's own Google / Microsoft 365 calendar).
 import Link from "next/link";
 import { DateInput } from "@/components/DateInput";
 import { LocaleSwitch } from "@/components/LocaleSwitch";
@@ -12,6 +13,7 @@ import { Panel, PageTitle } from "@/components/PageTitle";
 import { K, RoleGate, TYPE } from "@/app/_kit";
 import { AA_TARIFF_PATH, seesAaTariff } from "@/lib/aaTariff";
 import { CRM_ADD_ONS_PATH } from "@/lib/addOns";
+import { CRM_CALENDAR_RETURN } from "@/lib/calendarSync";
 import { TRIP_PLANNER_PATH } from "@/lib/tripPlannerModule";
 import { INCLUSIONS_SETTINGS_PATH } from "@/lib/inclusions";
 import { crmContext } from "@/lib/crmContext";
@@ -87,6 +89,13 @@ export default async function SettingsPage() {
       <Panel title={t(lang, "password.title")} testId="settings-password-panel">
         <Link href="/settings/password" style={{ fontSize: TYPE.small }} data-testid="settings-password-link">
           {t(lang, "password.link")}
+        </Link>
+      </Panel>
+      {/* AA-1011 (S310): every member connects their own Google / Microsoft 365 calendar (a CRM-only member has no
+          studio, where the card first lived). */}
+      <Panel title={t(lang, "calSync.title")} testId="settings-calendar-panel">
+        <Link href={CRM_CALENDAR_RETURN} style={{ fontSize: TYPE.small }} data-testid="settings-calendar-link">
+          {t(lang, "calSync.link")}
         </Link>
       </Panel>
       <Panel title={t(lang, "mail.title")} testId="settings-mailbox">

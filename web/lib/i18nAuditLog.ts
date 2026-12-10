@@ -594,6 +594,7 @@ export const auditLogEn = {
   "why.revoked": "withdrawn",
   "why.schedule_void": "instalment cancelled",
   "why.scheduled": "scheduled",
+  "why.scope_not_granted": "the calendar permission was not granted",
   "why.seal_rejected": "seal not accepted",
   "why.search_not_enabled": "search is off",
   "why.send_uncertain": "sending not confirmed",

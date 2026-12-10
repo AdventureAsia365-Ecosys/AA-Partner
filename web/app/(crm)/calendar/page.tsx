@@ -1,8 +1,10 @@
 // web/app/(crm)/calendar/page.tsx — A-09 Calendar (AA-961, card CRM-30; design v3 R15): one month of departures,
 // returns, payment and invoice due dates, signing deadlines, tasks and calls, as an agenda by day; my trips or the
 // whole agency; a filter per kind (?kinds=). Under it, my private ICS link (FeedCard: create, copy once, stop; the
-// revoked banner) and, for an owner, the team's active links. Every role (the API checks).
-import { Badge, EmptyState, ErrorState, K, formatMoney } from "@/app/_kit";
+// revoked banner) and, for an owner, the team's active links. Every role (the API checks). AA-1011 (S310): a link to
+// Settings > Your calendar (the one-way push into the member's own Google / Microsoft 365 calendar).
+import Link from "next/link";
+import { Badge, EmptyState, ErrorState, K, TYPE, formatMoney, space } from "@/app/_kit";
 import { FeedCard, TeamFeeds } from "@/components/calendar/FeedCard";
 import { Panel, PageTitle } from "@/components/PageTitle";
 import { ReadSection } from "@/components/ReadSection";
@@ -20,6 +22,7 @@ import {
   type Feed,
   type Scope,
 } from "@/lib/calendar";
+import { CRM_CALENDAR_RETURN } from "@/lib/calendarSync";
 import { crmCall } from "@/lib/crmApi";
 import { crmContext } from "@/lib/crmContext";
 import { formatDate, type DateLocale } from "@/lib/dates";
@@ -169,6 +172,12 @@ export default async function CalendarPage({
       )}
       <Panel title={tr("calendar.feed.title")} testId="calendar-feed-panel">
         <FeedCard initial={feed.ok ? feed.data.feed : null} lang={ctx.lang} locale={ctx.locale} />
+        {/* AA-1011 (S310): the one-way push into the member's own calendar lives on Settings > Your calendar. */}
+        <p style={{ margin: `${space(2)} 0 0`, fontSize: TYPE.small }}>
+          <Link href={CRM_CALENDAR_RETURN} data-testid="calendar-sync-link">
+            {tr("calSync.fromCalendar")} →
+          </Link>
+        </p>
       </Panel>
       {/* AA-1221: the team's links (owner only: no read otherwise); a failed read says so instead of hiding them. */}
       <ReadSection result={team} what={tr("loadError.teamFeeds")} testId="calendar-team-error">
