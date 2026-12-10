@@ -11,21 +11,22 @@
 
 from __future__ import annotations
 
-import datetime as dt
 from typing import Any
 
 import pytest
 
 from app import platform_settings as ps
+from app.documents.store import MemoryDocumentStore
 from app.errors import Conflict
 from app.lifecycle import offboarding, tenant_erase, trash, window
 from app.platform_settings.reader import _Row
 from tests.unit.fakes import ScriptedConn
-from tests.unit.slice_fakes import TENANT, tenant_ctx
-from tests.unit.test_lifecycle import ID, NOW, REQ, _request, _row, codes, lifecycle_ctx
+from tests.unit.slice_fakes import TENANT, fake_tx, tenant_ctx
+from tests.unit.test_lifecycle import ID, NOW, REQ, Keys, _request, _row, codes, lifecycle_ctx
 
 BOOKS = ["has_money", "has_supplier_bill"]
-BUILT = NOW - dt.timedelta(hours=2)
+DIGEST = "a" * 32  # crm.accounting_digest() when the export was taken
+NOW_DIGEST = "b" * 32  # the digest after a record was written since
 
 
 @pytest.fixture(autouse=True)
@@ -73,25 +74,25 @@ async def test_the_accounting_refusals_carry_the_years_of_the_setting() -> None:
     ("row", "changed", "expected"),
     [
         ({}, False, "accounting_export_not_downloaded"),  # never downloaded
-        ({"export_downloaded_at": NOW}, False, "accounting_export_stale"),  # built before crm-100: no build time
-        ({"export_downloaded_at": NOW, "export_built_at": BUILT}, True, "accounting_export_stale"),  # invoice since
-        ({"export_downloaded_at": NOW, "export_built_at": BUILT}, False, None),  # holds every record
+        ({"export_downloaded_at": NOW}, False, "accounting_export_stale"),  # built before crm-100: no digest
+        ({"export_downloaded_at": NOW, "export_accounting_digest": DIGEST}, True, "accounting_export_stale"),
+        ({"export_downloaded_at": NOW, "export_accounting_digest": DIGEST}, False, None),  # holds every record
     ],
 )
 @pytest.mark.asyncio
 async def test_the_erase_needs_an_export_that_holds_every_record(
     row: dict[str, Any], changed: bool, expected: str | None
 ) -> None:
+    """The export is current when the accounting digest is still the one the export job took before it read the
+    tables (a digest, not a time: a record of a transaction older than the export changes it too)."""
     conn = (
         ScriptedConn()
         .on("accounting_delete_blockers('tenant'", BOOKS)
-        .on("accounting_changed_since", changed)
+        .on("accounting_digest()", NOW_DIGEST if changed else DIGEST)
         .on("FOR UPDATE", _request(status="export_ready", export_object_key="exports/z", **row))
     )
     got = await offboarding.accounting_export_refusal(tenant_ctx(conn), _request(**row))
     assert (got[0] if got else None) == expected
-    if row.get("export_built_at") is not None:
-        assert conn.sql("accounting_changed_since") == [(BUILT,)]
     ctx = tenant_ctx(conn)
     if expected is None:
         await offboarding.confirm_erase(ctx, REQ, confirm_tenant_id=TENANT, dry_run=False)
@@ -109,8 +110,42 @@ async def test_no_accounting_record_needs_no_export() -> None:
     assert await offboarding.accounting_export_refusal(tenant_ctx(ScriptedConn()), _request()) is None
 
 
-def test_the_export_records_its_build_time() -> None:
+@pytest.mark.asyncio
+async def test_the_export_job_takes_the_digest_before_it_reads_the_tables(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A record committed after the digest but before a table read is in the export and not in the digest (a false
+    "stale", the safe side); the other order would miss a record. The digest is stored with the export."""
+    order: list[str] = []
+    conn = (
+        ScriptedConn().on("FOR UPDATE", _request()).on("accounting_digest()", lambda: order.append("digest") or DIGEST)
+    )
+
+    class SealVault:
+        def __init__(self, *_: Any) -> None:
+            pass
+
+        async def encrypt(self, *_: Any, **__: Any) -> bytes:
+            return b"sealed-export"
+
+    async def content(ctx: Any, vault: Any) -> bytes:
+        order.append("tables")
+        return b"{}\n"
+
+    monkeypatch.setattr(offboarding, "lifecycle_tx", fake_tx(lifecycle_ctx(conn)))
+    monkeypatch.setattr(offboarding, "Vault", SealVault)
+    monkeypatch.setattr(offboarding, "build_export", content)
+    handler = offboarding.build_handler(keys=Keys(), store=MemoryDocumentStore(), dry_run=False)  # type: ignore[arg-type]
+    job = {"tenant_id": str(TENANT), "request_id": str(REQ), "mode": "export"}
+    from app.jobs.queue import Job
+
+    assert (await handler(object(), Job("j", "crm_offboard", job, 1, 3)))["status"] == "export_ready"  # type: ignore[arg-type]
+    assert order == ["digest", "tables"]
+    [done] = conn.sql("export_accounting_digest = $5")
+    assert done[-1] == DIGEST
+
+
+def test_the_export_records_its_build_time_and_digest() -> None:
     assert "export_built_at = now()" in offboarding.EXPORT_DONE_SQL
+    assert "export_accounting_digest = $5" in offboarding.EXPORT_DONE_SQL
 
 
 # ── the AA-driven erase after the exit window (decision D2) ──────────────────────────────────────────────────────────
@@ -125,9 +160,9 @@ ACTIVE = {"status": "plan_ended"}
         ({"status": "offboarded"}, BOOKS, None, False, None),  # the owner's own erase took them
         (ACTIVE, [], None, False, None),  # no accounting record
         (ACTIVE, BOOKS, None, False, "accounting_records_not_exported"),
-        (ACTIVE, BOOKS, {"export_built_at": None}, False, "accounting_records_export_stale"),
-        (ACTIVE, BOOKS, {"export_built_at": BUILT}, True, "accounting_records_export_stale"),
-        (ACTIVE, BOOKS, {"export_built_at": BUILT}, False, "accounting_records_exported"),
+        (ACTIVE, BOOKS, {"export_accounting_digest": None}, False, "accounting_records_export_stale"),
+        (ACTIVE, BOOKS, {"export_accounting_digest": DIGEST}, True, "accounting_records_export_stale"),
+        (ACTIVE, BOOKS, {"export_accounting_digest": DIGEST}, False, "accounting_records_exported"),
     ],
 )
 @pytest.mark.asyncio
@@ -142,7 +177,7 @@ async def test_the_tenant_erase_says_whether_the_owner_held_the_records(
         ScriptedConn()
         .on("accounting_delete_blockers('tenant'", books)
         .on("export_downloaded_at IS NOT NULL", downloaded)
-        .on("accounting_changed_since", changed)
+        .on("accounting_digest()", NOW_DIGEST if changed else DIGEST)
     )
     ctx = lifecycle_ctx(conn) if agency is not None else None
     assert await tenant_erase.accounting_state(ctx, agency) == expected

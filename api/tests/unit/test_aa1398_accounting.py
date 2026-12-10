@@ -18,6 +18,8 @@ from tests.unit.fakes import ScriptedConn
 from tests.unit.slice_fakes import TENANT, tenant_ctx
 from tests.unit.test_lifecycle import ID, NOW, REQ, _aa_request, _request, _row, codes, lifecycle_ctx
 
+DIGEST = "0" * 32  # the accounting digest the export was taken against (crm.accounting_digest)
+
 
 @pytest.mark.asyncio
 async def test_a_trip_with_money_names_its_blockers_and_the_accounting_reason() -> None:
@@ -164,9 +166,18 @@ async def test_offboarding_with_accounting_records_needs_the_export(monkeypatch:
             await offboarding.confirm_erase(tenant_ctx(conn), REQ, confirm_tenant_id=TENANT, dry_run=False)
         assert not conn.sql("INSERT INTO crm.job")
     downloaded = _request(
-        status="export_ready", export_object_key="exports/z", export_downloaded_at=NOW, export_built_at=NOW
+        status="export_ready",
+        export_object_key="exports/z",
+        export_downloaded_at=NOW,
+        export_built_at=NOW,
+        export_accounting_digest=DIGEST,
     )
-    conn = ScriptedConn().on("accounting_delete_blockers('tenant'", books).on("FOR UPDATE", downloaded)
+    conn = (
+        ScriptedConn()
+        .on("accounting_delete_blockers('tenant'", books)
+        .on("FOR UPDATE", downloaded)
+        .on("accounting_digest()", DIGEST)
+    )
     await offboarding.confirm_erase(tenant_ctx(conn), REQ, confirm_tenant_id=TENANT, dry_run=False)
     assert conn.sql("INSERT INTO crm.job")
     assert await offboarding.accounting_records(tenant_ctx(ScriptedConn())) == []
