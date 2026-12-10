@@ -65,6 +65,9 @@ REASON_SETS: tuple[tuple[str, str, str, str], ...] = (
 NOT_AUDIT_REASON_SETS: dict[tuple[str, str], str] = {
     ("app.aa_llm.errors", "TRUNCATED_STOP_REASONS"): "model stop reasons of a gateway reply",
     ("app.booking.contract", "CANCEL_REASONS"): "the Booking API's cancel reasons (the audit writes the CRM's)",
+    ("app.calendar.oauth_sync", "PROJECT_REASONS"): "calendar provider codes classifying a 403 (job result)",
+    ("app.calendar.oauth_sync", "RATE_LIMIT_REASONS"): "calendar provider codes classifying a 403 (job result)",
+    ("app.calendar.push", "AA_CLIENT_REASONS"): "OAuth token-refresh errors of AA's own client, job result only",
     ("app.cis.activation", "REASONS"): "CIS activation refusals answered to the caller, not audited",
     ("app.cis.membership_feed", "REASONS"): "the membership inbox's reason_code column (audits write LOCK_EVENTS)",
     ("app.esign.events", "REFUSAL_REASONS"): "signature event detail, not an audit reason",
