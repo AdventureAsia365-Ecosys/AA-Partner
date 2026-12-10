@@ -14,7 +14,7 @@
 import type { NextRequest } from "next/server";
 import { launchOfState } from "@/lib/agencyApp";
 import { requestConfig, type WebConfig } from "@/lib/config";
-import { accessClaims, exchangeCode, idTokenEmail, OAuthError, revoke, type TokenSet } from "@/lib/oauth";
+import { accessClaims, exchangeCode, idTokenEmail, OAuthError, revoke, type AccessClaims, type TokenSet } from "@/lib/oauth";
 import {
   cookieSizes, everydayRefusal, isStepUpState, PASSWORD_PAGE, PASSWORD_PAGE_FAILED, stepUpCookies, stepUpRefusal,
 } from "@/lib/passwordStepUp";
@@ -117,24 +117,12 @@ function txCleared(cfg: WebConfig) {
 async function stepUpCallback(cfg: WebConfig, jar: CookieReader, tx: OAuthTx, code: string) {
   const back = (outcome: string, detail: { bytes?: number[] } = {}) => stepUpBack(cfg, outcome, true, detail);
   const session = readSession(cfg, jar);
-  let tokens: TokenSet;
-  try {
-    tokens = await exchangeCode(cfg, code, tx.verifier);
-  } catch (err) {
-    if (err instanceof OAuthError) return back(err.code);
-    throw err;
-  }
-  let claims;
-  try {
-    claims = accessClaims(cfg, tokens.accessToken);
-  } catch (err) {
-    if (tokens.refreshToken) await revoke(cfg, tokens.refreshToken);
-    if (err instanceof OAuthError) return back(err.code);
-    throw err;
-  }
+  const got = await stepUpTokens(cfg, tx, code);
+  if ("refused" in got) return back(got.refused);
+  const { tokens, claims } = got;
   const refused = stepUpRefusal(claims, session?.sub ?? null, tx.t);
   if (refused) {
-    if (tokens.refreshToken) await revoke(cfg, tokens.refreshToken);
+    await revokeIssued(cfg, tokens);
     return back(refused);
   }
   const cookies = stepUpCookies(cfg, {
@@ -148,10 +136,37 @@ async function stepUpCallback(cfg: WebConfig, jar: CookieReader, tx: OAuthTx, co
   // A cookie the browser would drop silently is a failed step-up, not an "ok" (AA-1397).
   const { bytes, tooLarge } = cookieSizes(cookies);
   if (tooLarge) {
-    if (tokens.refreshToken) await revoke(cfg, tokens.refreshToken);
+    await revokeIssued(cfg, tokens);
     return back("cookie_too_large", { bytes });
   }
   return withCookies(back("ok", { bytes }), cookies);
+}
+
+/** Exchange the step-up code and read its access token: the tokens and claims, or the refusal code (tokens revoked). */
+async function stepUpTokens(
+  cfg: WebConfig,
+  tx: OAuthTx,
+  code: string,
+): Promise<{ tokens: TokenSet; claims: AccessClaims } | { refused: string }> {
+  let tokens: TokenSet;
+  try {
+    tokens = await exchangeCode(cfg, code, tx.verifier);
+  } catch (err) {
+    if (err instanceof OAuthError) return { refused: err.code };
+    throw err;
+  }
+  try {
+    return { tokens, claims: accessClaims(cfg, tokens.accessToken) };
+  } catch (err) {
+    await revokeIssued(cfg, tokens);
+    if (err instanceof OAuthError) return { refused: err.code };
+    throw err;
+  }
+}
+
+/** Revoke the refresh token a refused step-up just received (nothing to do without one). */
+async function revokeIssued(cfg: WebConfig, tokens: TokenSet) {
+  if (tokens.refreshToken) await revoke(cfg, tokens.refreshToken);
 }
 
 function emailOf(cfg: Parameters<typeof idTokenEmail>[0], idToken: string | null, sub: string): { em?: string } {

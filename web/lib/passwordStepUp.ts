@@ -147,14 +147,27 @@ export function clearedStepUp(cfg: WebConfig): CookieSpec[] {
  * own cookie and only when it was sealed for the same person; without it `rt` is null.
  */
 export function openStepUp(cfg: WebConfig, cookies: CookieReader, now: number = nowSeconds()): StepUp | null {
-  const n = cookieNames(cfg);
-  const s = open<StepUpAccess & { rt?: unknown }>(cfg.sessionSecret, "password-step-up", cookies.get(n.stepUp)?.value, now);
-  if (!(s && s.v === 1 && typeof s.at === "string" && typeof s.sub === "string" && typeof s.iss === "string")) return null;
-  const r = open<StepUpRefresh>(cfg.sessionSecret, "password-step-up-refresh", cookies.get(n.stepUpRefresh)?.value, now);
-  // A cookie sealed before the split (rt inside, small enough to be kept) still revokes during the deploy window.
-  const legacy = typeof s.rt === "string" ? s.rt : null;
-  const rt = r && r.v === 1 && r.sub === s.sub && typeof r.rt === "string" ? r.rt : legacy;
+  const s = openAccess(cfg, cookies, now);
+  if (!s) return null;
+  const rt = refreshFor(cfg, cookies, s, now);
   return { v: 1, at: s.at, atExp: s.atExp, sub: s.sub, iss: s.iss, authTime: s.authTime, exp: s.exp, rt };
+}
+
+type SealedAccess = StepUpAccess & { rt?: unknown };
+
+/** The sealed access cookie when it is well formed, or null. */
+function openAccess(cfg: WebConfig, cookies: CookieReader, now: number): SealedAccess | null {
+  const s = open<SealedAccess>(cfg.sessionSecret, "password-step-up", cookies.get(cookieNames(cfg).stepUp)?.value, now);
+  return s && s.v === 1 && typeof s.at === "string" && typeof s.sub === "string" && typeof s.iss === "string" ? s : null;
+}
+
+/** The refresh token of the same person's step-up (its own cookie), or null. */
+function refreshFor(cfg: WebConfig, cookies: CookieReader, s: SealedAccess, now: number): string | null {
+  const value = cookies.get(cookieNames(cfg).stepUpRefresh)?.value;
+  const r = open<StepUpRefresh>(cfg.sessionSecret, "password-step-up-refresh", value, now);
+  if (r && r.v === 1 && r.sub === s.sub && typeof r.rt === "string") return r.rt;
+  // A cookie sealed before the split (rt inside, small enough to be kept) still revokes during the deploy window.
+  return typeof s.rt === "string" ? s.rt : null;
 }
 
 /** A live step-up of the person `sub` (the everyday session's), or null. */
