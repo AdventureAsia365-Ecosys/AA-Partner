@@ -41,7 +41,8 @@ from app.catalog import trip_source
 from app.errors import Conflict, Invalid, NotFound
 from app.intake import stage1
 from app.intake.completeness import STAGE2_GATE
-from app.lifecycle import offboarding, trash
+from app.lifecycle import trash
+from app.lifecycle.window import accounting_years
 from app.permissions import Action, require
 from app.stages import CANCELLABLE, allowed_moves, quiet_after_days, touch
 from app.tags import service as tag_service
@@ -442,7 +443,7 @@ async def trip_detail(
         # AA-1398 (crm-100): why Delete is refused (accounting records, a signature, an AA booking); the web offers
         # Cancel trip (or nothing, a closed trip stays) with the reason instead of a Delete that would answer 409.
         "delete_blockers": await trash.blockers(ctx, trip_id),
-        "accounting_retention_years": offboarding.accounting_years(),  # AA-1398: the period the reason names
+        "accounting_retention_years": accounting_years(),  # AA-1398: the period the reason names
         "cancellation": await cancellation.pending(ctx, trip_id),  # AA-957 (C12): pending until AA confirms
         "aa_cancel": await aa_cancel.trip_view(ctx, trip_id, trip["stage"]),  # AA-1070 (crm-13): the guided card
         "aa_tour_retired": await tour_retired.trip_view(ctx, trip_id),  # AA-1093: AA tours no longer served

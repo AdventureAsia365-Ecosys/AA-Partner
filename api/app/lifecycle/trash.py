@@ -15,7 +15,8 @@
   ``has_supplier_bill``, ``crm.trip_delete_blockers``); a booking line with a supplier bill line or a claimed /
   received commission (``alternative = cancel_line``) and an agency supplier with a supplier bill (``alternative =
   keep``) likewise (``crm.accounting_delete_blockers``). ``accounting = true`` in the 409 says the reason is the
-  accounting law (the web says so and names ``accounting_retention_years``, the setting ``crm.retention.accounting_years``).
+  accounting law (the web says so and names ``accounting_retention_years``, the setting
+  ``crm.retention.accounting_years``).
 - **A client** (AA-1398, crm-101): not deletable while ``crm.client_erase_blocking_trips`` names a trip (an open trip,
   or a closed trip that can still be deleted: 409 ``traveler_on_trip``, ``alternative = archive``). A closed trip that
   keeps a record (an accounting record, a signature, an AA booking) does not hold the client: the purge erases the
@@ -43,8 +44,8 @@ from typing import Any
 
 from app import cancellation
 from app.errors import Conflict, Forbidden, Invalid, NotFound
-from app.lifecycle import booking, offboarding
-from app.lifecycle.window import trash_days
+from app.lifecycle import booking
+from app.lifecycle.window import accounting_years, trash_days
 from app.tenancy import LifecycleContext, TenantContext
 from app.vault import Vault
 
@@ -195,7 +196,7 @@ async def _refuse_blocked(ctx: TenantContext, kind: str, object_id: uuid.UUID) -
     if codes:
         ctx.audit("delete", "denied", kind, str(object_id), reason=codes[0])
         accounting = is_accounting(codes)
-        extra = {"accounting_retention_years": offboarding.accounting_years()} if accounting else {}
+        extra = {"accounting_retention_years": accounting_years()} if accounting else {}
         raise Conflict(codes[0], message, blockers=codes, alternative=alternative, accounting=accounting, **extra)
 
 

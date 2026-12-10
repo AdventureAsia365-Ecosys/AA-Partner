@@ -50,6 +50,7 @@ from app.db import request_pool
 from app.errors import Forbidden
 from app.lifecycle import offboarding, policy, rules, trash
 from app.lifecycle.rules import BACKUP_PURGE_DAYS
+from app.lifecycle.window import accounting_years
 from app.permissions import Action
 from app.pipeline import LOST_REASONS
 from app.portability import subject
@@ -189,7 +190,7 @@ async def get_lifecycle(request: Request, caller: CallerDep, tenant_id: TenantDe
             "role": ctx.member_role,
             # AA-1398: the years the accounting law keeps the records (crm.retention.accounting_years), every role:
             # the data rules table words the accounting exception with it.
-            "accounting_retention_years": offboarding.accounting_years(),
+            "accounting_retention_years": accounting_years(),
         }
         if ctx.member_role == "owner":
             out |= await _owner_extras(ctx, Vault(keys, ctx) if keys is not None else None)
@@ -318,7 +319,7 @@ async def get_offboarding(request: Request, caller: CallerDep, tenant_id: Tenant
         return {
             "offboarding": await offboarding.latest(ctx),
             "accounting_records": await offboarding.accounting_records(ctx),  # AA-1398
-            "accounting_retention_years": offboarding.accounting_years(),  # AA-1398 (crm.retention.accounting_years)
+            "accounting_retention_years": accounting_years(),  # AA-1398 (crm.retention.accounting_years)
             "backup_purge_days": BACKUP_PURGE_DAYS,
             "offboarding_cool_off_hours": int(getattr(request.app.state.settings, "offboarding_cool_off_hours", 0)),
             "deletion_dry_run": _dry_run(request),

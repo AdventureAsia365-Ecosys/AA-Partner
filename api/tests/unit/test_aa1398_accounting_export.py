@@ -18,7 +18,7 @@ import pytest
 
 from app import platform_settings as ps
 from app.errors import Conflict
-from app.lifecycle import offboarding, tenant_erase, trash
+from app.lifecycle import offboarding, tenant_erase, trash, window
 from app.platform_settings.reader import _Row
 from tests.unit.fakes import ScriptedConn
 from tests.unit.slice_fakes import TENANT, tenant_ctx
@@ -42,9 +42,9 @@ def approved(value: int) -> None:
 def test_the_period_is_a_maker_checker_setting_with_the_legal_floor() -> None:
     d = ps.definition(ps.ACCOUNTING_RETENTION_YEARS)
     assert (d.approval, d.impact, d.scope_kind, d.min_value) == ("maker_checker", "high", "platform", 10)
-    assert offboarding.accounting_years() == 10
+    assert window.accounting_years() == 10
     approved(12)
-    assert offboarding.accounting_years() == 12
+    assert window.accounting_years() == 12
     assert "10" not in offboarding.ACCOUNTING_NOTICE
 
 

@@ -75,7 +75,7 @@ from app.jobs.queue import Job
 from app.jobs.worker import Handler, PermanentError
 from app.lifecycle import erase
 from app.lifecycle.rules import BACKUP_PURGE_DAYS, EXPORT_FILE_DAYS
-from app import platform_settings as ps
+from app.lifecycle.window import accounting_years
 from app.platform_settings import flag
 from app.portability import builder as portability
 from app.portability import exports as portability_exports
@@ -211,11 +211,6 @@ def view(row: Any) -> dict[str, Any] | None:
 
 async def latest(ctx: TenantContext) -> dict[str, Any] | None:
     return view(await ctx.conn.fetchrow(LATEST_SQL))
-
-
-def accounting_years() -> int:
-    """AA-1398: the years the agency is told to keep its accounting export (``crm.retention.accounting_years``)."""
-    return int(ps.get(ps.ACCOUNTING_RETENTION_YEARS))
 
 
 async def accounting_records(ctx: TenantContext | LifecycleContext) -> list[str]:
