@@ -101,9 +101,10 @@ describe("support access UI", () => {
     expect(html).not.toContain("End now");
   });
 
-  it("shows another role the state only", () => {
+  it("shows another role the state only (the page's kit lock note says who changes it, AA-1240)", () => {
     const html = render({ ...OFF, grant: GRANT, can_manage: false });
-    expect(html).toContain("Only the agency owner can allow or end AA support access.");
+    expect(html).toContain('data-testid="support-state"');
+    expect(html).not.toContain("Only the agency owner");
     expect(html).not.toContain("Allow AA support");
     expect(html).not.toContain("End now");
   });

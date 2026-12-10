@@ -5,8 +5,10 @@
 // allows or ends it). Every role
 // sees the rules; the owner sees and changes the rest (the API decides; other roles get the rules only).
 // AA-970: links to the public pages "How we handle your data" and "Sub-processors" (rendered from the root DPA Annex 3).
+// AA-1240: the other roles read the page under one kit lock note at its top (the lifecycle settings and support access
+// both draw their read-only state below it).
 import Link from "next/link";
-import { ErrorState } from "@/app/_kit";
+import { ErrorState, RoleLockNote } from "@/app/_kit";
 import { ReadSection } from "@/components/ReadSection";
 import { PageTitle } from "@/components/PageTitle";
 import { DataLifecycleView } from "@/components/settings/DataLifecycleView";
@@ -54,6 +56,7 @@ export default async function DataSettingsPage() {
         <a href={DATA_PATH}>{t(ctx.lang, "help.data.page")}</a>
         <a href={SUBPROCESSORS_PATH}>{t(ctx.lang, "help.data.subprocessors")}</a>
       </p>
+      {ctx.role !== "owner" && <RoleLockNote role={t(ctx.lang, "roleGate.agencyOwner")} testId="data-owner-only" />}
       {!view || !view.ok ? (
         <ErrorState message={t(ctx.lang, "data.error")} />
       ) : (

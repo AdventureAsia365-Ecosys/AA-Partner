@@ -4,10 +4,11 @@
 // environment runs the test model (saying whether the privacy check is still billed), the plan state when the plan
 // lacks the AI assistant (AI drafts are its only use; the trip card's wording), and the rules of AI drafts (AA-1033: "AI can make mistakes" first, the kit notice
 // as it shows under a draft, and a link to the terms' AI section). Writes go through the BFF allow-list (lib/bff.ts).
+// AA-1240: the other roles read the meter and the rules under the kit lock note at the top; the form is the owner's.
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import Link from "next/link";
-import { AiNotice, Badge, Button, Checkbox, Field, Input, K, formatUsd, useHydrated } from "@/app/_kit";
+import { AiNotice, Badge, Button, Checkbox, Field, Input, K, RoleLockNote, formatUsd, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import {
   aiErrorKey, budgetError, meterTone, meterWidth, notOnPlan, planUpgradeHref, rateLimitLine, testModeNote,
@@ -59,6 +60,7 @@ export function AiSettingsView({ settings, lang, locale }: { settings: AiSetting
 
   return (
     <div style={{ display: "grid", gap: 14 }}>
+      {!settings.can_edit && <RoleLockNote role={tr("roleGate.agencyOwner")} testId="ai-owner-only" />}
       {note && (
         <Panel testId="ai-test-mode">
           <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
@@ -113,8 +115,8 @@ export function AiSettingsView({ settings, lang, locale }: { settings: AiSetting
         </div>
       </Panel>
 
-      <Panel title={tr("ai.title")} testId="ai-settings-form">
-        {settings.can_edit ? (
+      {settings.can_edit && (
+        <Panel title={tr("ai.title")} testId="ai-settings-form">
           <form onSubmit={save} data-hydrated={hydrated ? "true" : undefined} style={{ display: "grid", gap: 12 }}>
             <div style={{ display: "grid", gap: 4 }}>
               <Checkbox label={tr("ai.enable")} checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
@@ -141,12 +143,8 @@ export function AiSettingsView({ settings, lang, locale }: { settings: AiSetting
               </Button>
             </div>
           </form>
-        ) : (
-          <p style={{ margin: 0, fontSize: 13, color: K.muted }} data-testid="ai-owner-only">
-            {tr("ai.ownerOnly")}
-          </p>
-        )}
-      </Panel>
+        </Panel>
+      )}
 
       <Panel title={tr("ai.rules")} testId="ai-rules">
         <ul style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 6, fontSize: 13, color: K.ink }}>

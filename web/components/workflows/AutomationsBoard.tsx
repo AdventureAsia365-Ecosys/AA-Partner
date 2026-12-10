@@ -3,10 +3,11 @@
 // edits; agent applies"): the agency's rules (what starts each, its conditions and steps, on / paused / archived, how
 // many runs are going and finished, a preview of how many live trips it applies to now) and the AA library of
 // ready-made automations. The owner adds from the library (a template that sends a message starts paused until its
-// message template is picked), builds, edits, switches on / pauses and archives; every other role reads.
+// message template is picked), builds, edits, switches on / pauses and archives; every other role reads (AA-1240:
+// under the kit lock note, with where an agent applies a task list).
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, ConfirmModal, EmptyState, K, LoadError, useHydrated } from "@/app/_kit";
+import { Badge, Button, ConfirmModal, EmptyState, K, LoadError, RoleLockNote, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import { RuleEditor } from "@/components/workflows/RuleEditor";
 import { bffSend } from "@/lib/bffClient";
@@ -70,7 +71,12 @@ export function AutomationsBoard({
 
   return (
     <div data-testid="automations" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 14 }}>
-      {!owner && <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{tr("wf.ownerOnly")}</p>}
+      {!owner && (
+        <div>
+          <RoleLockNote role={tr("roleGate.agencyOwner")} testId="wf-owner-only" />
+          <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{tr("wf.agentsApply")}</p>
+        </div>
+      )}
       {notice && (
         <p role="status" style={{ margin: 0, fontSize: 13, color: notice.tone === "danger" ? K.danger : K.success }}>
           {notice.text}

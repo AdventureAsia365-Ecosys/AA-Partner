@@ -1801,7 +1801,7 @@
   },
   "components/pipeline/FormsAdmin.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 22
+      "count": 20
     },
     "aa-kit/no-raw-form-control": {
       "count": 13
@@ -2236,7 +2236,7 @@
   },
   "components/settings/AiSettingsView.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 12
+      "count": 11
     },
     "aa-kit/no-raw-spacing": {
       "count": 10
@@ -2260,7 +2260,7 @@
   },
   "components/settings/DataLifecycleView.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 17
+      "count": 16
     },
     "aa-kit/no-raw-form-control": {
       "count": 5
@@ -2287,7 +2287,7 @@
   },
   "components/settings/MessageTemplates.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 9
+      "count": 8
     },
     "aa-kit/no-raw-form-control": {
       "count": 3
@@ -2344,7 +2344,7 @@
   },
   "components/settings/SupportAccessView.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 8
+      "count": 7
     },
     "aa-kit/no-raw-spacing": {
       "count": 6

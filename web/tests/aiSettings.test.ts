@@ -88,6 +88,7 @@ describe("AI settings page", () => {
       }),
     );
     expect(html).toContain('data-testid="ai-owner-only"');
+    expect(html).toContain("Only the agency owner can change this.");
     expect(html).not.toContain("<form");
     expect(html).toContain("budget is used up");
     expect(html).not.toContain('data-testid="ai-test-mode"');

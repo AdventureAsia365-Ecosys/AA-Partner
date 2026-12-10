@@ -275,7 +275,9 @@ describe("pages", () => {
     const agent = await mount(createElement(AutomationsBoard, { view: overview({ can_edit: false }), templates: [], textTemplates: [], members: [], lang: "en" }));
     expect(agent.querySelector('[data-testid="wf-new"]')).toBeNull();
     expect(agent.querySelector('[data-testid="wf-install"]')).toBeNull();
-    expect(agent.textContent).toContain("Only the agency owner edits automations");
+    expect(agent.querySelector('[data-testid="wf-owner-only"]')?.getAttribute("role")).toBe("note");
+    expect(agent.textContent).toContain("Only the agency owner can change this.");
+    expect(agent.textContent).toContain("Agents apply task lists to trips.");
   });
 
   it("opens the editor for a new automation", async () => {

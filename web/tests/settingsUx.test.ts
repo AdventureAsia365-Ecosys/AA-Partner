@@ -173,9 +173,12 @@ describe("Settings > Forms", () => {
   it("an owner whose pipeline settings did not load sees an error, not 'only the owner'", () => {
     const owner = renderToString(createElement(PipelineSettingsPanel, { settings: null, isOwner: true, lang: "en" }));
     expect(owner).toContain(MESSAGES.en["error.api"]);
-    expect(owner).not.toContain(MESSAGES.en["pset.ownerOnly"]);
+    expect(owner).not.toContain('data-testid="pset-owner-only"');
     const agent = renderToString(createElement(PipelineSettingsPanel, { settings: null, isOwner: false, lang: "en" }));
-    expect(agent).toContain(MESSAGES.en["pset.ownerOnly"]);
+    // AA-1240: the kit "see" lock panel, not a plain muted line
+    expect(agent).toContain('data-testid="pset-owner-only"');
+    expect(agent).toContain("Only the agency owner can see this.");
+    expect(agent).not.toContain(MESSAGES.en["error.api"]);
   });
 });
 

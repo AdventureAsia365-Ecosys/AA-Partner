@@ -3,7 +3,8 @@
 // everyone; for the owner: trash window and archive setting, legal holds, the trash with Restore, clients archived
 // after inactivity (Delete), the last lifecycle runs and leaving AA Partner (OffboardingPanel: export, download, typed
 // erase; an export or deletion request AA raised shows with Confirm / Decline, AA-941, crm-011). Writes go
-// through the BFF allow-list (lib/bff.ts), which refuses cross-site writes first.
+// through the BFF allow-list (lib/bff.ts), which refuses cross-site writes first. AA-1240: the other roles read the
+// trash window and archive setting (fields disabled, no Save) under the page's kit lock note (settings/data/page.tsx).
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Badge, Button, DataTable, K, LoadError, useToast } from "@/app/_kit";
@@ -133,32 +134,31 @@ export function DataLifecycleView({
       </Panel>
 
       <Panel title={t(lang, "data.settings")} testId="data-settings">
-        {!owner ? (
-          <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{t(lang, "data.ownerOnly")}</p>
-        ) : (
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              await send("PATCH", "lifecycle/settings", {
-                trash_days: Number(trashDays),
-                auto_archive_months: Number(archiveMonths),
-              });
-            }}
-            style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}
-          >
-            <label style={{ display: "grid", gap: 4, fontSize: 13, flex: "1 1 260px" }}>
-              {fmt(t(lang, "data.trashDays"), { min: String(ranges.trash_days.min), max: String(ranges.trash_days.max) })}
-              <input type="number" min={trashInput.min} max={trashInput.max} value={trashDays} onChange={(e) => setTrashDays(e.target.value)} style={field} data-testid="data-trash-days" />
-            </label>
-            <label style={{ display: "grid", gap: 4, fontSize: 13, flex: "1 1 260px" }}>
-              {fmt(t(lang, "data.autoArchive"), { min: String(ranges.auto_archive_months.min), max: String(ranges.auto_archive_months.max) })}
-              <input type="number" min={archiveInput.min} max={archiveInput.max} value={archiveMonths} onChange={(e) => setArchiveMonths(e.target.value)} style={field} data-testid="data-archive-months" />
-            </label>
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!owner) return;
+            await send("PATCH", "lifecycle/settings", {
+              trash_days: Number(trashDays),
+              auto_archive_months: Number(archiveMonths),
+            });
+          }}
+          style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}
+        >
+          <label style={{ display: "grid", gap: 4, fontSize: 13, flex: "1 1 260px" }}>
+            {fmt(t(lang, "data.trashDays"), { min: String(ranges.trash_days.min), max: String(ranges.trash_days.max) })}
+            <input type="number" min={trashInput.min} max={trashInput.max} value={trashDays} onChange={(e) => setTrashDays(e.target.value)} style={field} disabled={!owner} data-testid="data-trash-days" />
+          </label>
+          <label style={{ display: "grid", gap: 4, fontSize: 13, flex: "1 1 260px" }}>
+            {fmt(t(lang, "data.autoArchive"), { min: String(ranges.auto_archive_months.min), max: String(ranges.auto_archive_months.max) })}
+            <input type="number" min={archiveInput.min} max={archiveInput.max} value={archiveMonths} onChange={(e) => setArchiveMonths(e.target.value)} style={field} disabled={!owner} data-testid="data-archive-months" />
+          </label>
+          {owner && (
             <Button type="submit" variant="primary" disabled={busy}>
               {t(lang, "data.save")}
             </Button>
-          </form>
-        )}
+          )}
+        </form>
       </Panel>
 
       {owner && (

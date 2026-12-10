@@ -3,10 +3,10 @@
 // library (one language each; merge fields such as {{traveller_first_name}} and {{proposal}}), the AA starter
 // templates CIS publishes that the agency has not added yet ("Add AA starter templates" copies each once, so the
 // agency's edits are never overwritten), and for the owner create / edit / delete (the API checks the role). Every
-// member uses them on the text proposal page (A-05).
+// member uses them on the text proposal page (A-05). AA-1240: the other roles read the library under the kit lock note.
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, K, useHydrated } from "@/app/_kit";
+import { Badge, Button, K, RoleLockNote, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import { useConfirm } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
@@ -109,6 +109,7 @@ export function MessageTemplates({ library, role, lang }: { library: TemplateLib
 
   return (
     <div style={{ display: "grid", gap: 14 }} data-testid="message-templates">
+      {!owner && <RoleLockNote role={tr("roleGate.agencyOwner")} testId="templates-owner-only" />}
       {notice && (
         <p role="status" style={{ margin: 0, fontSize: 13, color: notice.tone === "danger" ? K.danger : K.success }}>
           {notice.text}
@@ -124,14 +125,12 @@ export function MessageTemplates({ library, role, lang }: { library: TemplateLib
               </li>
             ))}
           </ul>
-          {owner ? (
+          {owner && (
             <span data-testid="templates-import">
               <Button size="sm" variant="primary" disabled={!hydrated || busy} onClick={() => run("POST", "message-templates/import-aa", undefined, tr("templates.imported"))}>
                 {tr("templates.import")}
               </Button>
             </span>
-          ) : (
-            <p style={{ margin: 0, fontSize: 12.5, color: K.muted }}>{tr("templates.ownerOnly")}</p>
           )}
         </Panel>
       )}
