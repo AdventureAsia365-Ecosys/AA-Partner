@@ -2245,15 +2245,25 @@ design's fallback, §5.10). Implementation notes: `docs/implementation-notes/AA-
   person's partner token and the studio's verified tenant; its read answers 200 `available: false` when the person has
   no CRM role in that agency (no CRM agency, a locked agency), and the card then says the calendar comes with a CRM role.
   Studio pages never import the CRM's `bffClient` (`web/tests/studioCalendar.test.ts`). The job `crm_calendar_push` (`app/calendar/push.py`)
-  writes the `departure` and `task` events of `app/calendar/events.py` (the ICS feed's text: label, short trip reference,
-  link; never a title, name or amount) from `crm.calendar_push.past_days` (7) back to `crm.calendar_push.window_days`
+  writes the `departure` and `task` events of `app/calendar/events.py` (S310, `app/calendar/push_text.py`: "Departure:
+  <trip title> (<n> travellers)", "Task: <task kind> · <trip title>", EN, VI when a locale is passed; a one-line deep
+  link to `/pipeline/<trip>` or `/tasks` on the agency host; only what the CRM shows the member on that trip, never a
+  client record's name, an e-mail, an amount or a task's sealed title; the ICS feed keeps its fixed labels) from `crm.calendar_push.past_days` (7) back to `crm.calendar_push.window_days`
   (120) ahead: it lists the CRM's own events of the connection (private extended properties `aaCrm` = connection id,
   `aaCrmKey`, `aaCrmHash`), then creates, updates and deletes at most `crm.calendar_push.batch_size` (200) a run (a
   removal deletes every listed event in its one run);
   Google event ids and Graph `transactionId`s are derived from (connection, key), so a retried create never doubles
   (idempotent by external event id; nothing about the events is stored in the CRM). A rotated refresh token is stored
   again. A refused token / permission keeps the connection active with its `failure_class` (the card asks for a
-  reconnect). Disconnect (or a member who is no longer active): every CRM event of the connection is deleted, the
+  reconnect). Each calendar API failure and each refused token refresh carries the provider's reason code and HTTP
+  status (`provider_reason` `insufficientPermissions` / `invalid_grant`, `provider_status` 403: a letters-and-underscore
+  code, never the message, else `unknown`) into the job result and the log line. Every reason of a 403 classifies it
+  (quota / rate limit -> `rate_limited`; `accessNotConfigured` / `SERVICE_DISABLED` -> `vendor_rejected`), the first
+  is reported; AA's own OAuth client refused (`invalid_client`, `unauthorized_client`) is `vendor_rejected` too, so the
+  card asks no reconnect for what only AA can fix. The payload guard holds `outcome`, `provider`, `provider_reason`
+  and `provider_status` to their own value shapes (`KEY_RULES`). The job result is ids, codes and counts
+  only: connection id, provider, outcome, created / updated / deleted counts and the CRM trip / task ids of those
+  events (50 each at most), `left_count`, and on a failure `reason_code` + `provider_reason` + `provider_status`. Disconnect (or a member who is no longer active): every CRM event of the connection is deleted, the
   credential is deleted and the connection goes with it; the grant is never revoked at the provider (the calendar
   shares the mailbox's OAuth client and a Google revoke cancels the whole grant of that account, the member's Gmail
   mailbox included; Graph has no per-token revoke): the member may remove the app's access in their account; an outage retries up to `crm.calendar_push.max_attempts` (3) and the last

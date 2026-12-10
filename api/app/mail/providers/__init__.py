@@ -13,16 +13,34 @@ The credential JSON per kind: Gmail / Microsoft ``{"refresh_token", "address"}``
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+# AA-1011 S310: a provider's error reason worth keeping (job result, log): a code of letters and underscores
+# (invalid_grant, insufficientPermissions, ErrorAccessDenied, PERMISSION_DENIED). A message, a token, an address or an
+# id never fits (no digit, dot, dash, '@' or space). The job payload guard holds ``provider_reason`` to the same rule.
+REASON_TOKEN = re.compile(r"^[A-Za-z][A-Za-z_]{1,63}$")
+UNKNOWN_REASON = "unknown"  # the answer carried no reason that passes REASON_TOKEN
+
+
+def safe_reasons(candidates: list[Any]) -> list[str]:
+    """The candidates that are reason codes (:data:`REASON_TOKEN`), in order; anything else is dropped unread."""
+    return [c for c in candidates if isinstance(c, str) and REASON_TOKEN.match(c)]
+
 
 class ProviderError(Exception):
-    """Base of the typed failures (a code, never a provider message: it may echo an address)."""
+    """Base of the typed failures (a code, never a provider message: it may echo an address).
 
-    def __init__(self, code: str) -> None:
+    ``provider_reason`` / ``provider_status`` (AA-1011, S310): the provider's own error reason code (a short token such
+    as ``insufficientPermissions``, checked by the raiser, never free text) and the HTTP status, for the job result and
+    the log; None when the raiser has none."""
+
+    def __init__(self, code: str, *, provider_reason: str | None = None, provider_status: int | None = None) -> None:
         super().__init__(code)
         self.code = code
+        self.provider_reason = provider_reason
+        self.provider_status = provider_status
 
 
 class AuthRevoked(ProviderError):

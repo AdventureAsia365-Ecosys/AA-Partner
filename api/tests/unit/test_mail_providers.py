@@ -95,6 +95,30 @@ async def test_failure_classes(token: HttpResponse, send: HttpResponse | None, e
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("token", "error", "code", "reason"),
+    [
+        (_json(400, {"error": "invalid_grant", "error_description": "Token revoked for lan@example.test"}),
+         AuthRevoked, "auth_revoked", "invalid_grant"),
+        (_json(401, {"error": "invalid_client"}), Transient, "token_endpoint", "invalid_client"),
+        (_json(400, {"error": "unauthorized_client"}), Transient, "token_endpoint", "unauthorized_client"),
+        (_json(400, {"error": "lan@example.test"}), AuthRevoked, "auth_revoked", "unknown"),
+        (_json(400, {"error": "AADSTS70000.bad"}), AuthRevoked, "auth_revoked", "unknown"),
+        (_json(503, {}), Transient, "token_endpoint", "unknown"),
+    ],
+)  # fmt: skip
+async def test_a_refused_refresh_carries_the_oauth_error_code_and_status(
+    token: HttpResponse, error: type, code: str, reason: str
+) -> None:
+    """AA-1011 S310: the refresh failure keeps the OAuth ``error`` code (letters and underscores only) and the status,
+    never the description, an address or anything else from the body."""
+    with pytest.raises(error) as err:
+        await OAuthMailProvider(GOOGLE, CLIENT, HttpClient(Script({"oauth2.googleapis.com": token}))).check(SECRET)
+    assert (err.value.code, err.value.provider_reason, err.value.provider_status) == (code, reason, token.status)
+    assert "example.test" not in f"{err.value} {err.value.provider_reason}"
+
+
+@pytest.mark.asyncio
 async def test_missing_client_or_refresh_token() -> None:
     with pytest.raises(Transient):
         await OAuthMailProvider(GOOGLE, None, HttpClient(Script({}))).check(SECRET)

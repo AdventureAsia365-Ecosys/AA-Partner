@@ -60,6 +60,54 @@ def test_values_that_could_carry_personal_data_are_refused(payload: object) -> N
         check_payload(payload)
 
 
+CALENDAR_RESULT = {
+    "status": "ok", "calendar_connection_id": UUID, "outcome": "removed_with_error", "provider": "google",
+    "created_count": 0, "created_trip_ids": [UUID], "reason_code": "permission_missing",
+    "provider_reason": "insufficientPermissions", "provider_status": 403,
+}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        CALENDAR_RESULT,
+        {"outcome": "pushed", "provider": "microsoft", "provider_reason": "ACCESS_TOKEN_SCOPE_INSUFFICIENT"},
+        {"outcome": "failed", "provider_reason": "ErrorAccessDenied", "provider_status": 503},
+        {"outcome": None, "provider": None, "provider_reason": None, "provider_status": None},
+    ],
+)
+def test_the_calendar_push_values_pass(payload: dict) -> None:
+    check_payload(payload, what="result")
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"provider_reason": UUID},
+        {"provider_reason": "1234567890"},
+        {"provider_reason": "lan.example"},
+        {"provider_reason": "ya29.a0Secret"},
+        {"provider_reason": "a" * 65},
+        {"provider_reason": 403},
+        {"outcome": UUID},
+        {"outcome": "1234567890"},
+        {"outcome": "lan.example"},
+        {"outcome": "Pushed"},
+        {"provider": "google.com"},
+        {"provider": "g00gle"},
+        {"provider_status": {"code": 403}},
+        {"provider_status": "403"},
+        {"provider_status": [403]},
+        {"provider_status": True},
+        {"provider_status": 42},
+        {"provider_status": 600},
+    ],
+)
+def test_the_calendar_push_keys_refuse_other_shapes(payload: dict) -> None:
+    with pytest.raises(PersonalDataInPayload):
+        check_payload(payload, what="result")
+
+
 def test_the_error_never_echoes_the_value() -> None:
     with pytest.raises(PersonalDataInPayload) as info:
         check_payload({"reason_code": "someone@example.com"})

@@ -27,8 +27,12 @@ Microsoft account. Google events get a deterministic id derived from (connection
 ``transactionId``: a create retried after a lost answer never makes a second event (idempotent by external event id).
 
 Failures map to :mod:`app.mail.providers`: 401 / ``invalid_grant`` -> :class:`AuthRevoked` (``auth_revoked``), 403 ->
-``permission_missing`` (a Google rate-limit 403 is :class:`Transient` ``rate_limited``), 400 / 422 -> :class:`Rejected`
-``vendor_rejected``, 429 / 5xx / network -> :class:`Transient`.
+``permission_missing`` (a Google rate-limit / quota 403 is :class:`Transient` ``rate_limited``; ``accessNotConfigured``
+is :class:`Rejected` ``vendor_rejected``: AA's project, not the member, must fix it), 400 / 422 -> :class:`Rejected`
+``vendor_rejected``, 429 / 5xx / network -> :class:`Transient`. Each failure carries the provider's reason code and
+the HTTP status (:func:`provider_reasons`: short letters-only codes, never the message, the body or a token; every
+reason of a 403 classifies it, the first is reported; S310, the first live push failed with a bare 403). A refused
+token refresh carries the OAuth ``error`` code too (:mod:`app.mail.providers.oauth_mail`).
 """
 
 from __future__ import annotations
@@ -47,7 +51,7 @@ from typing import Any
 from app.errors import Conflict, Invalid, Unavailable
 from app.mail import oauth as mail_oauth
 from app.mail.oauth import PURPOSE as MAIL_PURPOSE
-from app.mail.providers import AuthRevoked, ProviderError, Rejected, Transient
+from app.mail.providers import UNKNOWN_REASON, AuthRevoked, ProviderError, Rejected, Transient, safe_reasons
 from app.mail.providers.http import HttpClient, HttpResponse, Transport
 from app.mail.providers.oauth_mail import GOOGLE, MICROSOFT, OAuthEndpoints, OAuthMailProvider
 from app.settings import Settings
@@ -194,7 +198,8 @@ async def seal_secret(vault: Vault, credential_id: uuid.UUID, secret: dict[str, 
 
 @dataclass(frozen=True)
 class PushEvent:
-    """One CRM event as written into the calendar: no personal data (the ICS feed's rule, :mod:`app.calendar.ics`)."""
+    """One CRM event as written into the member's own calendar (text: :mod:`app.calendar.push_text`, only what the CRM
+    shows the member on that trip; never a client record's name, an e-mail or an amount)."""
 
     key: str  # the CRM event id (events.py ``id``): departure-<trip>, task-<task>
     summary: str
@@ -228,19 +233,65 @@ def event_id(connection_id: uuid.UUID, key: str) -> str:
     return "aacrm" + out
 
 
+# AA-1011 S310: the provider's own reasons of an error answer (only letters-and-underscore codes,
+# :data:`app.mail.providers.REASON_TOKEN`); the first one is reported, every one classifies a 403.
+# A 403 for a quota (Google answers 403, not 429, for its usage limits; Graph ErrorQuotaExceeded): retried later.
+RATE_LIMIT_REASONS = frozenset(
+    {
+        "ratelimitexceeded",
+        "userratelimitexceeded",
+        "quotaexceeded",
+        "dailylimitexceeded",
+        "applicationthrottled",
+        "errorquotaexceeded",
+    }
+)
+# A 403 the member cannot fix by reconnecting (the Calendar API is off in AA's Google Cloud project): recorded as
+# vendor_rejected, so the card does not ask for a reconnect; ops reads the reason in crm.job and the log.
+PROJECT_REASONS = frozenset({"accessnotconfigured", "servicedisabled", "projectnotlinked"})
+
+
+def provider_reasons(body: dict[str, Any]) -> list[str]:
+    """Every reason code of an error body, most specific first. Google: each ``error.errors[].reason``, the
+    ``ErrorInfo`` details' reasons, then ``error.status``; Graph: ``error.code``; an OAuth body: ``error``."""
+    err = body.get("error")
+    if not isinstance(err, dict):
+        return safe_reasons([err])
+    errors = err.get("errors") if isinstance(err.get("errors"), list) else []
+    details = err.get("details") if isinstance(err.get("details"), list) else []
+    candidates = [e.get("reason") for e in errors if isinstance(e, dict)]
+    candidates += [d.get("reason") for d in details if isinstance(d, dict) and "ErrorInfo" in str(d.get("@type"))]
+    return safe_reasons([*candidates, err.get("code"), err.get("status")])
+
+
+def provider_reason(body: dict[str, Any]) -> str:
+    """The reported reason: the first of :func:`provider_reasons`, or :data:`UNKNOWN_REASON`."""
+    return next(iter(provider_reasons(body)), UNKNOWN_REASON)
+
+
+def _forbidden(reasons: list[str], status: int) -> ProviderError:
+    keys = {r.lower().replace("_", "") for r in reasons}
+    why = {"provider_reason": next(iter(reasons), UNKNOWN_REASON), "provider_status": status}
+    if keys & RATE_LIMIT_REASONS:
+        return Transient("rate_limited", **why)
+    if keys & PROJECT_REASONS:
+        return Rejected("vendor_rejected", **why)
+    return AuthRevoked("permission_missing", **why)
+
+
 def _failure(resp: HttpResponse) -> ProviderError:
-    if resp.status == 401:
-        return AuthRevoked("auth_revoked")
-    if resp.status == 403:
-        reason = json.dumps(resp.json()).lower()
-        if "ratelimit" in reason or "quota" in reason:
-            return Transient("rate_limited")
-        return AuthRevoked("permission_missing")
-    if resp.status == 429:
-        return Transient("rate_limited")
-    if resp.status in (400, 409, 412, 413, 422):
-        return Rejected("vendor_rejected")
-    return Transient("unreachable")
+    """A typed failure carrying the provider's reason code and status (never the body itself)."""
+    status, reasons = resp.status, provider_reasons(resp.json())
+    if status == 403:
+        return _forbidden(reasons, status)
+    reason = next(iter(reasons), UNKNOWN_REASON)
+    if status == 401:
+        return AuthRevoked("auth_revoked", provider_reason=reason, provider_status=status)
+    if status == 429:
+        return Transient("rate_limited", provider_reason=reason, provider_status=status)
+    if status in (400, 409, 412, 413, 422):
+        return Rejected("vendor_rejected", provider_reason=reason, provider_status=status)
+    return Transient("unreachable", provider_reason=reason, provider_status=status)
 
 
 class CalendarClient:

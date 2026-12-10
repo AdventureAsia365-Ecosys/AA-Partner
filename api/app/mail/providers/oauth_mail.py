@@ -29,7 +29,7 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
-from app.mail.providers import AuthRevoked, Rejected, SendResult, Transient
+from app.mail.providers import UNKNOWN_REASON, AuthRevoked, Rejected, SendResult, Transient, safe_reasons
 from app.mail.providers.http import HttpClient
 
 
@@ -62,12 +62,17 @@ GRAPH_SEND_URL = "https://graph.microsoft.com/v1.0/me/sendMail"
 
 
 def _token_failure(status: int, body: dict[str, Any]) -> Exception:
+    """The class of a refused refresh, carrying the OAuth ``error`` code (only when it is a letters-and-underscore code,
+    :data:`app.mail.providers.REASON_TOKEN`) and the status. ``invalid_client`` / ``unauthorized_client`` (AA's own
+    client refused) stay Transient: the mailbox is not marked disconnected and the calendar push records
+    ``vendor_rejected`` for them (no reconnect asked)."""
     error = str(body.get("error") or "")
+    why = {"provider_reason": next(iter(safe_reasons([error])), UNKNOWN_REASON), "provider_status": status}
     if error == "invalid_grant":
-        return AuthRevoked("auth_revoked")
+        return AuthRevoked("auth_revoked", **why)
     if status == 429 or status >= 500 or error in ("invalid_client", "unauthorized_client", "temporarily_unavailable"):
-        return Transient("token_endpoint")
-    return AuthRevoked("auth_revoked") if status in (400, 401) else Transient("token_endpoint")
+        return Transient("token_endpoint", **why)
+    return AuthRevoked("auth_revoked", **why) if status in (400, 401) else Transient("token_endpoint", **why)
 
 
 class OAuthMailProvider:

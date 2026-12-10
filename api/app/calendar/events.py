@@ -3,7 +3,8 @@
 =====================  ==================================================================================
 kind                   source
 =====================  ==================================================================================
-``departure``          ``crm.trip.start_date`` of a booked, pre-departure, travelling or completed trip
+``departure``          ``crm.trip.start_date`` of a booked, pre-departure, travelling or completed trip (with
+                       ``travellers``, the party size: adults + children, AA-1011 S310 event titles)
 ``return``             ``crm.trip.end_date`` of the same trips (a trip turns completed on its return day: its
                        events stay, so a subscribed calendar keeps them)
 ``payment_due``        ``crm.payment_schedule.due_on`` of a ``due`` deposit / balance row (crm-016)
@@ -61,7 +62,8 @@ HAVING min(l.service_from) BETWEEN $1 AND $2
  LIMIT $4
 """
 TRIP_DATES_SQL = """
-SELECT t.trip_id, t.title, t.stage, t.start_date, t.end_date, t.owner_member_id
+SELECT t.trip_id, t.title, t.stage, t.start_date, t.end_date, t.owner_member_id,
+       t.party_adults + coalesce(cardinality(t.party_child_ages), 0) AS travellers
   FROM crm.trip t
  WHERE t.deleted_at IS NULL AND t.stage = ANY($1::text[])
    AND ((t.start_date BETWEEN $2 AND $3) OR (t.end_date BETWEEN $2 AND $3))
@@ -148,7 +150,8 @@ async def events(
     for t in await ctx.conn.fetch(TRIP_DATES_SQL, list(TRIP_STAGES), first, last, member_id, MAX_EVENTS):
         base = {"trip_id": str(t["trip_id"]), "title": t["title"], "stage": t["stage"], "all_day": True}
         if t["start_date"] is not None and first <= t["start_date"] <= last:
-            out.append({**base, "kind": "departure", "id": f"departure-{t['trip_id']}", "date": t["start_date"]})
+            out.append({**base, "kind": "departure", "id": f"departure-{t['trip_id']}", "date": t["start_date"],
+                        "travellers": t.get("travellers")})  # fmt: skip
         if t["end_date"] is not None and first <= t["end_date"] <= last:
             out.append({**base, "kind": "return", "id": f"return-{t['trip_id']}", "date": t["end_date"]})
     for s in await ctx.conn.fetch(SCHEDULE_SQL, first, last, member_id, MAX_EVENTS):
