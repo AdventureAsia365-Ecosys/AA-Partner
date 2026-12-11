@@ -95,6 +95,26 @@ def issue_body(title: str, run: Run, hint: str) -> str:
     return "\n".join([*parts, FOOTER])
 
 
+def _red_on_open(number: int, run: Run, comments: list[dict], today: date, mark: str) -> Action:
+    """A red run while the issue is open: add it to the bot's own comment of the day, or start that comment."""
+    for c in comments:
+        if c.get("login") != BOT_LOGIN:
+            continue  # public repo: an outsider can post the mark; only the bot's own comment is reused
+        if mark not in (c.get("body") or ""):
+            continue
+        if run.url in c["body"]:
+            return Action("none", number, why="this run is already in today's comment")
+        return Action(
+            "edit-comment",
+            number,
+            comment_id=c["id"],
+            body=c["body"].rstrip() + "\n" + run_line(run),
+            why="another red run today: added to today's comment",
+        )
+    body = f"{mark}\nRed on {today.isoformat()}:\n{run_line(run)}"
+    return Action("comment", number, body=body, why="first red run today")
+
+
 def plan(
     title: str, run: Run, issues: list[dict], comments: Callable[[int], list[dict]], today: date, hint: str = ""
 ) -> Plan:
@@ -127,31 +147,7 @@ def plan(
         return p
     mark = DAY_MARK.format(day=today.isoformat())
     if keep:
-        for c in comments(keep["number"]):
-            if c.get("login") != BOT_LOGIN:
-                continue  # public repo: an outsider can post the mark; only the bot's own comment is reused
-            if mark in (c.get("body") or ""):
-                if run.url in c["body"]:
-                    p.actions.append(Action("none", keep["number"], why="this run is already in today's comment"))
-                else:
-                    p.actions.append(
-                        Action(
-                            "edit-comment",
-                            keep["number"],
-                            comment_id=c["id"],
-                            body=c["body"].rstrip() + "\n" + run_line(run),
-                            why="another red run today: added to today's comment",
-                        )
-                    )
-                return p
-        p.actions.append(
-            Action(
-                "comment",
-                keep["number"],
-                body=f"{mark}\nRed on {today.isoformat()}:\n{run_line(run)}",
-                why="first red run today",
-            )
-        )
+        p.actions.append(_red_on_open(keep["number"], run, comments(keep["number"]), today, mark))
         return p
     closed_today = [i for i in mine if str(i.get("state", "")).upper() == "CLOSED" and _day(i.get("closedAt")) == today]
     if closed_today:
