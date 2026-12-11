@@ -49,7 +49,7 @@ from app import tenant_gate
 from app.auth import admin_mfa, e2e_staff, pilot_fence
 from app.auth.identity_config import WORKFORCE, Identity, RouteClass
 from app.auth.identity_verifier import AuthUnavailable, InvalidToken, MultiIssuerVerifier
-from app.session_revocation import token_auth_time
+from app.session_revocation import token_session
 from app.settings import DEV_ONLY_ENVIRONMENTS
 
 log = logging.getLogger(__name__)
@@ -84,6 +84,9 @@ class Caller:
     # AA-1399: the token's ``auth_time`` (epoch seconds of the sign-in; None when the token has none). tenant_tx() and
     # the memberships lookup refuse a token signed in before the person's sessions were ended (401 session_revoked).
     auth_time: int | None = None
+    # AA-1399 (S311): the token's Cognito session id (``sid``, present while the pool's session tracking is on); a
+    # revoked person's token without one is refused too (app.session_revocation).
+    session_id: str | None = None
 
     def in_group(self, group: str) -> bool:
         return group in self.groups
@@ -145,6 +148,9 @@ def guard_for(route_class: RouteClass) -> Callable[..., Awaitable[Caller]]:
             credentials.credentials,
             e2e=e2e_crm_staff or e2e_cis_cs or e2e_cis_admin or e2e_owner,
         )
+        auth_time, session_id = token_session(
+            credentials.credentials
+        )  # verified just above (vendored verifier untouched)
         caller = Caller(
             route_class=route_class.name,
             issuer_kind=issuer_kind,
@@ -155,7 +161,8 @@ def guard_for(route_class: RouteClass) -> Callable[..., Awaitable[Caller]]:
             e2e_read_only=e2e_cis_admin,
             e2e_synthetic_only=e2e_crm_staff,
             e2e_no_write=e2e_cis_cs,
-            auth_time=token_auth_time(credentials.credentials),  # verified just above (vendored verifier untouched)
+            auth_time=auth_time,
+            session_id=session_id,
         )
         if route_class.name == "agency":
             _member_rate_limit(request, caller)

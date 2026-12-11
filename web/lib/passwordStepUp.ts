@@ -9,6 +9,11 @@
 //     started (auth_time against the start time `t` sealed in the attempt; prompt=login is only a request to Cognito,
 //     so a code silently issued from an older managed-login session must not pass). It never replaces the everyday
 //     session. An everyday sign-in whose token carries the scope is refused (everydayRefusal).
+//   - AA-1399 (S311): Cognito stamps a token it issues silently from a managed-login session with a FRESH auth_time,
+//     so a browser that stripped prompt=login from the redirect could pass the check above. AA-CIS-Infra turned on
+//     session management on the partner pool: partner-web never answers silently (SSO reuse 0 minutes), so auth_time
+//     is always a real sign-in, and every token carries `sid`. A step-up token without `sid` is refused
+//     (`session_untracked`): it would mean session tracking is off and auth_time proves nothing again.
 //   - A refused step-up (Cognito's `error`, a missing or expired attempt, a state mismatch, a refused token) goes back
 //     to the password page with `?confirm=failed`, still signed in: the step-up state carries STEP_UP_STATE_PREFIX so
 //     the callback recognises it even when the attempt cookie is gone.
@@ -69,10 +74,11 @@ export interface StepUp {
 /**
  * Why a step-up callback is refused, or null. Codes only, never a value of the token. `startedAt` is the moment
  * "Confirm it's you" was clicked (the sealed attempt's `t`): a sign-in made before it, however recent, is not a
- * step-up (`not_fresh`), and an attempt without it (sealed before this rule) is refused too.
+ * step-up (`not_fresh`), and an attempt without it (sealed before this rule) is refused too. A token without a
+ * Cognito session id is refused (`session_untracked`, AA-1399: without session tracking auth_time proves nothing).
  */
 export function stepUpRefusal(
-  claims: Pick<AccessClaims, "sub" | "scopes" | "authTime">,
+  claims: Pick<AccessClaims, "sub" | "scopes" | "authTime" | "sessionId">,
   sessionSub: string | null,
   startedAt: number | null | undefined,
   now: number = nowSeconds(),
@@ -80,10 +86,14 @@ export function stepUpRefusal(
   if (!sessionSub) return "no_session";
   if (!claims.scopes.includes(SELF_SERVICE_SCOPE)) return "scope_missing";
   if (claims.sub !== sessionSub) return "other_person";
-  const t = claims.authTime;
-  if (t === null || typeof startedAt !== "number") return "not_fresh";
-  if (now - t > STEP_UP_FRESH_S || t > now + STEP_UP_CLOCK_SKEW_S || t < startedAt - STEP_UP_CLOCK_SKEW_S) return "not_fresh";
-  return null;
+  if (!claims.sessionId) return "session_untracked";
+  return signedInForThisAttempt(claims.authTime, startedAt, now) ? null : "not_fresh";
+}
+
+/** Whether a sign-in at `t` is at most STEP_UP_FRESH_S old and not before the attempt started (with clock skew). */
+function signedInForThisAttempt(t: number | null, startedAt: number | null | undefined, now: number): boolean {
+  if (t === null || typeof startedAt !== "number") return false;
+  return now - t <= STEP_UP_FRESH_S && t <= now + STEP_UP_CLOCK_SKEW_S && t >= startedAt - STEP_UP_CLOCK_SKEW_S;
 }
 
 /** Why an everyday sign-in is refused on its scope, or null: the everyday session never holds the self-service scope. */

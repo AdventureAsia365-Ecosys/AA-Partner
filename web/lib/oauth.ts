@@ -52,6 +52,12 @@ export interface AccessClaims {
   scopes: string[];
   /** AA-1276: `auth_time` (epoch seconds of the sign-in that produced the token), or null when absent. */
   authTime: number | null;
+  /**
+   * AA-1399 (S311): `sid`, the Cognito session id, present while the pool's session tracking is on (AA-CIS-Infra
+   * identity_partner.tf); null when absent. Its presence is what makes `auth_time` a real sign-in on the partner pool
+   * (partner-web never answers silently from a managed-login session there).
+   */
+  sessionId: string | null;
 }
 
 export class OAuthError extends Error {
@@ -208,15 +214,20 @@ export function accessClaims(cfg: OAuthClient, token: string): AccessClaims {
   return { sub, iss, clientId, exp, ...optionalClaims(payload) };
 }
 
-/** The claims a token may lack: groups, the AA-1276 scope list and auth_time (empty / null when absent). */
-function optionalClaims(payload: Record<string, unknown>): Pick<AccessClaims, "groups" | "scopes" | "authTime"> {
+/** technical-constant: the longest `sid` read (Cognito session ids are 28 characters). */
+const MAX_SESSION_ID = 128;
+
+/** The claims a token may lack: groups, the AA-1276 scope list, auth_time and the AA-1399 sid (empty / null when absent). */
+function optionalClaims(payload: Record<string, unknown>): Pick<AccessClaims, "groups" | "scopes" | "authTime" | "sessionId"> {
   const raw = payload["cognito:groups"];
   const groups = Array.isArray(raw) ? raw.filter((g): g is string => typeof g === "string") : [];
   const scope = payload.scope;
   const scopes = typeof scope === "string" ? scope.split(" ").filter(Boolean) : [];
   const at = payload.auth_time;
   const authTime = typeof at === "number" && Number.isFinite(at) ? at : null;
-  return { groups, scopes, authTime };
+  const sid = payload.sid;
+  const sessionId = typeof sid === "string" && sid.trim() && sid.length <= MAX_SESSION_ID ? sid : null;
+  return { groups, scopes, authTime, sessionId };
 }
 
 const MAX_EMAIL = 254;

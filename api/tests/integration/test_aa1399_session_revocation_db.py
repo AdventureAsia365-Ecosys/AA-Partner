@@ -5,6 +5,8 @@
   lookup refuse a token signed in before the reset (401 ``session_revoked``) and accept one signed in after it.
 - **Every agency**: the same person's token is refused in a second agency too (the revocation is per person).
 - AA support resets a member the agency removed (``disabled``): allowed, revocation by ``platform:<staff sub>``.
+- S311: after the reset a fresh token WITHOUT a Cognito session id (``sid``) is refused too (fail closed when the
+  partner pool's session tracking is off: a silent managed-login answer carries a fresh ``auth_time``).
 """
 
 from __future__ import annotations
@@ -28,8 +30,11 @@ from tests.integration.test_crm005_intake import ISS, _agency, _owner_fetch
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
 
-def _at(caller: Caller, auth_time: int | None) -> Caller:
-    return dataclasses.replace(caller, auth_time=auth_time)
+SID = "tkn0000000000000000000000001"  # an invented Cognito token session id
+
+
+def _at(caller: Caller, auth_time: int | None, session_id: str | None = SID) -> Caller:
+    return dataclasses.replace(caller, auth_time=auth_time, session_id=session_id)
 
 
 async def _sub(pool: asyncpg.Pool, owner: Caller, tenant_id: uuid.UUID, member_id: uuid.UUID) -> str:
@@ -105,6 +110,12 @@ async def test_a_reset_ends_every_session_of_the_person(app_pool: asyncpg.Pool, 
     with pytest.raises(Unauthorized):
         await caller_memberships(app_pool, _at(agent, before))
     fresh = _at(agent, int(time.time()) + 2)
+    for untracked in (_at(agent, int(time.time()) + 2, None),):  # S311: fresh auth_time, no sid
+        with pytest.raises(Unauthorized):
+            async with tenant_tx(app_pool, untracked, tenant_id):
+                pytest.fail("a token without a session id must not reach the agency after a revocation")
+        with pytest.raises(Unauthorized):
+            await caller_memberships(app_pool, untracked)
     async with tenant_tx(app_pool, fresh, other_tenant) as ctx:
         assert ctx.member_role == "agent"
     assert {m.tenant_id for m in await caller_memberships(app_pool, fresh)} == {tenant_id, other_tenant}
