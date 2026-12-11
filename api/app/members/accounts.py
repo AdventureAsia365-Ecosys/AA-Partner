@@ -16,8 +16,10 @@ of these hold:
 5. every one of its invitations (CRM and studio) ended more than :data:`GRACE_DAYS` days ago, except a CRM invitation
    of a **trashed** agency (a deleted test agency), which counts as ended for good at once;
 6. the account itself, read again from Cognito right before the delete, is still ``FORCE_CHANGE_PASSWORD`` and was
-   not changed after the last of those invitations ended (a claim's ``RESEND`` changes it: a claim racing the
-   clean-up keeps the account). An account with its own password (``CONFIRMED``) is never deleted by this code: the
+   not changed after the last of those invitations ended. (AA-1276: a new claim of a never-signed-in address
+   deletes that account and makes it again with a new ``sub``, so the clean-up then finds the old ``sub`` gone; the
+   new ``sub`` is bound to a live invitation and is never a candidate.)
+   An account with its own password (``CONFIRMED``) is never deleted by this code: the
    directory refuses it whatever the caller decided.
 
 Cross-agency reads go through the agency's own context, :func:`app.tenancy.partner_account_tx` (``app.tenant_id`` +

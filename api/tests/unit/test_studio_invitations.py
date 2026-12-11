@@ -225,7 +225,7 @@ async def test_claim_again_never_replaces_a_password_while_the_account_was_never
     conn = ScriptedConn([("FROM crm.studio_invitation WHERE token_hash", token_row(token, "claimed", sub=first.sub))])
     again = await studio.claim(conn, directory, token)
     assert again.state == "already_claimed" and again.temporary_password is None
-    assert directory.resent == [] and conn.sql("SET status = 'claimed'") == []
+    assert directory.reissued == [] and conn.sql("SET status = 'claimed'") == []
 
 
 async def test_claim_of_an_address_whose_account_never_signed_in_reissues() -> None:
@@ -234,8 +234,9 @@ async def test_claim_of_an_address_whose_account_never_signed_in_reissues() -> N
     sub = directory.add(ADDRESS, status="FORCE_CHANGE_PASSWORD")
     conn = ScriptedConn([("FROM crm.studio_invitation WHERE token_hash", token_row(token))])
     claimed = await studio.claim(conn, directory, token)
-    assert claimed.state == "created" and claimed.temporary_password and directory.resent == [sub]
-    assert conn.sql("SET status = 'claimed'") == [(SID, ISS, sub)]
+    assert claimed.state == "created" and claimed.temporary_password and directory.reissued == [sub]
+    remade = directory.accounts[ADDRESS.lower()]["sub"]  # AA-1276: made again with a new sub, nothing mailed
+    assert remade != sub and conn.sql("SET status = 'claimed'") == [(SID, ISS, remade)]
 
 
 async def test_claim_marks_an_overdue_invitation_expired_then_answers_410() -> None:

@@ -10,12 +10,17 @@ The IAM allow-list of the API's task role on the partner pool is exactly ``Admin
   address that already has an account (a member of another agency) is found with ``ListUsers`` (exact e-mail
   filter; the pool's usernames are case-insensitive e-mails, so one address is one account) and gets no password.
   An existing account that never finished its first sign-in (``FORCE_CHANGE_PASSWORD``: the person never saw or
-  never used the temporary password, or it lapsed after the pool's 1 day, ``temporary_password_validity_days``) gets
-  a **new** temporary password through ``AdminCreateUser`` with ``MessageAction=RESEND`` (the same allow-listed
-  action; S263 join fix). RESEND makes Cognito mail the new temporary password to the address too (its default
-  invitation text): the address is the one the invitation link went to, so this opens nothing the link did not
-  already open. Only the first claim of an invitation calls this: a claimed invitation is never claimed again
-  (``already_claimed``), so a second tab or a double submit cannot replace the password the first claim is showing.
+  never used the temporary password, or it lapsed after the pool's 1 day, ``temporary_password_validity_days``) is
+  **made again** (AA-1276, root ADR 0006f amendment A2): ``AdminDeleteUser`` of that never-signed-in account (its
+  status read again right before the delete), then the same ``AdminCreateUser`` with ``MessageAction=SUPPRESS`` the
+  first claim uses, with a new random temporary password. Cognito mails nothing: the person reached this claim through
+  the CRM's own invitation link, and the join page has them choose their first password (common passwords refused).
+  Until S311 this was ``AdminCreateUser`` with ``MessageAction=RESEND`` (S263), which also made Cognito mail its own
+  temporary-password e-mail, a password managed login then replaced without the common-password check. The new
+  account has a new ``sub``; the claim binds that one. No new action: both calls are on the allow-list (root ADR 0006b
+  decision 5 and amendment A1). Only the first claim of an invitation calls this: a claimed invitation is never
+  claimed again (``already_claimed``), so a second tab or a double submit cannot replace the password the first claim
+  is showing.
 - :meth:`PartnerDirectory.global_sign_out` (member removed): ``AdminUserGlobalSignOut`` revokes the person's refresh
   tokens; their access token still lives up to its lifetime, but every request re-checks ``crm.member`` anyway.
 - :meth:`PartnerDirectory.email_for` (owner recovery notice): ``ListUsers`` filtered by ``sub``.
@@ -74,7 +79,7 @@ def temporary_password() -> str:
 @dataclass(frozen=True)
 class AccountState:
     """What the clean-up needs to know about a partner-pool account: its Cognito ``UserStatus`` and when it last
-    changed (``UserLastModifiedDate``; a claim's ``RESEND`` changes it)."""
+    changed (``UserLastModifiedDate``)."""
 
     status: str
     last_modified: dt.datetime | None
@@ -172,17 +177,21 @@ class CognitoDirectory:
             raise Conflict("account_ambiguous", "more than one account has this address")
         return users[0] if users else None
 
+    def _create_suppressed(self, email: str, password: str) -> dict[str, Any]:
+        """``AdminCreateUser`` with ``SUPPRESS`` (Cognito mails nothing), a verified address, this temporary one."""
+        return self._idp().admin_create_user(
+            UserPoolId=self.pool_id,
+            Username=email,
+            UserAttributes=[{"Name": "email", "Value": email}, {"Name": "email_verified", "Value": "true"}],
+            TemporaryPassword=password,
+            MessageAction="SUPPRESS",
+        )["User"]
+
     def _create_or_find(self, email: str) -> Account:
         idp = self._idp()
         password = temporary_password()
         try:
-            created = idp.admin_create_user(
-                UserPoolId=self.pool_id,
-                Username=email,
-                UserAttributes=[{"Name": "email", "Value": email}, {"Name": "email_verified", "Value": "true"}],
-                TemporaryPassword=password,
-                MessageAction="SUPPRESS",
-            )["User"]
+            created = self._create_suppressed(email, password)
         except idp.exceptions.UsernameExistsException:
             found = self._find(email)
             if found is None:
@@ -191,27 +200,33 @@ class CognitoDirectory:
             if not sub:
                 raise Unavailable("directory_unavailable", "the account has no subject") from None
             if found.get("UserStatus") == FORCE_CHANGE_PASSWORD:
-                return Account(sub=sub, temporary_password=self._resend(email), reissued=True)
+                return self._make_again(email, found)
             return Account(sub=sub, temporary_password=None)
         sub = _attr(created, "sub")
         if not sub:
             raise Unavailable("directory_unavailable", "the new account has no subject")
         return Account(sub=sub, temporary_password=password)
 
-    def _resend(self, email: str) -> str:
-        """A new temporary password for an account that never finished its first sign-in: ``AdminCreateUser`` with
-        ``MessageAction=RESEND`` (Cognito also mails it to the address; ``EMAIL``, never the SMS default)."""
+    def _make_again(self, email: str, found: dict[str, Any]) -> Account:
+        """AA-1276: an account that never finished its first sign-in is deleted and created again, SUPPRESS, with a new
+        temporary password, so Cognito mails nothing (``RESEND`` mailed Cognito's own temporary-password e-mail).
+        ``found`` is the ``ListUsers`` answer of this claim, read just before (status ``FORCE_CHANGE_PASSWORD``). The
+        new account has a new ``sub``."""
+        idp = self._idp()
+        try:
+            idp.admin_delete_user(UserPoolId=self.pool_id, Username=found.get("Username") or email)
+        except idp.exceptions.UserNotFoundException:
+            pass  # gone already: create it below
         password = temporary_password()
-        # The partner pool uses e-mail usernames: AdminCreateUser takes the address, never the internal username (the
-        # sub), or Cognito answers "Username should be an email" (S263 live).
-        self._idp().admin_create_user(
-            UserPoolId=self.pool_id,
-            Username=email,
-            TemporaryPassword=password,
-            MessageAction="RESEND",
-            DesiredDeliveryMediums=["EMAIL"],
-        )
-        return password
+        try:
+            created = self._create_suppressed(email, password)
+        except idp.exceptions.UsernameExistsException:
+            # Another claim made it again between the delete and this create: never a second delete here.
+            raise Unavailable("directory_unavailable", "the account changed; open the invitation again") from None
+        sub = _attr(created, "sub")
+        if not sub:
+            raise Unavailable("directory_unavailable", "the new account has no subject")
+        return Account(sub=sub, temporary_password=password, reissued=True)
 
     async def create_or_find(self, email: str) -> Account:
         return await asyncio.to_thread(self._create_or_find, email)
@@ -296,7 +311,8 @@ class MemoryDirectory:
         self.issuer = issuer
         self.accounts: dict[str, dict[str, Any]] = {}
         self.signed_out: list[str] = []
-        self.resent: list[str] = []
+        # AA-1276: the subs of never-signed-in accounts a claim deleted and made again (was `resent`, RESEND).
+        self.reissued: list[str] = []
         self.deleted: list[str] = []
         self.mfa_reset: list[str] = []
 
@@ -309,18 +325,21 @@ class MemoryDirectory:
         found = self.accounts.get(email.lower())
         if found is not None:
             if found["status"] == FORCE_CHANGE_PASSWORD:
-                return Account(sub=found["sub"], temporary_password=self._resend(found), reissued=True)
+                return self._make_again(email, found)
             return Account(sub=found["sub"], temporary_password=None)
         sub = self.add(email, status=FORCE_CHANGE_PASSWORD)
         account = self.accounts[email.lower()]
         account["password"] = temporary_password()
         return Account(sub=sub, temporary_password=account["password"])
 
-    def _resend(self, account: dict[str, Any]) -> str:
-        account["password"] = temporary_password()
-        account["modified"] = _now()
-        self.resent.append(account["sub"])
-        return account["password"]
+    def _make_again(self, email: str, account: dict[str, Any]) -> Account:
+        """AA-1276: delete and create again (a new sub, a new temporary password, nothing mailed), as Cognito does."""
+        self.reissued.append(account["sub"])
+        self.deleted.append(account["sub"])
+        sub = self.add(email, status=FORCE_CHANGE_PASSWORD)
+        fresh = self.accounts[email.lower()]
+        fresh["password"] = temporary_password()
+        return Account(sub=sub, temporary_password=fresh["password"], reissued=True)
 
     async def global_sign_out(self, sub: str) -> None:
         self.signed_out.append(sub)

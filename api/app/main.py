@@ -105,6 +105,7 @@ from app.routers import (
     ops_settings,
     partner_pages,
     partners,
+    password_reset,
     payments,
     pipeline,
     proposal_text,
@@ -336,6 +337,14 @@ def create_app(
     # AA-1012: PAdES-B-B signed PDFs of signed envelopes (the KMS seal key + the environment's certificate chain).
     app.state.pades = build_pades(settings, app.state.sealer)
     app.state.public_limiter = FixedWindowLimiter(ps.limit(ps.RATE_PUBLIC))
+    # AA-1276 (crm-106): the CRM web's own "Forgot password" page asks before each step (app.routers.password_reset):
+    # per client address and per e-mail address digest per step, per hour.
+    app.state.password_reset_ip_limiter = FixedWindowLimiter(
+        ps.limit(ps.RATE_RESET_PER_IP), window_s=password_reset.RESET_WINDOW_S
+    )
+    app.state.password_reset_address_limiter = FixedWindowLimiter(
+        ps.limit(ps.RATE_RESET_PER_ADDRESS), window_s=password_reset.RESET_WINDOW_S
+    )
     # AA-958: the Twilio webhooks count only unknown hook ids per address (app.routers.public), never genuine callbacks.
     app.state.hook_miss_limiter = FixedWindowLimiter(HOOK_MISSES_PER_MINUTE)
     # AA-1092: forged VNPay notices per (address, merchant reference) (app.routers.public get_vnpay_ipn).
@@ -389,6 +398,7 @@ def create_app(
     app.include_router(team.router)
     app.include_router(invitations.public_router)
     app.include_router(invitations.agency_router)
+    app.include_router(password_reset.router)  # AA-1276: the own Forgot password page's throttle
     app.include_router(lifecycle.router)
     app.include_router(data.router)
     app.include_router(ledger.router)

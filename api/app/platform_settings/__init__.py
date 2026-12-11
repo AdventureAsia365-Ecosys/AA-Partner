@@ -81,6 +81,10 @@ RATE_INTAKE = "crm.rate.intake_per_minute"
 RATE_INTAKE_FORM = "crm.rate.intake_form_per_hour"
 RATE_MEMBER = "crm.rate.member_per_minute"
 RATE_AI = "crm.rate.ai_per_minute"
+# AA-1276 (crm-106): the CRM web's own "Forgot password" page, per e-mail address (a one-way digest) per step per hour,
+# and per client address per hour; read by app/routers/password_reset.py.
+RATE_RESET_PER_ADDRESS = "crm.rate.password_reset_per_address_per_hour"
+RATE_RESET_PER_IP = "crm.rate.password_reset_per_ip_per_hour"
 REFUND_THRESHOLD_DEFAULT = "crm.payments.refund_owner_threshold_default"
 INVOICE_REMINDER_EVERY_DAYS = "crm.payments.invoice_reminder_every_days"
 INVOICE_REMINDER_MAX = "crm.payments.invoice_reminder_max"
