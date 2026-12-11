@@ -209,6 +209,16 @@ jobs:
           npm install --no-audit --no-fund --ignore-scripts
           npx playwright install --with-deps chromium
 
+      # AA-1273: the time-boxed quarantine (e2e/quarantine.json, suite visual): listed in the summary, left out with
+      # --grep-invert; an expired entry runs again and the job's last step fails the run.
+      - name: Quarantine (listed in the summary)
+        id: quarantine
+        if: steps.scope.outputs.run == 'true'
+        working-directory: .
+        run: >-
+          python3 -B .github/scripts/quarantine.py check --suite visual --summary "$GITHUB_STEP_SUMMARY"
+          --github-output "$GITHUB_OUTPUT"
+
       # The planted overflow (document and frame) must be caught: the Playwright run must fail and every planted
       # capture must show its overflow in the report. A green self-test means the assertion is broken.
       - name: Self-test (a planted overflow must fail the run)
@@ -231,7 +241,11 @@ jobs:
           VISUAL_AUTH: public
           VISUAL_GALLERY: "1"
           VISUAL_SLUGS: ${{ steps.pages.outputs.slugs }}
-        run: npx playwright test -c playwright.visual.config.ts --project=visual-1440 --project=visual-390 --reporter=list
+          GREP_INVERT: ${{ steps.quarantine.outputs.grep_invert }}
+        run: |
+          skip=()
+          if [ -n "$GREP_INVERT" ]; then skip=(--grep-invert "$GREP_INVERT"); fi
+          npx playwright test -c playwright.visual.config.ts --project=visual-1440 --project=visual-390 --reporter=list "${skip[@]}"
 
       # AA-1201 scope 4: the axe records of this run (the public pages and the kit gallery, x viewport x theme) against
       # e2e/visual/axe-baseline.json, the kit core ratchet (web/app/_kit/core/axe-gate.mjs). A serious / critical WCAG A /
@@ -271,6 +285,15 @@ jobs:
             e2e/visual/results/a11y/*.json
           if-no-files-found: warn
           retention-days: 14
+
+      - name: An expired quarantine fails the run
+        if: ${{ !cancelled() && steps.quarantine.outcome == 'success' && steps.quarantine.outputs.expired != '0' }}
+        working-directory: .
+        env:
+          EXPIRED: ${{ steps.quarantine.outputs.expired }}
+        run: |
+          echo "::error::$EXPIRED quarantine(s) of e2e/quarantine.json expired: renew the entry (new date and reason) or remove it"
+          exit 1
 
   deployed:
     name: Visual (agency host, signed in)
@@ -344,12 +367,26 @@ jobs:
           npm install --no-audit --no-fund --ignore-scripts
           npx playwright install --with-deps chromium
 
+      # AA-1273: the time-boxed quarantine (e2e/quarantine.json, suite visual): listed in the summary, left out with
+      # --grep-invert; an expired entry runs again and the job's last step fails the run.
+      - name: Quarantine (listed in the summary)
+        id: quarantine
+        if: steps.pages.outputs.slugs != ''
+        working-directory: .
+        run: >-
+          python3 -B .github/scripts/quarantine.py check --suite visual --summary "$GITHUB_STEP_SUMMARY"
+          --github-output "$GITHUB_OUTPUT"
+
       - name: Capture the public pages
         if: steps.pages.outputs.slugs != ''
         env:
           VISUAL_AUTH: public
           VISUAL_SLUGS: ${{ steps.pages.outputs.slugs }}
-        run: npx playwright test -c playwright.visual.config.ts --project=visual-1440 --project=visual-390 --reporter=list --pass-with-no-tests
+          GREP_INVERT: ${{ steps.quarantine.outputs.grep_invert }}
+        run: |
+          skip=()
+          if [ -n "$GREP_INVERT" ]; then skip=(--grep-invert "$GREP_INVERT"); fi
+          npx playwright test -c playwright.visual.config.ts --project=visual-1440 --project=visual-390 --reporter=list --pass-with-no-tests "${skip[@]}"
 
       # The secrets live on this step only. visual-signed-* depend on visual-setup: one partner sign-in, then every
       # signed-in page from that storage state. Without the secrets the signed-in pages skip (named in the summary).
@@ -361,7 +398,11 @@ jobs:
           E2EPORTALEMAIL: ${{ secrets.E2EPORTALEMAIL }}
           E2EPORTALPASSWORD: ${{ secrets.E2EPORTALPASSWORD }}
           E2EPORTALTOTP: ${{ secrets.E2EPORTALTOTP }}
-        run: npx playwright test -c playwright.visual.config.ts --project=visual-signed-1440 --project=visual-signed-390 --reporter=list --pass-with-no-tests
+          GREP_INVERT: ${{ steps.quarantine.outputs.grep_invert }}
+        run: |
+          skip=()
+          if [ -n "$GREP_INVERT" ]; then skip=(--grep-invert "$GREP_INVERT"); fi
+          npx playwright test -c playwright.visual.config.ts --project=visual-signed-1440 --project=visual-signed-390 --reporter=list --pass-with-no-tests "${skip[@]}"
 
       # AA-1201 scope 4: the same ratchet on the deployed host. Not --strict: the signed-in CRM and studio pages are
       # seeded from this job's artifact (a11y records) by a baseline change (`axe-gate.mjs update`), which then adds
@@ -403,3 +444,46 @@ jobs:
       - name: Delete auth state
         if: always()
         run: rm -rf .auth
+
+      - name: An expired quarantine fails the run
+        if: ${{ !cancelled() && steps.quarantine.outcome == 'success' && steps.quarantine.outputs.expired != '0' }}
+        working-directory: .
+        env:
+          EXPIRED: ${{ steps.quarantine.outputs.expired }}
+        run: |
+          echo "::error::$EXPIRED quarantine(s) of e2e/quarantine.json expired: renew the entry (new date and reason) or remove it"
+          exit 1
+
+  # AA-1273: a red Visual run on the agency host (main, after a Dev deploy, or a dispatch from main) opens one issue
+  # labelled visual-red with the run link, comments at most once a day while it stays red, and is closed by the next
+  # green run (.github/scripts/red_main_issue.py, the root hygiene-issue pattern). The queue run (job `pr`) is not
+  # main: a red there ejects the pull request instead. Issues only; the checkout is the script folder.
+  report:
+    name: Report red / green (visual-red issue)
+    needs: deployed
+    if: always() && needs.deployed.result != 'skipped'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RESULT: ${{ needs.deployed.result }}
+      WHY: ${{ github.event_name }}${{ github.event.workflow_run.name && format(' after {0}', github.event.workflow_run.name) || '' }}
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Open, comment on or close the visual-red issue
+        run: >-
+          python3 -B .github/scripts/red_main_issue.py sync --apply --title "Visual (agency host) is red on main"
+          --label visual-red --label-description "The Visual run on the deployed agency host is red on main (visual.yml)"
+          --result "$RESULT" --run-url "$RUN_URL" --sha "$SHA" --why "$WHY" --summary "$GITHUB_STEP_SUMMARY"
+          --hint "The page x viewport x theme table is in the run summary, the screenshots and report.json are the run's
+          artifact. Triage each red cell: a product bug (fix it), a new axe finding (fix forward), or a flaky page
+          (quarantine it with an expiry and an owner issue in e2e/quarantine.json, suite visual)."

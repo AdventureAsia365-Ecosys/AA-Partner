@@ -1,0 +1,183 @@
+"""Tests for .github/scripts/quarantine.py (AA-1273). Run from the repo root:
+
+    python3 -B -m unittest discover -s .github/scripts -p 'test_quarantine.py'
+
+Stdlib only. Each test writes its own quarantine file and invented spec files in a temporary e2e/ folder; the last
+class reads the repo's real e2e/quarantine.json (it must always be valid and unexpired on main).
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import io
+import json
+import re
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from datetime import date
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+_spec = importlib.util.spec_from_file_location("quarantine", HERE / "quarantine.py")
+q = importlib.util.module_from_spec(_spec)
+sys.modules["quarantine"] = q
+_spec.loader.exec_module(q)
+
+TODAY = date(2026, 12, 11)
+
+
+def entry(**over) -> dict:
+    e = {
+        "suite": "e2e",
+        "spec": "tests/lantern.spec.ts",
+        "title": "the lantern board shows (two) cards",
+        "until": "2026-12-20",
+        "issue": "https://github.com/example-org/example-app/issues/42",
+        "reason": "the invented board loads late on the shared host; fix the wait in the spec",
+    }
+    e.update(over)
+    return e
+
+
+class Folder(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.e2e = Path(self.tmp.name) / "e2e"
+        (self.e2e / "tests").mkdir(parents=True)
+        (self.e2e / "visual").mkdir()
+        (self.e2e / "tests" / "lantern.spec.ts").write_text("// invented\n")
+        (self.e2e / "tests" / "harbour.spec.ts").write_text("// invented\n")
+        (self.e2e / "visual" / "visual.spec.ts").write_text("// invented\n")
+        self.file = self.e2e / "quarantine.json"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def write(self, *entries: dict) -> None:
+        self.file.write_text(json.dumps({"format": 1, "entries": list(entries)}))
+
+    def check(self, suite: str = "e2e", today: date = TODAY) -> tuple[int, dict, str, str]:
+        summary, output = self.e2e / "summary.md", self.e2e / "output.txt"
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = q.cmd_check(self.file, suite, today, str(summary), str(output))
+        outputs = {}
+        if output.exists():
+            for line in output.read_text().splitlines():
+                k, _, v = line.partition("=")
+                outputs[k] = v
+        return code, outputs, summary.read_text() if summary.exists() else "", buf.getvalue()
+
+
+class TestExpiry(Folder):
+    def test_active_entry_is_skipped_and_listed(self):
+        self.write(entry())
+        code, out, summary, _ = self.check()
+        self.assertEqual(code, 0)
+        self.assertEqual(out["expired"], "0")
+        self.assertEqual(out["grep_invert"], r"(lantern\.spec\.ts.*the lantern board shows \(two\) cards)")
+        self.assertIn(
+            "| `tests/lantern.spec.ts` | the lantern board shows (two) cards | 2026-12-20 | skipped |", summary
+        )
+
+    def test_the_until_day_is_still_quarantined(self):
+        self.write(entry(until="2026-12-11"))
+        _, out, _, _ = self.check()
+        self.assertEqual(out["expired"], "0")
+        self.assertNotEqual(out["grep_invert"], "")
+
+    def test_the_day_after_until_the_entry_expires_runs_again_and_fails_the_run(self):
+        self.write(entry(until="2026-12-10"))
+        code, out, summary, stdout = self.check()
+        self.assertEqual(code, 0)  # reported through the output; the workflow's last step fails the run
+        self.assertEqual(out["expired"], "1")
+        self.assertEqual(out["grep_invert"], "")  # an expired test is not skipped any more
+        self.assertIn("**EXPIRED** (1 d ago): runs again", summary)
+        self.assertIn("this run fails", summary)
+        self.assertIn("::error::quarantine of e2e/tests/lantern.spec.ts", stdout)
+
+    def test_only_the_suite_asked_for(self):
+        self.write(
+            entry(), entry(suite="visual", spec="visual/visual.spec.ts", title="lantern-board dark", until="2026-12-01")
+        )
+        _, out, summary, _ = self.check("e2e")
+        self.assertEqual(out["expired"], "0")
+        self.assertNotIn("visual.spec.ts", summary)
+        _, out, summary, _ = self.check("visual")
+        self.assertEqual(out["expired"], "1")
+        self.assertIn("lantern-board dark", summary)
+
+    def test_whole_spec_and_several_entries(self):
+        self.write(entry(title=""), entry(spec="tests/harbour.spec.ts", title="a quay"))
+        _, out, summary, _ = self.check()
+        self.assertEqual(out["grep_invert"], r"(lantern\.spec\.ts)|(harbour\.spec\.ts.*a quay)")
+        self.assertIn("(whole spec)", summary)
+
+    def test_empty_or_missing_file_quarantines_nothing(self):
+        _, out, summary, _ = self.check()
+        self.assertEqual(out, {"grep_invert": "", "expired": "0"})
+        self.assertIn("No quarantined test", summary)
+        self.write()
+        self.assertEqual(self.check()[1], {"grep_invert": "", "expired": "0"})
+
+
+class TestValidation(Folder):
+    def assertRefused(self, raw: dict, words: str):
+        self.write(raw)
+        code, out, _, stdout = self.check()
+        self.assertEqual(code, 2)
+        self.assertEqual(out, {})
+        self.assertIn(words, stdout)
+
+    def test_every_field_is_required(self):
+        self.assertRefused(entry(until=""), "until must be a date")
+        self.assertRefused(entry(until="20/12/2026"), "until must be a date")
+        self.assertRefused(entry(issue=""), "issue must be")
+        self.assertRefused(entry(issue="AA-1"), "issue must be")
+        self.assertRefused(entry(reason="  "), "reason is empty")
+        self.assertRefused(entry(suite="unit"), "suite must be one of")
+
+    def test_the_spec_must_exist_under_e2e(self):
+        self.assertRefused(entry(spec="tests/gone.spec.ts"), "does not exist")
+        self.assertRefused(entry(spec="../api/x.spec.ts"), "must be a .spec.ts path under e2e/")
+        self.assertRefused(entry(spec="tests/lantern.ts"), "must be a .spec.ts path")
+
+    def test_unknown_fields_are_refused(self):
+        self.assertRefused(entry(owner="someone"), "unknown field(s) owner")
+
+    def test_bad_json_is_refused(self):
+        self.file.write_text("{ not json")
+        self.assertEqual(self.check()[0], 2)
+        self.file.write_text(json.dumps({"format": 2, "entries": []}))
+        self.assertEqual(self.check()[0], 2)
+
+    def test_short_issue_reference(self):
+        self.write(entry(issue="#7"))
+        self.assertEqual(self.check()[0], 0)
+
+
+class TestPattern(unittest.TestCase):
+    def test_javascript_safe_escape(self):
+        self.assertEqual(
+            q.js_escape("a.b (c) [d] x/y $ ^ | + ? * {e}"), r"a\.b \(c\) \[d\] x\/y \$ \^ \| \+ \? \* \{e\}"
+        )
+        self.assertEqual(q.js_escape(r"back\slash"), r"back\\slash")
+        # the same pattern means the same thing in Python's re (a stand-in for JavaScript here)
+        pat = q.Entry("e2e", "tests/lantern.spec.ts", "shows (two) cards", TODAY, "#1", "r").pattern()
+        self.assertTrue(re.search(pat, " lantern.spec.ts CRM lantern › shows (two) cards @tag"))
+        self.assertFalse(re.search(pat, " lantern.spec.ts CRM lantern › shows two cards"))
+
+
+class TestRepoFile(unittest.TestCase):
+    """The committed e2e/quarantine.json parses (a broken file would fail every E2E and Visual run)."""
+
+    def test_repo_file_is_valid(self):
+        entries = q.load(q.DEFAULT_FILE)
+        for e in entries:
+            self.assertIn(e.suite, q.SUITES)
+
+
+if __name__ == "__main__":
+    unittest.main()
