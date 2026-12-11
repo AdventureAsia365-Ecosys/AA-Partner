@@ -42,8 +42,7 @@ log = logging.getLogger(__name__)
 SESSION_REVOKED = "session_revoked"
 
 
-# technical-constant: the longest ``sid`` accepted (Cognito session ids are 28 characters).
-MAX_SESSION_ID = 128
+MAX_SESSION_ID = 128  # technical-constant: a validator bound (Cognito session ids are 28 characters)
 
 
 def _claims(token: Any) -> dict[str, Any]:
