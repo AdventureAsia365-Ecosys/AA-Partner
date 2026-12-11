@@ -126,8 +126,9 @@ async def test_a_range_group_is_checked_against_its_values_in_force(app_pool: as
     key = ps.TRASH_DAYS_MAX
     base = await _version(app_pool, key)
     out = await service.propose(app_pool, key, value=30, reason=REASON, staff_sub=SUB, base_version=base, apply=True)
-    assert out["status"] == "approved"  # today's value: the default (7) stays inside
-    for bad_key, value in ((ps.TRASH_DAYS_MAX, 5), (ps.TRASH_DAYS_MIN, 10)):
+    assert out["status"] == "approved"  # today's value: the default (30, crm-104) stays inside
+    # AA-1268 (crm-104): a max below the default 30, a default below the floor 7 (a min above 30 is out of its bounds).
+    for bad_key, value in ((ps.TRASH_DAYS_MAX, 20), (ps.TRASH_DAYS_DEFAULT, 6)):
         with pytest.raises(ServiceError) as err:
             await service.propose(
                 app_pool, bad_key, value=value, reason=REASON, staff_sub=SUB, base_version=await _version(app_pool,

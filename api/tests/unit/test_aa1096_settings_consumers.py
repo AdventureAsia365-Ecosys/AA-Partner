@@ -5,6 +5,7 @@ platform value into the reader's snapshot (as a refresh would) and checks the co
 
 from __future__ import annotations
 
+import importlib
 import uuid
 from decimal import Decimal
 from typing import Any
@@ -18,7 +19,6 @@ from app.lifecycle import policy, rules, window
 from app.llm import budget_limits
 from app.llm.providers.bedrock import BedrockConverseProvider
 from app.payments import reminders
-from app.payments import service as payments
 from app.platform_settings.reader import _Row
 from app.proposals import pricing, retail
 from tests.unit.fakes import ScriptedConn
@@ -48,6 +48,12 @@ def test_reminder_cadence() -> None:
 
 
 def test_agency_defaults_without_a_settings_row() -> None:
+    # app.payments.service -> app.proposals.service -> holds -> builder -> app.proposals.service is an import cycle
+    # that resolves only when app.proposals.builder loads first (as in the app and the full suite); run alone (the
+    # pre-push selection) this file failed to collect. Load the builder first, then the payments service.
+    importlib.import_module("app.proposals.builder")
+    payments = importlib.import_module("app.payments.service")
+
     approved(ps.REFUND_THRESHOLD_DEFAULT, 2500)
     approved(ps.PRICE_CHECKS_DEFAULT, 90)
     approved(ps.AI_BUDGET_DEFAULT, 1.5)
@@ -71,11 +77,11 @@ async def test_discount_and_trash_defaults_of_an_agency_without_a_row() -> None:
 async def test_the_owner_picks_inside_the_platform_range() -> None:
     approved(ps.TRASH_DAYS_MAX, 10)
     approved(ps.ARCHIVE_MONTHS_MIN, 24)
-    assert rules.owner_ranges() == {"trash_days": (1, 10), "auto_archive_months": (24, 120)}
+    assert rules.owner_ranges() == {"trash_days": (7, 10), "auto_archive_months": (24, 120)}
     ctx = tenant_ctx(
         ScriptedConn().on("INSERT INTO crm.tenant_settings", {"trash_days": 10, "auto_archive_months": 24})
     )
-    with pytest.raises(Invalid, match="1 to 10 days"):
+    with pytest.raises(Invalid, match="7 to 10 days"):
         await policy.update_settings(ctx, trash_days=20, auto_archive_months=None)
     with pytest.raises(Invalid, match="24 to 120 months"):
         await policy.update_settings(ctx, trash_days=None, auto_archive_months=12)
@@ -127,7 +133,8 @@ def test_the_draft_token_cap_is_read_at_each_call() -> None:
 async def test_a_default_outside_a_narrowed_range_is_clamped_into_it() -> None:
     from app.agencies import new_agency_settings
 
-    approved(ps.TRASH_DAYS_MAX, 5)  # the default (7) is above it: a value written around the registry's check
+    approved(ps.TRASH_DAYS_MIN, 1)
+    approved(ps.TRASH_DAYS_MAX, 5)  # the default (30) is above it: a value written around the registry's check
     approved(ps.ARCHIVE_MONTHS_MIN, 48)  # the default (36) is below it
     approved(ps.PRICE_CHECKS_MIN, 100)  # the default (60) is below it
     ctx = tenant_ctx(ScriptedConn())
@@ -147,7 +154,7 @@ async def test_an_inverted_range_is_swapped_so_the_owner_can_still_edit() -> Non
     approved(ps.PRICE_CHECKS_MAX, 100)
     assert rules.owner_ranges()["trash_days"] == (5, 20)
     assert booking_settings.price_checks_bounds() == (100, 300)
-    assert ps.clamped_default(ps.TRASH_DAYS_DEFAULT) == 7
+    assert ps.clamped_default(ps.TRASH_DAYS_DEFAULT) == 20  # the default (30) clamped into the swapped range
     ctx = tenant_ctx(
         ScriptedConn().on("INSERT INTO crm.tenant_settings", {"trash_days": 15, "auto_archive_months": 36})
     )
@@ -163,5 +170,5 @@ async def test_an_unchanged_window_outside_a_narrowed_range_still_saves() -> Non
     ctx = tenant_ctx(conn)
     out = await policy.update_settings(ctx, trash_days=20, auto_archive_months=48)  # the form sends both windows
     assert out == {"trash_days": 20, "auto_archive_months": 48}
-    with pytest.raises(Invalid, match="1 to 10 days"):
+    with pytest.raises(Invalid, match="7 to 10 days"):
         await policy.update_settings(ctx, trash_days=21, auto_archive_months=48)

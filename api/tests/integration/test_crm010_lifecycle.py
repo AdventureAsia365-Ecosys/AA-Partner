@@ -263,7 +263,7 @@ async def test_e_a_trip_whose_aa_lines_all_expired_can_be_deleted_and_is_purged(
     async with tenant_tx(app_pool, a["owner"], a["tenant"]) as ctx:
         listed = await trash.list_trash(ctx, Vault(keys, ctx))
     assert [(i["kind"], i["id"]) for i in listed["items"]] == [("trip", str(a["trip"]))]
-    assert listed["trash_days"] == 7
+    assert listed["trash_days"] == 30  # AA-1268 (crm-104): the platform default
     await _sql(app_pool, a["tenant"], "UPDATE crm.trip SET purge_after = now() - interval '1 minute'")
     # DRY RUN (the default): counted, nothing purged.
     # The job totals span every agency in the database (other tests leave trashed rows behind): assert on this
@@ -326,11 +326,11 @@ async def test_who_deletes_and_restores(app_pool: asyncpg.Pool, admin: asyncpg.C
             await trash.move_to_trash(ctx, "traveler", a["lead"])
     assert err.value.extra == {"alternative": "archive"}
     async with tenant_tx(app_pool, a["owner"], a["tenant"]) as ctx:
-        await policy.update_settings(ctx, trash_days=3, auto_archive_months=None)
+        await policy.update_settings(ctx, trash_days=7, auto_archive_months=None)  # crm-104: the floor
         moved = await trash.move_to_trash(ctx, "trip", a["trip"])
         await trash.move_to_trash(ctx, "traveler", a["lead"])  # no live trip any more
     rows = await _sql(app_pool, a["tenant"], "SELECT purge_after - deleted_at AS w FROM crm.trip")
-    assert rows[0]["w"].days == 3 and moved["purge_after"]
+    assert rows[0]["w"].days == 7 and moved["purge_after"]
     with _raises(Forbidden, "owner_only"):  # the agent did not delete it
         async with tenant_tx(app_pool, agent, a["tenant"]) as ctx:
             await trash.restore(ctx, "trip", a["trip"], None)
@@ -443,7 +443,7 @@ async def test_daily_run_redacts_purges_and_archives(app_pool: asyncpg.Pool, adm
     assert counts_b["submission_held"] == 1 and counts_b["llm_call_held"] == 1
     async with tenant_tx(app_pool, a["owner"], a["tenant"]) as ctx:
         view = await policy.settings(ctx)
-    assert view == {"trash_days": 7, "auto_archive_months": 36}
+    assert view == {"trash_days": 30, "auto_archive_months": 36}
 
 
 async def test_a_repeat_inquiry_unarchives_the_client(app_pool: asyncpg.Pool, admin: asyncpg.Connection) -> None:

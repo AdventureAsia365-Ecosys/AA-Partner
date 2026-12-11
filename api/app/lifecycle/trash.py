@@ -1,8 +1,8 @@
 """One trash for every user-deletable object (design v3 §3.5, R21, Fix B7; lane §3.3).
 
 - **Delete** moves the row to the trash: ``deleted_at``, ``deleted_by`` = the member, ``purge_after`` = now + the
-  agency's ``trash_days`` (default 7). Lists already hide trashed rows. The daily ``crm_lifecycle`` run purges rows
-  whose window passed (``app.lifecycle.job``), through ``crm.erase_subject`` like an erasure.
+  agency's ``trash_days`` (default 30, AA-1268 crm-104). Lists already hide trashed rows. The daily ``crm_lifecycle``
+  run purges rows whose window passed (``app.lifecycle.job``), through ``crm.erase_subject`` like an erasure.
 - **Delete block** (trips): a trip with a succeeded payment, a paid / claimed invoice, a signed signature request, a
   claimed / received commission or an AA line held or confirmed is not deletable: 409 with the first blocker
   (``has_money`` > ``has_signature`` > ``has_commission`` > ``has_supplier_bill`` > ``has_aa_line``), every blocker,

@@ -151,14 +151,14 @@
     "raise": "Agents have longer to undo a mistaken delete. Deleted personal data stays in the database longer before it is gone.",
     "lower": "Deleted data leaves sooner, which helps privacy, but a mistaken delete noticed late can no longer be restored.",
     "when": "Raise it when agencies often ask to restore records after the window closed; lower it when a privacy review asks deleted data to go faster. It must stay between the shortest and the longest window an owner may set.",
-    "example": "With the default of 7 days, a client deleted on a Monday can be restored until the next Monday; then the daily run purges it (unless lifecycle deletes are in dry run)."
+    "example": "With the default of 30 days, a client deleted on 1 March can be restored until 31 March; then the daily run purges it (unless lifecycle deletes are in dry run)."
    },
    "vi": {
     "what": "Số ngày một bản ghi đã xoá nằm trong thùng rác và còn khôi phục được trước khi lượt chạy vòng đời hằng ngày xoá hẳn: giá trị đại lý mới nhận lúc tạo. Thay đổi áp dụng cho đại lý tạo sau thay đổi (và vài đại lý cũ chưa có cài đặt nào); đại lý đang có giữ giá trị đã nhận lúc tạo cho tới khi chủ đại lý tự đổi ở Settings > Data and privacy.",
     "raise": "Nhân viên có nhiều thời gian hơn để hoàn tác một lần xoá nhầm. Dữ liệu cá nhân đã xoá nằm lâu hơn trong cơ sở dữ liệu.",
     "lower": "Dữ liệu đã xoá biến mất sớm hơn, tốt cho quyền riêng tư, nhưng xoá nhầm mà phát hiện muộn thì không khôi phục được nữa.",
     "when": "Tăng khi các đại lý hay xin khôi phục bản ghi sau khi đã hết hạn; giảm khi rà soát quyền riêng tư yêu cầu dữ liệu đã xoá đi nhanh hơn. Giá trị phải nằm giữa mức ngắn nhất và dài nhất chủ đại lý được chọn.",
-    "example": "Với mặc định 7 ngày, khách bị xoá vào thứ Hai còn khôi phục được tới thứ Hai tuần sau; sau đó lượt chạy hằng ngày xoá hẳn (trừ khi việc xoá vòng đời đang ở chế độ chạy thử)."
+    "example": "Với mặc định 30 ngày, khách bị xoá ngày 1 tháng 3 còn khôi phục được tới ngày 31 tháng 3; sau đó lượt chạy hằng ngày xoá hẳn (trừ khi việc xoá vòng đời đang ở chế độ chạy thử)."
    }
   },
   "crm.agency_defaults.trash_days_max": {
@@ -183,14 +183,14 @@
     "raise": "Owners can no longer purge deleted records within a day, which protects agencies from losing data to a quick mistake.",
     "lower": "The database floor is 1 day, so it cannot go lower.",
     "when": "Raise it if agencies lose records because they set a very short window and noticed a mistake too late.",
-    "example": "With the default of 1 day, an owner may set any trash window from one day upward."
+    "example": "With the default of 7 days, an owner may set any trash window from one week upward; an agency that saved a shorter window before keeps it until its owner changes it."
    },
    "vi": {
     "what": "Thời gian giữ trong thùng rác ngắn nhất mà chủ đại lý được chọn ở Settings > Data and privacy. Mức sàn của cơ sở dữ liệu là 1 ngày.",
     "raise": "Chủ đại lý không còn xoá hẳn bản ghi trong vòng một ngày, giúp đại lý không mất dữ liệu vì một thao tác vội.",
     "lower": "Mức sàn của cơ sở dữ liệu là 1 ngày nên không giảm thêm được.",
     "when": "Tăng nếu các đại lý mất bản ghi vì đặt thời gian quá ngắn và phát hiện nhầm lẫn quá muộn.",
-    "example": "Với mặc định 1 ngày, chủ đại lý được đặt thời gian thùng rác bất kỳ từ một ngày trở lên."
+    "example": "Với mặc định 7 ngày, chủ đại lý được đặt thời gian thùng rác bất kỳ từ một tuần trở lên; đại lý đã lưu thời gian ngắn hơn trước đó giữ nguyên cho tới khi chủ đại lý tự đổi."
    }
   },
   "crm.ai.budget_default_usd": {

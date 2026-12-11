@@ -333,7 +333,7 @@ async def test_list_trash_decrypts_names_and_logs_one_list_view() -> None:
     conn = ScriptedConn().on("UNION ALL", rows)
     ctx = tenant_ctx(conn, role="agent")
     got = await trash.list_trash(ctx, FakeVault())  # type: ignore[arg-type]
-    assert [i["label"] for i in got["items"]] == ["Vietnam 10 nights", "Hoa", "a.pdf"] and got["trash_days"] == 7
+    assert [i["label"] for i in got["items"]] == ["Vietnam 10 nights", "Hoa", "a.pdf"] and got["trash_days"] == 30
     assert conn.sql("UNION ALL")[0][0] == f"member:{MEMBER}"  # not the owner: own deletions only
     [event] = ctx.audit_events
     assert event.action == "list_view" and event.object_ids == (str(REQ), str(MEMBER))
@@ -342,17 +342,19 @@ async def test_list_trash_decrypts_names_and_logs_one_list_view() -> None:
 # ── Policy ───────────────────────────────────────────────────────────────────────────────────────
 @pytest.mark.asyncio
 async def test_settings_and_their_bounds() -> None:
-    assert await policy.settings(tenant_ctx()) == {"trash_days": 7, "auto_archive_months": 36}
+    assert await policy.settings(tenant_ctx()) == {"trash_days": 30, "auto_archive_months": 36}
     with codes(Forbidden, "owner_only"):
-        await policy.update_settings(tenant_ctx(role="agent"), trash_days=3, auto_archive_months=None)
+        await policy.update_settings(tenant_ctx(role="agent"), trash_days=10, auto_archive_months=None)
     with codes(Invalid, "invalid_trash_days"):
         await policy.update_settings(tenant_ctx(), trash_days=31, auto_archive_months=None)
+    with codes(Invalid, "invalid_trash_days"):  # AA-1268 (crm-104): the owner's floor is 7 days
+        await policy.update_settings(tenant_ctx(), trash_days=6, auto_archive_months=None)
     with codes(Invalid, "invalid_auto_archive_months"):
         await policy.update_settings(tenant_ctx(), trash_days=None, auto_archive_months=6)
-    conn = ScriptedConn().on("INSERT INTO crm.tenant_settings", {"trash_days": 3, "auto_archive_months": 36})
+    conn = ScriptedConn().on("INSERT INTO crm.tenant_settings", {"trash_days": 7, "auto_archive_months": 36})
     ctx = tenant_ctx(conn)
-    assert await policy.update_settings(ctx, trash_days=3, auto_archive_months=None) == {
-        "trash_days": 3,
+    assert await policy.update_settings(ctx, trash_days=7, auto_archive_months=None) == {
+        "trash_days": 7,
         "auto_archive_months": 36,
     }
     assert ctx.audit_events[-1].fields == ("trash_days",)

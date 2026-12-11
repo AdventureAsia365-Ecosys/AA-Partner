@@ -1,6 +1,7 @@
 """The agency's lifecycle settings and legal holds, and archiving a client (AA-942; design §3.5, §3.6, R23).
 
-- **Settings** (owner): ``trash_days`` 1-30 (default 7), ``auto_archive_months`` 12-120 (default 36, est.).
+- **Settings** (owner): ``trash_days`` inside the platform range (7-30 today, database 1-30; default 30, AA-1268),
+  ``auto_archive_months`` 12-120 (default 36, est.).
 - **Legal holds** (owner places and releases the agency's; a hold AA placed, actor ``platform:*``, is released only
   by AA, crm-010 trigger). While active, nothing that reaches the subject is deleted (``crm.erase_subject`` refuses,
   the daily run skips and counts it).
