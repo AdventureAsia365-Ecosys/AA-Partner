@@ -77,36 +77,45 @@ class Entry:
         return f"{name}.*{js_escape(self.title)}" if self.title else name
 
 
+def _spec(where: str, spec: str, e2e_dir: Path) -> str:
+    if not spec.endswith(".spec.ts") or ".." in Path(spec).parts or Path(spec).is_absolute():
+        raise QuarantineError(f"{where}: spec must be a .spec.ts path under e2e/, got {spec!r}")
+    if not (e2e_dir / spec).is_file():
+        raise QuarantineError(f"{where}: e2e/{spec} does not exist (renamed or deleted? update the entry)")
+    return spec
+
+
+def _until(where: str, value: object) -> date:
+    try:
+        return date.fromisoformat(str(value or ""))
+    except ValueError:
+        raise QuarantineError(f"{where}: until must be a date YYYY-MM-DD, got {value!r}") from None
+
+
+def entry(where: str, raw: object, e2e_dir: Path) -> Entry:
+    """One entry, validated; QuarantineError names the problem."""
+    if not isinstance(raw, dict):
+        raise QuarantineError(f"{where}: an object expected")
+    unknown = sorted(set(raw) - set(FIELDS))
+    if unknown:
+        raise QuarantineError(f"{where}: unknown field(s) {', '.join(unknown)}")
+    suite, issue, reason = (str(raw.get(k) or "") for k in ("suite", "issue", "reason"))
+    if suite not in SUITES:
+        raise QuarantineError(f"{where}: suite must be one of {', '.join(SUITES)}, got {suite!r}")
+    spec = _spec(where, str(raw.get("spec") or ""), e2e_dir)
+    until = _until(where, raw.get("until"))
+    if not ISSUE.match(issue):
+        raise QuarantineError(f"{where}: issue must be '#<n>' or a GitHub issue URL, got {issue!r}")
+    if not reason.strip():
+        raise QuarantineError(f"{where}: reason is empty (why it is flaky and what fixes it)")
+    return Entry(suite, spec, str(raw.get("title") or "").strip(), until, issue, reason.strip())
+
+
 def parse(data: object, e2e_dir: Path) -> list[Entry]:
     """Every entry of the file, validated; QuarantineError names the first problem."""
     if not isinstance(data, dict) or data.get("format") != 1 or not isinstance(data.get("entries"), list):
         raise QuarantineError('format 1 with an "entries" list expected')
-    out: list[Entry] = []
-    for i, raw in enumerate(data["entries"], start=1):
-        where = f"entry {i}"
-        if not isinstance(raw, dict):
-            raise QuarantineError(f"{where}: an object expected")
-        unknown = sorted(set(raw) - set(FIELDS))
-        if unknown:
-            raise QuarantineError(f"{where}: unknown field(s) {', '.join(unknown)}")
-        suite, spec = str(raw.get("suite") or ""), str(raw.get("spec") or "")
-        title, issue, reason = str(raw.get("title") or ""), str(raw.get("issue") or ""), str(raw.get("reason") or "")
-        if suite not in SUITES:
-            raise QuarantineError(f"{where}: suite must be one of {', '.join(SUITES)}, got {suite!r}")
-        if not spec.endswith(".spec.ts") or ".." in Path(spec).parts or Path(spec).is_absolute():
-            raise QuarantineError(f"{where}: spec must be a .spec.ts path under e2e/, got {spec!r}")
-        if not (e2e_dir / spec).is_file():
-            raise QuarantineError(f"{where}: e2e/{spec} does not exist (renamed or deleted? update the entry)")
-        try:
-            until = date.fromisoformat(str(raw.get("until") or ""))
-        except ValueError:
-            raise QuarantineError(f"{where}: until must be a date YYYY-MM-DD, got {raw.get('until')!r}") from None
-        if not ISSUE.match(issue):
-            raise QuarantineError(f"{where}: issue must be '#<n>' or a GitHub issue URL, got {issue!r}")
-        if not reason.strip():
-            raise QuarantineError(f"{where}: reason is empty (why it is flaky and what fixes it)")
-        out.append(Entry(suite, spec, title.strip(), until, issue, reason.strip()))
-    return out
+    return [entry(f"entry {i}", raw, e2e_dir) for i, raw in enumerate(data["entries"], start=1)]
 
 
 def load(path: Path) -> list[Entry]:
