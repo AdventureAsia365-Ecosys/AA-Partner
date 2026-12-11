@@ -87,10 +87,13 @@ export function stepUpRefusal(
   if (!claims.scopes.includes(SELF_SERVICE_SCOPE)) return "scope_missing";
   if (claims.sub !== sessionSub) return "other_person";
   if (!claims.sessionId) return "session_untracked";
-  const t = claims.authTime;
-  if (t === null || typeof startedAt !== "number") return "not_fresh";
-  if (now - t > STEP_UP_FRESH_S || t > now + STEP_UP_CLOCK_SKEW_S || t < startedAt - STEP_UP_CLOCK_SKEW_S) return "not_fresh";
-  return null;
+  return signedInForThisAttempt(claims.authTime, startedAt, now) ? null : "not_fresh";
+}
+
+/** Whether a sign-in at `t` is at most STEP_UP_FRESH_S old and not before the attempt started (with clock skew). */
+function signedInForThisAttempt(t: number | null, startedAt: number | null | undefined, now: number): boolean {
+  if (t === null || typeof startedAt !== "number") return false;
+  return now - t <= STEP_UP_FRESH_S && t <= now + STEP_UP_CLOCK_SKEW_S && t >= startedAt - STEP_UP_CLOCK_SKEW_S;
 }
 
 /** Why an everyday sign-in is refused on its scope, or null: the everyday session never holds the self-service scope. */
