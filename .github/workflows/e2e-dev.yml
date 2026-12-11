@@ -137,6 +137,15 @@ jobs:
           role-to-assume: ${{ secrets.E2E_MAIL_ROLE_ARN }}
           aws-region: us-west-1
           role-session-name: crm-e2e-dev-${{ github.run_id }}
+      # AA-1273: the time-boxed quarantine (e2e/quarantine.json, .github/scripts/quarantine.py). The quarantined tests
+      # are listed in the run summary and left out with --grep-invert; an entry past its `until` date runs again and
+      # the last step below fails the run until the entry is renewed or removed. An invalid file fails here.
+      - name: Quarantine (listed in the summary)
+        id: quarantine
+        working-directory: .
+        run: >-
+          python3 -B .github/scripts/quarantine.py check --suite e2e --summary "$GITHUB_STEP_SUMMARY"
+          --github-output "$GITHUB_OUTPUT"
       - name: Run
         # The partner-pool credentials (owner; optional assistant) reach this step only (never the install steps above).
         # S302 (run 46862351182): a merge during the run deploys a new build under the tests. After a red result, when a
@@ -150,10 +159,18 @@ jobs:
           E2ECRMASSISTANTTOTP: ${{ secrets.E2ECRMASSISTANTTOTP }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          GREP_INVERT: ${{ steps.quarantine.outputs.grep_invert }}
         run: |
           set -euo pipefail
           since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          npx playwright test && exit 0
+          skip=()
+          if [ -n "$GREP_INVERT" ]; then
+            skip=(--grep-invert "$GREP_INVERT")
+            # The tests the pattern really leaves out (Playwright's own matcher), each under its entry in the summary.
+            { npx playwright test --list --grep "$GREP_INVERT" || true; } > quarantined.txt
+            python3 -B ../.github/scripts/quarantine.py listed --suite e2e --list quarantined.txt --summary "$GITHUB_STEP_SUMMARY"
+          fi
+          npx playwright test "${skip[@]}" && exit 0
           if ! python3 -B ../.github/scripts/dev_deploys.py overlapped --since "$since" > overlap.txt; then
             echo "red, and no Dev deploy was in flight since $since: a real red"
             exit 1
@@ -166,7 +183,15 @@ jobs:
           echo "::warning::a Dev deploy rolled during the tests; re-running the failed tests on the settled build"
           cat overlap.txt
           python3 -B ../.github/scripts/dev_deploys.py wait --attempts 40 --interval 30
-          npx playwright test --last-failed
+          npx playwright test --last-failed "${skip[@]}"
+      - name: An expired quarantine fails the run
+        if: ${{ !cancelled() && steps.quarantine.outcome == 'success' && steps.quarantine.outputs.expired != '0' }}
+        working-directory: .
+        env:
+          EXPIRED: ${{ steps.quarantine.outputs.expired }}
+        run: |
+          echo "::error::$EXPIRED quarantine(s) of e2e/quarantine.json expired: renew the entry (new date and reason) or remove it"
+          exit 1
       # Screenshots only, never the reports (a fill step would name the sign-in code).
       - name: Upload screenshots
         if: always()
@@ -248,7 +273,9 @@ jobs:
 
   # AA-1196: one issue while the suite is red (opened, then commented), closed by the next green run. Its own job with
   # issues: write only (the test job keeps id-token for the mailbox role and nothing else). A skipped test job (a failed
-  # deploy, a branch other than main) reports nothing.
+  # deploy, a branch other than main) reports nothing. AA-1273: kept by .github/scripts/red_main_issue.py (the root
+  # hygiene-issue pattern): one comment a day at most (a nightly run and several deploys of one day make one comment),
+  # and an issue closed earlier the same day is reopened instead of a second one. A cancelled run changes nothing.
   report:
     name: Report red / green
     needs: slice1
@@ -256,40 +283,26 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
+      contents: read
       issues: write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       RESULT: ${{ needs.slice1.result }}
-      EVENT: ${{ github.event_name }}
-      TRIGGER: ${{ github.event.workflow_run.name || '' }}
+      WHY: ${{ github.event_name }}${{ github.event.workflow_run.name && format(' after {0}', github.event.workflow_run.name) || '' }}
       SHA: ${{ github.sha }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
       - name: Open, comment on or close the e2e-dev-red issue
-        run: |
-          set -euo pipefail
-          N=$(gh issue list --label e2e-dev-red --state open --limit 1 --json number --jq '.[0].number // empty')
-          WHY="$EVENT${TRIGGER:+ after $TRIGGER}"
-          if [ "$RESULT" = "success" ]; then
-            if [ -n "$N" ]; then
-              gh issue close "$N" --comment "Green again ($WHY, main ${SHA:0:8}): $RUN_URL"
-              echo "- E2E Dev green: closed #$N" >> "$GITHUB_STEP_SUMMARY"
-            fi
-            exit 0
-          fi
-          BODY="E2E Dev (CRM Playwright suite on Dev) ended **$RESULT** ($WHY, main ${SHA:0:8}): $RUN_URL
-
-          The failing specs are at the end of the Run step's log; screenshots are the run's artifact.
-          The engineer on duty triages each failure: test drift (update the spec to the intended product) or product
-          bug (fix it with a unit test), one line per failure in the PR. The next green run closes this issue."
-          if [ -n "$N" ]; then
-            gh issue comment "$N" --body "$BODY"
-          else
-            gh label create e2e-dev-red --color B60205 --force \
-              --description "The CRM E2E Dev suite is red (e2e-dev.yml)"
-            N=$(gh issue create --title "E2E Dev (CRM) is red" --label e2e-dev-red --body "$BODY" \
-              | sed -nE 's#.*/issues/([0-9]+)$#\1#p')
-          fi
-          echo "::warning::E2E Dev $RESULT: issue #$N (label e2e-dev-red)"
-          echo "- E2E Dev $RESULT: issue #$N (label e2e-dev-red)" >> "$GITHUB_STEP_SUMMARY"
+        run: >-
+          python3 -B .github/scripts/red_main_issue.py sync --apply --title "E2E Dev (CRM) is red" --label e2e-dev-red
+          --label-description "The CRM E2E Dev suite is red (e2e-dev.yml)" --result "$RESULT" --run-url "$RUN_URL"
+          --sha "$SHA" --why "$WHY" --summary "$GITHUB_STEP_SUMMARY"
+          --hint "The failing specs are at the end of the Run step's log; screenshots are the run's artifact; the
+          quarantined tests are in the run summary. The engineer on duty triages each failure: test drift (update the
+          spec to the intended product), product bug (fix it with a unit test), or a flaky test (quarantine it with an
+          expiry and an owner issue in e2e/quarantine.json, never a silent re-run)."
