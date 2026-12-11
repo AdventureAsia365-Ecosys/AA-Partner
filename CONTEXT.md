@@ -476,7 +476,7 @@ AWS names follow the CRM naming contract of AA-CIS-Infra `cicd_crm.tf`: everythi
 | `crm-102` | `api/migrations/102_crm_session_revocation.sql` | AA-1399 (**contract**, MIG-4, same migration-only PR as crm-100 and crm-101; a new crm table without RLS cannot be expand): `crm.session_revocation`, a platform table keyed by the partner-pool person `(cognito_iss, cognito_sub)` (one account, several agencies): `revoked_at` (the latest revocation), `reason` (`authenticator_reset`), `created_by`, `updated_at`; no tenant column, no RLS (like `crm.setting_definition`), ids and times only, every column commented (the key stays untagged like `crm.member`'s and is listed in the AA-963 index check). The code PR makes `tenant_tx()` and the memberships lookup refuse a token signed in (`auth_time`) before `revoked_at` (401 `session_revoked`). Kept, one row per person (DM-7.1 row in the root data standards) |
 | `crm-103` | `api/migrations/103_crm_accounting_years_setting.sql` | AA-1398 (**contract**, settings seed only, not in this migration-only PR: it ships with its reader in the AA-1398 code PR like crm-099): the `crm.setting_definition` row `crm.retention.accounting_years` (10 years, floor 10 = the longest class of Accounting Law 88/2015 Art. 41(5)(b), max 30, platform, impact high, maker-checker): the period every retention sentence (trip page, line and supplier refusals, Settings > Data and privacy, offboarding steps, plan-ended page) names and the offboarding receipt records; read by `app/lifecycle/window.py`, never a reason to delete a record earlier. Readiness does not wait for it (the reader serves the compiled default) |
 | `crm-104` | `api/migrations/104_crm_trash_window_30_days.sql` | AA-1268 (**contract**, MIG-4 migration-only PR with the compiled defaults, guides and tests it binds; tech lead decision S310): the trash window is 30 days for every agency. Settings edit: `crm.agency_defaults.trash_days` default 7 -> 30, `crm.agency_defaults.trash_days_min` 1 -> 7 (an owner picks 7 to 30); `crm.tenant_settings.trash_days` column default 7 -> 30 (CHECK stays 1-30: the floor is the setting); on the first apply every agency still at 7 moves to 30 and every agency below the floor (1-6) is raised to 7 (the move runs first, so a raised agency stays at 7; a re-run leaves the agencies alone), a window an owner saved inside the range (8-30) stays; items already in the trash keep their `purge_after`. No readiness raise |
-| `crm-106` | `api/migrations/106_crm_password_reset_rate_settings.sql` | AA-1276 (**contract**, settings seed only, shipped with its reader in the code PR like crm-103): two `crm.setting_definition` rows, area `rate_limit`, platform, maker-checker, 0 = off: `crm.rate.password_reset_per_address_per_hour` (5; code requests, and separately new-password attempts, per e-mail address digest per hour) and `crm.rate.password_reset_per_ip_per_hour` (30; both steps per client address per hour), read by `app/routers/password_reset.py` (the throttle of the web's own Forgot password page). Readiness does not wait for it (the reader serves the compiled default). No new table |
+| `crm-106` | `api/migrations/106_crm_password_reset_rate_settings.sql` | AA-1276 (**contract**, settings seed only, shipped with its reader in the code PR like crm-103): two `crm.setting_definition` rows, area `rate_limit`, platform, maker-checker, 0 = off: `crm.rate.password_reset_per_address_per_hour` (5; code requests, and separately new-password attempts, per e-mail address digest per hour) and `crm.rate.password_reset_per_ip_per_hour` (30; both steps per visitor address per hour, counted by the web; the API route `app/routers/password_reset.py` reads it and states it to the web in a header), read by `app/routers/password_reset.py` (the throttle of the web's own Forgot password page). Readiness does not wait for it (the reader serves the compiled default). No new table |
 
 Flow (data standards D8 / MIG-4): the file merges here first, then a byte copy goes to AA-CIS-Infra
 `db/migrations/crm/` (Migration Copy Guard compares it with this repo's `main`), then DB Migrate `check` -> `apply`
@@ -763,10 +763,13 @@ registry the CIS alerts catalogue reads: every check with its setting keys and v
 - **Own "Forgot password" page** (AA-1276 S311 slice 2, root ADR 0006f amendment A2; setting `WEB_OWN_PASSWORD_RESET`,
   on unless `"false"`, plus the Region): `/auth/forgot` (public, `?next=` kept for the sign-in after) instead of managed
   login's reset page; every "Forgot your password?" (join page, signed-out page, `/auth/sign-in?forgot=1`) leads there.
-  `POST /auth/forgot/code` `{email}`: the CRM API throttle `POST /crm/public/v1/password-reset/attempt` (step + the
-  SHA-256 of the lower-cased address, never the address; per client address and per address per step per hour, settings
-  `crm.rate.password_reset_per_ip_per_hour` / `crm.rate.password_reset_per_address_per_hour`, crm-106; 429 =
-  `try_later`, an outage fails closed), then Cognito `ForgotPassword` with `SECRET_HASH`: every Cognito refusal of this
+  `POST /auth/forgot/code` `{email}`: the throttle, first per visitor in the web (keyed on the browser's
+  `CloudFront-Viewer-Address`, IPv6 per /64, in each web task's memory; the limit is the setting
+  `crm.rate.password_reset_per_ip_per_hour`, which the API states in the `X-CRM-Reset-Visitor-Limit` header of every
+  throttle answer: behind the web's NAT the API sees every visitor as one address, so it counts none), then the CRM API
+  `POST /crm/public/v1/password-reset/attempt` (step + the SHA-256 of the lower-cased address, never the address; per
+  address per step per hour, setting `crm.rate.password_reset_per_address_per_hour`, crm-106; 429 = `try_later`, an
+  outage fails closed), then Cognito `ForgotPassword` with `SECRET_HASH`: every Cognito refusal of this
   step answers `sent` like a success (no account enumeration; one Cognito call on every path past the throttle).
   `POST /auth/forgot/confirm` `{email, code, password, repeat}`: a malformed code, two different fields, under 14
   characters and a common password are refused first (no throttle slot, no Cognito call), then the throttle, then
@@ -3316,11 +3319,16 @@ Design v3 §6.3 CRM-22 (M4, R38, R9; F4 / WF-5 A-05; Q1 2.3); migration crm-022;
   AA system mail (`app/members/mail.py`, SES) with `/join?t=<token>` (only the SHA-256 is stored, expires after
   `INVITATION_TTL_HOURS`) -> claim (public; `AdminCreateUser` SUPPRESS with a temporary password shown once by the web,
   or the existing account) -> managed login (own password, authenticator) -> accept (the caller's token must carry the
-  claimed `(iss, sub)`). An account that was never signed in to (`FORCE_CHANGE_PASSWORD`) is made again when a **new**
-  invitation to its address is claimed (AA-1276 S311, root ADR 0006f amendment A2; was `AdminCreateUser` RESEND since
-  S263, which made Cognito mail its own temporary-password e-mail): `AdminDeleteUser` of that never-signed-in account,
-  then the first claim's `AdminCreateUser` SUPPRESS with a new temporary password, so Cognito mails nothing and the join
-  page has the person choose the first password; the new account has a new `sub`, which the claim binds. An
+  claimed `(iss, sub)`). An account that was never signed in to (`FORCE_CHANGE_PASSWORD`) gets a new temporary
+  password when a **new** invitation to its address is claimed (AA-1276 S311, root ADR 0006f amendment A2). When
+  nothing else needs that account (`app.members.accounts.still_needed`: no member row, no other live or accepted CRM
+  invitation in any agency, no live Content studio invitation bound to its `sub`; the clean-up's per-agency reads for
+  that one identity) it is made again: `AdminDeleteUser`, then the first claim's `AdminCreateUser` SUPPRESS with a new
+  temporary password, so Cognito mails nothing and the join page has the person choose the first password; the new
+  account has a new `sub`, which the claim binds. When another live invitation is bound to its `sub` (one person opened
+  two agencies' invitations, or a CRM and a Content studio invitation, before signing in), or the reads fail, it is
+  kept: `AdminCreateUser` RESEND (S263) keeps the `sub` so every claimed invitation stays acceptable after one sign-in;
+  Cognito then also mails its temporary-password e-mail. An
   account with its own password is never reset. A claimed invitation claimed again answers `already_claimed` and
   changes nothing (`invitation_claim` denied, reason `already_claimed`): a second tab or a double submit never rotates
   the password the first claim shows. A person who never saw it gets a new invitation (the owner revokes and re-invites;

@@ -91,12 +91,15 @@ AA-1276 slice 2, root ADR 0006f amendment A2 (S311): **Forgot your password?** o
 (`/auth/forgot`, web setting `WEB_OWN_PASSWORD_RESET`, on unless `false`): the e-mail address, then the one-hour code
 from the e-mail and the new password twice (the same 14-character and common-password checks before Cognito sees it,
 a strength meter), then **Sign in** with the new password and the authenticator app. The page answers the same whether
-or not an account uses the address (no account discovery), and each step is throttled per client address and per
-e-mail address (the CRM settings `crm.rate.password_reset_per_ip_per_hour`, 30, and
+or not an account uses the address (no account discovery), and each step is throttled per visitor address (counted by
+the CRM web on the address CloudFront saw for the browser, because behind the web's NAT the API sees one address for
+every visitor; CRM setting `crm.rate.password_reset_per_ip_per_hour`, 30) and per e-mail address (counted by the API;
 `crm.rate.password_reset_per_address_per_hour`, 5; the API sees only a one-way digest of the address). A new
-invitation to an account that never finished its first sign-in no longer makes Cognito e-mail a temporary password:
-the claim deletes that never-signed-in account and creates it again without any Cognito e-mail, and the invitation page
-has the person choose the first password.
+invitation to an account that never finished its first sign-in no longer makes Cognito e-mail a temporary password
+when nothing else needs that account: the claim deletes it and creates it again without any Cognito e-mail, and the
+invitation page has the person choose the first password. When another live invitation of the same person is bound
+to the account (opened before the first sign-in), the claim keeps the account so both invitations stay acceptable,
+and Cognito e-mails its temporary password as before.
 
 Not covered by the list, accepted in the ADR: managed login's own **Forgot your password?** link, which managed login
 cannot hide or point elsewhere (disabling self-service recovery would also stop the CRM's own page).

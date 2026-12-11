@@ -97,7 +97,8 @@ then the owner or AA support resets the authenticator. No AWS console step is ne
 - The forgot-password reset runs on AA Partner's own page (AA-1276, `WEB_OWN_PASSWORD_RESET` on) or, when that is off
   or someone uses managed login's own link, on Cognito's managed login. Either way the agency's access log has no row
   for it (the person is not signed in to an agency). The web logs `crm_web_password_reset` per step (outcome only);
-  the API logs `crm_password_reset_throttled` when its limits refuse a step. Its audit trail is in AWS, in two places, both kept 365 days (AA-CIS-Infra
+  the web logs `crm_web_password_reset_throttled` when its per-visitor limit refuses a step, and the API logs
+  `crm_password_reset_throttled` when its per-address limit does. Its audit trail is in AWS, in two places, both kept 365 days (AA-CIS-Infra
   `identity_partner.tf`, root ADR 0006b A2):
   - **the code request**: CloudTrail records the `ForgotPassword` API call of the own page, or managed login's
     `forgotPassword_POST`, and the rule copies it into the

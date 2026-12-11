@@ -101,8 +101,9 @@ chủ đại lý hoặc bộ phận hỗ trợ AA đặt lại ứng dụng xác
 - Việc đặt lại mật khẩu khi quên diễn ra trên trang của chính AA Partner (AA-1276, `WEB_OWN_PASSWORD_RESET` bật) hoặc,
   khi tắt thiết lập đó hay khi ai đó dùng liên kết riêng của trang đăng nhập Cognito, trên trang đăng nhập do Cognito
   quản lý. Cả hai cách, nhật ký truy cập của đại lý đều không có dòng cho việc này (người đó chưa đăng nhập vào đại lý
-  nào). Web ghi `crm_web_password_reset` cho từng bước (chỉ kết quả); API ghi `crm_password_reset_throttled` khi giới
-  hạn của nó từ chối một bước. Dấu vết kiểm toán nằm ở AWS, ở hai nơi, đều giữ 365 ngày (AA-CIS-Infra
+  nào). Web ghi `crm_web_password_reset` cho từng bước (chỉ kết quả) và `crm_web_password_reset_throttled` khi giới
+  hạn theo người truy cập từ chối một bước; API ghi `crm_password_reset_throttled` khi giới hạn theo địa chỉ e-mail
+  từ chối một bước. Dấu vết kiểm toán nằm ở AWS, ở hai nơi, đều giữ 365 ngày (AA-CIS-Infra
   `identity_partner.tf`, ADR gốc 0006b A2):
   - **yêu cầu mã**: CloudTrail ghi lệnh gọi API `ForgotPassword` của trang riêng, hoặc `forgotPassword_POST` của
     trang đăng nhập, và quy tắc chép nó vào log group
