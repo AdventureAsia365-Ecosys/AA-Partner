@@ -16,9 +16,11 @@ of these hold:
 5. every one of its invitations (CRM and studio) ended more than :data:`GRACE_DAYS` days ago, except a CRM invitation
    of a **trashed** agency (a deleted test agency), which counts as ended for good at once;
 6. the account itself, read again from Cognito right before the delete, is still ``FORCE_CHANGE_PASSWORD`` and was
-   not changed after the last of those invitations ended. (AA-1276: a new claim of a never-signed-in address
-   deletes that account and makes it again with a new ``sub``, so the clean-up then finds the old ``sub`` gone; the
-   new ``sub`` is bound to a live invitation and is never a candidate.)
+   not changed after the last of those invitations ended. (AA-1276: a new claim of a never-signed-in address that
+   nothing else needs, by rules 2 to 4 read for that one ``sub`` (:func:`still_needed`), deletes that account and
+   makes it again with a new ``sub``, so the clean-up then finds the old ``sub`` gone; the new ``sub`` is bound to a
+   live invitation and is never a candidate. When another live invitation still needs it, the claim keeps the
+   account and its ``sub`` and only gives it a new temporary password, which changes it.)
    An account with its own password (``CONFIRMED``) is never deleted by this code: the
    directory refuses it whatever the caller decided.
 
@@ -63,7 +65,7 @@ from app.jobs.kinds import PARTNER_ACCOUNTS
 from app.jobs.queue import Job
 from app.jobs.worker import Handler, PermanentError
 from app.members import studio
-from app.members.directory import DELETED, GONE, PartnerDirectory, delete_verdict
+from app.members.directory import DELETED, GONE, NeedCheck, PartnerDirectory, delete_verdict
 from app.platform_settings import flag
 from app.tenancy import SystemContext, partner_account_tx
 
@@ -87,6 +89,13 @@ SELECT invitation_id, cognito_iss, cognito_sub, status, expires_at, updated_at, 
 """
 MEMBERS_SQL = """
 SELECT cognito_iss, cognito_sub FROM crm.member WHERE status IN ('active', 'invited') AND deleted_at IS NULL
+"""
+
+# AA-1276: the same reads for one identity, for the claim's question "does anything else still need this account?"
+IDENTITY_INVITATIONS_SQL = INVITATIONS_SQL + "   AND cognito_iss = $1 AND cognito_sub = $2\n"
+IDENTITY_MEMBERS_SQL = """
+SELECT count(*) AS n FROM crm.member
+ WHERE status IN ('active', 'invited') AND deleted_at IS NULL AND cognito_iss = $1 AND cognito_sub = $2
 """
 
 Identity = tuple[str, str]  # (iss, sub)
@@ -175,6 +184,57 @@ async def gather(pool: asyncpg.Pool, *, now: datetime) -> Facts:
     for row in await studio.account_links(pool):
         facts.add((row.cognito_iss, row.cognito_sub), studio_link(row, now=now))
     return facts
+
+
+async def _identity_facts(pool: asyncpg.Pool, identity: Identity, *, now: datetime) -> tuple[list[Link], int]:
+    links: list[Link] = []
+    members = 0
+    for agency in await registry.agencies(pool):
+        try:
+            async with partner_account_tx(pool, agency.tenant_id) as ctx:
+                trashed = bool(await ctx.conn.fetchval(TENANT_SQL, ctx.tenant_id))
+                for row in await ctx.conn.fetch(IDENTITY_INVITATIONS_SQL, *identity):
+                    links.append(crm_link(row, ctx.tenant_id, trashed=trashed, now=now))
+                members += int(await ctx.conn.fetchval(IDENTITY_MEMBERS_SQL, *identity) or 0)
+        except NotFound:
+            continue  # the registry row outlived its agency row
+    links.extend(
+        studio_link(row, now=now)
+        for row in await studio.account_links(pool)
+        if (row.cognito_iss, row.cognito_sub) == identity
+    )
+    return links, members
+
+
+async def still_needed(pool: asyncpg.Pool, identity: Identity, *, now: datetime | None = None) -> str | None:
+    """AA-1276 (root ADR 0006f amendment A2): why a never-signed-in partner-pool account is still needed, or None.
+
+    Rules 2 to 4 of the module docstring for this one identity: a member row in any agency (``member``), a live or
+    accepted CRM invitation in any agency (``live_invitation`` / ``accepted_invitation``), a live, accepted or activated
+    Content studio invitation (``studio_invitation`` / ``studio_member``). Ended invitations never keep it here (no
+    grace: the claim gives the account to a new invitation of the same address, it does not clean it up). Read like the
+    clean-up (each agency's own context, nothing turns row security off); any read that fails answers ``unknown``, so
+    the claim keeps the account rather than orphan an invitation."""
+    now = now or datetime.now(UTC)
+    try:
+        links, members = await _identity_facts(pool, identity, now=now)
+    except Exception as exc:  # noqa: BLE001 — fail safe: an unknown answer keeps the account
+        log.warning("crm_partner_account_need_unknown error_class=%s", type(exc).__name__)
+        return "unknown"
+    if members:
+        return "member"
+    return next((link.keep for link in links if link.keep is not None), None)
+
+
+def need_check(pool: asyncpg.Pool, issuer: str) -> NeedCheck:
+    """The claims' :data:`~app.members.directory.NeedCheck`: True while :func:`still_needed` names a reason."""
+
+    async def check(sub: str) -> bool:
+        reason = await still_needed(pool, (issuer, sub))
+        log.info("crm_partner_account_claim_reissue kept=%s reason=%s", reason is not None, reason or "none")
+        return reason is not None
+
+    return check
 
 
 def _crm_invitations(links: list[Link]) -> dict[uuid.UUID, list[uuid.UUID]]:

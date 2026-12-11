@@ -46,7 +46,7 @@ import asyncpg
 
 from app.auth.route_guard import Caller
 from app.errors import Conflict, Forbidden, NotFound, ServiceError
-from app.members.directory import FORCE_CHANGE_PASSWORD, Account, PartnerDirectory
+from app.members.directory import FORCE_CHANGE_PASSWORD, Account, NeedCheck, PartnerDirectory
 from app.tenancy import SystemContext, invitation_tx
 from app.vault import KeyProvider, Vault
 
@@ -176,7 +176,25 @@ class _CommitThen(Exception):  # noqa: N818 — internal control flow: commit th
         self.error = error
 
 
-async def claim(pool: asyncpg.Pool, keys: KeyProvider, directory: PartnerDirectory, token: str) -> Claimed:
+def reissue_check(pool: asyncpg.Pool, directory: PartnerDirectory, given: NeedCheck | None) -> NeedCheck:
+    """AA-1276: the claim's "does anything else still need this never-signed-in account?" (the clean-up's reads for
+    one identity, :func:`app.members.accounts.need_check`) unless a caller gave its own. Imported here: accounts
+    imports the studio module, which imports this one."""
+    if given is not None:
+        return given
+    from app.members import accounts  # here, not at the top: the import cycle above
+
+    return accounts.need_check(pool, directory.issuer)
+
+
+async def claim(
+    pool: asyncpg.Pool,
+    keys: KeyProvider,
+    directory: PartnerDirectory,
+    token: str,
+    *,
+    still_needed: NeedCheck | None = None,
+) -> Claimed:
     digest = token_hash_hex(token)
     result: Claimed | None = None
     error: ServiceError | None = None
@@ -206,7 +224,9 @@ async def claim(pool: asyncpg.Pool, keys: KeyProvider, directory: PartnerDirecto
                 account_state = await _account_set_up(directory, invitation.cognito_sub)
                 result = Claimed(state="already_claimed", email=email, account=account_state, **named)
             else:
-                account = await directory.create_or_find(email)
+                account = await directory.create_or_find(
+                    email, still_needed=reissue_check(pool, directory, still_needed)
+                )
                 await ctx.conn.execute(CLAIM_SQL, invitation.invitation_id, directory.issuer, account.sub)
                 ctx.audit(
                     "invitation_claim",

@@ -300,6 +300,83 @@ async def test_the_job_fails_for_a_retry_when_an_account_failed() -> None:
         await accounts.build_handler(directory, dry_run=False)(db, job({"purpose": "daily_schedule"}))  # type: ignore[arg-type]
 
 
+def identity_db(
+    agencies: dict[uuid.UUID, dict[str, Any]], studio: list[dict[str, Any]] | None = None, *, cleanup_ready: bool = True
+) -> FakeDb:
+    """FakeDb that also answers the claim's narrow reads of one identity (AA-1276)."""
+    db = FakeDb(agencies, studio, cleanup_ready=cleanup_ready)
+
+    def same(row: dict[str, Any], iss: str, sub: str) -> bool:
+        return (row["cognito_iss"], row["cognito_sub"]) == (iss, sub)
+
+    db.on(
+        "WHERE cognito_sub IS NOT NULL AND cognito_iss = $1 AND cognito_sub = $2",
+        lambda iss, sub: [r for r in db.agencies[db.tenant]["inv"] if same(r, iss, sub)],
+    )
+    db.on(
+        "SELECT count(*) AS n FROM crm.member",
+        lambda iss, sub: sum(1 for m in db.agencies[db.tenant].get("mem", []) if same(m, iss, sub)),
+    )
+    return db
+
+
+def studio_row(sub: str, status: str, expires: dt.datetime) -> dict[str, Any]:
+    return {
+        "studio_invitation_id": uuid.uuid4(),
+        "cognito_iss": PARTNER_ISSUER,
+        "cognito_sub": sub,
+        "status": status,
+        "expires_at": expires,
+        "updated_at": LONG_AGO,
+    }
+
+
+@pytest.mark.asyncio
+async def test_the_claim_asks_whether_anything_else_still_needs_one_account() -> None:
+    """AA-1276 (review): before a claim deletes a never-signed-in account to make it again, the same rules as the
+    clean-up for that one identity: a member, a live or accepted CRM invitation in any agency, a live studio invitation
+    or a studio membership keeps it; ended invitations (even within the clean-up's grace) and other identities do not."""
+    live = NOW + dt.timedelta(days=3)
+    member = {"cognito_iss": PARTNER_ISSUER, "cognito_sub": "s"}
+    cases: list[tuple[dict[uuid.UUID, dict[str, Any]], list[dict[str, Any]], str | None]] = [
+        ({AGENCY_A: {"inv": [inv("s")]}, AGENCY_B: {"inv": [], "mem": [member]}}, [], "member"),
+        ({AGENCY_A: {"inv": [inv("s")]}, AGENCY_B: {"inv": [inv("s", "claimed", expires=live)]}}, [], "live_invitation"),
+        ({AGENCY_A: {"inv": [inv("s"), inv("s", "accepted")]}}, [], "accepted_invitation"),
+        ({AGENCY_A: {"inv": [inv("s")]}}, [studio_row("s", "claimed", live)], "studio_invitation"),
+        ({AGENCY_A: {"inv": []}}, [studio_row("s", "activated", LONG_AGO)], "studio_member"),
+        # ended (revoked two days ago: inside the clean-up's grace, but the claim gives the account to a new
+        # invitation), another identity's live invitation, another pool's member, a lapsed studio claim
+        (
+            {
+                AGENCY_A: {"inv": [inv("s", updated=RECENT), inv("other", "claimed", expires=live)]},
+                AGENCY_B: {"inv": [], "mem": [{"cognito_iss": OTHER_ISSUER, "cognito_sub": "s"}]},
+            },
+            [studio_row("s", "claimed", LONG_AGO), studio_row("other", "claimed", live)],
+            None,
+        ),
+    ]
+    for agencies, studio, reason in cases:
+        db = identity_db(agencies, studio)
+        assert await accounts.still_needed(db, (PARTNER_ISSUER, "s"), now=NOW) == reason  # type: ignore[arg-type]
+        reads = [sql for sql, _ in db.calls if "cognito_iss = $1 AND cognito_sub = $2" in sql]
+        assert reads and all(args == (PARTNER_ISSUER, "s") for sql, args in db.calls if sql in reads)
+        assert db.audits() == []  # reads only
+
+
+@pytest.mark.asyncio
+async def test_the_claim_keeps_the_account_when_the_reads_cannot_answer(caplog: pytest.LogCaptureFixture) -> None:
+    """Fail safe: a read that fails (here the studio read before crm-039) answers unknown, so the claim keeps the
+    account and its sub rather than orphan an invitation; need_check turns the reason into the directory's yes/no."""
+    caplog.set_level("INFO", logger="app.members.accounts")
+    db = identity_db({AGENCY_A: {"inv": [inv("s")]}}, cleanup_ready=False)
+    assert await accounts.still_needed(db, (PARTNER_ISSUER, "s"), now=NOW) == "unknown"  # type: ignore[arg-type]
+    assert "crm_partner_account_need_unknown error_class=Unavailable" in caplog.text
+    assert await accounts.need_check(db, PARTNER_ISSUER)("s") is True  # type: ignore[arg-type]
+    free = identity_db({AGENCY_A: {"inv": [inv("s")]}})
+    assert await accounts.need_check(free, PARTNER_ISSUER)("s") is False  # type: ignore[arg-type]
+    assert "crm_partner_account_claim_reissue kept=False reason=none" in caplog.text
+
+
 @pytest.mark.asyncio
 async def test_a_studio_read_before_crm039_stops_the_run() -> None:
     db = FakeDb({AGENCY_A: {"inv": [inv("s")]}}, cleanup_ready=False)

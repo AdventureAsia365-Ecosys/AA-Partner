@@ -422,14 +422,51 @@ async def test_a_new_invitation_to_an_account_never_signed_in_gives_a_new_tempor
     pending_setup = MemoryDirectory(PARTNER_ISSUER)
     sub = pending_setup.add("lan@agency.example", status="FORCE_CHANGE_PASSWORD")
     monkeypatch.setattr(invitations, "invitation_tx", fake_tx(ctx, _invitation()))
-    claimed = await invitations.claim(conn, object(), pending_setup, TOKEN)  # type: ignore[arg-type]
+    asked: list[str] = []
+    claimed = await invitations.claim(conn, object(), pending_setup, TOKEN, still_needed=_free(asked))  # type: ignore[arg-type]
     assert claimed.state == "created" and claimed.temporary_password
     assert claimed.temporary_password == pending_setup.accounts["lan@agency.example"]["password"]
-    # AA-1276: the never-signed-in account is made again (a new sub, nothing mailed); the claim binds the new sub.
+    # AA-1276: nothing else needs the never-signed-in account: it is made again (a new sub, nothing mailed); the claim
+    # binds the new sub.
     remade = pending_setup.accounts["lan@agency.example"]["sub"]
-    assert pending_setup.reissued == [sub] and remade != sub and len(pending_setup.accounts) == 1
+    assert asked == [sub] and pending_setup.reissued == [sub] and remade != sub and len(pending_setup.accounts) == 1
+    assert pending_setup.resent == []
     assert conn.sql("SET status = 'claimed'") == [(INV, PARTNER_ISSUER, remade)]
     assert ctx.audit_events[-1].reason == "account_password_reissued"
+
+
+@pytest.mark.asyncio
+async def test_a_new_invitation_keeps_an_account_another_live_invitation_still_needs(
+    monkeypatch: pytest.MonkeyPatch, vault: None
+) -> None:
+    """AA-1276 (review): a never-signed-in account another live invitation is bound to (the same person's Content studio
+    invitation, or another agency's) is never deleted: the claim keeps it and its sub (RESEND), so both invitations can
+    be accepted after one sign-in. The default check (app.members.accounts.need_check) that cannot read the database
+    (a scripted connection here) answers unknown and keeps it too."""
+    for still_needed in (_needed, None):
+        conn = ScriptedConn()
+        ctx = _system(conn)
+        directory = MemoryDirectory(PARTNER_ISSUER)
+        sub = directory.add("lan@agency.example", status="FORCE_CHANGE_PASSWORD")
+        monkeypatch.setattr(invitations, "invitation_tx", fake_tx(ctx, _invitation()))
+        claimed = await invitations.claim(conn, object(), directory, TOKEN, still_needed=still_needed)  # type: ignore[arg-type]
+        account = directory.accounts["lan@agency.example"]
+        assert claimed.state == "created" and claimed.temporary_password == account["password"]
+        assert account["sub"] == sub and directory.resent == [sub] and directory.reissued == []
+        assert conn.sql("SET status = 'claimed'") == [(INV, PARTNER_ISSUER, sub)]
+        assert ctx.audit_events[-1].reason == "account_password_reissued"
+
+
+def _free(asked: list[str]) -> Any:
+    async def check(sub: str) -> bool:
+        asked.append(sub)
+        return False
+
+    return check
+
+
+async def _needed(sub: str) -> bool:
+    return True
 
 
 @pytest.mark.asyncio
@@ -738,7 +775,10 @@ class FakeIdp:
 
     def admin_create_user(self, **kw: Any) -> dict[str, Any]:
         self.calls.append(("admin_create_user", kw))
-        assert kw["MessageAction"] == "SUPPRESS"  # AA-1276: never RESEND (Cognito would mail its temporary password)
+        if kw["MessageAction"] == "RESEND":  # AA-1276: only for an account another live invitation still needs
+            assert self.exists is not None and kw["DesiredDeliveryMediums"] == ["EMAIL"]
+            return {"User": self.exists}
+        assert kw["MessageAction"] == "SUPPRESS"
         if self.exists is not None:
             raise self.exceptions.UsernameExistsException()
         attrs = [{"Name": "sub", "Value": self.sub}] if self.sub else []
@@ -826,8 +866,11 @@ async def test_memory_directory() -> None:
     directory = MemoryDirectory()
     created = await directory.create_or_find("A@B.io")
     assert created.temporary_password and await directory.email_for(created.sub) == "a@b.io"
-    again = await directory.create_or_find("a@b.io")  # created but never signed in: a new password
-    assert again.sub != created.sub and again.reissued and again.temporary_password != created.temporary_password
+    kept = await directory.create_or_find("a@b.io")  # never signed in, no check given: kept, a new password (RESEND)
+    assert kept.sub == created.sub and kept.reissued and kept.temporary_password != created.temporary_password
+    assert directory.resent == [created.sub] and directory.reissued == []
+    again = await directory.create_or_find("a@b.io", still_needed=_free([]))  # nothing else needs it: made again
+    assert again.sub != created.sub and again.reissued and again.temporary_password != kept.temporary_password
     assert directory.reissued == [created.sub] and await directory.email_for(created.sub) is None
     directory.accounts["a@b.io"]["status"] = "CONFIRMED"
     confirmed = await directory.create_or_find("a@b.io")  # has its own password: found, never reset

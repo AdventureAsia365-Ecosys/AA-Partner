@@ -233,10 +233,31 @@ async def test_claim_of_an_address_whose_account_never_signed_in_reissues() -> N
     directory = MemoryDirectory(issuer=ISS)
     sub = directory.add(ADDRESS, status="FORCE_CHANGE_PASSWORD")
     conn = ScriptedConn([("FROM crm.studio_invitation WHERE token_hash", token_row(token))])
-    claimed = await studio.claim(conn, directory, token)
+    claimed = await studio.claim(conn, directory, token, still_needed=_nothing_else)
     assert claimed.state == "created" and claimed.temporary_password and directory.reissued == [sub]
     remade = directory.accounts[ADDRESS.lower()]["sub"]  # AA-1276: made again with a new sub, nothing mailed
     assert remade != sub and conn.sql("SET status = 'claimed'") == [(SID, ISS, remade)]
+
+
+async def test_claim_keeps_an_account_a_live_crm_invitation_still_needs() -> None:
+    """AA-1276 (review): the person opened a CRM invitation first (its claim bound this never-signed-in account): the
+    studio claim keeps the account and its sub (RESEND), so both invitations can be accepted after one sign-in."""
+    token, _ = new_token()
+    directory = MemoryDirectory(issuer=ISS)
+    sub = directory.add(ADDRESS, status="FORCE_CHANGE_PASSWORD")
+    conn = ScriptedConn([("FROM crm.studio_invitation WHERE token_hash", token_row(token))])
+    claimed = await studio.claim(conn, directory, token, still_needed=_bound_elsewhere)
+    assert claimed.state == "created" and claimed.temporary_password
+    assert directory.accounts[ADDRESS.lower()]["sub"] == sub and directory.resent == [sub] and directory.reissued == []
+    assert conn.sql("SET status = 'claimed'") == [(SID, ISS, sub)]
+
+
+async def _nothing_else(sub: str) -> bool:
+    return False
+
+
+async def _bound_elsewhere(sub: str) -> bool:
+    return True
 
 
 async def test_claim_marks_an_overdue_invitation_expired_then_answers_410() -> None:
