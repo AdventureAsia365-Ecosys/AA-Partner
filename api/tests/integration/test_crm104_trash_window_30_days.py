@@ -4,9 +4,10 @@ with the RDS role shape:
 - the registry defaults say 30 days (``crm.agency_defaults.trash_days``) and a floor of 7
   (``crm.agency_defaults.trash_days_min``), the same as the compiled defaults the reader serves;
 - the column default of ``crm.tenant_settings.trash_days`` is 30 (a row written without the column gets 30);
-- the data step, run again over agencies of every case: an agency at the old default of 7 days moves to 30; an agency
-  whose owner chose another window keeps it, inside the range (14, 30) or below today's floor (3: the registry never
-  rewrites a saved window when the range narrows); the file is registered once and runs again as a no-op.
+- the data step, run as a first apply over agencies of every case: an agency at the old default of 7 days moves to 30;
+  an agency below the new floor (1, 3) is raised to the floor of 7 (the tech lead's range is 7 to 30, nothing else
+  clamps a saved window), and is not moved on to 30; an agency whose owner chose 8 to 30 days keeps it (14, 30); the
+  file is registered once and a re-run leaves every agency as it is (a raised agency at 7 does not move again).
 """
 
 from __future__ import annotations
@@ -34,7 +35,11 @@ DEFAULTS_SQL = (
 DAYS_SQL = "SELECT trash_days FROM crm.tenant_settings WHERE tenant_id = $1"
 
 
-async def _run_again(admin: asyncpg.Connection) -> None:
+async def _run_again(admin: asyncpg.Connection, *, first_apply: bool = False) -> None:
+    """The file again, as Migration Apply runs it; ``first_apply`` drops its registration first (the data step runs
+    only while crm-104 is not registered)."""
+    if first_apply:
+        await admin.execute("DELETE FROM shared.schema_versions WHERE version = 'crm-104'")
     await admin.execute(f"SET ROLE {OWNER}")
     try:
         await admin.execute(MIGRATION.read_text(encoding="utf-8"))
@@ -68,15 +73,15 @@ async def test_the_registry_says_30_days_with_a_floor_of_7_like_the_compiled_def
         assert ps.definition(key).default_value == default, key
 
 
-async def test_agencies_at_the_old_default_move_to_30_and_a_chosen_window_stays(
+async def test_agencies_at_the_old_default_move_to_30_below_the_floor_rise_to_7_and_a_chosen_window_stays(
     admin: asyncpg.Connection, app_pool: asyncpg.Pool
 ) -> None:
     unset = await _agency_at(admin, app_pool, None)
     assert await _as_owner(admin, unset, DAYS_SQL, unset) == 30, "the column default"
-    cases = {days: await _agency_at(admin, app_pool, days) for days in (7, 3, 14, 30)}
-    await _run_again(admin)
+    cases = {days: await _agency_at(admin, app_pool, days) for days in (7, 1, 3, 14, 30)}
+    await _run_again(admin, first_apply=True)
     got = {days: await _as_owner(admin, tenant, DAYS_SQL, tenant) for days, tenant in cases.items()}
-    assert got == {7: 30, 3: 3, 14: 14, 30: 30}
-    await _run_again(admin)  # re-runnable: nothing left to move
+    assert got == {7: 30, 1: 7, 3: 7, 14: 14, 30: 30}
+    await _run_again(admin)  # re-run: registered, a raised agency at 7 is not moved on to 30
     assert {days: await _as_owner(admin, tenant, DAYS_SQL, tenant) for days, tenant in cases.items()} == got
     assert await admin.fetchval("SELECT count(*) FROM shared.schema_versions WHERE version = 'crm-104'") == 1
