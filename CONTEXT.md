@@ -705,12 +705,17 @@ registry the CIS alerts catalogue reads: every check with its setting keys and v
 - **Ended sessions** (AA-1399, `web/lib/reauth.ts`, api `app.session_revocation.refuse_revoked`): an authenticator reset by the
   owner or AA support records the person in `crm.session_revocation` (crm-102, per `(iss, sub)`, every agency) besides
   Cognito's global sign-out; `tenant_tx()` and the memberships lookup refuse a token whose `auth_time` is before it
-  (401 `session_revoked`; no `auth_time` = refused once a revocation exists). The web clears its session cookies and
+  (401 `session_revoked`; no `auth_time`, or no Cognito session id `sid`, = refused once a revocation exists). S311:
+  Cognito stamps a token it issues silently from a managed-login session with a fresh `auth_time`, so AA-CIS-Infra
+  turned on Cognito session management on the partner pool: the reset's global sign-out also ends the managed-login
+  session in every browser, and `partner-web` never answers silently from one (SSO reuse 0 minutes), so every CRM
+  sign-in asks for the password and the authenticator and `auth_time` is always a real sign-in; tokens carry `sid`,
+  and a token without it means session tracking is off (fail closed). The web clears its session cookies and
   sets the sealed marker `__Secure-aa_crm_reauth` (Path `/auth`) when the BFF gets that answer, when Cognito refuses a
   refresh token, or when `/auth/refresh?revoked=1` (sent by the server pages: `crmContext`, `/start`,
   `/select-agency`) renews into the same refusal (then it also revokes the refresh token). `/auth/sign-in` with the
-  marker asks managed login for `prompt=login` (password and the authenticator even with a live managed-login session,
-  which Cognito's global sign-out does not end) and `login_hint` (the person's own e-mail); the callback drops it. A
+  marker asks managed login for `prompt=login` (kept as a request; the server-side guarantee is the Cognito session
+  configuration above) and `login_hint` (the person's own e-mail); the callback drops it. A
   first sign-in is unchanged. Not covered: the Content studio's CIS API, which checks partner tokens itself (an access
   token lives at most 30 minutes there).
 - **Your password** (AA-1276, root ADR 0006f, the partner-pool form of ADR 0006d;
@@ -719,7 +724,9 @@ registry the CIS alerts catalogue reads: every check with its setting keys and v
   `prompt=login`, scope `openid email profile aws.cognito.signin.user.admin` (AA-CIS-Infra lets the `partner-web` client
   hand it out); the sealed attempt carries `p: "password"` and its start time `t`, and its OAuth state starts with
   `pw.`. `/auth/callback` accepts it only with the scope, the same `sub` as the live everyday session and an `auth_time`
-  at most 5 minutes old and not before `t` (60 s clock skew; `prompt=login` is only a request), and keeps the tokens
+  at most 5 minutes old and not before `t` (60 s clock skew; `prompt=login` is only a request) and a Cognito session
+  id `sid` (AA-1399: without session tracking a silent managed-login answer carries a fresh `auth_time`;
+  `session_untracked`), and keeps the tokens
   only in two sealed cookies, `__Secure-aa_crm_pw` (access token) and `__Secure-aa_crm_pwr` (refresh token, AA-1397:
   sealed together they made a 4,470-byte cookie that Chrome drops, limit 4,096) (httpOnly, SameSite=Strict, Path
   `/auth/password`, at most 15 minutes); a step-up whose cookie would pass 4,000 bytes is refused (`cookie_too_large`,
