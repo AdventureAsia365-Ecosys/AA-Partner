@@ -99,6 +99,9 @@ function hdr(cs: { name: string; value: string }[]): string {
   return cs.map((x) => `${x.name}=${x.value}`).join("; ");
 }
 
+/** An invented Cognito session id (28 characters, the `tkn` prefix of a token session). */
+const SID = "tkn0000000000000000000000001";
+
 describe("step-up sign-in rules", () => {
   it("asks for the self-service scope and a fresh sign-in only when stepUp is set", () => {
     const base = { state: "s", verifier: "v".repeat(48), nonce: "n", lang: "en" as const };
@@ -117,12 +120,20 @@ describe("step-up sign-in rules", () => {
     const bare = accessClaims(cfg, fakeAccessToken());
     expect(bare.scopes).toEqual([]);
     expect(bare.authTime).toBeNull();
+    expect(bare.sessionId).toBeNull();
+  });
+
+  it("reads the Cognito session id (sid) of an access token, null when absent or not a session id (AA-1399)", () => {
+    expect(accessClaims(cfg, fakeAccessToken({ sid: SID })).sessionId).toBe(SID);
+    for (const sid of [undefined, "", "   ", 42, "s".repeat(129)]) {
+      expect(accessClaims(cfg, fakeAccessToken(sid === undefined ? {} : { sid })).sessionId).toBeNull();
+    }
   });
 
   it("accepts a step-up only with the scope, the same person and a fresh sign-in", () => {
     const t = 1_000_000;
     const started = t - 30;
-    const good = { sub: "a", scopes: [SELF_SERVICE_SCOPE], authTime: t - 10 };
+    const good = { sub: "a", scopes: [SELF_SERVICE_SCOPE], authTime: t - 10, sessionId: SID };
     expect(stepUpRefusal(good, "a", started, t)).toBeNull();
     expect(stepUpRefusal(good, null, started, t)).toBe("no_session");
     expect(stepUpRefusal({ ...good, scopes: ["openid"] }, "a", started, t)).toBe("scope_missing");
@@ -134,11 +145,19 @@ describe("step-up sign-in rules", () => {
     expect(stepUpRefusal(good, "a", undefined, t)).toBe("not_fresh");
   });
 
+  it("refuses a fresh-looking step-up without a Cognito session id (AA-1399: untracked pool, auth_time proves nothing)", () => {
+    const t = 1_000_000;
+    // The S311 shape: a token issued silently from a managed-login session carries a fresh auth_time.
+    const silent = { sub: "a", scopes: [SELF_SERVICE_SCOPE], authTime: t - 5, sessionId: null };
+    expect(stepUpRefusal(silent, "a", t - 20, t)).toBe("session_untracked");
+    expect(stepUpRefusal({ ...silent, sessionId: SID }, "a", t - 20, t)).toBeNull();
+  });
+
   it("refuses a sign-in made before the step-up started, however recent (prompt=login not honoured)", () => {
     const t = 1_000_000;
     const started = t - 20; // "Confirm it's you" clicked 20 s ago
     // The everyday sign-in was 3 minutes ago: under the 5-minute window, but before the attempt.
-    const reused = { sub: "a", scopes: [SELF_SERVICE_SCOPE], authTime: t - 180 };
+    const reused = { sub: "a", scopes: [SELF_SERVICE_SCOPE], authTime: t - 180, sessionId: SID };
     expect(t - reused.authTime).toBeLessThan(STEP_UP_FRESH_S);
     expect(stepUpRefusal(reused, "a", started, t)).toBe("not_fresh");
     // Clock skew between this server and Cognito is allowed, no more.
@@ -324,7 +343,7 @@ describe("step-up routes", () => {
       vi.fn(async (url: string) => {
         calls.push(String(url));
         if (String(url).endsWith("/oauth2/revoke")) return new Response(null, { status: 200 });
-        return Response.json({ access_token: fakeAccessToken(tokenClaims), refresh_token: refreshToken, expires_in: 1800 });
+        return Response.json({ access_token: fakeAccessToken({ sid: SID, ...tokenClaims }), refresh_token: refreshToken, expires_in: 1800 });
       }),
     );
     const res = await callback(request(`/auth/callback?code=abc&state=${state}`, { cookie: `${session}; ${cookieHeader(start)}` }));
@@ -385,6 +404,13 @@ describe("step-up routes", () => {
       expect(cookieHeader(res)).toBe("");
       expect(calls.filter((u) => u.endsWith("/oauth2/revoke"))).toHaveLength(1);
     }
+  });
+
+  it("callback refuses a fresh step-up token without a Cognito session id and revokes it (AA-1399)", async () => {
+    const { res, calls } = await stepUpRound({ scope: SELF_SERVICE_SCOPE, auth_time: now(), iss: COGNITO_ISS, sid: undefined });
+    expect(res.headers.get("location")).toBe(`${ORIGIN}/settings/password?confirm=failed`);
+    expect(res.headers.getSetCookie().join("\n")).not.toContain(`${cookieNames(cfg).stepUp}=ey`);
+    expect(calls.filter((u) => u.endsWith("/oauth2/revoke"))).toHaveLength(1);
   });
 
   it("callback refuses a step-up whose sign-in predates the attempt, even within 5 minutes", async () => {
