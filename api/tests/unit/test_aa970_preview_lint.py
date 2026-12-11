@@ -47,8 +47,10 @@ def test_the_repo_really_uses_the_gate_and_the_switch() -> None:
     """The clean run above means something: the gate and the switch are used where the lint looks."""
     web = [p for p in lint._ts_files(lint.REPO) if lint.GATE_TS.search(p.read_text(encoding="utf-8"))]
     assert any(p.as_posix().endswith("app/(crm)/help/page.tsx") for p in web)
-    api = (lint.REPO / "api/app/routers/agency.py").read_text(encoding="utf-8")
+    # AA-1395: /me reads the switch through app/release_preview.py (agency.py also answers the AA price rule)
+    api = (lint.REPO / "api/app/release_preview.py").read_text(encoding="utf-8")
     assert lint.GATE_PY.search(api)
+    assert "release_preview.on_preview(ctx)" in (lint.REPO / "api/app/routers/agency.py").read_text(encoding="utf-8")
 
 
 def test_a_clean_tree_passes(tmp_path: Path) -> None:

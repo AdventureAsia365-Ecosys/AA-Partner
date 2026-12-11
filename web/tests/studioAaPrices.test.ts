@@ -14,6 +14,7 @@ import {
   STUDIO_PRICE_KEYS,
   studioPricesAnswer,
   studioPricesState,
+  studioExportsPrices,
   studioSeesPrices,
   toTariffView,
   visiblePrices,
@@ -60,10 +61,21 @@ const STUDIO_BODY = {
 };
 
 describe("who sees the studio's AA prices", () => {
-  it("is the owner and editors only", () => {
+  it("is the owner, editors and (AA-1395, by the owner's switch, decided by the API) viewers", () => {
     expect(studioSeesPrices("owner")).toBe(true);
     expect(studioSeesPrices("editor")).toBe(true);
-    for (const role of ["viewer", "", null, undefined, "admin"]) expect(studioSeesPrices(role)).toBe(false);
+    expect(studioSeesPrices("viewer")).toBe(true);
+    for (const role of ["", null, undefined, "admin"]) expect(studioSeesPrices(role)).toBe(false);
+  });
+
+  it("AA-1395: a viewer reads on screen only (no Export CSV), like the CRM's assistant", () => {
+    expect(studioExportsPrices("owner")).toBe(true);
+    expect(studioExportsPrices("editor")).toBe(true);
+    for (const role of ["viewer", "", null, undefined]) expect(studioExportsPrices(role)).toBe(false);
+  });
+
+  it("AA-1395: the owner's switch off is its own display state, not an error", () => {
+    expect(studioPricesAnswer({ ok: false, status: 403, detail: "aa_prices_off" })).toEqual({ status: 200, body: { kind: "prices_off" } });
   });
 
   it("reaches the CRM API on a server-only route, never through /bff", () => {
@@ -86,7 +98,8 @@ describe("what the page shows", () => {
     ({ isLoading: false, error: null, data: undefined, ...over }) as Parameters<typeof studioPricesState>[1];
   it("follows the role, then the read", () => {
     expect(studioPricesState(null, read())).toBe("loading");
-    expect(studioPricesState("viewer", read())).toBe("no_access");
+    expect(studioPricesState("admin", read())).toBe("no_access");
+    expect(studioPricesState("viewer", read({ data: { kind: "prices_off" } }))).toBe("prices_off");
     expect(studioPricesState("owner", read({ isLoading: true }))).toBe("loading");
     expect(studioPricesState("owner", read({ error: new Error("x") }))).toBe("error");
     expect(studioPricesState("editor", read({ data: { kind: "no_access" } }))).toBe("no_access");

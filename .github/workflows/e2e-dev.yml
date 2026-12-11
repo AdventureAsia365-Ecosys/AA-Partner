@@ -48,6 +48,9 @@ name: E2E Dev
 # (90 days): the input of the root per-release table (AA-Ecosys tools/ux/ux_report.py, docs/guides/ux-measurement.md).
 # Nothing is gated on the numbers; a journey that cannot reach its end or that sends a write is red (not part of the
 # e2e-dev-red issue, which follows the suite). Dispatch with `ux_only` to run only the measurement.
+# AA-1395: e2e/tests/agency-today.spec.ts checks the role strip of each member's Home. Optional: variable
+# E2ECRMAGENTEMAIL with secrets E2ECRMAGENTPASSWORD / E2ECRMAGENTTOTP (an agent: the consultant strip); without them
+# that test skips.
 on:
   workflow_dispatch:
     inputs:
@@ -103,6 +106,7 @@ jobs:
       E2ECRMINVITEE: ${{ vars.E2ECRMINVITEE }}
       E2ECRMAATOUR: ${{ vars.E2ECRMAATOUR }}
       E2ECRMASSISTANTEMAIL: ${{ vars.E2ECRMASSISTANTEMAIL }}
+      E2ECRMAGENTEMAIL: ${{ vars.E2ECRMAGENTEMAIL }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -147,7 +151,7 @@ jobs:
           python3 -B .github/scripts/quarantine.py check --suite e2e --summary "$GITHUB_STEP_SUMMARY"
           --github-output "$GITHUB_OUTPUT"
       - name: Run
-        # The partner-pool credentials (owner; optional assistant) reach this step only (never the install steps above).
+        # The partner-pool credentials (owner; optional agent and assistant) reach this step only (never the install steps above).
         # S302 (run 46862351182): a merge during the run deploys a new build under the tests. After a red result, when a
         # Dev deploy of main was in flight at any moment since the tests started, wait for it and run the failed tests
         # once more on the settled build; that second result is the run's result. A red run with no deploy in flight
@@ -157,6 +161,8 @@ jobs:
           E2ECRMTOTP: ${{ secrets.E2ECRMTOTP }}
           E2ECRMASSISTANTPASSWORD: ${{ secrets.E2ECRMASSISTANTPASSWORD }}
           E2ECRMASSISTANTTOTP: ${{ secrets.E2ECRMASSISTANTTOTP }}
+          E2ECRMAGENTPASSWORD: ${{ secrets.E2ECRMAGENTPASSWORD }}
+          E2ECRMAGENTTOTP: ${{ secrets.E2ECRMAGENTTOTP }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           GREP_INVERT: ${{ steps.quarantine.outputs.grep_invert }}

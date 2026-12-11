@@ -719,6 +719,10 @@ export const auditLogVi: Record<keyof typeof auditLogEn, string> = {
   "log.obj.tripplanner_appearance": "giao diện và ngôn ngữ của Trip planner",
   "log.obj.tripplanner_webhook_key": "khóa ký webhook của Trip planner",
   "why.saved": "đã lưu",
+  // AA-1395: the owner's "AA prices for every member" switch (crm-105) and the reads it allows or refuses
+  "field.aa_prices_all_members": "giá AA cho mọi thành viên",
+  "why.all_members": "giá AA cho mọi thành viên",
+  "why.aa_prices_off": "chủ đại lý đã tắt giá AA",
   "why.studio_view": "từ Content studio",
   "why.rotated": "đã tạo khóa mới",
   "why.cis_lead_channel_invalid": "kênh nhận khách không hợp lệ",

@@ -47,7 +47,11 @@ export function downloadErrorText(lang: Lang, detail: string, retryAfter?: numbe
   return retryAfter ? fmt(t(lang, "tariff.err.busyIn"), { seconds: retryAfter }) : t(lang, "tariff.err.busy");
 }
 
-export function AaTariffToolbar({ currency, currencies, lang }: { currency: string; currencies: readonly string[]; lang: Lang }) {
+export function AaTariffToolbar({ currency, currencies, lang, download: canDownload = true }: {
+  currency: string; currencies: readonly string[]; lang: Lang;
+  /** AA-1395: false for the assistant (AA prices on screen only; the CSV file is owner and agent). */
+  download?: boolean;
+}) {
   const router = useRouter();
   const tr = (key: string) => t(lang, key as MessageKey);
   const [busy, setBusy] = useState(false);
@@ -78,9 +82,11 @@ export function AaTariffToolbar({ currency, currencies, lang }: { currency: stri
         data-testid="tariff-currency"
         onChange={(e) => router.push(`${AA_TARIFF_PATH}?currency=${encodeURIComponent(e.target.value)}`)}
       />
-      <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={download} testId="tariff-download">
-        {busy ? tr("tariff.downloading") : tr("tariff.download")}
-      </Button>
+      {canDownload && (
+        <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={download} testId="tariff-download">
+          {busy ? tr("tariff.downloading") : tr("tariff.download")}
+        </Button>
+      )}
       <Button type="button" size="sm" variant="ghost" onClick={() => window.print()} testId="tariff-print">
         {tr("tariff.print")}
       </Button>

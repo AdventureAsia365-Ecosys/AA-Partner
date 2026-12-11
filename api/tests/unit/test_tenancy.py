@@ -116,7 +116,8 @@ def test_me_route_goes_through_tenant_tx(entitled: bool) -> None:
         "default_locale": "vi-VN",
         "crm_entitled": entitled,
         "ai_paused": False,  # no crm.llm_app_profile row: AI on
-        "permissions": {"aa_tariff_view": True},  # AA-1030: the owner sees the AA prices page
+        # AA-1030: the owner sees the AA prices page; AA-1395: and downloads the CSV file
+        "permissions": {"aa_tariff_view": True, "aa_tariff_download": True},
         "preview": False,  # AA-970: no agency value of crm.release.preview, the compiled default (off)
         "plan_lapse": None,  # AA-1189 D6: no lapse row, the plan is live
     }
@@ -146,19 +147,30 @@ def test_me_says_when_aa_paused_ai_for_the_whole_crm(enabled: bool) -> None:
     assert "staff note" not in r.text
 
 
-@pytest.mark.parametrize(("role", "tariff"), [("owner", True), ("agent", True), ("assistant", False)])
-def test_me_says_which_roles_see_the_aa_tariff(role: str, tariff: bool) -> None:
-    """AA-1030: the web hides the AA prices links by /me permissions, the matrix's aa_tariff_view answer."""
+@pytest.mark.parametrize(
+    ("role", "switch", "tariff", "download"),
+    [
+        ("owner", False, True, True),
+        ("agent", False, True, True),
+        ("assistant", None, True, False),  # AA-1395: no settings row = the owner's switch on (the default)
+        ("assistant", False, False, False),
+    ],
+)
+def test_me_says_which_roles_see_the_aa_tariff(role: str, switch: bool | None, tariff: bool, download: bool) -> None:
+    """AA-1030: the web hides the AA prices links by /me permissions, the matrix's aa_tariff_view answer; AA-1395: the
+    assistant by the owner's "AA prices for every member" switch, never the CSV file."""
     pools = LocalPools()
     settings = pools.settings()
     conn = _conn(member={"member_id": MEMBER, "role": role})
     conn.on("SELECT display_name, default_locale", {"display_name": "Invented Lotus Travel", "default_locale": "en-AU"})
     conn.on("SELECT NOT (projected_at IS NOT NULL", True)
+    conn.on("aa_prices_all_members FROM crm.tenant_settings", switch)
     app = create_app(settings, FakeDatabase(conn, settings), pools.verifier(settings))
     headers = {"Authorization": f"Bearer {pools.partner_web()}", "X-AA-Tenant-Id": str(TENANT)}
     with TestClient(app) as c:
         r = c.get("/crm/v1/me", headers=headers)
-    assert r.status_code == 200 and r.json()["permissions"] == {"aa_tariff_view": tariff}
+    assert r.status_code == 200
+    assert r.json()["permissions"] == {"aa_tariff_view": tariff, "aa_tariff_download": download}
 
 
 def test_me_for_a_non_member_is_403() -> None:

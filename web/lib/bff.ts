@@ -323,6 +323,9 @@ export const BFF_ROUTES: readonly BffRoute[] = [
   // AA-1152 (crm-086): the rounding step per currency and the "Show prices on my planner" switch (owner only).
   { method: "GET", pattern: /^settings\/planner-prices$/, tenant: true, card: "AA-1152" },
   { method: "PUT", pattern: /^settings\/planner-prices$/, tenant: true, card: "AA-1152" },
+  // AA-1395 (root ADR 0025 d8): the owner saves the "AA prices for every member" switch (Settings > Team; the API:
+  // team_manage, owner only). The page reads it on the server (SERVER_ONLY_ROUTES).
+  { method: "PUT", pattern: /^settings\/aa-prices$/, tenant: true, card: "AA-1395" },
   // AA-1066: Settings > Pricing (owner only, API Action.PAYMENT_SETTINGS): age bands, discount limit, price rules.
   { method: "GET", pattern: /^settings\/pricing$/, tenant: true, card: "AA-1066" },
   { method: "PUT", pattern: /^settings\/pricing$/, tenant: true, card: "AA-1066" },
@@ -500,6 +503,10 @@ export const SERVER_ONLY_ROUTES: readonly BffRoute[] = [
   // prices page on the server next to the tariff; the API checks the membership (Action.TRIP_VIEW). The browser never
   // asks for it (S296 live check: the page answered 500 while this line was missing).
   { method: "GET", pattern: /^aa\/terms$/, tenant: true, card: "AA-1188" },
+  // AA-1395 (root ADR 0025 d8): the agency Today rows of Home (every role; counts and links only) and the owner's "AA
+  // prices for every member" switch shown on Settings > Team, both read by the page on the server.
+  { method: "GET", pattern: /^today$/, tenant: true, card: "AA-1395" },
+  { method: "GET", pattern: /^settings\/aa-prices$/, tenant: true, card: "AA-1395" },
   // AA-1191: the platform's enabled currencies (USD only by default), read by the trip page on the server for the
   // proposal currency pickers; the API checks the membership (Action.TRIP_VIEW). The browser never asks for it.
   { method: "GET", pattern: /^currencies$/, tenant: true, card: "AA-1191" },

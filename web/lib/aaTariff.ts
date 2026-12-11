@@ -124,6 +124,13 @@ export function seesAaTariff(me: Pick<Me, "member_role" | "permissions">): boole
   return me.member_role === "owner" || me.member_role === "agent";
 }
 
+/** AA-1395: may this member download AA's CSV file (owner and agent; the assistant reads AA prices on screen only). */
+export function downloadsAaTariff(me: Pick<Me, "member_role" | "permissions">): boolean {
+  const answer = me.permissions?.aa_tariff_download;
+  if (typeof answer === "boolean") return answer;
+  return me.member_role === "owner" || me.member_role === "agent";
+}
+
 export function tariffCurrency(raw: string | string[] | undefined): TariffCurrency {
   return currencyCode(typeof raw === "string" ? raw : "") || "USD";
 }

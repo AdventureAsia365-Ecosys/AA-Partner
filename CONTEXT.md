@@ -1004,8 +1004,9 @@ studio rules. Deploy Web Dev verifies the studio paths and runs the studio smoke
   S299: tour column at least 200 px, season under the dates, short headers, empty price columns left out),
   USD only, a search box and a country filter, **Export CSV** of exactly the rows shown (built in the browser) and
   **Print** (the `data-print` rules of `app/globals.css` plus the studio bars in `studio.css`). The studio's route
-  handler `web/app/api/studio/aa-prices` (GET only) checks the studio role first (owner, editor; a viewer gets
-  `{kind: "no_access"}` and the API is not asked), then calls the CRM API `GET /crm/v1/studio/aa-prices`
+  handler `web/app/api/studio/aa-prices` (GET only) checks the studio role first (owner, editor, viewer; AA-1395: the
+  API answers a viewer by the owner's "AA prices for every member" switch, `{kind: "prices_off"}` when it is off, and
+  a viewer reads on screen only: no Export CSV), then calls the CRM API `GET /crm/v1/studio/aa-prices`
   (`app/routers/studio_aa_prices.py`, server-only route of `lib/bff.ts`) with the person's partner token and the
   verified studio tenant. The API: enabled currency (AA-1191) -> CIS `tenant.membership.v1` membership of that tenant
   (`app.cis.studio_member`, as the studio Trip planner: 403 `not_studio_member` / `role_forbidden`, CIS down 503
@@ -1014,8 +1015,8 @@ studio rules. Deploy Web Dev verifies the studio paths and runs the studio smoke
   suspended (409 `aa_partner_not_active`; the page says "not available for your agency yet", 200 `{kind:
   "not_linked"}`). The prices are answered as `agency_*` (`app.booking.tariff.studio_view`): the margin serializer
   strips `b2b_*` for a caller without a CRM role, and the route checks its own gate; the route handler maps them back.
-  **Audit**: `aa_tariff_view` (object `aa_tariff`, the currency as id, reason `studio_view`, or `denied`
-  `role_forbidden` for a viewer; actor `studio-member:<CIS membership id>`, kind `user`) through
+  **Audit**: `aa_tariff_view` (object `aa_tariff`, the currency as id, reason `studio_view`, AA-1395 `all_members` for
+  a viewer the switch allowed, or `denied` `aa_prices_off` for a viewer while it is off; actor `studio-member:<CIS membership id>`, kind `user`) through
   `app.cis.studio_audit.studio_member_tx` into `crm.audit_event` when the CRM holds an agency with that id (its Access
   log shows it); a Content-only agency has no CRM agency (the table references one), so its view is on record in the API
   log line `crm_studio_aa_prices_view` (ids and codes, `audited=log`), like the studio Trip planner key rotation. No
@@ -2658,8 +2659,9 @@ hold / feed only, "from"-price warning, AA-aware Lost reasons, outage queue); mi
 - **AA prices** (AA-1030, `booking.b2b.v1` 1.4 `GET /tariff`; `app/booking/tariff.py`, web `/aa-tariff`): the
   agency's own AA tariff, AA's B2B price per tour, season (departure window) and pax band with its tier or contract
   rate card discount and AA's RRP per person, read live from Booking. `GET /crm/v1/aa/tariff?currency=&format=json|csv
-  &source_id=` needs `aa_tariff_view` (owner, agent; the assistant 403 `role_forbidden`): the margin serializer does
-  not cover the CSV bytes, so the action is the guard. JSON renames Booking's `price` / `price_per_person` to
+  &source_id=` needs `aa_tariff_view` (owner, agent); AA-1395: the assistant reads the JSON while the owner's "AA
+  prices for every member" switch is on (`app/aa_prices.py`, see "Agency Today" below), never the CSV (403
+  `role_forbidden`): the margin serializer does not cover the CSV bytes, so the action is the guard. JSON renames Booking's `price` / `price_per_person` to
   `b2b_price` / `b2b_price_per_person` so the serializer would strip them too (defence in depth); `format=csv` passes
   Booking's own file on (its `tariff.CSV_COLUMNS`, its file name when it is a plain `.csv` name), never a second CRM
   file shape. One `aa_tariff_view` audit event per read (currency, format, tour asked; no amount);
@@ -3232,13 +3234,40 @@ Design v3 §6.3 CRM-22 (M4, R38, R9; F4 / WF-5 A-05; Q1 2.3); migration crm-022;
 
 ## F4 roles and team (AA-939, CRM-11)
 
+- **Agency Today and AA prices for every member** (AA-1395, root ADR 0025 decision 8 and its Note S308 decision 6,
+  ADR 0019 d7; `docs/implementation-notes/AA-1395.md`, migration note `AA-1395-migration.md`): CRM **Home** (`/home`,
+  the work page of every CRM role, `lib/landing.ts`) is the agency Today. (1) The **role strip** (kit `NeedsYouNow`,
+  `components/home/AgencyToday.tsx`) from `GET /crm/v1/today` (`app/today.py`, contract `crm.today.v1`, every role,
+  counts / times / links only, same `WHERE` as the pages it links to): every role its tasks past due and due today and
+  the clients who replied; the owner also discounts and refunds to decide, AA holds expiring (due today by the agency
+  calendar), AA final prices changed (the owner's own bell), client payments and AA invoices overdue, new Trip planner
+  leads; the agent ("consultant") also their trips per board stage and the new leads; the assistant (strip id
+  "reader", titled "Today · Assistant") a line that AA tours and prices are read only for them (the matrix gives the
+  assistant the rest of its CRM work). A member with a Content studio seat (`lib/studioAccess.ts` "yes") also gets the
+  studio rows (pieces ready to review and publish, pieces being written), read in the browser through the studio BFF
+  (`lib/agencyTodayStudio.ts`, the agency's own studio only, with the person's studio role); a studio viewer cannot
+  review or publish, so for them the ready pieces are a watch row outside the total. (2) **What you sell** (`components/home/WhatYouSell.tsx`,
+  streamed in `Suspense`): AA's tours grouped from the tariff (USD) with AA's price to the agency "from" per person and
+  AA's RRP, read only, linked to `/aa-tariff`; without AA prices (switch off) or with AA down, the catalogue's tours
+  (`GET /aa/catalog`) and the reason. (3) The KPI tiles and the checklist below; one column at 390 px. The **owner's
+  switch** `crm.tenant_settings.aa_prices_all_members` (crm-105, default on; `GET` / `PUT /crm/v1/settings/aa-prices`,
+  `team_manage`, owner only, one `update` audit event naming the field; Settings > Team): on, the CRM assistant reads AA
+  prices (`GET /aa/tariff` JSON and `/aa/tariff/currencies`) and the Content studio viewer reads `GET
+  /studio/aa-prices`; off, only owner and agents (studio owner and editors). `app/aa_prices.py` is the one rule; the
+  routes check the membership with `trip_view` and then the gate, re-reading the switch on every request. A read the
+  switch allowed answers AA's price keys as `agency_*` (`tariff.studio_view`, so the margin serializer still strips
+  every other margin key) and is audited `aa_tariff_view` reason `all_members`; a refusal is `denied` `aa_prices_off`.
+  The switch never grants `view_margin`. A CRM member without a studio seat never sees "No Content studio access":
+  `/portal-access/none` sends them to Home, which shows the tours and prices. A Content-only agency has no settings row:
+  its viewers read by the default (on).
 - **Permission matrix** (`app/permissions.py`, design v3 §4.6): every agency action x owner / agent / assistant with
   rules ALLOW, DENY, OWN, ASSIGNED, THRESHOLD (refund threshold from `tenant_settings`); one table, pinned cell by cell
   in `tests/unit/test_permissions.py`. Doors: `tenant_tx(action=)` (role level) and `permissions.require()` (object
   facts). Rows added after the design: `aa_confirm` (AA-947) and `aa_tariff_view` (AA-1030, the AA prices page and
   CSV: owner, agent, like `view_margin`; owner only = one row change, never wider than `view_margin`, a unit test)
   and `discount_approve` (AA-1066, owner only: a proposal discount above the agency limit or a sale below cost).
-  `/me` carries `permissions` (today `aa_tariff_view`) so the web hides what the API would refuse. Membership writes are also refused by the database for anyone but an owner (crm-008).
+  `/me` carries `permissions` (`aa_tariff_view`, AA-1395: true for the assistant while the owner's switch is on, and
+  `aa_tariff_download`, the CSV file: the matrix row) so the web hides what the API would refuse. Membership writes are also refused by the database for anyone but an owner (crm-008).
 - **Member names** (AA-1129, S283 audit): `crm.member` holds no name. `GET /crm/v1/members` (every role) adds
   `display_name` (the address of the member's latest accepted invitation before the "@", opened by the vault, one
   `list_view` naming the members opened; never the full address) and `seq` (place within the role by join time). The

@@ -436,19 +436,24 @@ def _route_client(
     return TestClient(app), headers, ctx, seen
 
 
-@pytest.mark.parametrize(("role", "status"), [("owner", 200), ("agent", 200), ("assistant", 403)])
+@pytest.mark.parametrize(
+    ("role", "json_status", "csv_status"), [("owner", 200, 200), ("agent", 200, 200), ("assistant", 200, 403)]
+)
 def test_the_permission_matrix_of_the_route(
-    pools: LocalPools, monkeypatch: pytest.MonkeyPatch, role: str, status: int
+    pools: LocalPools, monkeypatch: pytest.MonkeyPatch, role: str, json_status: int, csv_status: int
 ) -> None:
+    """Owner and agent read both formats; AA-1395: the assistant reads the JSON while the owner's switch is on (the
+    default here: no settings row), never the CSV file (the switch off, the renamed keys: test_aa1395_agency_today)."""
     fake = FakeBooking()
     client, headers, _, seen = _route_client(pools, monkeypatch, role, booking=booking_client(fake))
-    for fmt in ("json", "csv"):
+    for fmt, status in (("json", json_status), ("csv", csv_status)):
         r = client.get(f"/crm/v1/aa/tariff?format={fmt}", headers=headers)
         assert r.status_code == status, (fmt, r.text)
-    assert seen == [Action.AA_TARIFF_VIEW, Action.AA_TARIFF_VIEW]
-    if status == 403:
+    # The membership with trip_view, then the AA price gate (app.aa_prices) by role, format and switch.
+    assert seen == [Action.TRIP_VIEW, Action.TRIP_VIEW]
+    if csv_status == 403:
         assert r.json()["detail"] == "role_forbidden"
-        assert fake.calls["GET tariff"] == 0  # Booking is never asked for a refused role
+        assert fake.calls["GET tariff"] == 1  # Booking is never asked for a refused read
     else:
         assert fake.calls["GET tariff"] == 2
 

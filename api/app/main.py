@@ -119,6 +119,7 @@ from app.routers import (
     support_access,
     tags,
     team,
+    today,
     travel_ops,
     travellers,
     tripplanner_module,
@@ -392,6 +393,7 @@ def create_app(
     app.include_router(data.router)
     app.include_router(ledger.router)
     app.include_router(aa.router)
+    app.include_router(today.router)  # AA-1395: the agency Today rows and the owner's AA prices switch
     app.include_router(proposals.router)
     app.include_router(invoices.router)
     app.include_router(payments.router)

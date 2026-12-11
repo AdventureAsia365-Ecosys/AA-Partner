@@ -37,8 +37,10 @@ export interface Me {
   crm_entitled?: boolean;
   /** AA-1036 (R3): Adventure Asia paused AI in the CRM for the whole app (crm.llm_app_profile); absent on an older API. */
   ai_paused?: boolean;
-  /** AA-1030: the permission matrix's answers the web hides links by (absent on an older API). */
-  permissions?: { aa_tariff_view?: boolean };
+  /** AA-1030: the permission matrix's answers the web hides links by (absent on an older API). AA-1395: aa_tariff_view
+   *  is also true for the assistant while the owner's "AA prices for every member" switch is on; aa_tariff_download
+   *  (the CSV file) stays owner and agent. */
+  permissions?: { aa_tariff_view?: boolean; aa_tariff_download?: boolean };
   /** AA-970 (R42): the agency is on preview (crm.release.preview); absent on an older API = not on preview. */
   preview?: boolean;
   /** AA-1189 D6: the agency's CRM plan ended (grace / ended, lib/planLapse.ts); null or absent while the plan is live. */
