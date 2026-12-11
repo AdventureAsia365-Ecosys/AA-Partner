@@ -135,7 +135,14 @@ def test_the_public_router_is_found() -> None:
     # AA-939: the invitation claim route is public too (no token: the person has no account yet).
     # AA-946: the proposal page and the traveller portal (app.routers.client_pages).
     # AA-1071: a sales partner's intake link and its view (app.routers.partner_pages).
-    found = ["app.routers.client_pages", "app.routers.invitations", "app.routers.partner_pages", "app.routers.public"]
+    # AA-1276: the throttle of the web's own Forgot password page (app.routers.password_reset, no data read at all).
+    found = [
+        "app.routers.client_pages",
+        "app.routers.invitations",
+        "app.routers.partner_pages",
+        "app.routers.password_reset",
+        "app.routers.public",
+    ]
     assert public_router_modules(_sources()) == found
     assert live_public_router_modules() == set(found)
 
