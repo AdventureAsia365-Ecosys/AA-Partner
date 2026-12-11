@@ -45,6 +45,7 @@ on:
       - ".github/scripts/test_quarantine.py"
       - ".github/scripts/red_main_issue.py"
       - ".github/scripts/test_red_main_issue.py"
+      - ".github/scripts/test_visual_report_workflow.py"
       - "e2e/quarantine.json"
       - ".github/npm-audit-allow.json"
   push:
@@ -75,6 +76,7 @@ on:
       - ".github/scripts/test_quarantine.py"
       - ".github/scripts/red_main_issue.py"
       - ".github/scripts/test_red_main_issue.py"
+      - ".github/scripts/test_visual_report_workflow.py"
       - "e2e/quarantine.json"
       - ".github/npm-audit-allow.json"
 
@@ -128,4 +130,5 @@ jobs:
           python -B -m unittest discover -s .github/scripts -p 'test_dev_deploys.py'
           python -B -m unittest discover -s .github/scripts -p 'test_quarantine.py'
           python -B -m unittest discover -s .github/scripts -p 'test_red_main_issue.py'
+          python -B -m unittest discover -s .github/scripts -p 'test_visual_report_workflow.py'
           python -B .github/scripts/workflow_lint.py --skip WL1

@@ -164,7 +164,12 @@ jobs:
           set -euo pipefail
           since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           skip=()
-          if [ -n "$GREP_INVERT" ]; then skip=(--grep-invert "$GREP_INVERT"); fi
+          if [ -n "$GREP_INVERT" ]; then
+            skip=(--grep-invert "$GREP_INVERT")
+            # The tests the pattern really leaves out (Playwright's own matcher), each under its entry in the summary.
+            { npx playwright test --list --grep "$GREP_INVERT" || true; } > quarantined.txt
+            python3 -B ../.github/scripts/quarantine.py listed --suite e2e --list quarantined.txt --summary "$GITHUB_STEP_SUMMARY"
+          fi
           npx playwright test "${skip[@]}" && exit 0
           if ! python3 -B ../.github/scripts/dev_deploys.py overlapped --since "$since" > overlap.txt; then
             echo "red, and no Dev deploy was in flight since $since: a real red"

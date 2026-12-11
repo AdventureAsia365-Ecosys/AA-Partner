@@ -1,0 +1,94 @@
+name: Visual report
+
+# AA-1273: one issue labelled visual-red while the Visual run on the deployed agency host (visual.yml, job `deployed`)
+# is red on main: opened with the run link, commented at most once a day while it stays red, closed by a green run
+# that captured EVERY page (.github/scripts/red_main_issue.py, the root hygiene-issue pattern).
+#
+# Its own workflow on purpose (review S311): visual.yml cancels an older workflow_run run when the next deploy's run
+# starts (workflow-level concurrency, cancel-in-progress), so a report job inside it could be cancelled after its red
+# and two quick deploys would lose the red. This workflow starts when a Visual run has COMPLETED and has no
+# concurrency group (a group would replace a pending report by the next one); two reports at once that both open an
+# issue are healed by the next sync (the older issue is kept, the other closed as a duplicate).
+#
+# What it reads (the jobs of the completed Visual run, `actions: read`):
+#   - the job "Visual (agency host, signed in)": failure / timed_out = red (open or comment); cancelled, skipped or
+#     absent = no change (the merge-queue job `pr` is not main: a red there ejects the pull request);
+#   - its step "Every page captured" (success only when the run captured every page, slugs=all): a green job with
+#     that step green = green (close the issue); a green job on the changed pages only = no change, because the page
+#     that went red may not have been captured again. To close the issue after a fix, dispatch Visual from main with
+#     base_url (the agency host) and pages=all.
+# Both names are pinned by .github/scripts/test_visual_report_workflow.py.
+#
+# Chain: Deploy Web Dev (push) -> Visual (workflow_run) -> this (workflow_run): three levels, inside GitHub's limit.
+# Never checks out a pull request's code: the default branch's .github/scripts only.
+
+on:
+  workflow_run:
+    workflows: ["Visual"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    name: Report red / green (visual-red issue)
+    if: >-
+      github.event.workflow_run.head_branch == 'main' &&
+      (github.event.workflow_run.event == 'workflow_run' || github.event.workflow_run.event == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VISUAL_RUN: ${{ github.event.workflow_run.id }}
+      VISUAL_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+      RUN_URL: ${{ github.event.workflow_run.html_url }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      WHY: Visual ${{ github.event.workflow_run.event }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - name: The agency-host job's result and coverage
+        id: deployed
+        run: |
+          set -euo pipefail
+          row=$(gh api --paginate "repos/$GH_REPO/actions/runs/$VISUAL_RUN/attempts/$VISUAL_ATTEMPT/jobs" \
+            --jq '.jobs[] | select(.name == "Visual (agency host, signed in)")
+                  | [(.conclusion // ""), ([.steps[]? | select(.name == "Every page captured") | .conclusion] | first // "")]
+                  | @tsv' | head -n 1)
+          conclusion=$(printf '%s' "$row" | cut -f1)
+          covered=$(printf '%s' "$row" | cut -f2)
+          case "$conclusion" in
+            success)
+              if [ "$covered" = "success" ]; then
+                result=success
+              else
+                result=green-changed-pages-only
+                echo "Green on the changed pages only: the visual-red issue stays open until a run captures every page (dispatch Visual from main with base_url and pages=all)." >> "$GITHUB_STEP_SUMMARY"
+              fi
+              ;;
+            "") result=skipped ;;
+            *) result=$conclusion ;;
+          esac
+          echo "Agency-host job: ${conclusion:-absent}; every page captured: ${covered:-no}; result for the issue: $result"
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+
+      - name: Open, comment on or close the visual-red issue
+        env:
+          RESULT: ${{ steps.deployed.outputs.result }}
+        run: >-
+          python3 -B .github/scripts/red_main_issue.py sync --apply --title "Visual (agency host) is red on main"
+          --label visual-red --label-description "The Visual run on the deployed agency host is red on main (visual.yml)"
+          --result "$RESULT" --run-url "$RUN_URL" --sha "$SHA" --why "$WHY" --summary "$GITHUB_STEP_SUMMARY"
+          --hint "The page x viewport x theme table is in the Visual run's summary, the screenshots and report.json are
+          its artifact. Triage each red cell: a product bug (fix it), a new axe finding (fix forward), or a flaky page
+          (quarantine it with an expiry and an owner issue in e2e/quarantine.json, suite visual). Only a green run that
+          captured every page closes this issue: after the fix, dispatch Visual from main with base_url and pages=all."

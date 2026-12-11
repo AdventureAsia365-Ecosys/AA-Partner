@@ -60,6 +60,8 @@ class Folder(unittest.TestCase):
 
     def check(self, suite: str = "e2e", today: date = TODAY) -> tuple[int, dict, str, str]:
         summary, output = self.e2e / "summary.md", self.e2e / "output.txt"
+        summary.unlink(missing_ok=True)  # each check reads only what it wrote
+        output.unlink(missing_ok=True)
         buf = io.StringIO()
         with redirect_stdout(buf):
             code = q.cmd_check(self.file, suite, today, str(summary), str(output))
@@ -77,7 +79,10 @@ class TestExpiry(Folder):
         code, out, summary, _ = self.check()
         self.assertEqual(code, 0)
         self.assertEqual(out["expired"], "0")
-        self.assertEqual(out["grep_invert"], r"(lantern\.spec\.ts.*the lantern board shows \(two\) cards)")
+        self.assertEqual(
+            out["grep_invert"],
+            r"((?:^|[\s/])lantern\.spec\.ts\s(?:.*\s)?the\s+lantern\s+board\s+shows\s+\(two\)\s+cards(?:\s|$))",
+        )
         self.assertIn(
             "| `tests/lantern.spec.ts` | the lantern board shows (two) cards | 2026-12-20 | skipped |", summary
         )
@@ -112,7 +117,10 @@ class TestExpiry(Folder):
     def test_whole_spec_and_several_entries(self):
         self.write(entry(title=""), entry(spec="tests/harbour.spec.ts", title="a quay"))
         _, out, summary, _ = self.check()
-        self.assertEqual(out["grep_invert"], r"(lantern\.spec\.ts)|(harbour\.spec\.ts.*a quay)")
+        self.assertEqual(
+            out["grep_invert"],
+            r"((?:^|[\s/])lantern\.spec\.ts(?:\s|$))|((?:^|[\s/])harbour\.spec\.ts\s(?:.*\s)?a\s+quay(?:\s|$))",
+        )
         self.assertIn("(whole spec)", summary)
 
     def test_empty_or_missing_file_quarantines_nothing(self):
@@ -153,6 +161,22 @@ class TestValidation(Folder):
         self.file.write_text(json.dumps({"format": 2, "entries": []}))
         self.assertEqual(self.check()[0], 2)
 
+    def test_until_at_most_the_cap_after_today(self):
+        last = date.fromordinal(TODAY.toordinal() + q.MAX_QUARANTINE_DAYS)
+        self.write(entry(until=last.isoformat()))
+        self.assertEqual(self.check()[0], 0)  # the boundary day is allowed
+        past = date.fromordinal(last.toordinal() + 1)
+        self.assertRefused(entry(until=past.isoformat()), f"at most {q.MAX_QUARANTINE_DAYS} days")
+        self.assertRefused(entry(until="2099-12-31"), "renew it later in a new pull request")
+
+    def test_the_cap_is_counted_from_the_run_day_so_time_only_shrinks(self):
+        # Accepted on the day it was added, the same entry stays accepted later (its remaining time shrinks).
+        last = date.fromordinal(TODAY.toordinal() + q.MAX_QUARANTINE_DAYS)
+        self.write(entry(until=last.isoformat()))
+        self.assertEqual(self.check(today=date.fromordinal(TODAY.toordinal() + 5))[0], 0)
+        # Checked earlier than the cap allows (an entry dated far ahead), it is refused.
+        self.assertEqual(self.check(today=date.fromordinal(TODAY.toordinal() - 1))[0], 2)
+
     def test_short_issue_reference(self):
         self.write(entry(issue="#7"))
         self.assertEqual(self.check()[0], 0)
@@ -164,17 +188,85 @@ class TestPattern(unittest.TestCase):
             q.js_escape("a.b (c) [d] x/y $ ^ | + ? * {e}"), r"a\.b \(c\) \[d\] x\/y \$ \^ \| \+ \? \* \{e\}"
         )
         self.assertEqual(q.js_escape(r"back\slash"), r"back\\slash")
-        # the same pattern means the same thing in Python's re (a stand-in for JavaScript here)
+        # the same pattern means the same thing in Python's re (a stand-in for JavaScript here); Playwright greps the
+        # title path joined by spaces: " <project> <file> <describe> <title> <tags>", case-insensitive
         pat = q.Entry("e2e", "tests/lantern.spec.ts", "shows (two) cards", TODAY, "#1", "r").pattern()
-        self.assertTrue(re.search(pat, " lantern.spec.ts CRM lantern › shows (two) cards @tag"))
-        self.assertFalse(re.search(pat, " lantern.spec.ts CRM lantern › shows two cards"))
+        self.assertTrue(re.search(pat, " chromium tests/lantern.spec.ts CRM lantern shows (two) cards @tag", re.I))
+        self.assertFalse(re.search(pat, " chromium tests/lantern.spec.ts CRM lantern shows two cards", re.I))
+
+    def test_a_title_matches_whole_words_only(self):
+        pat = re.compile(q.Entry("visual", "visual/visual.spec.ts", "harbour", TODAY, "#1", "r").pattern(), re.I)
+        hit = [" visual-1440 visual/visual.spec.ts harbour light", " visual-390 visual/visual.spec.ts harbour dark"]
+        miss = [
+            " visual-1440 visual/visual.spec.ts harbour-quay light",
+            " visual-1440 visual/visual.spec.ts old-harbour dark",
+            " visual-1440 visual/visual.spec.ts harbours light",
+            " visual-1440 visual/other-visual.spec.ts harbour light",
+        ]
+        self.assertEqual([bool(pat.search(t)) for t in hit + miss], [True, True, False, False, False, False])
+
+    def test_a_whole_spec_entry_matches_that_file_only(self):
+        pat = re.compile(q.Entry("e2e", "tests/lantern.spec.ts", "", TODAY, "#1", "r").pattern(), re.I)
+        self.assertTrue(pat.search(" chromium tests/lantern.spec.ts a lamp is lit"))
+        self.assertTrue(pat.search(" chromium lantern.spec.ts a lamp is lit"))
+        self.assertFalse(pat.search(" chromium tests/old-lantern.spec.ts a lamp is lit"))
+        self.assertFalse(pat.search(" chromium tests/lantern.spec.tsx a lamp is lit"))
+
+
+LIST_OUTPUT = """Listing tests:
+  [visual-1440] › visual/visual.spec.ts:112:9 › harbour light
+  [visual-390] › visual/visual.spec.ts:112:9 › harbour dark
+  [chromium] › tests/lantern.spec.ts:20:5 › CRM lantern › the lantern board shows (two) cards
+Total: 3 tests in 2 files
+"""
+
+
+class TestListed(Folder):
+    def test_the_list_output_becomes_title_paths(self):
+        self.assertEqual(
+            q.listed_tests(LIST_OUTPUT),
+            [
+                " visual-1440 visual/visual.spec.ts harbour light",
+                " visual-390 visual/visual.spec.ts harbour dark",
+                " chromium tests/lantern.spec.ts CRM lantern the lantern board shows (two) cards",
+            ],
+        )
+
+    def test_each_skipped_test_is_listed_under_its_entry_and_an_unmatched_entry_warns(self):
+        self.write(
+            entry(suite="visual", spec="visual/visual.spec.ts", title="harbour", issue="#5"),
+            entry(suite="visual", spec="visual/visual.spec.ts", title="lighthouse", issue="#6"),
+            entry(suite="visual", spec="visual/visual.spec.ts", title="old pier", until="2026-12-01"),  # expired
+        )
+        listing = self.e2e / "listed.txt"
+        listing.write_text(LIST_OUTPUT)
+        summary = self.e2e / "summary.md"
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = q.cmd_listed(self.file, "visual", TODAY, listing, "public pages", str(summary))
+        self.assertEqual(code, 0)
+        text = summary.read_text()
+        self.assertIn("(visual, public pages): 3 test(s)", text)
+        self.assertIn("| visual-1440 visual/visual.spec.ts harbour light | `visual/visual.spec.ts` harbour | #5 |", text)
+        self.assertIn("| visual-390 visual/visual.spec.ts harbour dark | `visual/visual.spec.ts` harbour | #5 |", text)
+        self.assertIn("CRM lantern the lantern board shows (two) cards | ? | ? |", text)  # another suite's test
+        self.assertIn("::warning::the quarantine of e2e/visual/visual.spec.ts 'lighthouse' matches no test", buf.getvalue())
+        self.assertNotIn("old pier", buf.getvalue())  # expired entries are not skipped, so not expected to match
+
+    def test_no_listing_file_is_an_empty_section(self):
+        self.write()
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = q.cmd_listed(self.file, "e2e", TODAY, self.e2e / "absent.txt", "", "")
+        self.assertEqual(code, 0)
+        self.assertIn("(e2e): 0 test(s)", buf.getvalue())
 
 
 class TestRepoFile(unittest.TestCase):
     """The committed e2e/quarantine.json parses (a broken file would fail every E2E and Visual run)."""
 
     def test_repo_file_is_valid(self):
-        entries = q.load(q.DEFAULT_FILE)
+        entries = q.load(q.DEFAULT_FILE, date.today())
         for e in entries:
             self.assertIn(e.suite, q.SUITES)
 
