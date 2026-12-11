@@ -130,14 +130,20 @@ async def test_links_in_other_agencies_and_the_studio_keep_the_account(
     result = await accounts.sweep(app_pool, world.directory, dry_run=False, tenant_id=withdrawn, grace_days=0)
     assert result.get("kept_member_count") == 1 and world.directory.deleted == []
 
-    # 2. a live claimed invitation in another agency (the claim found the same never-used account)
+    # 2. a live claimed invitation in another agency. AA-1276: that claim found the never-used account and made it again
+    # (a new sub, nothing mailed), so the first agency's sweep finds the old account gone, and the new one is kept by
+    # the live invitation that bound it.
     first = await world.agency(app_pool, "Moss Test Agency")
-    live_sub = await world.claimed_owner_invite(app_pool, first, "moss.owner@moss.example")
+    old_sub = await world.claimed_owner_invite(app_pool, first, "moss.owner@moss.example")
     await console.withdraw_owner_invitation(app_pool, first, staff_sub=STAFF, ticket_ref="SUP-94")
     second = await world.agency(app_pool, "Moss Second Agency")
-    assert await world.claimed_owner_invite(app_pool, second, "moss.owner@moss.example") == live_sub
+    live_sub = await world.claimed_owner_invite(app_pool, second, "moss.owner@moss.example")
+    assert live_sub != old_sub and world.directory.reissued == [old_sub]
     result = await accounts.sweep(app_pool, world.directory, dry_run=False, tenant_id=first, grace_days=0)
-    assert result.get("kept_live_invitation_count") == 1 and world.directory.deleted == []
+    assert result.get("already_gone_count") == 1 and world.directory.deleted == []
+    result = await accounts.sweep(app_pool, world.directory, dry_run=False, tenant_id=second, grace_days=0)
+    assert result.get("deleted_count", 0) == 0 and world.directory.deleted == []
+    assert world.directory.accounts["moss.owner@moss.example"]["sub"] == live_sub
 
     # 3. a claimed Content studio invitation (read through crm-039)
     lone = await world.agency(app_pool, "Reed Test Agency")
@@ -150,9 +156,11 @@ async def test_links_in_other_agencies_and_the_studio_keep_the_account(
     token = world.mailer.sent[-1].text.split("/join?t=")[1].split()[0]
     await studio.claim(app_pool, world.directory, token)
     world.directory.accounts["reed.editor@reed.example"]["modified"] = LONG_AGO
-    assert world.directory.accounts["reed.editor@reed.example"]["sub"] == studio_sub
+    # AA-1276: the studio claim made the never-used account again (a new sub bound by the studio invitation), so the
+    # withdrawn agency's sweep finds its old account gone and deletes nothing.
+    assert world.directory.accounts["reed.editor@reed.example"]["sub"] != studio_sub
     result = await accounts.sweep(app_pool, world.directory, dry_run=False, tenant_id=lone, grace_days=0)
-    assert result.get("kept_studio_invitation_count") == 1 and world.directory.deleted == []
+    assert result.get("already_gone_count") == 1 and world.directory.deleted == []
 
     # Without a link, the withdrawn agency's own account goes (grace 0 here; 7 days in the real runs), dry run first.
     gone = await world.agency(app_pool, "Sage Test Agency")

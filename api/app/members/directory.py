@@ -334,8 +334,7 @@ class MemoryDirectory:
 
     def _make_again(self, email: str, account: dict[str, Any]) -> Account:
         """AA-1276: delete and create again (a new sub, a new temporary password, nothing mailed), as Cognito does."""
-        self.reissued.append(account["sub"])
-        self.deleted.append(account["sub"])
+        self.reissued.append(account["sub"])  # `deleted` stays the clean-up's own deletes
         sub = self.add(email, status=FORCE_CHANGE_PASSWORD)
         fresh = self.accounts[email.lower()]
         fresh["password"] = temporary_password()
