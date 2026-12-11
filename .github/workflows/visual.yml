@@ -472,7 +472,8 @@ jobs:
       # AA-1273: the coverage marker read by visual-report.yml (it pins this step's name and the job's name). It succeeds
       # only when the run captured EVERY page and every step before it passed: only such a green run closes the
       # visual-red issue. A green run on the changed pages only (or none) never closes it: the page that went red may
-      # not have been captured again.
+      # not have been captured again. A run with quarantined pages still counts as green here on purpose: each
+      # e2e/quarantine.json entry carries its own owner issue and expiry date.
       - name: Every page captured
         if: success() && steps.pages.outputs.slugs == 'all'
         working-directory: .

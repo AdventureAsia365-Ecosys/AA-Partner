@@ -27,6 +27,7 @@ LABEL = "visual-red"
 TODAY = date(2026, 12, 11)
 URL1 = "https://github.com/example-org/example-app/actions/runs/101"
 URL2 = "https://github.com/example-org/example-app/actions/runs/102"
+BOT = "github-actions[bot]"
 
 
 class FakeGh:
@@ -96,21 +97,34 @@ class TestRed(unittest.TestCase):
         fake = FakeGh([issue(5)])
         sync(fake)
         self.assertEqual(fake.writes[0][:3], ["issue", "comment", "5"])
-        today_comment = {"id": 77, "body": "<!-- red-main-day:2026-12-11 -->\nRed on 2026-12-11:\n- one " + URL1}
-        fake = FakeGh([issue(5)], {5: [{"id": 70, "body": "older"}, today_comment]})
+        body = "<!-- red-main-day:2026-12-11 -->\nRed on 2026-12-11:\n- one " + URL1
+        today_comment = {"id": 77, "body": body, "login": BOT}
+        fake = FakeGh([issue(5)], {5: [{"id": 70, "body": "older", "login": BOT}, today_comment]})
         sync(fake, url=URL2)
         self.assertEqual(fake.writes[0][:4], ["api", "-X", "PATCH", "repos/example-org/example-app/issues/comments/77"])
         self.assertIn(URL1, fake.writes[0][-1])
         self.assertIn(URL2, fake.writes[0][-1])
 
     def test_the_same_run_twice_writes_nothing(self):
-        today_comment = {"id": 77, "body": "<!-- red-main-day:2026-12-11 -->\n- " + URL1}
+        today_comment = {"id": 77, "body": "<!-- red-main-day:2026-12-11 -->\n- " + URL1, "login": BOT}
         fake = FakeGh([issue(5)], {5: [today_comment]})
         sync(fake)
         self.assertEqual(fake.writes, [])
 
+    def test_an_outsider_comment_with_the_day_mark_is_ignored(self):
+        # Public repo: anyone can post the mark first. The bot neither edits that comment nor trusts its run links.
+        planted = {"id": 66, "body": "<!-- red-main-day:2026-12-11 -->\n- " + URL1, "login": "someone-else"}
+        fake = FakeGh([issue(5)], {5: [planted]})
+        sync(fake)
+        self.assertEqual(len(fake.writes), 1)
+        self.assertEqual(fake.writes[0][:3], ["issue", "comment", "5"])
+        mine = {"id": 77, "body": "<!-- red-main-day:2026-12-11 -->\n- " + URL1, "login": BOT}
+        fake = FakeGh([issue(5)], {5: [planted, mine]})
+        sync(fake, url=URL2)
+        self.assertEqual(fake.writes[0][:4], ["api", "-X", "PATCH", "repos/example-org/example-app/issues/comments/77"])
+
     def test_a_new_day_gets_a_new_comment(self):
-        yesterday = {"id": 77, "body": "<!-- red-main-day:2026-12-10 -->\n- " + URL1}
+        yesterday = {"id": 77, "body": "<!-- red-main-day:2026-12-10 -->\n- " + URL1, "login": BOT}
         fake = FakeGh([issue(5)], {5: [yesterday]})
         sync(fake, url=URL2)
         self.assertEqual(fake.writes[0][:3], ["issue", "comment", "5"])

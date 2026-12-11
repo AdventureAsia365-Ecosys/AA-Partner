@@ -60,10 +60,12 @@ jobs:
         id: deployed
         run: |
           set -euo pipefail
+          # One JSON row per matching job (one line per page of jobs), then jq -s keeps the first: jq reads its whole
+          # input, so a long output cannot SIGPIPE gh under pipefail (as `| head -n 1` could).
           row=$(gh api --paginate "repos/$GH_REPO/actions/runs/$VISUAL_RUN/attempts/$VISUAL_ATTEMPT/jobs" \
             --jq '.jobs[] | select(.name == "Visual (agency host, signed in)")
-                  | [(.conclusion // ""), ([.steps[]? | select(.name == "Every page captured") | .conclusion] | first // "")]
-                  | @tsv' | head -n 1)
+                  | [(.conclusion // ""), ([.steps[]? | select(.name == "Every page captured") | .conclusion] | first // "")]' \
+            | jq -rs 'first // ["", ""] | @tsv')
           conclusion=$(printf '%s' "$row" | cut -f1)
           covered=$(printf '%s' "$row" | cut -f2)
           case "$conclusion" in

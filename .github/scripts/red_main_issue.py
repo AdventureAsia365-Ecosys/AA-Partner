@@ -12,7 +12,8 @@ exact title:
   green  (success)               close the open issue with a comment naming the green run.
   other  (cancelled, skipped, empty)   leave everything as it is (no result is no evidence either way).
 
-Two open issues with the title (a race) keep the oldest; the others are closed as duplicates.
+Two open issues with the title (a race) keep the oldest; the others are closed as duplicates. Only a day comment
+written by the bot (`github-actions[bot]`) counts: a comment by anyone else that carries the day mark is ignored.
 
     python3 .github/scripts/red_main_issue.py sync --title "Visual (agency host) is red on main" --label visual-red \
         --result failure --run-url URL --sha SHA [--why "workflow_run after Deploy Web Dev"] [--hint TEXT] [--apply]
@@ -39,6 +40,9 @@ from datetime import UTC, date, datetime
 RED = ("failure", "timed_out", "startup_failure")
 GREEN = ("success",)
 DAY_MARK = "<!-- red-main-day:{day} -->"
+# The only author whose day comment is reused: the workflows run with `github.token`. The repos are public, so anyone
+# can post a comment carrying the day mark first; such a comment is ignored (never edited, never trusted).
+BOT_LOGIN = "github-actions[bot]"
 FOOTER = (
     "_Kept by `.github/scripts/red_main_issue.py`: one issue per workflow, at most one comment a day (later red runs "
     "of the day are added to it), closed by the next green run on main._"
@@ -124,6 +128,8 @@ def plan(
     mark = DAY_MARK.format(day=today.isoformat())
     if keep:
         for c in comments(keep["number"]):
+            if c.get("login") != BOT_LOGIN:
+                continue  # public repo: an outsider can post the mark; only the bot's own comment is reused
             if mark in (c.get("body") or ""):
                 if run.url in c["body"]:
                     p.actions.append(Action("none", keep["number"], why="this run is already in today's comment"))
@@ -192,7 +198,8 @@ def read_issues(label: str, run: Runner) -> list[dict]:
 
 def read_comments(repo: str, run: Runner) -> Callable[[int], list[dict]]:
     def get(number: int) -> list[dict]:
-        out = run(["api", "--paginate", f"repos/{repo}/issues/{number}/comments", "--jq", ".[] | {id, body} | @json"])
+        jq = ".[] | {id, body, login: .user.login} | @json"
+        out = run(["api", "--paginate", f"repos/{repo}/issues/{number}/comments", "--jq", jq])
         return [json.loads(line) for line in (out or "").splitlines() if line.strip()]
 
     return get
