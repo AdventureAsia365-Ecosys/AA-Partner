@@ -44,6 +44,12 @@ export function resetKey(detail: unknown): MessageKey {
 /** A refusal about the passwords themselves: the two fields are cleared so the person types a new one. */
 const ABOUT_PASSWORD = new Set<MessageKey>(["join.firstPassword.mismatch", "join.firstPassword.short", "password.common", "password.rejected"]);
 
+/** After an answer to "Reset password": the two password fields are cleared on success and after a refusal about the
+ *  password itself; a wrong or expired code keeps them, so only the code is typed again. */
+function clearsPasswords(refused: MessageKey | null): boolean {
+  return refused === null || ABOUT_PASSWORD.has(refused);
+}
+
 /** A check made before anything is sent (the server checks again). */
 export function resetProblem(password: string, repeat: string, minLength: number): MessageKey | null {
   if (password !== repeat) return "join.firstPassword.mismatch";
@@ -105,7 +111,7 @@ export function PasswordResetForm({ lang, minLength, signInHref }: { lang: Lang;
     setInfo(null);
     const refused = await post("/auth/forgot/confirm", { email, code, password, repeat });
     setBusy(false);
-    if (!refused || ABOUT_PASSWORD.has(refused)) {
+    if (clearsPasswords(refused)) {
       setPassword("");
       setRepeat("");
     }
@@ -125,52 +131,85 @@ export function PasswordResetForm({ lang, minLength, signInHref }: { lang: Lang;
     setInfo(null);
   }
 
-  const noteLine = note ? (
+  const noteLine = <Note lang={lang} note={note} minLength={minLength} />;
+  if (stage === "done") return <DoneStage lang={lang} signInHref={signInHref} />;
+  if (stage === "email") {
+    return <EmailStage lang={lang} email={email} setEmail={setEmail} busy={busy} onSend={() => void sendCode(false)} note={noteLine} />;
+  }
+  return (
+    <CodeStage
+      lang={lang}
+      minLength={minLength}
+      email={email}
+      fields={{ code, password, repeat }}
+      setters={{ code: setCode, password: setPassword, repeat: setRepeat }}
+      busy={busy}
+      info={info}
+      note={noteLine}
+      onConfirm={confirm}
+      onResend={() => void sendCode(true)}
+      onOtherAddress={otherAddress}
+    />
+  );
+}
+
+/** The refusal line under a stage's button (nothing when there is none). */
+function Note({ lang, note, minLength }: { lang: Lang; note: MessageKey | null; minLength: number }) {
+  if (!note) return null;
+  return (
     <p role="alert" style={{ margin: 0, fontSize: TYPE.small, color: K.danger }} data-testid="reset-note">
       {fmt(t(lang, note), { n: minLength })}
     </p>
-  ) : null;
+  );
+}
 
-  if (stage === "done") {
-    return (
-      <div style={{ display: "grid", gap: space(3), width: "100%" }} data-testid="reset-done">
-        <p style={{ margin: 0, fontSize: TYPE.small, color: K.ink }}>{t(lang, "reset.done")}</p>
-        <div>
-          <a href={signInHref} data-testid="reset-sign-in" style={{ fontSize: TYPE.small, fontWeight: 600, color: K.accentDeep }}>
-            {t(lang, "reset.signIn")}
-          </a>
-        </div>
-      </div>
-    );
-  }
-
-  if (stage === "email") {
-    return (
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void sendCode(false);
-        }}
-        style={{ display: "grid", gap: space(3), width: "100%" }}
-        data-testid="reset-email-form"
-      >
-        <p style={{ margin: 0, fontSize: TYPE.small, color: K.muted }}>{t(lang, "reset.intro")}</p>
-        <Field label={t(lang, "reset.email")} required>
-          <Input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} data-testid="reset-email" />
-        </Field>
-        <div>
-          <Button type="submit" variant="primary" disabled={busy || !email.trim()} aria-busy={busy} testId="reset-send">
-            {t(lang, busy ? "reset.sending" : "reset.send")}
-          </Button>
-        </div>
-        {noteLine}
-      </form>
-    );
-  }
-
-  const filled = code.trim() !== "" && password !== "" && repeat !== "";
+/** Stage 1: the address and "Send code". */
+function EmailStage({ lang, email, setEmail, busy, onSend, note }: {
+  lang: Lang; email: string; setEmail: (v: string) => void; busy: boolean; onSend: () => void; note: React.ReactNode;
+}) {
   return (
-    <form onSubmit={confirm} style={{ display: "grid", gap: space(3), width: "100%" }} data-testid="reset-code-form">
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSend();
+      }}
+      style={{ display: "grid", gap: space(3), width: "100%" }}
+      data-testid="reset-email-form"
+    >
+      <p style={{ margin: 0, fontSize: TYPE.small, color: K.muted }}>{t(lang, "reset.intro")}</p>
+      <Field label={t(lang, "reset.email")} required>
+        <Input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} data-testid="reset-email" />
+      </Field>
+      <div>
+        <Button type="submit" variant="primary" disabled={busy || !email.trim()} aria-busy={busy} testId="reset-send">
+          {t(lang, busy ? "reset.sending" : "reset.send")}
+        </Button>
+      </div>
+      {note}
+    </form>
+  );
+}
+
+type CodeFields = { code: string; password: string; repeat: string };
+
+/** Stage 2: the code, the new password twice with the meter, "Reset password", "Send a new code", another address. */
+function CodeStage(props: {
+  lang: Lang;
+  minLength: number;
+  email: string;
+  fields: CodeFields;
+  setters: Record<keyof CodeFields, (v: string) => void>;
+  busy: boolean;
+  info: MessageKey | null;
+  note: React.ReactNode;
+  onConfirm: (e: React.FormEvent) => void;
+  onResend: () => void;
+  onOtherAddress: () => void;
+}) {
+  const { lang, minLength, email, fields, setters, busy, info } = props;
+  const filled = fields.code.trim() !== "" && fields.password !== "" && fields.repeat !== "";
+  return (
+    <form onSubmit={props.onConfirm} style={{ display: "grid", gap: space(3), width: "100%" }} data-testid="reset-code-form">
       <p style={{ margin: 0, fontSize: TYPE.small, color: K.ink }} data-testid="reset-sent">
         {fmt(t(lang, "reset.sent"), { email })}
       </p>
@@ -181,35 +220,43 @@ export function PasswordResetForm({ lang, minLength, signInHref }: { lang: Lang;
       ) : null}
       <p style={{ margin: 0, fontSize: TYPE.caption, color: K.muted }}>{t(lang, "reset.notReceived")}</p>
       <Field label={t(lang, "reset.code")} required>
-        <Input
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-          data-testid="reset-code"
-        />
+        <Input inputMode="numeric" autoComplete="one-time-code" value={fields.code} onChange={(e) => setters.code(e.target.value)} data-testid="reset-code" />
       </Field>
       <Field label={t(lang, "reset.new")} required hint={fmt(t(lang, "password.rules"), { n: minLength })}>
-        <Input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} data-testid="reset-new" />
+        <Input type="password" autoComplete="new-password" value={fields.password} onChange={(e) => setters.password(e.target.value)} data-testid="reset-new" />
       </Field>
-      <PasswordStrengthMeter lang={lang} password={password} minLength={minLength} />
+      <PasswordStrengthMeter lang={lang} password={fields.password} minLength={minLength} />
       <Field label={t(lang, "reset.repeat")} required>
-        <Input type="password" autoComplete="new-password" value={repeat} onChange={(e) => setRepeat(e.target.value)} data-testid="reset-repeat" />
+        <Input type="password" autoComplete="new-password" value={fields.repeat} onChange={(e) => setters.repeat(e.target.value)} data-testid="reset-repeat" />
       </Field>
       <div>
         <Button type="submit" variant="primary" disabled={busy || !filled} aria-busy={busy} testId="reset-save">
           {t(lang, busy ? "reset.saving" : "reset.save")}
         </Button>
       </div>
-      {noteLine}
+      {props.note}
       <div style={{ display: "flex", flexWrap: "wrap", gap: space(4) }}>
-        <LinkButton type="button" onClick={() => void sendCode(true)} disabled={busy} testId="reset-resend">
+        <LinkButton type="button" onClick={props.onResend} disabled={busy} testId="reset-resend">
           {t(lang, "reset.resend")}
         </LinkButton>
-        <LinkButton type="button" tone="muted" onClick={otherAddress} disabled={busy} testId="reset-other-address">
+        <LinkButton type="button" tone="muted" onClick={props.onOtherAddress} disabled={busy} testId="reset-other-address">
           {t(lang, "reset.otherAddress")}
         </LinkButton>
       </div>
     </form>
+  );
+}
+
+/** Stage 3: the password was reset; "Sign in". */
+function DoneStage({ lang, signInHref }: { lang: Lang; signInHref: string }) {
+  return (
+    <div style={{ display: "grid", gap: space(3), width: "100%" }} data-testid="reset-done">
+      <p style={{ margin: 0, fontSize: TYPE.small, color: K.ink }}>{t(lang, "reset.done")}</p>
+      <div>
+        <a href={signInHref} data-testid="reset-sign-in" style={{ fontSize: TYPE.small, fontWeight: 600, color: K.accentDeep }}>
+          {t(lang, "reset.signIn")}
+        </a>
+      </div>
+    </div>
   );
 }

@@ -83,21 +83,33 @@ export interface ConfirmBody {
   repeat: string;
 }
 
+/** The four strings of step 2's body, untouched, or null (missing, not a string, or longer than Cognito accepts). */
+function confirmFields(body: unknown): ConfirmBody | null {
+  const b = body as Partial<Record<keyof ConfirmBody, unknown>> | null;
+  const fields = [b?.email, b?.code, b?.password, b?.repeat];
+  if (!fields.every((f): f is string => typeof f === "string")) return null;
+  const [email, code, password, repeat] = fields;
+  const tooLong = password.length > MAX_PASSWORD || repeat.length > MAX_PASSWORD || code.length > 32;
+  return !password || tooLong ? null : { email, code, password, repeat };
+}
+
+/** The new password's refusal (two different fields, too short, on the common list), or null. */
+function passwordRefusal(password: string, repeat: string): Refused | null {
+  if (password !== repeat) return { ok: false, status: 400, detail: "password_mismatch" };
+  if (password.length < POOL_MIN_LENGTH) return { ok: false, status: 422, detail: "password_short" };
+  return isCommonPassword(password) ? { ok: false, status: 422, detail: "password_common" } : null;
+}
+
 /** Step 2's body, or a refusal decided without any call, in the order the person fixes them. Passwords are never
  *  trimmed (V6.2.8); spaces inside a pasted code are dropped. */
 export function parseConfirm(body: unknown): ConfirmBody | Refused {
-  const b = body as { email?: unknown; code?: unknown; password?: unknown; repeat?: unknown } | null;
-  if (!b || typeof b.email !== "string" || typeof b.code !== "string") return INVALID;
-  if (typeof b.password !== "string" || typeof b.repeat !== "string") return INVALID;
-  if (!b.password || b.password.length > MAX_PASSWORD || b.repeat.length > MAX_PASSWORD || b.code.length > 32) return INVALID;
-  const email = normaliseEmail(b.email);
+  const fields = confirmFields(body);
+  if (!fields) return INVALID;
+  const email = normaliseEmail(fields.email);
   if (!email) return EMAIL_INVALID;
-  const code = b.code.replace(/\s+/g, "");
+  const code = fields.code.replace(/\s+/g, "");
   if (!CODE.test(code)) return CODE_WRONG;
-  if (b.password !== b.repeat) return { ok: false, status: 400, detail: "password_mismatch" };
-  if (b.password.length < POOL_MIN_LENGTH) return { ok: false, status: 422, detail: "password_short" };
-  if (isCommonPassword(b.password)) return { ok: false, status: 422, detail: "password_common" };
-  return { email, code, password: b.password, repeat: b.repeat };
+  return passwordRefusal(fields.password, fields.repeat) ?? { ...fields, email, code };
 }
 
 /** The CRM API's answer for this step: may it run? 429 = try later; anything else (an outage) = unavailable. */

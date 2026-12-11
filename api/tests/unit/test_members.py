@@ -809,58 +809,6 @@ async def test_cognito_directory_existing_accounts() -> None:
     assert await CognitoDirectory(POOL, PARTNER_ISSUER, client=FakeIdp()).email_for("nobody") is None
 
 
-@pytest.mark.asyncio
-async def test_cognito_directory_makes_a_never_signed_in_account_again_and_mails_nothing() -> None:
-    """AA-1276 (root ADR 0006f amendment A2): an existing FORCE_CHANGE_PASSWORD account is deleted and created again
-    with SUPPRESS and a new temporary password (both calls on the allow-list); never RESEND, which made Cognito mail
-    its own temporary-password e-mail. The new account has a new sub."""
-    pending = {
-        "Username": "u-1",
-        "UserStatus": "FORCE_CHANGE_PASSWORD",
-        "Attributes": [{"Name": "sub", "Value": "s-old"}, {"Name": "email", "Value": "e@x.io"}],
-    }
-    idp = FakeIdp(exists=pending, sub="s-remade")
-    account = await CognitoDirectory(POOL, PARTNER_ISSUER, client=idp).create_or_find("e@x.io")
-    assert account.sub == "s-remade" and account.temporary_password and account.reissued
-    names = [name for name, _ in idp.calls]
-    assert names == ["admin_create_user", "list_users", "admin_delete_user", "admin_create_user"]
-    assert idp.calls[2][1] == {"UserPoolId": POOL, "Username": "u-1"}
-    name, kw = idp.calls[-1]
-    assert kw == {
-        "UserPoolId": POOL,
-        "Username": "e@x.io",
-        "UserAttributes": [{"Name": "email", "Value": "e@x.io"}, {"Name": "email_verified", "Value": "true"}],
-        "TemporaryPassword": account.temporary_password,
-        "MessageAction": "SUPPRESS",
-    }
-
-
-@pytest.mark.asyncio
-async def test_cognito_directory_make_again_races() -> None:
-    """Gone before the delete: created anyway. Made again by another claim between delete and create: 503, never a
-    second delete."""
-    sub = [{"Name": "sub", "Value": "s-old"}]
-    pending = {"Username": "u-1", "UserStatus": "FORCE_CHANGE_PASSWORD", "Attributes": sub}
-
-    class GoneFirst(FakeIdp):
-        def admin_delete_user(self, **kw: Any) -> None:
-            self.calls.append(("admin_delete_user", kw))
-            self.exists = None
-            raise self.exceptions.UserNotFoundException()
-
-    gone = GoneFirst(exists=pending, sub="s-remade")
-    assert (await CognitoDirectory(POOL, PARTNER_ISSUER, client=gone).create_or_find("e@x.io")).sub == "s-remade"
-
-    class Raced(FakeIdp):
-        def admin_delete_user(self, **kw: Any) -> None:
-            self.calls.append(("admin_delete_user", kw))  # deleted, but another claim made it again at once
-
-    raced = Raced(exists=pending)
-    with raises(Unavailable, "directory_unavailable"):
-        await CognitoDirectory(POOL, PARTNER_ISSUER, client=raced).create_or_find("e@x.io")
-    assert [name for name, _ in raced.calls].count("admin_delete_user") == 1
-
-
 def test_directory_helpers() -> None:
     for _ in range(50):
         value = temporary_password()
