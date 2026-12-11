@@ -13,9 +13,6 @@
 /.gitleaks.toml                               @pqnghiep1354
 /.gitleaksignore                              @pqnghiep1354
 
-# E2E / Visual quarantine (AA-1273): a new entry here silences a red test until its expiry date
-/e2e/quarantine.json                          @pqnghiep1354
-
 # Database migrations (copied to the infra repo and applied by its DB Migrate workflow) and the base table template
 /api/migrations/                              @pqnghiep1354
 /api/db/                                      @pqnghiep1354
