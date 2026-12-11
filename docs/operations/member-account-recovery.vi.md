@@ -31,6 +31,7 @@ nằm ở ADR gốc 0006b sửa đổi A2 và ADR 0006f; ghi chú triển khai �
 | Mất điện thoại có ứng dụng xác thực | Nhờ chủ đại lý đặt lại (Cài đặt > Nhóm > **Đặt lại ứng dụng xác thực**). Nếu bạn là chủ đại lý duy nhất, hoặc đại lý đã xoá bạn khỏi nhóm, hãy nhờ bộ phận hỗ trợ của Adventure Asia. Mọi phiên AA Partner của bạn kết thúc ngay: mỗi trình duyệt bạn đang đăng nhập sẽ hiện trang đăng nhập ở thao tác tiếp theo. Hãy đăng nhập bằng mật khẩu của mình (địa chỉ e-mail đã được điền sẵn) và cài ứng dụng mới từ mã QR. Mật khẩu không đổi. |
 | Bạn được mời lại sau khi đã rời một đại lý, hoặc bạn đang làm cho một đại lý khác trên AA Partner | Tài khoản của bạn vẫn còn: trang lời mời không hiện mật khẩu dùng một lần. Hãy đăng nhập bằng mật khẩu và ứng dụng xác thực của bạn; dùng liên kết quên mật khẩu hoặc nhờ đặt lại ứng dụng xác thực khi cần. |
 | Trang lời mời báo lời mời đã được mở trước đó | Nếu bạn đã tự đặt mật khẩu, hãy đăng nhập bằng mật khẩu đó. Nếu bạn chưa từng thấy hoặc chưa dùng mật khẩu dùng một lần, hãy nhờ chủ đại lý gửi lời mời mới: lời mời mới hiện một mật khẩu dùng một lần mới. |
+| Trang lời mời báo lượt đăng nhập một lần đã hết hạn khi bạn chọn mật khẩu | Lượt đăng nhập một lần của lời mời chỉ có hiệu lực một ngày. Nếu bạn đã chọn mật khẩu (ví dụ ở một thẻ khác), hãy chọn **Tiếp tục đăng nhập** và dùng mật khẩu đó. Nếu chưa, hãy nhờ chủ đại lý gửi lời mời mới. |
 
 Mã gửi qua e-mail không bao giờ thay cho ứng dụng xác thực: đặt lại mật khẩu vẫn cần ứng dụng ở lần đăng nhập sau, và
 mất ứng dụng thì cần chủ đại lý hoặc bộ phận hỗ trợ AA.

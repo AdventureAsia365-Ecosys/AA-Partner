@@ -19,6 +19,12 @@
 //      whether the account finished its first sign-in; both pages word the case that is true (new account, existing
 //      account, opened before and set up, opened before and never set up) and link to Forgot your password
 //      (/auth/sign-in?forgot=1).
+//   AA-1276 (root ADR 0006f amendment A1; WEB_FIRST_PASSWORD_CHECK, lib/config.ts): for a new account the page no longer
+//      shows the one-time password: it asks "Choose your password" (twice); POST /join/password refuses a common one
+//      before Cognito is called, then saves it with the sealed one-time password (lib/firstPassword.ts) and reseals the
+//      claim answer WITHOUT the one-time password and marked "password set" (`f`), so the page offers "Continue to
+//      sign in" (app/join/sign-in/route.ts: managed login with the address prefilled, `login_hint`), where the person
+//      types the password they chose and sets up the authenticator app. With the setting off: the flow below, as before.
 //   3. "Continue to sign in" -> managed login (temporary password -> own password -> authenticator app; the partner
 //      pool requires MFA) -> back to /join/accept (session required), whose form POSTs /join/confirm: the API's
 //      POST /crm/v1/invitations/accept with the session's token and the sealed invitation token. The membership binds
@@ -47,6 +53,8 @@ export interface ClaimResult {
   agency?: string | null;
   role?: string | null;
   account?: ClaimAccount | null;
+  /** AA-1276: the person chose their first password on the join page (the one-time password is gone). */
+  passwordSet?: boolean;
 }
 
 const ROLES = ["owner", "agent", "assistant"] as const;
@@ -105,13 +113,22 @@ type SealedClaim = {
   g?: string | null;
   r?: string | null;
   a?: ClaimAccount | null;
+  /** AA-1276: the first password was chosen on the join page (then `p` is null). */
+  f?: boolean;
 };
 
 /** The cookie that keeps a claim answer: "created" / "existing" in the claim cookie, "already_claimed" in the notice
  * cookie (purpose "invite-notice"), so an "already_claimed" answer can never overwrite a one-time password. */
 export function claimCookie(cfg: WebConfig, claim: ClaimResult, token: string, now: number = nowSeconds()): CookieSpec {
   const notice = claim.state === "already_claimed";
-  const value = seal(cfg.sessionSecret, notice ? "invite-notice" : "invite-claim", {
+  const value = seal(cfg.sessionSecret, notice ? "invite-notice" : "invite-claim", sealedClaim(claim, token, notice, now));
+  const names = inviteCookieNames(cfg);
+  return cookie(cfg, notice ? names.notice : names.claim, value, CLAIM_TTL_S);
+}
+
+/** What the cookie seals: a notice never holds a password (nor, AA-1276, the "password set" mark). */
+function sealedClaim(claim: ClaimResult, token: string, notice: boolean, now: number): SealedClaim {
+  const sealed: SealedClaim = {
     s: claim.state,
     e: claim.email,
     p: notice ? null : claim.temporaryPassword,
@@ -120,9 +137,24 @@ export function claimCookie(cfg: WebConfig, claim: ClaimResult, token: string, n
     g: claim.agency ?? null,
     r: claim.role ?? null,
     a: notice ? (claim.account ?? null) : null,
-  } satisfies SealedClaim);
-  const names = inviteCookieNames(cfg);
-  return cookie(cfg, notice ? names.notice : names.claim, value, CLAIM_TTL_S);
+  };
+  if (!notice && claim.passwordSet === true) sealed.f = true;
+  return sealed;
+}
+
+/** The answer a sealed value holds (its purpose decides whether it may carry a password or the "password set" mark). */
+function claimFromSealed(v: SealedClaim, purpose: "invite-claim" | "invite-notice"): ClaimResult {
+  const claim = purpose === "invite-claim";
+  return {
+    state: v.s,
+    email: v.e,
+    temporaryPassword: claim && typeof v.p === "string" ? v.p : null,
+    agency: agencyName(v.g),
+    role: invitedRole(v.r),
+    account: claimAccount(v.a),
+    // AA-1276: only when set, so an answer without it reads exactly as before.
+    ...(claim && v.f === true ? { passwordSet: true } : {}),
+  };
 }
 
 function openSealed(cfg: WebConfig, purpose: "invite-claim" | "invite-notice", sealed: string | undefined, token: string | null, now: number): ClaimResult | null {
@@ -131,14 +163,7 @@ function openSealed(cfg: WebConfig, purpose: "invite-claim" | "invite-notice", s
   if (!v || typeof v.e !== "string" || v.t !== tokenFingerprint(token)) return null;
   const states: ClaimState[] = purpose === "invite-notice" ? ["already_claimed"] : ["created", "existing"];
   if (!states.includes(v.s)) return null;
-  return {
-    state: v.s,
-    email: v.e,
-    temporaryPassword: purpose === "invite-claim" && typeof v.p === "string" ? v.p : null,
-    agency: agencyName(v.g),
-    role: invitedRole(v.r),
-    account: claimAccount(v.a),
-  };
+  return claimFromSealed(v, purpose);
 }
 
 /** The claim answer ("created" / "existing") of the invitation `token`; null when absent, expired, tampered with or of
@@ -165,7 +190,14 @@ export function shownAnswer(cfg: WebConfig, jar: { get(name: string): { value: s
  * - "ask": anything else (no answer yet, or one without a password).
  */
 export function claimStep(prior: ClaimResult | null): "keep" | "ask" {
-  return prior?.temporaryPassword ? "keep" : "ask";
+  // AA-1276: also once the first password was chosen here (asking again could only answer "already_claimed").
+  return prior?.temporaryPassword || prior?.passwordSet ? "keep" : "ask";
+}
+
+/** AA-1276: the claim cookie once the first password is saved: the same answer without the one-time password, marked
+ *  "password set" (POST /join/password). */
+export function passwordSetCookie(cfg: WebConfig, claim: ClaimResult, token: string, now: number = nowSeconds()): CookieSpec {
+  return claimCookie(cfg, { ...claim, temporaryPassword: null, passwordSet: true }, token, now);
 }
 
 /** GET /join with a link: drop the answer cookies that belong to another invitation (or to none), so a stale answer
@@ -269,10 +301,11 @@ function previewAnswer(ok: boolean, json: Record<string, unknown> | null): Invit
 export const FORGOT_PASSWORD_HREF = `/auth/sign-in?forgot=1&next=${encodeURIComponent("/join/accept")}`;
 
 /** Which help text the invitation page shows under the address (AA-1397: the one that is true for this claim). */
-export type ClaimHelp = "temporary" | "existing" | "claimedSetUp" | "claimedNotSetUp" | "claimedUnknown";
+export type ClaimHelp = "temporary" | "passwordSet" | "existing" | "claimedSetUp" | "claimedNotSetUp" | "claimedUnknown";
 
 export function claimHelp(claim: ClaimResult): ClaimHelp {
   if (claim.temporaryPassword) return "temporary";
+  if (claim.passwordSet) return "passwordSet";
   if (claim.state === "existing") return "existing";
   if (claim.account === "set_up") return "claimedSetUp";
   if (claim.account === "not_set_up") return "claimedNotSetUp";

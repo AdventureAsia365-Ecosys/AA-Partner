@@ -1,7 +1,8 @@
 // web/lib/i18nPassword.ts
 // AA-1276 — the EN / VI strings of Settings > Your password (a member changes their own password after confirming
 // it's them with a fresh sign-in, root ADR 0006f). Spread into lib/i18n.ts (every key exists in both languages:
-// tests/i18n.test.ts).
+// tests/i18n.test.ts). S311 (root ADR 0006f amendment A1): also the join page's "Choose your password" (an invited
+// member's first password, lib/firstPassword.ts).
 
 export const passwordEn = {
   "password.title": "Your password",
@@ -27,6 +28,18 @@ export const passwordEn = {
   "password.tryLater": "Too many attempts. Try again in a few minutes.",
   "password.confirmAgain": "Your confirmation ended. Confirm it's you again, then change your password.",
   "password.unavailable": "The sign-in service did not answer. Try again in a minute.",
+  "join.firstPassword.title": "Choose your password",
+  "join.firstPassword.help": "You sign in with this e-mail address and the password you choose here. Then you set up an authenticator app.",
+  "join.firstPassword.new": "Your password",
+  "join.firstPassword.repeat": "Your password again",
+  "join.firstPassword.save": "Save password",
+  "join.firstPassword.saving": "Saving…",
+  "join.firstPassword.mismatch": "The two passwords are not the same.",
+  "join.firstPassword.short": "The password is too short: use at least {n} characters.",
+  "join.firstPassword.expired":
+    "The one-time sign-in of this invitation no longer works (it lasts one day). If you already chose your password, continue to sign in with it; otherwise ask the agency owner or Adventure Asia for a new invitation.",
+  "join.firstPassword.unavailable": "Your password could not be saved just now. Try again in a minute.",
+  "join.firstPassword.set": "Your password is saved. Continue to sign in with it; then you set up your authenticator app.",
 };
 
 export const passwordVi: Record<keyof typeof passwordEn, string> = {
@@ -53,4 +66,16 @@ export const passwordVi: Record<keyof typeof passwordEn, string> = {
   "password.tryLater": "Bạn đã thử quá nhiều lần. Hãy thử lại sau vài phút.",
   "password.confirmAgain": "Phiên xác nhận đã hết. Hãy xác nhận lại đó là bạn rồi đổi mật khẩu.",
   "password.unavailable": "Dịch vụ đăng nhập không phản hồi. Hãy thử lại sau một phút.",
+  "join.firstPassword.title": "Chọn mật khẩu của bạn",
+  "join.firstPassword.help": "Bạn đăng nhập bằng địa chỉ e-mail này và mật khẩu bạn chọn ở đây. Sau đó bạn cài ứng dụng xác thực.",
+  "join.firstPassword.new": "Mật khẩu của bạn",
+  "join.firstPassword.repeat": "Nhập lại mật khẩu",
+  "join.firstPassword.save": "Lưu mật khẩu",
+  "join.firstPassword.saving": "Đang lưu…",
+  "join.firstPassword.mismatch": "Hai mật khẩu không giống nhau.",
+  "join.firstPassword.short": "Mật khẩu quá ngắn: hãy dùng ít nhất {n} ký tự.",
+  "join.firstPassword.expired":
+    "Lần đăng nhập một lần của lời mời này không còn dùng được (chỉ có hiệu lực một ngày). Nếu bạn đã chọn mật khẩu, hãy tiếp tục đăng nhập bằng mật khẩu đó; nếu chưa, hãy nhờ chủ đại lý hoặc Adventure Asia gửi lời mời mới.",
+  "join.firstPassword.unavailable": "Chưa lưu được mật khẩu của bạn. Hãy thử lại sau một phút.",
+  "join.firstPassword.set": "Đã lưu mật khẩu của bạn. Hãy tiếp tục đăng nhập bằng mật khẩu đó; sau đó bạn cài ứng dụng xác thực.",
 };

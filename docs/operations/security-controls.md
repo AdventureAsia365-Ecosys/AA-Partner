@@ -48,7 +48,7 @@ This section is the written statement of the controls against credential stuffin
 | Control | What it does | Configured in |
 |---|---|---|
 | Second factor required | password, then an authenticator app code, for every member (pool MFA `ON`, TOTP, no SMS). A guessed or stuffed password alone never signs in. | AA-CIS-Infra `accounts/aa365/identity_partner.tf` (`mfa_configuration`) |
-| Password rules | at least 14 characters, any characters (no composition rules); temporary passwords from an invitation live one day and must be replaced at the first sign-in | same file, `password_policy` |
+| Password rules | at least 14 characters, any characters (no composition rules); temporary passwords from an invitation live one day and are replaced by the member's own on the invitation page (at the first sign-in when `WEB_FIRST_PASSWORD_CHECK` is off) | same file, `password_policy` |
 | Lockout on repeated failures | Cognito counts failed sign-ins per user: after 5 failures each further failure locks the user out for 2^(n−5) seconds, capped at about 15 minutes; attempts during a lockout are refused and do not lengthen it; the count resets after a successful sign-in or 15 minutes without attempts. Built into every Cognito user pool whatever its tier, with no setting to change it; AWS notes the behaviour "is subject to change". | AWS (inherited); AWS Cognito developer guide, "Authentication flow things to know" |
 | No permanent lockout | the lockout is temporary and capped, so a third party who knows an e-mail address can delay that member's sign-in by at most about 15 minutes at a time, never disable the account. The second factor means the attacker gains nothing by trying. | AWS (inherited) |
 | No account discovery | the app client answers the same way for an unknown user and a wrong password | `prevent_user_existence_errors` on the `partner-web` client |
@@ -76,9 +76,20 @@ Every member can change their own password on Settings > Your password (ASVS V6.
    (`password_change`, with the outcome only), also on a lapsed plan; a session with no agency picked yet cannot
    change the password. No password is stored or logged by the CRM.
 
-The first password a new member chooses is set on the managed login page after the invitation, where the CRM cannot
-check it against the common-password list; that check needs Cognito's paid threat protection (compromised
-credentials) and is an open follow-up.
+## The first password of an invited member
+
+AA-1276, root ADR 0006f amendment A1 (S311): the invitation page asks the new member to choose their first password
+(twice) instead of showing the one-time password. The web refuses a password under 14 characters and one of the same
+3,000 most common passwords before Cognito sees it (ASVS V6.2.4 for invitations), then sets it through the public
+Cognito sign-in API with the one-time password (no `Admin*` call). Cognito then asks for the authenticator app; the
+web drops that half-finished sign-in and holds no token. "Continue to sign in" opens managed login with the address
+filled in, where the member types the chosen password and sets up the authenticator app. Passwords are never stored or
+logged; one log line `crm_web_first_password` carries the outcome code only. The switch is the web setting
+`WEB_FIRST_PASSWORD_CHECK` (on unless `false`; off = the page shows the one-time password, as before).
+
+Not covered by the list, accepted in the ADR: a resent invitation of an account that never finished its first
+sign-in (Cognito e-mails a new one-time password and managed login asks for the first password) and managed login's
+**Forgot your password?**.
 
 ## Tokens in URLs
 

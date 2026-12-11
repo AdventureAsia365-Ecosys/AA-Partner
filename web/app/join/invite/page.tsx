@@ -7,8 +7,13 @@
 // login's reset page) and what to do about a lost authenticator app wherever the person signs in with their own password.
 // AA-1399: before the claim the page already names the agency and the role (the API's read-only preview: nothing is
 // claimed by looking), and a used or expired invitation says so before "Open invitation".
+// AA-1276 (root ADR 0006f amendment A1, WEB_FIRST_PASSWORD_CHECK): for a new account the page asks "Choose your
+// password" (components/FirstPasswordForm.tsx -> POST /join/password, common passwords refused) instead of showing the
+// one-time password; once saved, "Continue to sign in" (GET /join/sign-in: managed login with the address prefilled).
+// With the setting off the one-time password is shown, as before.
 import { cookies, headers } from "next/headers";
 import { CenteredCard, linkButton } from "@/components/CenteredCard";
+import { FirstPasswordForm, JOIN_SIGN_IN_PATH } from "@/components/FirstPasswordForm";
 import { LocaleSwitch } from "@/components/LocaleSwitch";
 import { SubmitOnceForm } from "@/components/SubmitOnceForm";
 import { K, mono, SPACE, TEXT } from "@/app/_kit";
@@ -17,7 +22,8 @@ import {
   claimHelp, FORGOT_PASSWORD_HREF, invitedLine, inviteCookieNames, joinError, openInvite, previewInvitation, shownAnswer,
   type ClaimHelp, type ClaimResult,
 } from "@/lib/invite";
-import type { WebConfig } from "@/lib/config";
+import { firstPasswordEnabled, type WebConfig } from "@/lib/config";
+import { POOL_MIN_LENGTH } from "@/lib/passwordChange";
 import { serverContext } from "@/lib/serverContext";
 
 export const dynamic = "force-dynamic";
@@ -39,6 +45,7 @@ const HELP_KEY: Record<Exclude<ClaimHelp, "temporary">, MessageKey> = {
   claimedSetUp: "join.alreadyClaimedSetUp",
   claimedNotSetUp: "join.alreadyClaimedNotSetUp",
   claimedUnknown: "join.alreadyClaimedHelp",
+  passwordSet: "join.firstPassword.set",
 };
 
 export default async function JoinInvitePage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
@@ -54,7 +61,7 @@ export default async function JoinInvitePage({ searchParams }: { searchParams: P
             {t(lang, `join.error.${problem}` as MessageKey)}
           </p>
         ) : claim ? (
-          <ClaimedPanel lang={lang} claim={claim} />
+          <ClaimedPanel lang={lang} claim={claim} choose={firstPasswordEnabled(cfg)} />
         ) : (
           <OpenPanel lang={lang} invited={invited} />
         )}
@@ -99,9 +106,12 @@ function OpenPanel({ lang, invited }: { lang: Lang; invited: string | null }) {
   );
 }
 
-/** After the claim: who invites the person, the address, then the one-time password or the case that is true. */
-function ClaimedPanel({ lang, claim }: { lang: Lang; claim: ClaimResult }) {
+/** After the claim: who invites the person, the address, then the one-time password or the case that is true.
+ *  AA-1276 `choose`: a new account chooses its first password here instead of seeing the one-time password; the sign-in
+ *  link appears once it is saved. */
+function ClaimedPanel({ lang, claim, choose }: { lang: Lang; claim: ClaimResult; choose: boolean }) {
   const help = claimHelp(claim);
+  const choosing = choose && help === "temporary";
   // The person signs in with their own password: offer the reset and say what to do about a lost authenticator.
   const ownPassword = help === "existing" || help === "claimedSetUp" || help === "claimedUnknown";
   const invited = invitedLine(lang, claim);
@@ -116,7 +126,9 @@ function ClaimedPanel({ lang, claim }: { lang: Lang; claim: ClaimResult }) {
       <div style={code} data-testid="join-email">
         {claim.email}
       </div>
-      {claim.temporaryPassword ? (
+      {choosing ? (
+        <FirstPasswordForm lang={lang} minLength={POOL_MIN_LENGTH} />
+      ) : claim.temporaryPassword ? (
         <>
           <p style={{ margin: 0, fontSize: 13.5, color: K.ink }}>{t(lang, "join.temporaryPassword")}</p>
           <div style={code} data-testid="join-temporary-password">
@@ -131,11 +143,18 @@ function ClaimedPanel({ lang, claim }: { lang: Lang; claim: ClaimResult }) {
       )}
       {ownPassword ? <RecoveryLinks lang={lang} /> : null}
       <p style={{ margin: 0, fontSize: 12.5, color: K.muted }}>{t(lang, "join.mfaHelp")}</p>
-      <a href={`/auth/sign-in?next=${encodeURIComponent("/join/accept")}`} style={linkButton} data-testid="join-sign-in">
-        {t(lang, "join.continue")}
-      </a>
+      {choosing ? null : (
+        <a href={signInHref(help)} style={linkButton} data-testid="join-sign-in">
+          {t(lang, "join.continue")}
+        </a>
+      )}
     </div>
   );
+}
+
+/** AA-1276: after the first password was chosen here, the join sign-in (address prefilled); else the plain sign-in. */
+function signInHref(help: ClaimHelp): string {
+  return help === "passwordSet" ? JOIN_SIGN_IN_PATH : `/auth/sign-in?next=${encodeURIComponent("/join/accept")}`;
 }
 
 /** "Forgot your password?" (managed login's reset page) and what to do about a lost authenticator app. */

@@ -747,6 +747,18 @@ registry the CIS alerts catalogue reads: every check with its setting keys and v
   password. The pool requires MFA, so a step-up token can never leave a password-only sign-in. Sign-out also expires the
   step-up cookie but cannot revoke its refresh token (the cookie is sent only to `/auth/password`): it stays valid in
   Cognito until its own expiry, unusable without the server's sealing key.
+- **First password on the join page** (AA-1276 S311, root ADR 0006f amendment A1; setting `WEB_FIRST_PASSWORD_CHECK`,
+  on unless `"false"`, plus the Region ECS sets in `AWS_REGION`): a new account's claim answer is not shown; the
+  invitation page asks "Choose your password" (twice). `POST /join/password` (public, same origin) refuses two
+  different fields, under 14 characters and a common password (422 `password_common`) without calling Cognito, then
+  calls the public Cognito API with the sealed one-time password (`InitiateAuth` `USER_AUTH` + `PASSWORD` +
+  `SECRET_HASH`, `RespondToAuthChallenge` `NEW_PASSWORD_REQUIRED`; Cognito answers `MFA_SETUP`, whose session is
+  dropped: no token, no `Admin*` call) and reseals the claim cookie without the one-time password, marked "password
+  set". "Continue to sign in" is `GET /join/sign-in` (managed login with `login_hint`, back to `/join/accept`), where
+  the person types the chosen password and sets up the authenticator. 410 `temporary_expired`, 422
+  `password_rejected`, 429 `try_later`, 502 `unavailable`; a second submit answers `already_set`. One log line
+  `crm_web_first_password` with the outcome only (`web/lib/firstPassword.ts`). Setting off = the one-time password
+  page, as before.
 - **Authenticator reset** (AA-1397, root ADR 0006b amendment A2; `docs/operations/member-account-recovery.md`):
   (a) Settings > Your password "Replace my authenticator app" (`POST /auth/password/authenticator`, same origin,
   agency picked, live step-up of the same person; `lib/authenticatorReset.ts`): `{action: "start"}` calls Cognito

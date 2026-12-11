@@ -67,6 +67,9 @@ export const PUBLIC_PARTNER_PATHS = [
   "/join",
   "/join/invite",
   "/join/claim",
+  // AA-1276: the first password chosen on the invitation page, and "Continue to sign in" after it.
+  "/join/password",
+  "/join/sign-in",
   // AA-1036 (R3 slice 1): the Content studio's public parts in the one agency app: its draft legal pages (outside the
   // gate, as in the studio app) and the brand logo they show (public/assets/).
   "/legal/partner-terms",

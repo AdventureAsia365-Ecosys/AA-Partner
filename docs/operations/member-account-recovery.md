@@ -29,6 +29,7 @@ is root ADR 0006b amendment A2 and ADR 0006f; the build notes are `docs/implemen
 | Lost the phone with the authenticator app | Ask your agency owner to reset it (Settings > Team > **Reset authenticator**). If you are the only owner, or the agency removed you, ask Adventure Asia support. Every AA Partner session of yours ends at once: each browser where you were signed in shows the sign-in page at its next step. Sign in with your own password (the e-mail address is filled in) and set up a new app from the QR code. Your password does not change. |
 | You were invited again after leaving an agency, or you already work for another agency on AA Partner | Your account still exists: the invitation page shows no one-time password. Sign in with your own password and authenticator app; use **Forgot your password?** or ask for an authenticator reset if needed. |
 | The invitation page says it was opened before | If you chose your own password, sign in with it. If you never saw or never used the one-time password, ask the agency owner for a new invitation: it shows a new one-time password. |
+| The invitation page says the one-time sign-in has expired when you choose your password | The invitation's one-time sign-in lasts one day. If you already chose your password (for example in another tab), choose **Continue to sign in** and use it. Otherwise ask the agency owner for a new invitation. |
 
 An e-mailed code never replaces the authenticator app: the password reset needs the app at the next sign-in, and a
 lost app needs the owner or AA support.
