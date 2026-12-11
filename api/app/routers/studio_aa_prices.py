@@ -88,7 +88,7 @@ async def _record(
     pool = await request_pool(request)
     async with studio_member_tx(pool, tenant_id, membership_id=member.membership_id) as ctx:
         by_switch = member.role not in aa_prices.STUDIO_READERS
-        switch_on = await aa_prices.switch(ctx.conn) if by_switch else True
+        switch_on = await aa_prices.switch(ctx) if by_switch else True
         allowed = aa_prices.studio_reads(member.role, switch_on)
         if allowed:
             reason = aa_prices.REASON_SWITCH if by_switch else "studio_view"

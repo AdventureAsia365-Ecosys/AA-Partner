@@ -58,7 +58,7 @@ async def get_aa_prices_setting(request: Request, caller: CallerDep, tenant_id: 
     """AA-1395: the owner's "AA prices for every member" switch."""
     pool = await request_pool(request)
     async with tenant_tx(pool, caller, tenant_id, action=Action.TEAM_MANAGE) as ctx:
-        return {"aa_prices_all_members": await aa_prices.switch(ctx.conn)}
+        return {"aa_prices_all_members": await aa_prices.switch(ctx)}
 
 
 @router.put("/settings/aa-prices")
@@ -68,6 +68,6 @@ async def put_aa_prices_setting(
     """AA-1395: turn AA prices for every member on or off (applies at the next price read of each member)."""
     pool = await request_pool(request)
     async with tenant_tx(pool, caller, tenant_id, action=Action.TEAM_MANAGE) as ctx:
-        await aa_prices.set_switch(ctx.conn, body.aa_prices_all_members)
+        await aa_prices.set_switch(ctx, body.aa_prices_all_members)
         ctx.audit("update", "allowed", "tenant_settings", None, fields=("aa_prices_all_members",))
         return {"aa_prices_all_members": body.aa_prices_all_members}

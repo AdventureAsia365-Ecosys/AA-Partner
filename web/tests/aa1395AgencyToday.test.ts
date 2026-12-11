@@ -223,7 +223,7 @@ describe("who reads AA prices on the web", () => {
   it("the AA prices page hides the CSV button by the download answer and maps the assistant's agency_* prices", () => {
     const page = read("app/(crm)/aa-tariff/page.tsx");
     expect(page).toContain("download={downloadsAaTariff(ctx.me)}");
-    expect(page).toContain("toTariffView(view.data)");
+    expect(page).toContain("toTariffView(read.data)");
   });
 
   it("the Today and switch reads are server-only; only the owner's save goes through /bff", () => {

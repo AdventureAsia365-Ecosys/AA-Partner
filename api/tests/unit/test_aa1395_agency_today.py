@@ -112,7 +112,7 @@ def test_studio_reads(role: str, switch_on: bool, reads: bool) -> None:
 @pytest.mark.parametrize(("stored", "expected"), [(None, True), (True, True), (False, False)])
 async def test_the_switch_defaults_to_on_without_a_settings_row(stored: bool | None, expected: bool) -> None:
     conn = ScriptedConn().on(SWITCH, stored)
-    assert await aa_prices.switch(conn) is expected
+    assert await aa_prices.switch(tenant_ctx(conn)) is expected
 
 
 # ── the tariff for the assistant ─────────────────────────────────────────────────────────────────────────────────
@@ -214,7 +214,7 @@ def test_me_says_who_sees_aa_prices_and_who_downloads_them(
         return False
 
     monkeypatch.setattr(agency_router.entitlements, "crm_entitled", _entitled)
-    monkeypatch.setattr(agency_router.ps, "tenant_get", _tenant_get)
+    monkeypatch.setattr(agency_router.release_preview.ps, "tenant_get", _tenant_get)
     client, headers, _, _ = _client(pools, monkeypatch, role, switch=switch, modules=(agency_router,))
     r = client.get("/crm/v1/me", headers=headers)
     assert r.status_code == 200, r.text

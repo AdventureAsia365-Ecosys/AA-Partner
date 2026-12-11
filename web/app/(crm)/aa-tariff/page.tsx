@@ -69,6 +69,14 @@ function TariffBody({ view, lang, locale }: { view: TariffView; lang: Lang; loca
   );
 }
 
+/** AA-1395: an assistant's answer carries the prices as agency_* (the owner's and agent's as b2b_*): one table shape;
+ *  a refusal, or a body of another shape, is the error to show. */
+function tariffShown(read: { ok: true; data: unknown } | { ok: false; detail: string }): { view: TariffView } | { detail: string } {
+  if (!read.ok) return { detail: read.detail };
+  const view = toTariffView(read.data);
+  return view ? { view } : { detail: "booking_unavailable" };
+}
+
 export default async function AaTariffPage({ searchParams }: { searchParams: Promise<{ currency?: string | string[] }> }) {
   const ctx = await crmContext();
   if (ctx.apiDown) return null;
@@ -92,8 +100,7 @@ export default async function AaTariffPage({ searchParams }: { searchParams: Pro
     }),
     crmCall<AaTerms>(ctx.cfg, session, "GET", AA_TERMS_PATH),
   ]);
-  // AA-1395: an assistant's answer carries the prices as agency_* (the owner's and agent's as b2b_*): one table shape.
-  const shown: TariffView | null = view.ok ? toTariffView(view.data) : null;
+  const shown = tariffShown(view);
   return (
     // minmax(0, 1fr): the table's min width never stretches the page's grid (S254 lesson).
     <div data-testid="crm-aa-tariff" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12, maxWidth: 1200 }}>
@@ -107,12 +114,12 @@ export default async function AaTariffPage({ searchParams }: { searchParams: Pro
           {fmt(tr("tariff.currencyFallback"), { currency: fellBack })}
         </p>
       )}
-      {!view.ok || !shown ? (
-        <div data-testid="tariff-error" data-detail={view.ok ? "booking_unavailable" : view.detail}>
-          <ErrorState message={tr(tariffErrorKey(view.ok ? "booking_unavailable" : view.detail))} />
+      {"detail" in shown ? (
+        <div data-testid="tariff-error" data-detail={shown.detail}>
+          <ErrorState message={tr(tariffErrorKey(shown.detail))} />
         </div>
       ) : (
-        <TariffBody view={shown} lang={ctx.lang} locale={ctx.locale} />
+        <TariffBody view={shown.view} lang={ctx.lang} locale={ctx.locale} />
       )}
       <AaTermsPanel terms={terms.ok ? terms.data : null} lang={ctx.lang} />
     </div>

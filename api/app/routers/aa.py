@@ -234,7 +234,7 @@ async def aa_price_gate(ctx: TenantContext, currency: str, *, fmt: str = "json")
     if not aa_prices.crm_by_switch(role) or fmt != "json":
         ctx.audit(Action.AA_TARIFF_VIEW.value, "denied", "permission", reason="role_forbidden")
         raise Forbidden("role_forbidden", f"the {role} role may not do {Action.AA_TARIFF_VIEW.value}")
-    if not await aa_prices.switch(ctx.conn):
+    if not await aa_prices.switch(ctx):
         ctx.audit(Action.AA_TARIFF_VIEW.value, "denied", "aa_tariff", currency, reason=aa_prices.REASON_OFF)
         raise Forbidden(aa_prices.REASON_OFF, "the agency owner shows AA prices to the owner and agents only")
     return True

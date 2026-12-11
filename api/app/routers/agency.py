@@ -33,8 +33,7 @@ from typing import Annotated, Any
 
 from fastapi import Depends, Header, HTTPException, Request
 
-from app import aa_prices, entitlements, plan_lapse
-from app import platform_settings as ps
+from app import aa_prices, entitlements, plan_lapse, release_preview
 from app.auth.identity_config import AGENCY
 from app.auth.route_guard import Caller, class_router, current_caller
 from app.db import request_pool
@@ -78,11 +77,11 @@ async def me(
             # prices also for the assistant while the owner's switch is on (app.aa_prices), on screen only (the CSV
             # file is aa_tariff_download: owner and agent).
             "permissions": {
-                "aa_tariff_view": aa_prices.crm_reads(ctx.member_role, await aa_prices.switch(ctx.conn)),
+                "aa_tariff_view": aa_prices.crm_reads(ctx.member_role, await aa_prices.switch(ctx)),
                 "aa_tariff_download": may(ctx.member_role, Action.AA_TARIFF_VIEW),
             },
             # AA-970: the agency is on preview (its own crm.release.preview value; a failed read = the platform value).
-            "preview": bool(await ps.tenant_get(ctx.conn, ps.RELEASE_PREVIEW, ctx.tenant_id)),
+            "preview": await release_preview.on_preview(ctx),
             # AA-1189 D6: the CRM plan ended (grace: a banner; ended: the "plan ended" page), None while it is live.
             "plan_lapse": await _plan_lapse(ctx),
         }

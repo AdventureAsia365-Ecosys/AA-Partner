@@ -14,7 +14,7 @@ import { Badge, formatMoney, K, SPACE, TYPE } from "@/app/_kit";
 import { countryName } from "@/app/_kit/core/country";
 import { Panel } from "@/components/PageTitle";
 import type { CatalogTour } from "@/lib/aa";
-import { sellState, SELL_LIMIT, type SellTour } from "@/lib/agencyToday";
+import { sellState, SELL_LIMIT, type SellState, type SellTour } from "@/lib/agencyToday";
 import { AA_TARIFF_PATH, seesAaTariff, TARIFF_TIMEOUT_MS, type TariffView } from "@/lib/aaTariff";
 import type { WebConfig } from "@/lib/config";
 import { crmCall, type Me } from "@/lib/crmApi";
@@ -78,42 +78,58 @@ function TourRow({ tour, lang, locale }: { tour: SellTour; lang: Lang; locale: D
   );
 }
 
-export async function WhatYouSell({ cfg, session, me, lang, locale }: {
-  cfg: WebConfig; session: Session; me: Me; lang: Lang; locale: DateLocale;
-}) {
+/** What the member sees: AA prices when they read them and AA answered, else the catalogue's tours (and why). */
+async function readSell(cfg: WebConfig, session: Session, me: Me): Promise<SellState> {
   const seesPrices = seesAaTariff(me);
   const tariff = seesPrices ? await readTariff(cfg, session) : null;
   const catalog = seesPrices && tariff ? null : await readCatalog(cfg, session);
-  const state = sellState({ seesPrices, tariff: tariff?.items ?? null, catalog });
+  return sellState({ seesPrices, tariff: tariff?.items ?? null, catalog });
+}
+
+function SellList({ state, lang, locale }: { state: SellState; lang: Lang; locale: DateLocale }) {
+  if (state.kind === "error") {
+    return <p data-testid="sell-error" style={{ margin: 0, fontSize: TYPE.small, color: K.danger }}>{t(lang, "sell.error")}</p>;
+  }
+  if (state.tours.length === 0) {
+    return <p data-testid="sell-none" style={{ margin: 0, fontSize: TYPE.small, color: K.muted }}>{t(lang, "sell.none")}</p>;
+  }
+  return (
+    <ul style={{ listStyle: "none", margin: 0, padding: 0 }} data-testid="sell-tours">
+      {state.tours.map((tour) => <TourRow key={tour.sourceId} tour={tour} lang={lang} locale={locale} />)}
+    </ul>
+  );
+}
+
+function SellFooter({ lang }: { lang: Lang }) {
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: SPACE.md, alignItems: "baseline", justifyContent: "space-between" }}>
+      <span style={{ fontSize: TYPE.caption, color: K.muted }}>{t(lang, "sell.indicative")}</span>
+      <Link href={AA_TARIFF_PATH} data-testid="sell-all-prices" style={{ fontSize: TYPE.small, fontWeight: 600, color: K.accentDeep }}>
+        {t(lang, "sell.allPrices")} →
+      </Link>
+    </div>
+  );
+}
+
+export async function WhatYouSell({ cfg, session, me, lang, locale }: {
+  cfg: WebConfig; session: Session; me: Me; lang: Lang; locale: DateLocale;
+}) {
+  const state = await readSell(cfg, session, me);
+  const why = state.kind === "tours" ? state.why : null;
   return (
     <div id="what-you-sell" style={{ scrollMarginTop: 72, minWidth: 0 }}>
       <Panel title={t(lang, "sell.title")} testId="what-you-sell">
-        <div data-testid="what-you-sell-body" data-state={state.kind === "tours" ? state.why : state.kind} style={{ display: "grid", gap: SPACE.sm }}>
+        <div data-testid="what-you-sell-body" data-state={why ?? state.kind} style={{ display: "grid", gap: SPACE.sm }}>
           <p style={{ margin: 0, fontSize: TYPE.small, color: K.muted }}>
             {t(lang, state.kind === "prices" ? "sell.subtitle" : "sell.subtitleNoPrices")}
           </p>
-          {state.kind === "tours" && (
-            <p role="status" data-testid={`sell-${state.why}`} style={{ margin: 0, fontSize: TYPE.caption, color: K.amberDeep }}>
-              {t(lang, state.why === "prices_off" ? "sell.pricesOff" : "sell.pricesUnavailable")}
+          {why && (
+            <p role="status" data-testid={`sell-${why}`} style={{ margin: 0, fontSize: TYPE.caption, color: K.amberDeep }}>
+              {t(lang, why === "prices_off" ? "sell.pricesOff" : "sell.pricesUnavailable")}
             </p>
           )}
-          {state.kind === "error" ? (
-            <p data-testid="sell-error" style={{ margin: 0, fontSize: TYPE.small, color: K.danger }}>{t(lang, "sell.error")}</p>
-          ) : state.tours.length === 0 ? (
-            <p data-testid="sell-none" style={{ margin: 0, fontSize: TYPE.small, color: K.muted }}>{t(lang, "sell.none")}</p>
-          ) : (
-            <ul style={{ listStyle: "none", margin: 0, padding: 0 }} data-testid="sell-tours">
-              {state.tours.map((tour) => <TourRow key={tour.sourceId} tour={tour} lang={lang} locale={locale} />)}
-            </ul>
-          )}
-          {state.kind === "prices" && (
-            <div style={{ display: "flex", flexWrap: "wrap", gap: SPACE.md, alignItems: "baseline", justifyContent: "space-between" }}>
-              <span style={{ fontSize: TYPE.caption, color: K.muted }}>{t(lang, "sell.indicative")}</span>
-              <Link href={AA_TARIFF_PATH} data-testid="sell-all-prices" style={{ fontSize: TYPE.small, fontWeight: 600, color: K.accentDeep }}>
-                {t(lang, "sell.allPrices")} →
-              </Link>
-            </div>
-          )}
+          <SellList state={state} lang={lang} locale={locale} />
+          {state.kind === "prices" && <SellFooter lang={lang} />}
         </div>
       </Panel>
     </div>

@@ -28,7 +28,9 @@ import { studioAccess } from "@/lib/studioAccess";
 import { NewTripDrawer } from "@/components/pipeline/NewTripDrawer";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { homeSteps, type OnboardingView } from "@/lib/onboarding";
+import type { WebConfig } from "@/lib/config";
 import { serverContext } from "@/lib/serverContext";
+import type { Session } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -40,13 +42,7 @@ export default async function HomePage() {
   const onboarding = session ? await crmCall<OnboardingView>(ctx.cfg, session, "GET", "onboarding") : null;
   const view = onboarding && onboarding.ok ? onboarding.data : null;
   const steps = view ? homeSteps(view) : [];
-  const [agenda, today, seat] = session
-    ? await Promise.all([
-        readAgenda(ctx.cfg, session),
-        crmCall<TodayView>(ctx.cfg, session, "GET", TODAY_PATH),
-        ctx.cfg.cisApiUrl ? studioAccess(ctx.cfg.cisApiUrl, session) : Promise.resolve("unknown" as const),
-      ])
-    : [null, null, "unknown" as const];
+  const { agenda, today, seat, builtAt } = await todayReads(ctx.cfg, session);
   return (
     // minmax(0, 1fr): a wide child never stretches the page past a 390 px phone (S254 lesson).
     <div style={{ display: "grid", gap: 16, gridTemplateColumns: "minmax(0, 1fr)" }} data-testid="crm-home">
@@ -57,12 +53,12 @@ export default async function HomePage() {
         newTrip={Boolean(session)}
       />
       <AgencyToday
-        view={today && today.ok ? today.data : null}
+        view={today}
         role={ctx.role}
         lang={lang}
-        studioSeat={seat === "yes"}
+        studioSeat={seat}
         tenantId={ctx.me.tenant_id}
-        builtAt={Date.now()}
+        builtAt={builtAt}
       />
       {session && (
         <Suspense fallback={<WhatYouSellLoading lang={lang} />}>
@@ -112,6 +108,19 @@ export default async function HomePage() {
       </div>
     </div>
   );
+}
+
+/** AA-1395: the reads of the agency Today, side by side: the agenda (KPI tiles), the role strip's rows and whether
+ *  the person holds a Content studio seat here (lib/studioAccess.ts, memoised). No session: nothing. */
+async function todayReads(cfg: WebConfig, session: Session | null) {
+  const builtAt = Date.now();
+  if (!session) return { agenda: null, today: null, seat: false, builtAt };
+  const [agenda, today, seat] = await Promise.all([
+    readAgenda(cfg, session),
+    crmCall<TodayView>(cfg, session, "GET", TODAY_PATH),
+    cfg.cisApiUrl ? studioAccess(cfg.cisApiUrl, session) : Promise.resolve("unknown"),
+  ]);
+  return { agenda, today: today.ok ? today.data : null, seat: seat === "yes", builtAt };
 }
 
 /** AA-1262: the page title with "New trip" beside it (S300 audit T2: no "new" action anywhere on Home). */

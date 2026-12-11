@@ -26,9 +26,13 @@ same answer the studio reads), so a later margin-bearing key stays stripped. Eve
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING
 
 from app.permissions import Action, may
+
+if TYPE_CHECKING:
+    from app.cis.studio_audit import StudioMemberContext
+    from app.tenancy import TenantContext
 
 SWITCH_SQL = "SELECT aa_prices_all_members FROM crm.tenant_settings"
 SWITCH_UPSERT_SQL = """
@@ -44,14 +48,14 @@ REASON_SWITCH = "all_members"
 REASON_OFF = "aa_prices_off"
 
 
-async def switch(conn: Any) -> bool:
+async def switch(ctx: TenantContext | StudioMemberContext) -> bool:
     """The agency's switch, read in the caller's agency context (RLS). No settings row = the default (on)."""
-    value = await conn.fetchval(SWITCH_SQL)
+    value = await ctx.conn.fetchval(SWITCH_SQL)
     return DEFAULT_ON if value is None else bool(value)
 
 
-async def set_switch(conn: Any, on: bool) -> None:
-    await conn.execute(SWITCH_UPSERT_SQL, on)
+async def set_switch(ctx: TenantContext, on: bool) -> None:
+    await ctx.conn.execute(SWITCH_UPSERT_SQL, on)
 
 
 def crm_reads(role: str | None, switch_on: bool) -> bool:

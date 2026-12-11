@@ -23,47 +23,50 @@ export interface AgencyTodayProps {
 
 type StudioRead = { state: "loading" } | { state: "ok"; pieces: StudioPieceLike[]; at: string } | { state: "error" };
 
-export function AgencyToday({ view, role, lang, studioSeat, tenantId, builtAt }: AgencyTodayProps) {
-  const [studio, setStudio] = useState<StudioRead>({ state: "loading" });
+/** The studio rows' read (a member with a studio seat only), with a retry. */
+function useStudioRead(studioSeat: boolean, tenantId: string): { read: StudioRead; retry: () => void } {
+  const [read, setRead] = useState<StudioRead>({ state: "loading" });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!studioSeat) return;
     let live = true;
     void readStudioPieces(tenantId).then((pieces) => {
-      if (!live) return;
-      setStudio(pieces === null ? { state: "error" } : { state: "ok", pieces, at: new Date().toISOString() });
+      if (live) setRead(pieces === null ? { state: "error" } : { state: "ok", pieces, at: new Date().toISOString() });
     });
     return () => {
       live = false;
     };
   }, [studioSeat, tenantId, attempt]);
+  const retry = () => {
+    setRead({ state: "loading" });
+    setAttempt((n) => n + 1);
+  };
+  return { read, retry };
+}
 
+/** Where the rows came from: the CRM, and the Content studio for a member with a seat. */
+function sourcesOf(view: TodayView | null, studio: StudioRead | null, retry: () => void, lang: Lang): NeedsSource[] {
+  const crm: NeedsSource = { id: "crm", label: t(lang, "today.source.crm"), state: view ? "ok" : "error", checkedAt: view?.generated_at ?? null };
+  if (!studio) return [crm];
+  const at = studio.state === "ok" ? studio.at : null;
+  return [crm, { id: "studio", label: t(lang, "today.source.studio"), state: studio.state, checkedAt: at, onRetry: retry }];
+}
+
+export function AgencyToday({ view, role, lang, studioSeat, tenantId, builtAt }: AgencyTodayProps) {
+  const { read: studio, retry } = useStudioRead(studioSeat, tenantId);
   const strip = view?.strip ?? stripOf(role);
-  const now = view ? Date.parse(view.generated_at) : builtAt;
+  const generated = view ? Date.parse(view.generated_at) : NaN;
+  const pieces = studioSeat && studio.state === "ok" ? studio.pieces : null;
   const rows = useMemo(
-    () => [...crmQueues(view, lang), ...(studioSeat ? studioQueues(studio.state === "ok" ? studio.pieces : null, lang) : [])],
-    [view, lang, studioSeat, studio],
+    () => [...crmQueues(view, lang), ...(studioSeat ? studioQueues(pieces, lang) : [])],
+    [view, lang, studioSeat, pieces],
   );
-  const sources: NeedsSource[] = [
-    { id: "crm", label: t(lang, "today.source.crm"), state: view ? "ok" : "error", checkedAt: view?.generated_at ?? null },
-  ];
-  if (studioSeat) {
-    sources.push({
-      id: "studio",
-      label: t(lang, "today.source.studio"),
-      state: studio.state,
-      checkedAt: studio.state === "ok" ? studio.at : null,
-      onRetry: () => {
-        setStudio({ state: "loading" });
-        setAttempt((n) => n + 1);
-      },
-    });
-  }
+  const sources = sourcesOf(view, studioSeat ? studio : null, retry, lang);
   return (
     <div data-testid="agency-today" data-strip={strip} style={{ display: "grid", gap: SPACE.sm, minWidth: 0 }}>
       <NeedsYouNow
         rows={rows}
-        now={Number.isFinite(now) ? now : builtAt}
+        now={Number.isFinite(generated) ? generated : builtAt}
         sources={sources}
         title={stripTitle(strip, lang)}
         reserveRows={strip === "reader" ? 2 : 4}
