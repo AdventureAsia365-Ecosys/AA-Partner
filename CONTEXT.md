@@ -476,6 +476,7 @@ AWS names follow the CRM naming contract of AA-CIS-Infra `cicd_crm.tf`: everythi
 | `crm-102` | `api/migrations/102_crm_session_revocation.sql` | AA-1399 (**contract**, MIG-4, same migration-only PR as crm-100 and crm-101; a new crm table without RLS cannot be expand): `crm.session_revocation`, a platform table keyed by the partner-pool person `(cognito_iss, cognito_sub)` (one account, several agencies): `revoked_at` (the latest revocation), `reason` (`authenticator_reset`), `created_by`, `updated_at`; no tenant column, no RLS (like `crm.setting_definition`), ids and times only, every column commented (the key stays untagged like `crm.member`'s and is listed in the AA-963 index check). The code PR makes `tenant_tx()` and the memberships lookup refuse a token signed in (`auth_time`) before `revoked_at` (401 `session_revoked`). Kept, one row per person (DM-7.1 row in the root data standards) |
 | `crm-103` | `api/migrations/103_crm_accounting_years_setting.sql` | AA-1398 (**contract**, settings seed only, not in this migration-only PR: it ships with its reader in the AA-1398 code PR like crm-099): the `crm.setting_definition` row `crm.retention.accounting_years` (10 years, floor 10 = the longest class of Accounting Law 88/2015 Art. 41(5)(b), max 30, platform, impact high, maker-checker): the period every retention sentence (trip page, line and supplier refusals, Settings > Data and privacy, offboarding steps, plan-ended page) names and the offboarding receipt records; read by `app/lifecycle/window.py`, never a reason to delete a record earlier. Readiness does not wait for it (the reader serves the compiled default) |
 | `crm-104` | `api/migrations/104_crm_trash_window_30_days.sql` | AA-1268 (**contract**, MIG-4 migration-only PR with the compiled defaults, guides and tests it binds; tech lead decision S310): the trash window is 30 days for every agency. Settings edit: `crm.agency_defaults.trash_days` default 7 -> 30, `crm.agency_defaults.trash_days_min` 1 -> 7 (an owner picks 7 to 30); `crm.tenant_settings.trash_days` column default 7 -> 30 (CHECK stays 1-30: the floor is the setting); on the first apply every agency still at 7 moves to 30 and every agency below the floor (1-6) is raised to 7 (the move runs first, so a raised agency stays at 7; a re-run leaves the agencies alone), a window an owner saved inside the range (8-30) stays; items already in the trash keep their `purge_after`. No readiness raise |
+| `crm-106` | `api/migrations/106_crm_password_reset_rate_settings.sql` | AA-1276 (**contract**, settings seed only, shipped with its reader in the code PR like crm-103): two `crm.setting_definition` rows, area `rate_limit`, platform, maker-checker, 0 = off: `crm.rate.password_reset_per_address_per_hour` (5; code requests, and separately new-password attempts, per e-mail address digest per hour) and `crm.rate.password_reset_per_ip_per_hour` (30; both steps per client address per hour), read by `app/routers/password_reset.py` (the throttle of the web's own Forgot password page). Readiness does not wait for it (the reader serves the compiled default). No new table |
 
 Flow (data standards D8 / MIG-4): the file merges here first, then a byte copy goes to AA-CIS-Infra
 `db/migrations/crm/` (Migration Copy Guard compares it with this repo's `main`), then DB Migrate `check` -> `apply`
@@ -759,6 +760,23 @@ registry the CIS alerts catalogue reads: every check with its setting keys and v
   `password_rejected`, 429 `try_later`, 502 `unavailable`; a second submit answers `already_set`. One log line
   `crm_web_first_password` with the outcome only (`web/lib/firstPassword.ts`). Setting off = the one-time password
   page, as before.
+- **Own "Forgot password" page** (AA-1276 S311 slice 2, root ADR 0006f amendment A2; setting `WEB_OWN_PASSWORD_RESET`,
+  on unless `"false"`, plus the Region): `/auth/forgot` (public, `?next=` kept for the sign-in after) instead of managed
+  login's reset page; every "Forgot your password?" (join page, signed-out page, `/auth/sign-in?forgot=1`) leads there.
+  `POST /auth/forgot/code` `{email}`: the CRM API throttle `POST /crm/public/v1/password-reset/attempt` (step + the
+  SHA-256 of the lower-cased address, never the address; per client address and per address per step per hour, settings
+  `crm.rate.password_reset_per_ip_per_hour` / `crm.rate.password_reset_per_address_per_hour`, crm-106; 429 =
+  `try_later`, an outage fails closed), then Cognito `ForgotPassword` with `SECRET_HASH`: every Cognito refusal of this
+  step answers `sent` like a success (no account enumeration; one Cognito call on every path past the throttle).
+  `POST /auth/forgot/confirm` `{email, code, password, repeat}`: a malformed code, two different fields, under 14
+  characters and a common password are refused first (no throttle slot, no Cognito call), then the throttle, then
+  `ConfirmForgotPassword`: 422 `code_wrong` (also an unknown address), `code_expired`, `password_rejected`, 429
+  `try_later`, 502 `unavailable`. No cookie, no token: the page then offers "Sign in" (managed login, password and
+  authenticator). A strength meter (display only, `lib/passwordStrength.ts`) under the new password here and on the
+  join page. One log line `crm_web_password_reset` (step, outcome, and Cognito's error type when a code request was
+  answered `sent` anyway). Setting off = managed login's page, as before. Residual: managed login's own "Forgot your
+  password?" link stays (it cannot be hidden or pointed elsewhere; disabling self-service recovery would also refuse
+  the API `ForgotPassword`), and it sets a password without the list (`lib/passwordReset.ts`).
 - **Authenticator reset** (AA-1397, root ADR 0006b amendment A2; `docs/operations/member-account-recovery.md`):
   (a) Settings > Your password "Replace my authenticator app" (`POST /auth/password/authenticator`, same origin,
   agency picked, live step-up of the same person; `lib/authenticatorReset.ts`): `{action: "start"}` calls Cognito
@@ -3298,8 +3316,11 @@ Design v3 §6.3 CRM-22 (M4, R38, R9; F4 / WF-5 A-05; Q1 2.3); migration crm-022;
   AA system mail (`app/members/mail.py`, SES) with `/join?t=<token>` (only the SHA-256 is stored, expires after
   `INVITATION_TTL_HOURS`) -> claim (public; `AdminCreateUser` SUPPRESS with a temporary password shown once by the web,
   or the existing account) -> managed login (own password, authenticator) -> accept (the caller's token must carry the
-  claimed `(iss, sub)`). An account that was never signed in to (`FORCE_CHANGE_PASSWORD`) gets a new temporary password
-  (`AdminCreateUser` RESEND, which Cognito also mails) when a **new** invitation to its address is claimed (S263); an
+  claimed `(iss, sub)`). An account that was never signed in to (`FORCE_CHANGE_PASSWORD`) is made again when a **new**
+  invitation to its address is claimed (AA-1276 S311, root ADR 0006f amendment A2; was `AdminCreateUser` RESEND since
+  S263, which made Cognito mail its own temporary-password e-mail): `AdminDeleteUser` of that never-signed-in account,
+  then the first claim's `AdminCreateUser` SUPPRESS with a new temporary password, so Cognito mails nothing and the join
+  page has the person choose the first password; the new account has a new `sub`, which the claim binds. An
   account with its own password is never reset. A claimed invitation claimed again answers `already_claimed` and
   changes nothing (`invitation_claim` denied, reason `already_claimed`): a second tab or a double submit never rotates
   the password the first claim shows. A person who never saw it gets a new invitation (the owner revokes and re-invites;
@@ -3339,7 +3360,8 @@ Design v3 §6.3 CRM-22 (M4, R38, R9; F4 / WF-5 A-05; Q1 2.3); migration crm-022;
   `POST /crm/public/v1/invitations/preview` `{agency, role, state}`, public rate limit, no claim / account / audit row;
   a used or expired invitation says so before the button) and word only the true case (new account; existing account, also a member removed
   earlier; opened before and set up; opened before and never set up; unknown), with "Forgot your password?"
-  (`/auth/sign-in?forgot=1&next=/join/accept` -> managed login `/forgotPassword`, log line
+  (AA-1276 slice 2: the own page `/auth/forgot?next=/join/accept`; with `WEB_OWN_PASSWORD_RESET` off
+  `/auth/sign-in?forgot=1&next=/join/accept` -> managed login `/forgotPassword`, log line
   `crm_web_forgot_password_started`) wherever the person signs in with their own password. The invitation mail words
   both the new and the existing case and names the two ways back in (forgot password; the owner or AA support resets a
   lost authenticator). Runbooks (lost second factor, rollout order): `docs/implementation-notes/AA-939.md`; the S263 join fix:
