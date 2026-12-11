@@ -620,6 +620,10 @@ export const auditLogEn = {
   "why.try_later": "too many attempts",
   // AA-1397: authenticator reset (who did it, why it was refused).
   "why.account_gone": "the sign-in account no longer exists",
+  "why.account_created": "a new sign-in account was made for the invited address",
+  "why.account_existing": "the invited address already had a sign-in account",
+  "why.account_password_reissued": "the invited address's account had never signed in, so it got a new first password",
+  "why.account_made_again": "the invited address's account had never signed in and nothing else needed it, so it was deleted and made again",
   "why.by_aa_support": "by Adventure Asia support",
   "why.by_owner": "by the agency owner",
   "why.directory_not_configured": "sign-in service not set up",

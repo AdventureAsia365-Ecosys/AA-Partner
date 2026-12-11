@@ -233,10 +233,16 @@ async def test_claim_of_an_address_whose_account_never_signed_in_reissues() -> N
     directory = MemoryDirectory(issuer=ISS)
     sub = directory.add(ADDRESS, status="FORCE_CHANGE_PASSWORD")
     conn = ScriptedConn([("FROM crm.studio_invitation WHERE token_hash", token_row(token))])
-    claimed = await studio.claim(conn, directory, token, still_needed=_nothing_else)
+    recorded: list[str] = []
+
+    async def record(old_sub: str) -> None:
+        recorded.append(old_sub)
+
+    claimed = await studio.claim(conn, directory, token, still_needed=_nothing_else, replaced_record=record)
     assert claimed.state == "created" and claimed.temporary_password and directory.reissued == [sub]
     remade = directory.accounts[ADDRESS.lower()]["sub"]  # AA-1276: made again with a new sub, nothing mailed
     assert remade != sub and conn.sql("SET status = 'claimed'") == [(SID, ISS, remade)]
+    assert recorded == [sub]  # the delete of the old sub is recorded in its CRM invitations' agencies
 
 
 async def test_claim_keeps_an_account_a_live_crm_invitation_still_needs() -> None:

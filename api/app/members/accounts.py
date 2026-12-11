@@ -20,7 +20,8 @@ of these hold:
    nothing else needs, by rules 2 to 4 read for that one ``sub`` (:func:`still_needed`), deletes that account and
    makes it again with a new ``sub``, so the clean-up then finds the old ``sub`` gone; the new ``sub`` is bound to a
    live invitation and is never a candidate. When another live invitation still needs it, the claim keeps the
-   account and its ``sub`` and only gives it a new temporary password, which changes it.)
+   account and its ``sub`` and only gives it a new temporary password, which changes it. A claim's delete is recorded
+   like the clean-up's own, reason ``account_made_again``: :func:`record_made_again`.)
    An account with its own password (``CONFIRMED``) is never deleted by this code: the
    directory refuses it whatever the caller decided.
 
@@ -77,6 +78,9 @@ MAX_ATTEMPTS = 3
 HISTORY_DAYS = 30
 SCHEDULER = "scheduler:crm-partner-accounts"
 REASON = "never_signed_in"
+# AA-1276: the reason of a partner_account_delete a claim made (it deleted a never-signed-in account nothing else
+# needed and made it again with a new sub); the claim's own invitation_claim event carries the same code.
+MADE_AGAIN_REASON = "account_made_again"
 AUDIT_ACTION = "partner_account_delete"
 PURPOSES = frozenset({"daily_schedule", "agency_delete"})
 MAX_OBJECT_IDS = 200  # crm.audit_event object_ids cap
@@ -245,15 +249,47 @@ def _crm_invitations(links: list[Link]) -> dict[uuid.UUID, list[uuid.UUID]]:
     return {t: sorted(ids, key=str) for t, ids in sorted(by_agency.items(), key=lambda kv: str(kv[0]))}
 
 
-def _record(ctx: SystemContext, invitation_ids: list[uuid.UUID]) -> None:
+def _record(ctx: SystemContext, invitation_ids: list[uuid.UUID], *, by_claim: bool = False) -> None:
     ctx.audit(
         AUDIT_ACTION,
         "allowed",
         "member_invitation",
         str(invitation_ids[0]),
-        reason=REASON,
+        reason=MADE_AGAIN_REASON if by_claim else REASON,
         object_ids=tuple(str(i) for i in invitation_ids[:MAX_OBJECT_IDS]),
     )
+
+
+async def record_made_again(pool: asyncpg.Pool, identity: Identity, *, now: datetime | None = None) -> int:
+    """AA-1276 (root ADR 0006b amendment A1 decision 2, ADR 0006f amendment A2): a claim deleted the never-signed-in
+    account ``identity`` (nothing else needed it, :func:`still_needed`) and made it again with a new ``sub``. Record
+    that delete as the clean-up records its own: ``partner_account_delete`` (object = the first invitation,
+    ``object_ids`` = all of them there, reason :data:`MADE_AGAIN_REASON`) in every agency whose (ended) CRM invitation
+    was bound to the deleted ``sub``; ids and a code only, never the address or the subject. The claim's own
+    ``invitation_claim`` event (reason ``account_made_again``) is the record in the new invitation's agency.
+
+    Called after the delete: the account is already gone, so a failed read or audit write is logged and never raised
+    (the claim goes on, as the clean-up's other agencies do). Returns the number of agencies recorded."""
+    now = now or datetime.now(UTC)
+    try:
+        links, _ = await _identity_facts(pool, identity, now=now)
+    except Exception as exc:  # noqa: BLE001 — the account is gone; the claim must not fail on its record
+        log.error("crm_partner_account_made_again_unrecorded error_class=%s", type(exc).__name__)
+        return 0
+    recorded = 0
+    for tenant_id, ids in _crm_invitations(links).items():
+        try:
+            async with partner_account_tx(pool, tenant_id) as ctx:
+                _record(ctx, ids, by_claim=True)
+        except Exception as exc:  # noqa: BLE001 — one agency's audit write must not hide the others
+            log.error("crm_partner_account_audit_failed tenant_id=%s error_class=%s", tenant_id, type(exc).__name__)
+            continue
+        recorded += 1
+        log.info(
+            "crm_partner_account_deleted tenant_id=%s invitation_id=%s reason=%s", tenant_id, ids[0], MADE_AGAIN_REASON
+        )
+    log.info("crm_partner_account_made_again reason=%s agencies=%d", MADE_AGAIN_REASON, recorded)
+    return recorded
 
 
 async def _delete(

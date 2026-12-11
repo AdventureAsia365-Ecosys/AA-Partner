@@ -19,7 +19,10 @@ The IAM allow-list of the API's task role on the partner pool is exactly ``Admin
     the same ``AdminCreateUser`` with ``MessageAction=SUPPRESS`` the first claim uses, with a new random temporary
     password. Cognito mails nothing: the person reached this claim through the CRM's own invitation link, and the join
     page has them choose their first password (common passwords refused). The new account has a new ``sub``; the
-    claim binds that one. This is the usual case: the earlier invitation was withdrawn, expired or replaced;
+    claim binds that one. This is the usual case: the earlier invitation was withdrawn, expired or replaced. The
+    returned :class:`Account` names the deleted ``sub`` (``replaced``): the claim audits it as ``account_made_again``
+    and records ``partner_account_delete`` in every agency whose ended invitation was bound to the deleted ``sub``
+    (:func:`app.members.accounts.record_made_again`; root ADR 0006b amendment A1 decision 2);
   * **resent**, the S263 way, when another live invitation is still bound to the account's ``sub`` (an agency owner
     who opened a CRM invitation and a Content studio invitation, or two agencies' invitations, before signing in), or
     when the check could not tell: ``AdminCreateUser`` with ``MessageAction=RESEND`` keeps the account and its ``sub``,
@@ -127,11 +130,14 @@ def delete_verdict(state: AccountState | None, untouched_since: dt.datetime) -> 
 @dataclass(frozen=True)
 class Account:
     """The partner-pool account of an invited address. ``temporary_password`` when the claim created the account or
-    gave an account that never finished its first sign-in a new one (``reissued``)."""
+    gave an account that never finished its first sign-in a new one (``reissued``). ``replaced``: the ``sub`` of the
+    never-signed-in account this claim deleted (``AdminDeleteUser``) before making it again (AA-1276), so the claim
+    records that delete (root ADR 0006b amendment A1 decision 2); None when the account was kept."""
 
     sub: str
     temporary_password: str | None
     reissued: bool = False
+    replaced: str | None = None
 
 
 # AA-1276: "is this never-signed-in account (its sub) still bound to another member or live invitation?" The claims pass
@@ -255,7 +261,7 @@ class CognitoDirectory:
         sub = _attr(created, "sub")
         if not sub:
             raise Unavailable("directory_unavailable", "the new account has no subject")
-        return Account(sub=sub, temporary_password=password, reissued=True)
+        return Account(sub=sub, temporary_password=password, reissued=True, replaced=found.sub)
 
     def _resend(self, email: str, found: _Unfinished) -> Account:
         """A new temporary password for an account another live invitation still needs: ``AdminCreateUser`` with
@@ -389,11 +395,12 @@ class MemoryDirectory:
 
     def _make_again(self, email: str, account: dict[str, Any]) -> Account:
         """AA-1276: delete and create again (a new sub, a new temporary password, nothing mailed), as Cognito does."""
-        self.reissued.append(account["sub"])  # `deleted` stays the clean-up's own deletes
+        old_sub = account["sub"]
+        self.reissued.append(old_sub)  # `deleted` stays the clean-up's own deletes
         sub = self.add(email, status=FORCE_CHANGE_PASSWORD)
         fresh = self.accounts[email.lower()]
         fresh["password"] = temporary_password()
-        return Account(sub=sub, temporary_password=fresh["password"], reissued=True)
+        return Account(sub=sub, temporary_password=fresh["password"], reissued=True, replaced=old_sub)
 
     def _resend(self, account: dict[str, Any]) -> Account:
         """The RESEND way: the same account and sub, a new temporary password (Cognito would also mail it)."""

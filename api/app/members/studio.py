@@ -63,7 +63,14 @@ from app.jobs.kinds import STUDIO_ACTIVATION
 from app.jobs.queue import Job
 from app.jobs.worker import PermanentError
 from app.members.directory import NeedCheck, PartnerDirectory
-from app.members.invitations import Claimed, claim_reason, reissue_check, token_hash_hex
+from app.members.invitations import (
+    Claimed,
+    ReplacedRecord,
+    claim_reason,
+    record_replaced,
+    reissue_check,
+    token_hash_hex,
+)
 from app.members.mail import Mailer, studio_invitation_message
 from app.members.recovery import platform_actor
 from app.members.team import new_token, normalise_email
@@ -412,10 +419,16 @@ async def issue(
 
 
 async def claim(
-    pool: asyncpg.Pool, directory: PartnerDirectory, token: str, *, still_needed: NeedCheck | None = None
+    pool: asyncpg.Pool,
+    directory: PartnerDirectory,
+    token: str,
+    *,
+    still_needed: NeedCheck | None = None,
+    replaced_record: ReplacedRecord | None = None,
 ) -> Claimed:
     """The studio side of ``/crm/public/v1/invitations/claim`` (same answers as a CRM invitation's claim; AA-1276: the
-    same "still needed" check before a never-signed-in account is made again)."""
+    same "still needed" check before a never-signed-in account is made again, and the same record of that delete in
+    the agencies of the deleted account's CRM invitations)."""
     digest = token_hash_hex(token)
     result: Claimed | None = None
     expired = False
@@ -442,6 +455,7 @@ async def claim(
                 account = await directory.create_or_find(
                     email, still_needed=reissue_check(pool, directory, still_needed)
                 )
+                await record_replaced(pool, directory, account, replaced_record)
                 await ctx.conn.execute(CLAIM_SQL, inv.studio_invitation_id, directory.issuer, account.sub)
                 result = Claimed(
                     state="created" if account.temporary_password else "existing",

@@ -113,4 +113,6 @@ async def test_a_replaced_invitation_still_makes_the_account_again(app_pool: asy
     await invitations.claim(app_pool, keys, directory, crm_token)
     new_sub = directory.accounts[email]["sub"]
     assert new_sub != old_sub and directory.reissued == [old_sub] and directory.resent == []
+    # The deleted account's only invitation was a studio one (no agency): nothing to record in an agency; the claim's
+    # own event in the new invitation's agency names the delete.
     assert (await invitations.accept(app_pool, _caller(new_sub), crm_token))["member_role"] == "agent"

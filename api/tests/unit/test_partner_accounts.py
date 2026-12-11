@@ -35,6 +35,7 @@ LONG_AGO = NOW - dt.timedelta(days=30)
 RECENT = NOW - dt.timedelta(days=2)
 AGENCY_A = uuid.UUID("00000000-0000-4000-8000-0000000000a1")
 AGENCY_B = uuid.UUID("00000000-0000-4000-8000-0000000000b2")
+AGENCY_C = uuid.UUID("00000000-0000-4000-8000-0000000000c3")
 OTHER_ISSUER = "https://cognito-idp.local.test/other_pool"
 
 
@@ -411,6 +412,42 @@ async def test_an_audit_failure_in_a_second_agency_still_counts_the_delete() -> 
     directory = pool_dir(("s", FORCE_CHANGE_PASSWORD))
     assert (await run(db, directory))["deleted_count"] == 1
     assert len(db.audits()) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_claims_delete_is_recorded_in_every_agency_of_the_deleted_account(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """AA-1276 (re-review, root ADR 0006b amendment A1 decision 2): a claim deleted a never-signed-in account and made
+    it again. Each agency whose ended invitation was bound to the deleted sub gets one partner_account_delete (its
+    invitation ids, reason account_made_again; never the subject or the address); other identities' agencies get
+    none. One agency's failed write is logged and the others are still recorded."""
+    caplog.set_level("INFO", logger="app.members.accounts")
+    first, second = inv("s-old"), inv("s-old", "expired")
+    agencies = {AGENCY_A: {"inv": [first]}, AGENCY_B: {"inv": [second]}, AGENCY_C: {"inv": [inv("other")]}}
+    db = identity_db(agencies)
+    assert await accounts.record_made_again(db, (PARTNER_ISSUER, "s-old"), now=NOW) == 2  # type: ignore[arg-type]
+    flat = [" ".join(str(v) for v in row) for row in db.audits()]
+    assert len(flat) == 2
+    assert all("partner_account_delete" in f and "account_made_again" in f and "never_signed_in" not in f for f in flat)
+    assert any(str(first["invitation_id"]) in f for f in flat) and any(str(second["invitation_id"]) in f for f in flat)
+    assert not any("s-old" in f or "@" in f for f in flat)
+    assert "crm_partner_account_made_again reason=account_made_again agencies=2" in caplog.text
+
+    seen: list[uuid.UUID] = []
+    broken = identity_db(agencies)
+
+    def exists(t: uuid.UUID) -> int | None:
+        seen.append(t)
+        return None if len(seen) == 4 else 1  # the three reads, then the first record's agency is gone
+
+    broken.on("SELECT 1 FROM crm.tenant WHERE tenant_id = $1", exists)
+    assert await accounts.record_made_again(broken, (PARTNER_ISSUER, "s-old"), now=NOW) == 1  # type: ignore[arg-type]
+    assert len(broken.audits()) == 1 and "crm_partner_account_audit_failed" in caplog.text
+
+    unreadable = identity_db({AGENCY_A: {"inv": [first]}}, cleanup_ready=False)
+    assert await accounts.record_made_again(unreadable, (PARTNER_ISSUER, "s-old"), now=NOW) == 0  # type: ignore[arg-type]
+    assert unreadable.audits() == [] and "crm_partner_account_made_again_unrecorded" in caplog.text
 
 
 # ── pure rules ───────────────────────────────────────────────────────────────────────────────────────────────────

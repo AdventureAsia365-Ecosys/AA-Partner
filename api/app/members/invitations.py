@@ -39,6 +39,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import re
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -163,8 +164,19 @@ async def _refuse_if_closed(ctx: SystemContext, invitation: Any, *, accepting: b
         raise Gone("invitation_not_claimed", "open the invitation link first")
 
 
+# The audit reasons of a first claim (scripts/audit_codes.py REASON_SETS reads this set, so the access log words them).
+CLAIM_REASONS = ("account_created", "account_existing", "account_password_reissued", "account_made_again")
+
+# AA-1276: "the claim deleted this never-signed-in account (its sub) and made it again": record that delete.
+ReplacedRecord = Callable[[str], Awaitable[Any]]
+
+
 def claim_reason(account: Account) -> str:
-    """The audit reason of a first claim: a new account, an unfinished one with a new password, or an existing one."""
+    """The audit reason of a first claim: a new account; a never-signed-in one deleted and made again with a new sub
+    (``account_made_again``, AA-1276); a never-signed-in one kept, sub and all, with a new password
+    (``account_password_reissued``); or an existing one with its own password."""
+    if account.replaced is not None:
+        return "account_made_again"
     if account.reissued:
         return "account_password_reissued"
     return "account_created" if account.temporary_password else "account_existing"
@@ -187,6 +199,22 @@ def reissue_check(pool: asyncpg.Pool, directory: PartnerDirectory, given: NeedCh
     return accounts.need_check(pool, directory.issuer)
 
 
+async def record_replaced(
+    pool: asyncpg.Pool, directory: PartnerDirectory, account: Account, given: ReplacedRecord | None
+) -> None:
+    """AA-1276 (root ADR 0006b amendment A1 decision 2): when the claim deleted a never-signed-in account and made it
+    again, record that delete in every agency whose invitation was bound to the deleted ``sub``
+    (:func:`app.members.accounts.record_made_again`) unless a caller gave its own record. Nothing for a kept account."""
+    if account.replaced is None:
+        return
+    if given is not None:
+        await given(account.replaced)
+        return
+    from app.members import accounts  # here, not at the top: the import cycle of reissue_check
+
+    await accounts.record_made_again(pool, (directory.issuer, account.replaced))
+
+
 async def claim(
     pool: asyncpg.Pool,
     keys: KeyProvider,
@@ -194,6 +222,7 @@ async def claim(
     token: str,
     *,
     still_needed: NeedCheck | None = None,
+    replaced_record: ReplacedRecord | None = None,
 ) -> Claimed:
     digest = token_hash_hex(token)
     result: Claimed | None = None
@@ -227,6 +256,7 @@ async def claim(
                 account = await directory.create_or_find(
                     email, still_needed=reissue_check(pool, directory, still_needed)
                 )
+                await record_replaced(pool, directory, account, replaced_record)
                 await ctx.conn.execute(CLAIM_SQL, invitation.invitation_id, directory.issuer, account.sub)
                 ctx.audit(
                     "invitation_claim",

@@ -52,6 +52,7 @@ REASON_SETS: tuple[tuple[str, str, str, str], ...] = (
     ("app.members.authenticator", "REFUSALS", "", "members"),  # AA-1397: a refused authenticator reset
     ("app.members.authenticator", "SELF_REFUSALS", "", "members"),  # AA-1397: a member's own reset that failed
     ("app.lifecycle.rules", "HOLD_REASONS", "", "members"),  # legal hold placed
+    ("app.members.invitations", "CLAIM_REASONS", "", "members"),  # AA-1276: invitation_claim via claim_reason()
     ("app.members.mail", "BREAKGLASS_REASONS", "", "members"),  # AA emergency access opened
     ("app.members.recovery", "REASONS", "", "members"),  # owner recovery opened by AA
     ("app.ops.console", "DATA_REQUEST_PURPOSE", "", "members"),  # AA raised an export / deletion request

@@ -3325,7 +3325,10 @@ Design v3 §6.3 CRM-22 (M4, R38, R9; F4 / WF-5 A-05; Q1 2.3); migration crm-022;
   invitation in any agency, no live Content studio invitation bound to its `sub`; the clean-up's per-agency reads for
   that one identity) it is made again: `AdminDeleteUser`, then the first claim's `AdminCreateUser` SUPPRESS with a new
   temporary password, so Cognito mails nothing and the join page has the person choose the first password; the new
-  account has a new `sub`, which the claim binds. When another live invitation is bound to its `sub` (one person opened
+  account has a new `sub`, which the claim binds. That delete is recorded (root ADR 0006b amendment A1 decision 2): the
+  claim's `invitation_claim` event says `account_made_again` (a kept account says `account_password_reissued`), and
+  `accounts.record_made_again` writes `partner_account_delete` (invitation ids, reason `account_made_again`) in every
+  agency whose ended invitation was bound to the deleted `sub`. When another live invitation is bound to its `sub` (one person opened
   two agencies' invitations, or a CRM and a Content studio invitation, before signing in), or the reads fail, it is
   kept: `AdminCreateUser` RESEND (S263) keeps the `sub` so every claimed invitation stays acceptable after one sign-in;
   Cognito then also mails its temporary-password e-mail. An
@@ -3346,7 +3349,9 @@ Design v3 §6.3 CRM-22 (M4, R38, R9; F4 / WF-5 A-05; Q1 2.3); migration crm-022;
   (the directory refuses it). Reads: every agency of the audit registry through `partner_account_tx()` (trashed ones
   too, `tenant_isolation` per agency) and `crm.studio_invitation` through `studio.account_links()` (crm-039 lets the
   actor `job:crm_partner_accounts` read it; the read refuses to run before crm-039). Each delete: a
-  `partner_account_delete` event (invitation ids, reason `never_signed_in`) in every agency whose invitation it was.
+  `partner_account_delete` event (invitation ids, reason `never_signed_in`) in every agency whose invitation it was
+  (a claim's own delete of a never-signed-in account: the same event, reason `account_made_again`; the clean-up then
+  counts that `sub` `already_gone`).
   Runs daily and once per test agency delete (queued in its transaction); `PARTNER_ACCOUNT_CLEANUP_DRY_RUN` (default
   on; Dev off) and at most 50 deletes per run. By hand in the container: `python -m app.members.accounts [--apply]
   [--limit N] [--tenant <uuid>]` (dry run unless `--apply`).
