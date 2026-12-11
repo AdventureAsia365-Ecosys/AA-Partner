@@ -44,6 +44,14 @@
 //                          stays at /home (AA-1036, root ADR 0019 d7: a tenant always lands on Content). Anything else =
 //                          "/" is the CRM home, as before. On since the R3 slice 2 cut-over (AA-CIS-Infra crm_web.tf),
 //                          which sends the agency host's studio paths (/portal*, /api/*, ...) to this app.
+//   WEB_FIRST_PASSWORD_CHECK  AA-1276 (root ADR 0006f amendment A1): "false" = the invitation page shows the one-time
+//                          password and the person chooses their own on managed login, as before. Anything else (unset
+//                          included) = the invitation page asks "Choose your password" and refuses a common one before
+//                          Cognito sees it (lib/firstPassword.ts). Undo = set it to "false" in AA-CIS-Infra crm_web.tf.
+//   AWS_REGION / AWS_DEFAULT_REGION  set by ECS on every task (never by Terraform here): the Region of the Cognito
+//                          user-pool API the first-password step calls (the partner pool lives in the task's Region).
+//                          Missing or malformed = the first-password step is off (the page falls back to the one-time
+//                          password).
 //   ENVIRONMENT            dev | stg | prod | test | local
 //   APP_VERSION, GIT_SHA   baked into the image, echoed by /healthz
 
@@ -66,6 +74,11 @@ export interface WebConfig {
   /** AA-1036: "/" landed on the Content studio (WEB_CONTENT_HOME). AA-1261: read but no longer used: "/" is the one
    *  entry (/start, lib/landing.ts) whatever its value; the variable goes when AA-CIS-Infra stops setting it. */
   contentHome: boolean;
+  /** AA-1276: the invitation page asks for the first password and checks it (WEB_FIRST_PASSWORD_CHECK, on unless
+   *  "false"). Used only together with `cognitoRegion` ({@link firstPasswordEnabled}). */
+  firstPasswordCheck: boolean;
+  /** AA-1276: the Region of the Cognito user-pool API (AWS_REGION, else AWS_DEFAULT_REGION, set by ECS); "" = unknown. */
+  cognitoRegion: string;
   version: string;
   gitSha: string;
   /** Every identity value is present and valid: sign-in can run. */
@@ -99,6 +112,7 @@ export interface WebConfig {
 const ENVIRONMENTS: readonly Environment[] = ["dev", "stg", "prod", "test", "local"];
 const LOCAL: readonly Environment[] = ["test", "local"];
 const MIN_SECRET = 32;
+const REGION = /^[a-z]{2}(-[a-z]+)+-\d{1,2}$/;
 
 type Env = Record<string, string | undefined>;
 
@@ -194,6 +208,8 @@ export function loadConfig(env: Env = process.env): WebConfig {
     contentStudioUrl,
     cisApiUrl,
     contentHome: text(env, "WEB_CONTENT_HOME").toLowerCase() === "true",
+    firstPasswordCheck: text(env, "WEB_FIRST_PASSWORD_CHECK").toLowerCase() !== "false",
+    cognitoRegion: region(env),
     version: text(env, "APP_VERSION") || "unknown",
     gitSha: text(env, "GIT_SHA") || "unknown",
     authConfigured: problems.length === 0,
@@ -208,6 +224,18 @@ export function loadConfig(env: Env = process.env): WebConfig {
     academyHosts,
     ...academy,
   };
+}
+
+/** AA-1276: the Region of the Cognito user-pool API: AWS_REGION, else AWS_DEFAULT_REGION (ECS sets both); "" when
+ *  neither is a Region name. */
+function region(env: Env): string {
+  const value = text(env, "AWS_REGION").toLowerCase() || text(env, "AWS_DEFAULT_REGION").toLowerCase();
+  return REGION.test(value) ? value : "";
+}
+
+/** AA-1276: the invitation page asks for the first password (the setting is on and the Cognito Region is known). */
+export function firstPasswordEnabled(cfg: Pick<WebConfig, "firstPasswordCheck" | "cognitoRegion" | "authConfigured">): boolean {
+  return cfg.authConfigured && cfg.firstPasswordCheck && cfg.cognitoRegion !== "";
 }
 
 type AcademyFields = Pick<

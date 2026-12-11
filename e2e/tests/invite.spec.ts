@@ -11,10 +11,17 @@
 //
 // The managed login v2 new-password and authenticator-setup pages were checked on a throwaway Dev user (S249): see the
 // comment at the authenticator step.
+//
+// AA-1276 (root ADR 0006f amendment A1, S311): with the CRM web setting WEB_FIRST_PASSWORD_CHECK on (the default) the
+// invitee chooses the first password on the join page: a common 14+ character password is refused there, a strong one
+// is saved (Cognito UserStatus CONFIRMED before the authenticator is set up; check it read-only with admin-get-user),
+// and managed login asks only for that password and the authenticator. With the setting off the run takes the
+// one-time password path, as before (helpers/joinPassword.ts handles both).
 import { expect, test, type Page } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import { baseline, waitForInviteLink } from "../helpers/mailbox";
+import { chooseFirstPassword, managedLoginFirstPassword } from "../helpers/joinPassword";
 import { landOnPartner, signIn } from "../helpers/signin";
 import { freshTotp, parseSetupSecret } from "../helpers/totp";
 
@@ -83,25 +90,16 @@ test.describe("CRM-11 invite -> active on Dev", () => {
     await person.getByTestId("join-open").click();
     await expect(person.getByTestId("join-claimed")).toBeVisible();
     await expect(person.getByTestId("join-email")).toHaveText(INVITEE);
-    const temporary = (await person.getByTestId("join-temporary-password").textContent())?.trim() ?? "";
-    expect(temporary.length).toBeGreaterThanOrEqual(14);
+    // AA-1276: the first password on the join page (setting on), or the one-time password (setting off).
+    const joinSecret = await chooseFirstPassword(person, newPassword());
+    if (joinSecret.kind === "temporary") expect(joinSecret.temporary.length).toBeGreaterThanOrEqual(14);
+    console.log(JSON.stringify({ event: "crm_e2e_invite_first_password", path: joinSecret.kind }));
+    await shot(person, "invite-01b-password");
     await person.getByTestId("join-sign-in").click();
 
-    // Managed login: e-mail + one-time password, then the person's own password, then the authenticator.
-    const email = person.getByLabel(/email/i).first();
-    await expect(email).toBeVisible({ timeout: 30_000 });
-    await email.fill(INVITEE);
-    const password = person.getByLabel(/^password$/i).first();
-    if (!(await password.isVisible().catch(() => false))) await click(person, /^(next|sign in|continue)$/i);
-    await password.fill(temporary);
-    await click(person, /^(next|sign in|continue)$/i);
-    const mine = newPassword();
-    const fresh = person.getByLabel(/new password/i).first();
-    await expect(fresh).toBeVisible({ timeout: 30_000 });
-    await fresh.fill(mine);
-    const confirm = person.getByLabel(/confirm|re-?enter/i).first();
-    if (await confirm.isVisible().catch(() => false)) await confirm.fill(mine);
-    await click(person, /^(next|change password|continue|submit|save)$/i);
+    // Managed login: the address (prefilled after a chosen password) and the password, then (one-time password path
+    // only) the person's own password, then the authenticator.
+    await managedLoginFirstPassword(person, INVITEE, joinSecret, newPassword());
     // Authenticator setup (managed login v2, checked on a throwaway Dev user, S249): heading "Set up authenticator app
     // MFA", a QR code, a "Show secret key" inline-link button that reveals <p class="qr-secret-key">Secret key: ...</p>,
     // the "3. Enter code" field and a "Sign in" submit. The page replaces "Change password" client-side, so wait for

@@ -99,6 +99,9 @@ export function authorizeUrl(
     reauth?: boolean;
     /** AA-1399: the person's own e-mail, prefilled on managed login (`login_hint`); only with `reauth`. */
     loginHint?: string;
+    /** AA-1276: the invited address after its first password was chosen on the join page (`login_hint` only, no
+     *  `prompt=login`: app/join/sign-in/route.ts). */
+    invitee?: string;
   },
 ): string {
   const q = new URLSearchParams({
@@ -113,7 +116,8 @@ export function authorizeUrl(
     lang: p.lang,
   });
   if (p.stepUp || p.reauth) q.set("prompt", "login");
-  if (p.reauth && p.loginHint) q.set("login_hint", p.loginHint);
+  const hint = p.reauth ? p.loginHint : p.invitee;
+  if (hint) q.set("login_hint", hint);
   // AA-1397: managed login's "Forgot your password?" page takes the authorize parameters and, after the reset, goes
   // on to its sign-in page and back to the callback like any sign-in (never with the step-up scope).
   if (p.forgot && !p.stepUp) return `${cfg.cognitoDomain}/forgotPassword?${q.toString()}`;

@@ -14,6 +14,7 @@ import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { baseline, waitForCode } from "../helpers/mailbox";
+import { chooseFirstPassword, managedLoginFirstPassword } from "../helpers/joinPassword";
 import { signIn, skipPasskeyOffer } from "../helpers/signin";
 import { freshTotp, parseSetupSecret } from "../helpers/totp";
 
@@ -293,30 +294,22 @@ export async function claimEnrolAccept(
   await page.getByTestId("join-open").click();
   await expect(page.getByTestId("join-claimed")).toBeVisible();
   await expect(page.getByTestId("join-email")).toHaveText(cfg.invitee);
-  const temporary = (await page.getByTestId("join-temporary-password").textContent({ timeout: 5_000 }).catch(() => ""))?.trim() ?? "";
-  if (temporary.length < 14) {
+  // AA-1276: a new account chooses its first password on the join page (CRM web setting on, the default) or gets the
+  // one-time password (setting off); an existing account gets neither.
+  const joinSecret = await chooseFirstPassword(page, newPassword()).catch(() => null);
+  if (!joinSecret || (joinSecret.kind === "temporary" && joinSecret.temporary.length < 14)) {
     throw new Error(
-      "no one-time password: the invitee already has a partner-pool account (reset it first: AA-CIS-Infra " +
+      "no first password to set: the invitee already has a partner-pool account (reset it first: AA-CIS-Infra " +
         "tools/identity/crm_dev_identity.py invitee-reset --apply, or use E2EP2REUSE=1 with saved credentials)",
     );
   }
   await page.getByTestId("join-sign-in").click();
 
   const email = page.getByLabel(/email/i).first();
-  await expect(email).toBeVisible({ timeout: 30_000 });
-  await fillSettled(page, email, cfg.invitee);
   const password = page.getByLabel(/^password$/i).first();
-  if (!(await password.isVisible().catch(() => false))) await click(page, /^(next|sign in|continue)$/i);
-  await expect(password, "managed login did not show the password field after the e-mail").toBeVisible({ timeout: 30_000 });
-  await password.fill(temporary);
-  await click(page, /^(next|sign in|continue)$/i);
-  const mine = newPassword();
-  const fresh = page.getByLabel(/new password/i).first();
-  await expect(fresh).toBeVisible({ timeout: 30_000 });
-  await fresh.fill(mine);
-  const confirm = page.getByLabel(/confirm|re-?enter/i).first();
-  if (await confirm.isVisible().catch(() => false)) await confirm.fill(mine);
-  await click(page, /^(next|change password|continue|submit|save)$/i);
+  await expect(email.or(password).first()).toBeVisible({ timeout: 30_000 });
+  if (await email.isVisible().catch(() => false)) await fillSettled(page, email, cfg.invitee);
+  const mine = await managedLoginFirstPassword(page, cfg.invitee, joinSecret, newPassword());
   saveCredentials(cfg, { email: cfg.invitee, password: mine });
   // Authenticator setup (managed login v2; same selectors as tests/invite.spec.ts, checked on Dev in S249).
   await expect(page.getByRole("heading", { name: /authenticator/i })).toBeVisible({ timeout: 30_000 });
