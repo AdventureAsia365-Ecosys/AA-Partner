@@ -4,10 +4,11 @@
 // there to Cognito only, after the common-password check). On success (or a second submit of an already saved
 // password) the page reloads and offers "Continue to sign in". The fields are cleared after every answer; the button
 // sends once while an answer is pending. type=password, paste and password managers allowed (autocomplete
-// new-password).
+// new-password). AA-1276 slice 2: the strength meter under the password (display only).
 import { useState } from "react";
 import { Button, Field, Input, K, TYPE, space } from "@/app/_kit";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
+import { PasswordStrengthMeter } from "./PasswordStrengthMeter";
 
 /** "Continue to sign in" after the first password was chosen (app/join/sign-in/route.ts: a route handler that
  *  redirects to managed login, so links to it stay plain <a>). */
@@ -89,6 +90,7 @@ export function FirstPasswordForm({ lang, minLength }: { lang: Lang; minLength: 
       <Field label={t(lang, "join.firstPassword.new")} required hint={fmt(t(lang, "password.rules"), { n: minLength })}>
         <Input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} data-testid="join-password-new" />
       </Field>
+      <PasswordStrengthMeter lang={lang} password={password} minLength={minLength} />
       <Field label={t(lang, "join.firstPassword.repeat")} required>
         <Input type="password" autoComplete="new-password" value={repeat} onChange={(e) => setRepeat(e.target.value)} data-testid="join-password-repeat" />
       </Field>

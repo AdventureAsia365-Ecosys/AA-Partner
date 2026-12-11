@@ -3,8 +3,8 @@
 // account, the one-time temporary password (from the sealed claim cookie, lib/invite.ts), then "Continue to sign in"
 // -> managed login (own password + authenticator app) -> /join/accept. EN/VI.
 // AA-1397: after the claim the page names the agency and the role and words the case that is true (new account,
-// existing account, opened before and set up, opened before and never set up), with "Forgot your password?" (managed
-// login's reset page) and what to do about a lost authenticator app wherever the person signs in with their own password.
+// existing account, opened before and set up, opened before and never set up), with "Forgot your password?" (AA-1276
+// slice 2: the CRM's own reset page /auth/forgot when WEB_OWN_PASSWORD_RESET is on, else managed login's) and what to do about a lost authenticator app wherever the person signs in with their own password.
 // AA-1399: before the claim the page already names the agency and the role (the API's read-only preview: nothing is
 // claimed by looking), and a used or expired invitation says so before "Open invitation".
 // AA-1276 (root ADR 0006f amendment A1, WEB_FIRST_PASSWORD_CHECK): for a new account the page asks "Choose your
@@ -19,10 +19,11 @@ import { SubmitOnceForm } from "@/components/SubmitOnceForm";
 import { K, mono, SPACE, TEXT } from "@/app/_kit";
 import { t, type Lang, type MessageKey } from "@/lib/i18n";
 import {
-  claimHelp, FORGOT_PASSWORD_HREF, invitedLine, inviteCookieNames, joinError, openInvite, previewInvitation, shownAnswer,
+  claimHelp, invitedLine, inviteCookieNames, joinError, openInvite, previewInvitation, shownAnswer,
   type ClaimHelp, type ClaimResult,
 } from "@/lib/invite";
-import { firstPasswordEnabled, type WebConfig } from "@/lib/config";
+import { firstPasswordEnabled, ownPasswordResetEnabled, type WebConfig } from "@/lib/config";
+import { forgotPasswordHref } from "@/lib/resetLink";
 import { POOL_MIN_LENGTH } from "@/lib/passwordChange";
 import { serverContext } from "@/lib/serverContext";
 
@@ -61,7 +62,7 @@ export default async function JoinInvitePage({ searchParams }: { searchParams: P
             {t(lang, `join.error.${problem}` as MessageKey)}
           </p>
         ) : claim ? (
-          <ClaimedPanel lang={lang} claim={claim} choose={firstPasswordEnabled(cfg)} />
+          <ClaimedPanel lang={lang} claim={claim} choose={firstPasswordEnabled(cfg)} ownReset={ownPasswordResetEnabled(cfg)} />
         ) : (
           <OpenPanel lang={lang} invited={invited} />
         )}
@@ -109,7 +110,7 @@ function OpenPanel({ lang, invited }: { lang: Lang; invited: string | null }) {
 /** After the claim: who invites the person, the address, then the one-time password or the case that is true.
  *  AA-1276 `choose`: a new account chooses its first password here instead of seeing the one-time password; the sign-in
  *  link appears once it is saved. */
-function ClaimedPanel({ lang, claim, choose }: { lang: Lang; claim: ClaimResult; choose: boolean }) {
+function ClaimedPanel({ lang, claim, choose, ownReset }: { lang: Lang; claim: ClaimResult; choose: boolean; ownReset: boolean }) {
   const help = claimHelp(claim);
   const choosing = choose && help === "temporary";
   // The person signs in with their own password: offer the reset and say what to do about a lost authenticator.
@@ -141,7 +142,7 @@ function ClaimedPanel({ lang, claim, choose }: { lang: Lang; claim: ClaimResult;
           {t(lang, HELP_KEY[help as Exclude<ClaimHelp, "temporary">])}
         </p>
       )}
-      {ownPassword ? <RecoveryLinks lang={lang} /> : null}
+      {ownPassword ? <RecoveryLinks lang={lang} ownReset={ownReset} /> : null}
       <p style={{ margin: 0, fontSize: 12.5, color: K.muted }}>{t(lang, "join.mfaHelp")}</p>
       {choosing ? null : (
         <a href={signInHref(help)} style={linkButton} data-testid="join-sign-in">
@@ -157,11 +158,12 @@ function signInHref(help: ClaimHelp): string {
   return help === "passwordSet" ? JOIN_SIGN_IN_PATH : `/auth/sign-in?next=${encodeURIComponent("/join/accept")}`;
 }
 
-/** "Forgot your password?" (managed login's reset page) and what to do about a lost authenticator app. */
-function RecoveryLinks({ lang }: { lang: Lang }) {
+/** "Forgot your password?" (AA-1276: the CRM's own reset page, else managed login's) and what to do about a lost
+ *  authenticator app. */
+function RecoveryLinks({ lang, ownReset }: { lang: Lang; ownReset: boolean }) {
   return (
     <div style={{ display: "grid", gap: SPACE.xs }} data-testid="join-recovery">
-      <a href={FORGOT_PASSWORD_HREF} style={{ ...TEXT.small, color: K.ink }} data-testid="join-forgot-password">
+      <a href={forgotPasswordHref(ownReset, "/join/accept")} style={{ ...TEXT.small, color: K.ink }} data-testid="join-forgot-password">
         {t(lang, "join.forgotPassword")}
       </a>
       <p style={{ margin: 0, ...TEXT.caption, color: K.muted }}>{t(lang, "join.forgotPasswordHelp")}</p>

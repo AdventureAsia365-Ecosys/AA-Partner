@@ -2,7 +2,8 @@
 // AA-1276 — the EN / VI strings of Settings > Your password (a member changes their own password after confirming
 // it's them with a fresh sign-in, root ADR 0006f). Spread into lib/i18n.ts (every key exists in both languages:
 // tests/i18n.test.ts). S311 (root ADR 0006f amendment A1): also the join page's "Choose your password" (an invited
-// member's first password, lib/firstPassword.ts).
+// member's first password, lib/firstPassword.ts). Slice 2 (amendment A2): the own "Forgot password" page
+// (lib/passwordReset.ts) and the strength meter (lib/passwordStrength.ts).
 
 export const passwordEn = {
   "password.title": "Your password",
@@ -40,6 +41,35 @@ export const passwordEn = {
     "The one-time sign-in of this invitation no longer works (it lasts one day). If you already chose your password, continue to sign in with it; otherwise ask the agency owner or Adventure Asia for a new invitation.",
   "join.firstPassword.unavailable": "Your password could not be saved just now. Try again in a minute.",
   "join.firstPassword.set": "Your password is saved. Continue to sign in with it; then you set up your authenticator app.",
+  "reset.title": "Reset your password",
+  "reset.intro": "Enter the e-mail address you sign in with. We send a code to it; then you choose a new password.",
+  "reset.email": "E-mail address",
+  "reset.send": "Send code",
+  "reset.sending": "Sending…",
+  "reset.sent": "If an account uses {email}, a code is on its way to it. The code works for one hour.",
+  "reset.resent": "A new code is on its way. Use the newest e-mail.",
+  "reset.notReceived":
+    "No e-mail after a few minutes? Check the spam folder, or send a new code. If you never finished joining, open your invitation link again or ask the agency owner for a new invitation.",
+  "reset.code": "Code from the e-mail",
+  "reset.new": "New password",
+  "reset.repeat": "New password again",
+  "reset.save": "Reset password",
+  "reset.saving": "Saving…",
+  "reset.resend": "Send a new code",
+  "reset.otherAddress": "Use another e-mail address",
+  "reset.done": "Your password was reset. Sign in with it; your authenticator app stays the same.",
+  "reset.signIn": "Sign in",
+  "reset.emailInvalid": "Enter the e-mail address you sign in with.",
+  "reset.codeWrong": "That code is not right. Check the e-mail and type the six digits again, or send a new code.",
+  "reset.codeExpired": "That code has expired (codes work for one hour). Send a new code and use the newest e-mail.",
+  "reset.tryLater": "Too many tries. Wait a while (up to an hour) and try again.",
+  "reset.unavailable": "The password reset did not answer just now. Try again in a minute.",
+  "strength.label": "Password strength",
+  "strength.short": "Too short",
+  "strength.weak": "Weak",
+  "strength.fair": "Fair",
+  "strength.good": "Good",
+  "strength.strong": "Strong",
 };
 
 export const passwordVi: Record<keyof typeof passwordEn, string> = {
@@ -78,4 +108,33 @@ export const passwordVi: Record<keyof typeof passwordEn, string> = {
     "Lần đăng nhập một lần của lời mời này không còn dùng được (chỉ có hiệu lực một ngày). Nếu bạn đã chọn mật khẩu, hãy tiếp tục đăng nhập bằng mật khẩu đó; nếu chưa, hãy nhờ chủ đại lý hoặc Adventure Asia gửi lời mời mới.",
   "join.firstPassword.unavailable": "Chưa lưu được mật khẩu của bạn. Hãy thử lại sau một phút.",
   "join.firstPassword.set": "Đã lưu mật khẩu của bạn. Hãy tiếp tục đăng nhập bằng mật khẩu đó; sau đó bạn cài ứng dụng xác thực.",
+  "reset.title": "Đặt lại mật khẩu",
+  "reset.intro": "Nhập địa chỉ e-mail bạn dùng để đăng nhập. Chúng tôi gửi mã tới địa chỉ đó; sau đó bạn chọn mật khẩu mới.",
+  "reset.email": "Địa chỉ e-mail",
+  "reset.send": "Gửi mã",
+  "reset.sending": "Đang gửi…",
+  "reset.sent": "Nếu có tài khoản dùng {email}, mã đang được gửi tới địa chỉ đó. Mã có hiệu lực một giờ.",
+  "reset.resent": "Mã mới đang được gửi. Hãy dùng e-mail mới nhất.",
+  "reset.notReceived":
+    "Sau vài phút vẫn chưa có e-mail? Hãy xem thư mục thư rác, hoặc gửi mã mới. Nếu bạn chưa hoàn tất việc tham gia, hãy mở lại đường link trong lời mời hoặc nhờ chủ đại lý gửi lời mời mới.",
+  "reset.code": "Mã trong e-mail",
+  "reset.new": "Mật khẩu mới",
+  "reset.repeat": "Nhập lại mật khẩu mới",
+  "reset.save": "Đặt lại mật khẩu",
+  "reset.saving": "Đang lưu…",
+  "reset.resend": "Gửi mã mới",
+  "reset.otherAddress": "Dùng địa chỉ e-mail khác",
+  "reset.done": "Đã đặt lại mật khẩu. Hãy đăng nhập bằng mật khẩu mới; ứng dụng xác thực vẫn giữ nguyên.",
+  "reset.signIn": "Đăng nhập",
+  "reset.emailInvalid": "Hãy nhập địa chỉ e-mail bạn dùng để đăng nhập.",
+  "reset.codeWrong": "Mã chưa đúng. Hãy xem lại e-mail và gõ lại sáu chữ số, hoặc gửi mã mới.",
+  "reset.codeExpired": "Mã đã hết hạn (mã có hiệu lực một giờ). Hãy gửi mã mới và dùng e-mail mới nhất.",
+  "reset.tryLater": "Bạn đã thử quá nhiều lần. Hãy chờ một lúc (tối đa một giờ) rồi thử lại.",
+  "reset.unavailable": "Việc đặt lại mật khẩu chưa phản hồi. Hãy thử lại sau một phút.",
+  "strength.label": "Độ mạnh của mật khẩu",
+  "strength.short": "Quá ngắn",
+  "strength.weak": "Yếu",
+  "strength.fair": "Tạm được",
+  "strength.good": "Tốt",
+  "strength.strong": "Mạnh",
 };
