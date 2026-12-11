@@ -1,7 +1,8 @@
-# AA-1395 — Agency Today on the content-first landing (AA-Partner)
+# AA-1395 — crm-105, the owner's switch "AA prices for every member" (migration-only PR)
 
 Root ADR 0025 decision 8 and its Note S308 decision 6 (ADR 0019 d7 kept): every agency member lands on AA's tours and
-AA's prices to the agency, with the CRM work of their role above them. Jira PR-38.
+AA's prices to the agency, with the CRM work of their role above them. Jira PR-38. The code PR keeps its own note, `AA-1395.md` (two files, so the migration PR and the code PR of one
+wave never add the same file).
 
 ## Decisions
 
@@ -11,7 +12,8 @@ AA's prices to the agency, with the CRM work of their role above them. Jira PR-3
   (`show_planner_prices`, crm-086, is the same kind of price switch). The switch is not a threshold, so it needs no
   platform setting behind it.
 - **crm-105 is a migration-only PR (MIG-4, class contract: an ALTER of an existing table).** The code PR raises
-  readiness to crm-105 and reads the column without a fallback.
+  readiness to crm-105 and reads the column without a fallback. No settings seed here: the switch is a column with its
+  default, not a registry setting (the seed of a registry setting would go with the code that reads it).
 - **Default on** for every existing agency (tech lead, Note S308 decision 6).
 
 ## Changed
