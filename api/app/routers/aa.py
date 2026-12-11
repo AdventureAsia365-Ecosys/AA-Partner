@@ -10,8 +10,10 @@ Route                                          What                             
 ``POST /lines/{id}/aa/{action}``               hold / confirm / release / requote             every role (a new
                                                                                               sell: owner, agent;
                                                                                               confirm: owner, agent)
-``GET  /aa/tariff``                            the agency's AA tariff (JSON or Booking's CSV)  owner, agent
-``GET  /aa/tariff/currencies``                 the currencies AA prices the tariff in today    owner, agent
+``GET  /aa/tariff``                            the agency's AA tariff (JSON or Booking's CSV)  owner, agent (JSON:
+                                                                                              assistant by switch)
+``GET  /aa/tariff/currencies``                 the currencies AA prices the tariff in today    owner, agent,
+                                                                                              assistant by switch
 ``GET  /aa/terms``                             the agency's booking conditions with AA (live)  every role
 ``GET  /proposals/{id}/aa-final-quote``        AA's final price of the version's hold (live)   every role (amounts:
                                                                                               owner, agent)
@@ -31,6 +33,12 @@ reads in flight per process and one per agency, else 429 ``aa_tariff_busy``; a f
 S270: ``GET /aa/tariff/currencies`` (same gate, no audit event: no price) answers ``{currencies, rate_date, checked}``,
 USD plus the quote currencies Booking has an approved FX rate for today (:class:`app.booking.tariff.TariffCurrencies`,
 10 min per process); Booking down or not connected -> every quote currency with ``checked: false``, never a 5xx.
+
+AA-1395 (root ADR 0025 d8, crm-105, :mod:`app.aa_prices`): the assistant reads the same JSON while the agency's
+switch "AA prices for every member" is on (the default): :func:`aa_price_gate` re-reads the switch on every request,
+refuses the CSV, and the answer carries AA's price keys as ``agency_*`` (:func:`app.booking.tariff.studio_view`), so
+the margin serializer keeps them and still strips every other margin key. Audit reason ``all_members`` (allowed) or
+``aa_prices_off`` (refused).
 
 AA-1189 D1: the Content studio reads the same tariff, through the same reader, for its owner and editors (an agency
 with or without the CRM): ``GET /studio/aa-prices`` in :mod:`app.routers.studio_aa_prices`.
@@ -58,6 +66,7 @@ from typing import Annotated, Any, Literal
 from fastapi import Depends, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
+from app import aa_prices
 from app.auth.identity_config import AGENCY
 from app.auth.route_guard import Caller, class_router, current_caller
 from app.booking import aa_lines, aa_terms, contract, final_quote, products
@@ -67,10 +76,10 @@ from app.booking.client import BookingRefusal, BookingUnavailable
 from app.catalog import currencies
 from app.catalog import store as catalog
 from app.db import request_pool
-from app.errors import Unavailable
+from app.errors import Forbidden, Unavailable, UnavailableRetry
 from app.permissions import Action, require
 from app.routers.agency import tenant_header
-from app.tenancy import tenant_tx
+from app.tenancy import TenantContext, tenant_tx
 
 router = class_router(AGENCY, tags=["aa"])
 
@@ -214,6 +223,36 @@ def _tariff_reader(request: Request) -> aa_tariff.TariffReader:
     return reader
 
 
+async def aa_price_gate(ctx: TenantContext, currency: str, *, fmt: str = "json") -> bool:
+    """AA-1395 (:mod:`app.aa_prices`): may this member read AA's prices to the agency? Owner and agent always (the
+    matrix); the assistant while the agency's switch is on, on screen only (the CSV file stays owner and agent). A
+    refusal is one ``denied`` audit event and 403 (``role_forbidden``, or ``aa_prices_off`` when the owner turned the
+    switch off). Returns True when the switch is what allowed it (the answer is then renamed, :func:`tariff_body`)."""
+    role = ctx.member_role
+    if aa_prices.crm_reads(role, switch_on=False):
+        return False
+    if not aa_prices.crm_by_switch(role) or fmt != "json":
+        ctx.audit(Action.AA_TARIFF_VIEW.value, "denied", "permission", reason="role_forbidden")
+        raise Forbidden("role_forbidden", f"the {role} role may not do {Action.AA_TARIFF_VIEW.value}")
+    if not await aa_prices.switch(ctx.conn):
+        ctx.audit(Action.AA_TARIFF_VIEW.value, "denied", "aa_tariff", currency, reason=aa_prices.REASON_OFF)
+        raise Forbidden(aa_prices.REASON_OFF, "the agency owner shows AA prices to the owner and agents only")
+    return True
+
+
+def tariff_body(body: bytes, by_switch: bool) -> bytes:
+    """The JSON answer of a read the switch allowed: AA's price keys renamed ``agency_*`` (the studio's answer), so the
+    margin serializer, which strips ``b2b_*`` for the assistant, keeps them; every other margin key is still stripped."""
+    if not by_switch:
+        return body
+    try:
+        return aa_tariff.encode(aa_tariff.studio_view(body))
+    except (ValueError, TypeError):
+        raise UnavailableRetry(
+            "booking_unavailable", aa_tariff.RETRY_AFTER_S, "AA cannot be reached right now; try again in a minute"
+        ) from None
+
+
 @router.get("/aa/tariff")
 async def get_tariff(
     request: Request,
@@ -223,17 +262,19 @@ async def get_tariff(
     fmt: Annotated[Literal["json", "csv"], Query(alias="format")] = "json",
     source_id: Annotated[str | None, Query(min_length=1, max_length=128)] = None,
 ) -> Response:
-    """AA-1030: the agency's own AA price per tour, season and pax band (B2B prices: owner and agent only)."""
+    """AA-1030: the agency's own AA price per tour, season and pax band (owner and agent; AA-1395: the assistant too,
+    on screen, while the agency's "AA prices for every member" switch is on)."""
     # AA-1191: AA prices are read in an enabled currency only (CIS Enabled currencies; USD only by default)
     currencies.refuse_unless_enabled(currency, await currencies.enabled(request.app.state))
     reader = _tariff_reader(request)
     pool = await request_pool(request)
-    async with tenant_tx(pool, caller, tenant_id, action=Action.AA_TARIFF_VIEW) as ctx:
-        # The currency as the object, the tour (when asked for one) as its id, the format as the reason: no amount.
+    async with tenant_tx(pool, caller, tenant_id, action=Action.TRIP_VIEW) as ctx:
+        by_switch = await aa_price_gate(ctx, currency, fmt=fmt)
+        # The currency as the object, the tour (when asked for one) as its id, the format (or, for a read the switch
+        # allowed, "all_members") as the reason: no amount.
         tours = (source_id,) if source_id and _AUDIT_ID.match(source_id) else ()
-        ctx.audit(
-            Action.AA_TARIFF_VIEW.value, "allowed", "aa_tariff", currency, reason=f"format_{fmt}", object_ids=tours
-        )
+        reason = aa_prices.REASON_SWITCH if by_switch else f"format_{fmt}"
+        ctx.audit(Action.AA_TARIFF_VIEW.value, "allowed", "aa_tariff", currency, reason=reason, object_ids=tours)
     # Booking is called after the membership check, outside the transaction (no connection held while it answers),
     # through the bounded reader: 429 aa_tariff_busy instead of a third read in flight or a second for this agency.
     today = dt.datetime.now(dt.UTC).date()
@@ -241,15 +282,15 @@ async def get_tariff(
     headers = {"Cache-Control": NO_STORE}
     if found.filename is not None:
         headers["Content-Disposition"] = f'attachment; filename="{found.filename}"'
-    return Response(content=found.body, media_type=found.media_type, headers=headers)
+    return Response(content=tariff_body(found.body, by_switch), media_type=found.media_type, headers=headers)
 
 
 @router.get("/aa/tariff/currencies")
 async def get_tariff_currencies(request: Request, caller: CallerDep, tenant_id: TenantDep) -> dict[str, Any]:
     """S270: the currencies the AA prices page offers (USD + those AA has an approved FX rate for today)."""
     pool = await request_pool(request)
-    async with tenant_tx(pool, caller, tenant_id, action=Action.AA_TARIFF_VIEW):
-        pass  # the membership and the role; nothing is read here
+    async with tenant_tx(pool, caller, tenant_id, action=Action.TRIP_VIEW) as ctx:
+        await aa_price_gate(ctx, "USD")  # the membership and the AA price gate; nothing is read here, no read event
     allowed = await currencies.enabled(request.app.state)
     offer = getattr(request.app.state, "aa_tariff_currencies", None)
     # Booking is asked after the membership check, outside the transaction (no connection held while it answers).
