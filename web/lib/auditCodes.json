@@ -423,6 +423,7 @@
     "workflow_run"
   ],
   "fields": [
+    "aa_prices_all_members",
     "ai_budget_usd",
     "allowed_features",
     "before_you_go",

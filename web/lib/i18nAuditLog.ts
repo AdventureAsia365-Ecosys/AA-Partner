@@ -733,6 +733,10 @@ export const auditLogEn = {
   "log.obj.tripplanner_appearance": "Trip planner look and language",
   "log.obj.tripplanner_webhook_key": "Trip planner webhook signing key",
   "why.saved": "saved",
+  // AA-1395: the owner's "AA prices for every member" switch (crm-105) and the reads it allows or refuses
+  "field.aa_prices_all_members": "AA prices for every member",
+  "why.all_members": "AA prices for every member",
+  "why.aa_prices_off": "AA prices turned off by the owner",
   "why.studio_view": "from the Content studio",
   "why.rotated": "new key created",
   "why.cis_lead_channel_invalid": "unknown lead channel",
