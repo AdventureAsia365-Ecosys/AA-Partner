@@ -28,11 +28,12 @@ Who (checked server side, in this order, before Booking hears of it):
    read, no CRM role is granted.
 
 Audit. Every allowed read and every viewer refusal is one ``aa_tariff_view`` event (object ``aa_tariff``, the currency
-as its id, reason ``studio_view`` / ``all_members`` (a viewer by the switch) / ``aa_prices_off`` / ``role_forbidden``, actor ``studio-member:<CIS membership id>``, never an amount)
-written in ``crm.audit_event`` through :func:`app.cis.studio_audit.studio_member_tx` when the CRM holds an agency with
-that id (it shows in that agency's Access log). A Content-only agency has no CRM agency, and ``crm.audit_event``
-references one, so its view is on record in the API log line ``crm_studio_aa_prices_view`` (ids and codes only),
-like the studio Trip planner key rotation (AA-1139). The line is written in both cases (``audited=crm|log``).
+as its id, reason ``studio_view`` / ``all_members`` (a viewer by the switch) / ``aa_prices_off`` / ``role_forbidden``,
+actor ``studio-member:<CIS membership id>``, never an amount) written in ``crm.audit_event`` through
+:func:`app.cis.studio_audit.studio_member_tx` when the CRM holds an agency with that id (it shows in that agency's
+Access log). A Content-only agency has no CRM agency, and ``crm.audit_event`` references one, so its view is on record
+in the API log line ``crm_studio_aa_prices_view`` (ids and codes only), like the studio Trip planner key rotation
+(AA-1139). The line is written in both cases (``audited=crm|log``).
 
 Prices. Read through the same bounded :class:`app.booking.tariff.TariffReader` as the CRM page (one read per agency in
 flight, two per process, 429 ``aa_tariff_busy``; a finished answer kept 60 s), so the studio and the CRM of one agency

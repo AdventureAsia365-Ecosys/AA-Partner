@@ -200,7 +200,7 @@ def test_a_content_only_agency_reads_its_own_prices_and_the_view_is_logged(
     assert _agency_reads(conn) == []  # no CRM feature or table is opened
     line = next(rec.getMessage() for rec in caplog.records if "crm_studio_aa_prices_view" in rec.getMessage())
     assert f"tenant_id={AGENCY_A}" in line and f"membership_id={MEMBERSHIP}" in line
-    assert "outcome=allowed audited=log" in line and "388" not in line
+    assert "outcome=allowed reason=studio_view audited=log" in line and "388" not in line
 
 
 def test_an_agency_with_the_crm_gets_the_view_in_its_audit() -> None:
@@ -225,15 +225,29 @@ def test_an_agency_with_the_crm_gets_the_view_in_its_audit() -> None:
     assert ("SELECT set_config('app.actor', $1, true)", (f"studio-member:{MEMBERSHIP}",)) in conn.calls
 
 
-def test_a_viewer_is_refused_before_booking_and_the_refusal_is_audited() -> None:
+def test_a_viewer_reads_while_the_switch_is_on_and_the_read_is_audited() -> None:
+    """AA-1395 (root ADR 0025 d8): a viewer reads AA's prices while the agency's "AA prices for every member" switch is
+    on (here: no settings row, the default), audited with reason all_members."""
     reader = FakeReader()
     client, headers, conn = _client(_cis(role="viewer"), reader, crm_agency=True)
     with client:
         r = client.get("/crm/v1/studio/aa-prices", headers=headers)
-    assert (r.status_code, r.json()["detail"]) == (403, "role_forbidden")
+    assert r.status_code == 200 and r.json()["items"][0]["agency_price_per_person"]["amount"] == "388.00"
+    assert reader.calls == [(AGENCY_A, "USD", "json")]
+    (row,) = conn.sql(AUDIT)
+    assert (row[3], row[7]) == ("allowed", "all_members")
+
+
+def test_a_viewer_is_refused_before_booking_when_the_switch_is_off_and_the_refusal_is_audited() -> None:
+    reader = FakeReader()
+    client, headers, conn = _client(_cis(role="viewer"), reader, crm_agency=True)
+    conn.on("aa_prices_all_members", False)
+    with client:
+        r = client.get("/crm/v1/studio/aa-prices", headers=headers)
+    assert (r.status_code, r.json()["detail"]) == (403, "aa_prices_off")
     assert reader.calls == []
     (row,) = conn.sql(AUDIT)
-    assert (row[3], row[7]) == ("denied", "role_forbidden")
+    assert (row[3], row[7]) == ("denied", "aa_prices_off")
 
 
 @pytest.mark.parametrize(

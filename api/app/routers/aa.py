@@ -241,8 +241,9 @@ async def aa_price_gate(ctx: TenantContext, currency: str, *, fmt: str = "json")
 
 
 def tariff_body(body: bytes, by_switch: bool) -> bytes:
-    """The JSON answer of a read the switch allowed: AA's price keys renamed ``agency_*`` (the studio's answer), so the
-    margin serializer, which strips ``b2b_*`` for the assistant, keeps them; every other margin key is still stripped."""
+    """The JSON answer of a read the switch allowed: AA's price keys renamed ``agency_*`` (the studio's answer), so
+    the margin serializer, which strips ``b2b_*`` for the assistant, keeps them; every other margin key is still
+    stripped."""
     if not by_switch:
         return body
     try:

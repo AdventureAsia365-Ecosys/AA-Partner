@@ -219,15 +219,21 @@ def test_owner_and_agent_get_the_offered_currencies(
         body = r.json()
         assert body["checked"] is True and body["currencies"] == ["USD", "EUR", "GBP", "SGD", "VND"]
         assert "AUD" not in body["currencies"]
-    assert seen == [Action.AA_TARIFF_VIEW] * 2 and fake.calls["GET fx-rates"] == 1
+    # AA-1395: the membership is checked with trip_view, then the AA price gate (app.aa_prices) by role and switch
+    assert seen == [Action.TRIP_VIEW] * 2 and fake.calls["GET fx-rates"] == 1
     assert ctx.audit_events == []  # no price: no audit event (the tariff read itself is audited)
 
 
-def test_the_assistant_gets_403_and_booking_is_not_asked(pools: LocalPools, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_assistant_gets_403_when_the_switch_is_off_and_booking_is_not_asked(
+    pools: LocalPools, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """AA-1395: the assistant reads the currencies while the owner's "AA prices for every member" switch is on (the
+    default, test_aa1395_agency_today.py); off, 403 aa_prices_off before Booking is asked."""
     fake = FakeBooking()
-    client, headers, _, _ = _route_client(pools, monkeypatch, "assistant", booking=booking_client(fake))
+    client, headers, ctx, _ = _route_client(pools, monkeypatch, "assistant", booking=booking_client(fake))
+    ctx.conn.on("aa_prices_all_members", False)
     r = client.get("/crm/v1/aa/tariff/currencies", headers=headers)
-    assert (r.status_code, r.json()["detail"]) == (403, "role_forbidden")
+    assert (r.status_code, r.json()["detail"]) == (403, "aa_prices_off")
     assert fake.calls["GET fx-rates"] == 0
 
 

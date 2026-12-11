@@ -13,13 +13,13 @@ app (``crm.llm_app_profile.ai_enabled`` false, :func:`app.llm.app_profile.for_ca
 unreadable row = AI on), so the agency app shows one banner instead of a failure per draft. The staff reason
 (``disabled_reason``) is never sent. AA-1030: ``permissions`` carries the matrix answers the web hides links by
 (``aa_tariff_view``: the AA prices page; AA-1395: the assistant too while the owner's switch is on, and
-``aa_tariff_download``: the CSV file, owner and agent); the API still refuses on its own. AA-970 (R42): ``preview`` is the
-agency's own value of the settings key ``crm.release.preview`` (crm-072, off by default; an AA administrator switches
-one agency on at Platform > Settings): the web shows its preview features and the preview entries of What's new only
-when it is true. It never gates privacy or price logic (``api/scripts/preview_flag_lint.py``). AA-1189 D6: ``/me``
+``aa_tariff_download``: the CSV file, owner and agent); the API still refuses on its own. AA-970 (R42): ``preview`` is
+the agency's own value of the settings key ``crm.release.preview`` (crm-072, off by default; an AA administrator
+switches one agency on at Platform > Settings): the web shows its preview features and the preview entries of What's new
+only when it is true. It never gates privacy or price logic (``api/scripts/preview_flag_lint.py``). AA-1189 D6: ``/me``
 stays open when the agency's CRM plan ended past its grace period (``lapsed_ok``, :mod:`app.plan_lapse`) and answers
-``plan_lapse`` (``state`` grace / ended, the end and grace dates, the renewal message ``{en, vi}``; None while the
-plan is live), so the web shows the grace banner or the "plan ended" page instead of broken screens.
+``plan_lapse`` (``state`` grace / ended, the end and grace dates, the renewal message ``{en, vi}``; None while the plan
+is live), so the web shows the grace banner or the "plan ended" page instead of broken screens.
 Margin-bearing fields arrive with later cards behind the per-role serializer allow-list (design v3 §4.6).
 
 ``GET /crm/v1/memberships`` is the one route without ``X-AA-Tenant-Id``: it lists the agencies the caller belongs to

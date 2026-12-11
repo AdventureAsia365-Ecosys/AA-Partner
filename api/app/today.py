@@ -22,8 +22,8 @@ Row                        Counts                                               
 ``approvals.refund``       refund requests waiting for a decision                 owner
 ``aa.holds``               AA holds still open (band by the earliest expiry:      owner
                            due today in the agency zone, else watch)
-``aa.final_price``         AA price updates not seen yet (the bell events          owner
-                           ``booking.aa_final_price`` / ``proposal.aa_final_quote``)
+``aa.final_price``         AA price updates not seen yet in the caller's bell      owner
+                           (``booking.aa_final_price`` / ``proposal.aa_final_quote``)
 ``money.overdue``          payment schedule rows past due on live trips            owner
 ``money.aa_invoices``      AA invoices past due with a balance                    owner
 =========================  =====================================================  ==================================
@@ -117,7 +117,7 @@ WITH tz AS (
        AND l.hold_expires_at > now() AND t.stage NOT IN ('lost', 'cancelled', 'completed')
 ), finals AS (
     SELECT e.created_at FROM crm.metric_event e
-     WHERE e.deleted_at IS NULL AND e.seen_at IS NULL AND e.name = ANY($2::text[])
+     WHERE e.bell_member_id = $3 AND e.deleted_at IS NULL AND e.seen_at IS NULL AND e.name = ANY($2::text[])
 ), overdue AS (
     SELECT s.due_on FROM crm.payment_schedule s JOIN crm.trip t ON t.trip_id = s.trip_id AND t.deleted_at IS NULL
      WHERE s.deleted_at IS NULL AND s.status = 'due' AND s.due_on < (SELECT d FROM today)
@@ -145,9 +145,7 @@ def _iso(value: Any) -> str | None:
     return str(value)
 
 
-def queue(
-    row_id: str, band: str, count: int, href: str, *, oldest: Any = None, due: Any = None
-) -> dict[str, Any]:
+def queue(row_id: str, band: str, count: int, href: str, *, oldest: Any = None, due: Any = None) -> dict[str, Any]:
     """One queue row in the kit NeedsQueue shape (``label`` is worded by the web from ``id``)."""
     return {"id": row_id, "kind": "queue", "band": band, "count": int(count or 0), "href": href,
             "oldest_at": _iso(oldest), "due_at": _iso(due)}  # fmt: skip
@@ -184,14 +182,19 @@ async def today(ctx: TenantContext, now: dt.datetime | None = None) -> dict[str,
         for stage, band in MY_TRIP_STAGES:
             found = by_stage.get(stage)
             rows.append(
-                queue(f"my_trips.{stage}", band, found["n"] if found else 0, "/pipeline?owner=me",
-                      oldest=found["oldest"] if found else None)  # fmt: skip
+                queue(
+                    f"my_trips.{stage}",
+                    band,
+                    found["n"] if found else 0,
+                    "/pipeline?owner=me",
+                    oldest=found["oldest"] if found else None,
+                )  # fmt: skip
             )
     if role in ("owner", "agent"):
         leads = await ctx.conn.fetchrow(PLANNER_LEADS_SQL, PLANNER_LEAD_SOURCE)
         rows.append(queue("planner_leads", "do", leads["n"], "/pipeline", oldest=leads["oldest"]))
     if role == "owner":
-        o = await ctx.conn.fetchrow(OWNER_SQL, DEFAULT_TZ, [AA_FINAL_PRICE, AA_FINAL_QUOTE])
+        o = await ctx.conn.fetchrow(OWNER_SQL, DEFAULT_TZ, [AA_FINAL_PRICE, AA_FINAL_QUOTE], ctx.member_id)
         tz = zone(await ctx.conn.fetchval(TZ_SQL, DEFAULT_TZ))
         rows += [
             queue("approvals.discount", "decide", o["discounts"], "/pipeline", oldest=o["discounts_oldest"]),
