@@ -1,11 +1,13 @@
 """AA-1030: ``GET /crm/v1/aa/tariff`` end to end on PostgreSQL 15 as crm_app (real verifier, real ``tenant_tx()``, real
 margin route class, the audit table), against the in-memory Booking of ``tests/aa_fakes.py``.
 
-- owner and agent read the JSON and download Booking's CSV (200, ``no-store``); the assistant gets 403
-  ``role_forbidden`` and Booking is never asked;
+- owner and agent read the JSON and download Booking's CSV (200, ``no-store``); AA-1395: the assistant reads the JSON
+  while the owner's "AA prices for every member" switch is on (the default; prices as ``agency_*``, no ``b2b_*`` key)
+  and gets 403 ``role_forbidden`` for the CSV, Booking never asked (the switch off: test_aa1395_agency_today_db.py);
 - each read leaves one ``aa_tariff_view`` audit event (format and currency, never an amount); a refusal leaves a
   ``denied`` one that survives the rollback;
-- ``/crm/v1/me`` answers ``permissions.aa_tariff_view`` per role (the web hides the AA prices links by it);
+- ``/crm/v1/me`` answers ``permissions.aa_tariff_view`` / ``aa_tariff_download`` per role (the web hides the AA
+  prices links and the CSV button by them);
 - an agency Booking does not know (or suspended) is 409 ``aa_partner_not_active``.
 
 AA-1191: the CRM is USD only by default (CIS Enabled currencies); the tests about EUR and the other currencies enable
@@ -70,7 +72,7 @@ async def test_the_aa_tariff_route_by_role_with_its_audit(app_pool: asyncpg.Pool
                 assert body["tier_code"] == "gold" and len(body["items"]) == 2
                 assert body["items"][0]["b2b_price"] == {"amount": "776.00", "currency": "EUR"}
                 me = await client.get("/crm/v1/me", headers=headers(role))
-                assert me.json()["permissions"] == {"aa_tariff_view": True}
+                assert me.json()["permissions"] == {"aa_tariff_view": True, "aa_tariff_download": True}
             r = await client.get("/crm/v1/aa/tariff?format=csv", headers=headers("owner"))
             assert r.status_code == 200 and r.content == tariff_csv("USD")
             assert r.headers["content-type"] == "text/csv; charset=utf-8"
@@ -78,14 +80,20 @@ async def test_the_aa_tariff_route_by_role_with_its_audit(app_pool: asyncpg.Pool
             assert r.headers["cache-control"] == "no-store"
             asked = fake.calls["GET tariff"]
 
-            for fmt in ("json", "csv"):
-                r = await client.get(f"/crm/v1/aa/tariff?format={fmt}", headers=headers("assistant"))
-                assert (r.status_code, r.json()["detail"]) == (403, "role_forbidden")
-            # The agent's EUR read was the owner's answer from the agency's 60 s cache (TariffReader), still audited;
-            # the assistant's calls never reached Booking.
+            # AA-1395: the assistant reads the JSON by the owner's switch (on by default), the prices renamed agency_*
+            r = await client.get("/crm/v1/aa/tariff?currency=EUR", headers=headers("assistant"))
+            assert r.status_code == 200, r.text
+            first = r.json()["items"][0]
+            assert first["agency_price"] == {"amount": "776.00", "currency": "EUR"}
+            assert not [k for k in first if k.startswith("b2b_")]
+            r = await client.get("/crm/v1/aa/tariff?format=csv", headers=headers("assistant"))
+            assert (r.status_code, r.json()["detail"]) == (403, "role_forbidden")
+            # The agent's and the assistant's EUR reads were the owner's answer from the agency's 60 s cache
+            # (TariffReader), still audited; the assistant's CSV never reached Booking.
             assert fake.calls["GET tariff"] == asked == 2
             me = await client.get("/crm/v1/me", headers=headers("assistant"))
-            assert me.status_code == 200 and me.json()["permissions"] == {"aa_tariff_view": False}
+            assert me.status_code == 200
+            assert me.json()["permissions"] == {"aa_tariff_view": True, "aa_tariff_download": False}
 
             fake.tariff_refusal = "unknown_partner"  # no partner row, or AA suspended the agency
             r = await client.get("/crm/v1/aa/tariff", headers=headers("agent"))
@@ -98,7 +106,7 @@ async def test_the_aa_tariff_route_by_role_with_its_audit(app_pool: asyncpg.Pool
         ("allowed", "format_json", "EUR"),
         ("allowed", "format_json", "EUR"),
         ("allowed", "format_csv", "USD"),
-        ("denied", "role_forbidden", None),
+        ("allowed", "all_members", "EUR"),
         ("denied", "role_forbidden", None),
         ("allowed", "format_json", "USD"),
     ]
@@ -107,8 +115,8 @@ async def test_the_aa_tariff_route_by_role_with_its_audit(app_pool: asyncpg.Pool
 async def test_the_tariff_currencies_route_by_role(app_pool: asyncpg.Pool, migrated_app_dsn: str) -> None:
     """S270 (AA-1029 / AA-1030 follow-up): ``GET /crm/v1/aa/tariff/currencies`` through the real ``tenant_tx()`` as
     crm_app: owner and agent get USD plus the currencies Booking has an FX rate for (no AUD), one Booking read for both
-    (process cache); the assistant 403 ``role_forbidden`` (a denied audit row, Booking never asked); Booking down later
-    still answers 200 from the cache. No ``aa_tariff_view`` allowed event: the list holds no price."""
+    (process cache); AA-1395: the assistant too while the owner's switch is on (the default); Booking down later still
+    answers 200 from the cache. No ``aa_tariff_view`` allowed event: the list holds no price."""
     tenant, people = await _agency(app_pool, *ROLES)
     who = {role: people[i][0] for i, role in enumerate(ROLES)}
     fake = FakeBooking()
@@ -132,14 +140,14 @@ async def test_the_tariff_currencies_route_by_role(app_pool: asyncpg.Pool, migra
                 assert body["checked"] is True and body["currencies"] == ["USD", "EUR", "GBP", "SGD", "VND"]
             assert fake.calls["GET fx-rates"] == 1 and fake.tenants[-1] == str(tenant)
             r = await client.get("/crm/v1/aa/tariff/currencies", headers=headers("assistant"))
-            assert (r.status_code, r.json()["detail"]) == (403, "role_forbidden")
+            assert r.status_code == 200 and r.json()["currencies"][0] == "USD"
             assert fake.calls["GET fx-rates"] == 1
             fake.down = True
             r = await client.get("/crm/v1/aa/tariff/currencies", headers=headers("owner"))
             assert r.status_code == 200 and r.json()["checked"] is True  # the 10 min cache, Booking not asked
     finally:
         await app.state.db.close()
-    assert await _events(app_pool, tenant) == [("denied", "role_forbidden", None)]
+    assert await _events(app_pool, tenant) == []
 
 
 async def test_the_aa_terms_route_for_every_role(app_pool: asyncpg.Pool, migrated_app_dsn: str) -> None:
