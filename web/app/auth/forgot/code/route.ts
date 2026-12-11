@@ -1,6 +1,7 @@
 // POST /auth/forgot/code { email } — AA-1276 slice 2 (root ADR 0006f amendment A2): step 1 of the CRM web's own
 // "Forgot password" page. Public (the person cannot sign in) and same-origin only (refuseForeignWrite, before the body
-// is read). The CRM API's throttle, then Cognito ForgotPassword (lib/passwordReset.ts). 200 { ok, outcome: "sent" }
+// is read). The throttle (per visitor here, keyed on the browser's CloudFront-Viewer-Address; per address in the
+// CRM API), then Cognito ForgotPassword (lib/passwordReset.ts). 200 { ok, outcome: "sent" }
 // whether or not the address has an account (no account enumeration); 422 email_invalid, 429 try_later (the throttle
 // or Cognito's request quota), 502 unavailable. One log line per decided attempt: the step and the outcome code only.
 import type { NextRequest } from "next/server";

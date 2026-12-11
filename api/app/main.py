@@ -338,10 +338,9 @@ def create_app(
     app.state.pades = build_pades(settings, app.state.sealer)
     app.state.public_limiter = FixedWindowLimiter(ps.limit(ps.RATE_PUBLIC))
     # AA-1276 (crm-106): the CRM web's own "Forgot password" page asks before each step (app.routers.password_reset):
-    # per client address and per e-mail address digest per step, per hour.
-    app.state.password_reset_ip_limiter = FixedWindowLimiter(
-        ps.limit(ps.RATE_RESET_PER_IP), window_s=password_reset.RESET_WINDOW_S
-    )
+    # per e-mail address digest per step, per hour. The per-visitor limit is counted by the web (behind its NAT every
+    # visitor is one address here); this route only states the setting's value to it.
+    app.state.password_reset_visitor_limit = ps.limit(ps.RATE_RESET_PER_IP)
     app.state.password_reset_address_limiter = FixedWindowLimiter(
         ps.limit(ps.RATE_RESET_PER_ADDRESS), window_s=password_reset.RESET_WINDOW_S
     )

@@ -15,7 +15,10 @@
 --                                                            per e-mail address (the web sends a one-way digest of
 --                                                            the address, never the address) per hour;
 --        crm.rate.password_reset_per_ip_per_hour       (30)  code requests and new-password attempts together per
---                                                            client address per hour.
+--                                                            visitor address per hour, counted by the CRM web on
+--                                                            the address CloudFront saw for the browser (the API
+--                                                            states the value to the web in a response header; it
+--                                                            cannot see the visitor behind the web's NAT).
 --   2. Register crm-106.
 --
 -- Behaviour on apply: none for running code (the reader serves the compiled default, the same value, until a value is
@@ -62,7 +65,7 @@ SELECT s.key, s.app, s.area, s.label, s.description, s.value_type, s.unit, s.min
   FROM jsonb_to_recordset($seed$
 [
 {"key": "crm.rate.password_reset_per_address_per_hour", "app": "crm", "area": "rate_limit", "label": "Password reset per e-mail address", "description": "How many times one e-mail address may ask for a password reset code, and separately how many new-password attempts it may make, per hour on the CRM web's own Forgot password page; 0 turns the limit off. Above it the page says to try again later, the same answer whether or not the address has an account. Counted in the API's memory on a one-way digest of the address (the address itself never reaches the API). Read by app/routers/password_reset.py.", "value_type": "int", "unit": "requests/hour", "min_value": 0, "max_value": 1000, "allowed_values": null, "default_value": 5, "scope_kind": "platform", "impact": "medium", "approval": "maker_checker", "evidence_required": false, "env_override": null, "cache_s": 30, "enforced": true},
-{"key": "crm.rate.password_reset_per_ip_per_hour", "app": "crm", "area": "rate_limit", "label": "Password reset per client address", "description": "How many password reset steps (code requests and new-password attempts together) one client address may make per hour on the CRM web's own Forgot password page; 0 turns the limit off. Above it the page says to try again later. Read by app/routers/password_reset.py.", "value_type": "int", "unit": "requests/hour", "min_value": 0, "max_value": 10000, "allowed_values": null, "default_value": 30, "scope_kind": "platform", "impact": "medium", "approval": "maker_checker", "evidence_required": false, "env_override": null, "cache_s": 30, "enforced": true}
+{"key": "crm.rate.password_reset_per_ip_per_hour", "app": "crm", "area": "rate_limit", "label": "Password reset per visitor address", "description": "How many password reset steps (code requests and new-password attempts together) one visitor address may make per hour on the CRM web's own Forgot password page; 0 turns the limit off. Above it the page says to try again later. Counted by the CRM web on the address CloudFront saw for the browser (IPv6 per /64), in each web task's memory; read by app/routers/password_reset.py, which states the value to the web on every answer.", "value_type": "int", "unit": "requests/hour", "min_value": 0, "max_value": 10000, "allowed_values": null, "default_value": 30, "scope_kind": "platform", "impact": "medium", "approval": "maker_checker", "evidence_required": false, "env_override": null, "cache_s": 30, "enforced": true}
 ]
 $seed$::jsonb) AS s (key text, app text, area text, label text, description text, value_type text, unit text,
                       min_value numeric, max_value numeric, allowed_values jsonb, default_value jsonb, scope_kind text,
@@ -81,7 +84,7 @@ BEGIN
 END $$;
 
 INSERT INTO shared.schema_versions (version, applied_at, description)
-VALUES ('crm-106', now(), 'CRM password reset limits: per e-mail address and per client address per hour (AA-1276)')
+VALUES ('crm-106', now(), 'CRM password reset limits: per e-mail address and per visitor address per hour (AA-1276)')
 ON CONFLICT (version) DO NOTHING;
 
 COMMIT;

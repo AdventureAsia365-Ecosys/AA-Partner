@@ -1,8 +1,8 @@
 // web/lib/passwordReset.ts — AA-1276 slice 2 (root ADR 0006f amendment A2, tech lead S311 "complete it and match
 // commercial sites"): the CRM web's own "Forgot password" page, instead of managed login's.
 //
-//   1. e-mail address -> POST /auth/forgot/code: the CRM API's throttle first (per client address, and per e-mail
-//      address digest for this step: settings crm.rate.password_reset_per_*), then Cognito ForgotPassword with the
+//   1. e-mail address -> POST /auth/forgot/code: the throttle first (per visitor, counted HERE; then per e-mail
+//      address digest for this step in the CRM API: settings crm.rate.password_reset_per_*), then Cognito ForgotPassword with the
 //      SECRET_HASH of partner-web (public API, no AWS credentials, never an Admin* call). Cognito mails a code to the
 //      verified address (one hour). The answer is the SAME whether or not the address has an account: the partner-web
 //      client runs PreventUserExistenceErrors, every Cognito refusal of this step answers "sent" like a success, and
@@ -15,14 +15,32 @@
 //      factor, so the mailbox alone never signs anyone in).
 // The address, the code and the passwords exist only in this request's memory: never logged, never stored; the API
 // gets only a SHA-256 of the lower-cased address. One log line per decided attempt, with the step and outcome code.
+//
+// Why the web counts each visitor itself (AA-1276 review): this server calls the CRM API through CloudFront, so every
+// visitor reaches the API from the web's one NAT address, and CloudFront sets CloudFront-Viewer-Address on that call
+// to the NAT address whatever the web sends. A per-address count in the API would be one bucket for every visitor
+// (and anyone could use it up for everybody). So the web keys each visitor on the CloudFront-Viewer-Address of the
+// BROWSER's request (CloudFront set it on the way in; the ALB only accepts CloudFront), IPv6 per /64
+// (lib/intakeForms.ts viewerKey), before it calls the API:
+//   - the per-hour limit is the CRM setting crm.rate.password_reset_per_ip_per_hour, read from the
+//     X-CRM-Reset-Visitor-Limit header the API sends on every answer of the throttle route (200 and 429), never a
+//     literal or an env var here (0 = off); an administrator's change reaches the web on its next call;
+//   - until the API has stated it (the first call of a process), a visitor may have one step in flight at a time (a
+//     structural "one until told", not a tunable number), as the academy verify page does (lib/academyVerify.ts);
+//   - in memory, per web task (one on Dev; a second task only doubles the allowance, like the API's own limiters).
 import { createHash } from "node:crypto";
 import { call, secretHash, type CognitoError } from "./cognitoUserPool";
 import type { WebConfig } from "./config";
 import { isCommonPassword } from "./commonPasswords";
 import type { Fetch } from "./oauth";
+import { viewerKey } from "./intakeForms";
 import { MAX_PASSWORD, POOL_MIN_LENGTH } from "./passwordChange";
 
 const GATE_TIMEOUT_MS = 10_000; // technical-constant: the CRM API answers in milliseconds
+const HOUR_MS = 3_600_000; // technical-constant: the unit of the per-hour setting
+const MAX_TRACKED_VISITORS = 10_000; // technical-constant: memory bound of the window map (cleared past it)
+/** The header of the throttle route's answers that states the per-visitor limit (api/app/routers/password_reset.py). */
+export const VISITOR_LIMIT_HEADER = "x-crm-reset-visitor-limit";
 const MAX_EMAIL = 254; // technical-constant: RFC 5321 path limit
 const CODE = /^\d{6}$/; // Cognito's confirmation codes are six digits
 
@@ -112,24 +130,81 @@ export function parseConfirm(body: unknown): ConfirmBody | Refused {
   return passwordRefusal(fields.password, fields.repeat) ?? { ...fields, email, code };
 }
 
-/** The CRM API's answer for this step: may it run? 429 = try later; anything else (an outage) = unavailable. */
+/** Each visitor's reset steps per hour (both steps together), counted here; the limit is the CRM setting the API states. */
+export class ResetVisitorLimiter {
+  /** The per-visitor, per-hour limit last stated by the API (0 = off); null until it stated one. */
+  limit: number | null = null;
+  private windows = new Map<string, { hour: number; count: number }>();
+  private inflight = new Map<string, number>();
+
+  /** Take the limit the API stated (a whole number, raised, lowered or 0); anything else leaves the known limit. */
+  learn(headerValue: string | null | undefined): void {
+    const raw = (headerValue ?? "").trim();
+    if (/^\d{1,6}$/.test(raw)) this.limit = Number(raw);
+  }
+
+  private count(visitor: string, hour: number): number {
+    const w = this.windows.get(visitor);
+    return w && w.hour === hour ? w.count : 0;
+  }
+
+  /** Admit one step of `visitor` now (and count it), or refuse. `release()` must be called when the step's call ends. */
+  admit(visitor: string, nowMs: number = Date.now()): { ok: true; release: () => void } | { ok: false } {
+    const hour = Math.floor(nowMs / HOUR_MS);
+    if (this.limit === null && (this.inflight.get(visitor) ?? 0) > 0) return { ok: false };
+    if (this.limit !== null && this.limit > 0 && this.count(visitor, hour) >= this.limit) return { ok: false };
+    if (this.windows.size > MAX_TRACKED_VISITORS) this.windows.clear();
+    this.windows.set(visitor, { hour, count: this.count(visitor, hour) + 1 });
+    this.inflight.set(visitor, (this.inflight.get(visitor) ?? 0) + 1);
+    let released = false;
+    return {
+      ok: true,
+      release: () => {
+        if (released) return;
+        released = true;
+        const n = (this.inflight.get(visitor) ?? 1) - 1;
+        if (n <= 0) this.inflight.delete(visitor);
+        else this.inflight.set(visitor, n);
+      },
+    };
+  }
+}
+
+/** The process's limiter (tests make their own). */
+export const resetVisitorLimiter = new ResetVisitorLimiter();
+
+/** May this step run? The visitor's own limit here first (no API call when refused, so a refused visitor never uses
+ *  the address's slot), then the CRM API's per-address answer. 429 = try later; anything else (an outage) =
+ *  unavailable. `viewerAddress` is the CloudFront-Viewer-Address of the browser's request; it is never sent on. */
 export async function gate(
-  cfg: WebConfig, step: ResetStep, email: string, viewerAddress: string | null, fetchImpl: Fetch = fetch,
+  cfg: WebConfig,
+  step: ResetStep,
+  email: string,
+  viewerAddress: string | null,
+  fetchImpl: Fetch = fetch,
+  limiter: ResetVisitorLimiter = resetVisitorLimiter,
+  nowMs: number = Date.now(),
 ): Promise<"ok" | Refused> {
-  const headers: Record<string, string> = { Accept: "application/json", "Content-Type": "application/json" };
-  if (viewerAddress) headers["CloudFront-Viewer-Address"] = viewerAddress;
+  const admitted = limiter.admit(viewerKey(viewerAddress), nowMs);
+  if (!admitted.ok) {
+    console.info(JSON.stringify({ event: "crm_web_password_reset_throttled", step, limit: "visitor" }));
+    return TRY_LATER;
+  }
   let res: Response;
   try {
     res = await fetchImpl(`${cfg.crmApiOrigin}/crm/public/v1/password-reset/attempt`, {
       method: "POST",
-      headers,
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
       body: JSON.stringify({ step, address_key: addressKey(email) }),
       cache: "no-store",
       signal: AbortSignal.timeout(GATE_TIMEOUT_MS),
     });
   } catch {
     return UNAVAILABLE;
+  } finally {
+    admitted.release();
   }
+  limiter.learn(res.headers.get(VISITOR_LIMIT_HEADER));
   if (res.ok) return "ok";
   return res.status === 429 ? TRY_LATER : UNAVAILABLE;
 }

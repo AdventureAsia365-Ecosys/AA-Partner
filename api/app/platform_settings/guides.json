@@ -1523,17 +1523,17 @@
   },
   "crm.rate.password_reset_per_ip_per_hour": {
    "en": {
-    "what": "How many password reset steps (code requests and new-password attempts together) one client address may make per hour on the CRM's own Forgot password page. 0 turns the limit off.",
+    "what": "How many password reset steps (code requests and new-password attempts together) one visitor address may make per hour on the CRM's own Forgot password page, counted by the CRM web for the address each browser connects from. 0 turns the limit off.",
     "raise": "Members behind a shared address (an office, a hotel) are refused less often; a script trying many addresses from one machine gets further.",
     "lower": "Slows a script that tries many addresses or codes from one machine, but a busy shared office may be told to try later.",
-    "when": "Raise it when an agency office reports refused resets; lower it when the logs show one client address trying many accounts.",
-    "example": "With the default of 30 an hour, the 31st reset step from one client address within the hour is told to try again later."
+    "when": "Raise it when an agency office reports refused resets; lower it when the logs show many refused reset steps.",
+    "example": "With the default of 30 an hour, the 31st reset step from one visitor address within the hour is told to try again later."
    },
    "vi": {
-    "what": "Số bước đặt lại mật khẩu (xin mã và thử mật khẩu mới cộng chung) một địa chỉ truy cập được làm mỗi giờ trên trang Quên mật khẩu của CRM. 0 là tắt giới hạn.",
+    "what": "Số bước đặt lại mật khẩu (xin mã và thử mật khẩu mới cộng chung) một địa chỉ truy cập được làm mỗi giờ trên trang Quên mật khẩu của CRM, do web CRM đếm theo địa chỉ mà mỗi trình duyệt kết nối tới. 0 là tắt giới hạn.",
     "raise": "Thành viên dùng chung một địa chỉ (văn phòng, khách sạn) ít bị từ chối hơn; một đoạn script thử nhiều địa chỉ từ một máy cũng đi xa hơn.",
     "lower": "Hãm script thử nhiều địa chỉ hay nhiều mã từ một máy, nhưng một văn phòng đông người có thể được báo thử lại sau.",
-    "when": "Tăng khi văn phòng của một đại lý báo việc đặt lại mật khẩu bị từ chối; giảm khi log cho thấy một địa chỉ truy cập thử nhiều tài khoản.",
+    "when": "Tăng khi văn phòng của một đại lý báo việc đặt lại mật khẩu bị từ chối; giảm khi log cho thấy nhiều bước đặt lại mật khẩu bị từ chối.",
     "example": "Với mặc định 30 mỗi giờ, bước đặt lại mật khẩu thứ 31 từ một địa chỉ truy cập trong cùng một giờ được báo thử lại sau."
    }
   }

@@ -1,5 +1,6 @@
 // AA-1276 slice 2 (root ADR 0006f amendment A2, tech lead S311): the CRM web's own "Forgot password" page. Covers the
-// setting (WEB_OWN_PASSWORD_RESET, on when unset), the body checks, the CRM API throttle call (address digest only),
+// setting (WEB_OWN_PASSWORD_RESET, on when unset), the body checks, the throttle (each visitor counted here on the
+// browser's CloudFront-Viewer-Address with the limit the API states; the CRM API call carries the address digest only),
 // ForgotPassword (the same answer whether or not the address has an account) and ConfirmForgotPassword with their
 // friendly refusals, the two routes (same-origin, setting off, one outcome-only log line), where every "Forgot your
 // password?" leads (sign-in ?forgot=1, the join page, the signed-out page), the page itself, the language switch's way
@@ -19,7 +20,7 @@ import { MESSAGES, type MessageKey } from "@/lib/i18n";
 import { FORGOT_PASSWORD_HREF } from "@/lib/invite";
 import {
   addressKey, confirmReset, gate, mapConfirmError, normaliseEmail, parseCodeRequest, parseConfirm, requestResetCode,
-  resetOutcome,
+  resetOutcome, ResetVisitorLimiter,
 } from "@/lib/passwordReset";
 import { passwordStrength } from "@/lib/passwordStrength";
 import { forgotPasswordHref, RESET_PAGE_PATH } from "@/lib/resetLink";
@@ -56,7 +57,7 @@ afterEach(() => {
 type Call = { url: string; target: string | null; body: Record<string, unknown>; headers: Record<string, string> };
 
 /** The CRM API throttle and the Cognito user-pool API behind one fake fetch: answers in order; records every call. */
-function fakeNet(answers: Array<[number, Record<string, unknown>] | "down">) {
+function fakeNet(answers: Array<[number, Record<string, unknown>] | [number, Record<string, unknown>, Record<string, string>] | "down">) {
   const calls: Call[] = [];
   const impl = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
     const headers = (init?.headers ?? {}) as Record<string, string>;
@@ -65,7 +66,7 @@ function fakeNet(answers: Array<[number, Record<string, unknown>] | "down">) {
     const next = answers.shift();
     if (!next) throw new Error("unexpected call");
     if (next === "down") throw new TypeError("fetch failed");
-    return Response.json(next[1], { status: next[0] });
+    return Response.json(next[1], { status: next[0], headers: next[2] ?? {} });
   });
   return { calls, impl: impl as unknown as typeof fetch };
 }
@@ -133,18 +134,79 @@ describe("checks before any call", () => {
   });
 });
 
-describe("the CRM API throttle", () => {
-  it("sends the step and the address digest with the browser's viewer address; 429 = try later; an outage fails closed", async () => {
+describe("the throttle: per visitor here, per address in the CRM API", () => {
+  const stated = (limit: string, status = 200): [number, Record<string, unknown>, Record<string, string>] => [
+    status,
+    status === 200 ? { ok: true } : { detail: "rate_limited" },
+    { "X-CRM-Reset-Visitor-Limit": limit },
+  ];
+
+  it("sends the step and the address digest, never the address nor a viewer address; 429 = try later; an outage fails closed", async () => {
     const f = fakeNet([ALLOWED, THROTTLED, [503, {}], "down"]);
-    expect(await gate(cfg, "code", EMAIL, VIEWER, f.impl)).toBe("ok");
+    const limiter = new ResetVisitorLimiter();
+    expect(await gate(cfg, "code", EMAIL, VIEWER, f.impl, limiter)).toBe("ok");
     expect(f.calls[0].url).toBe(`${ENV.CRM_API_ORIGIN}/crm/public/v1/password-reset/attempt`);
     expect(f.calls[0].body).toEqual({ step: "code", address_key: addressKey(EMAIL) });
-    expect(f.calls[0].headers["CloudFront-Viewer-Address"]).toBe(VIEWER);
+    // CloudFront would replace it with the web's NAT address on this server-to-server call: never sent.
+    expect(Object.keys(f.calls[0].headers).map((h) => h.toLowerCase())).not.toContain("cloudfront-viewer-address");
     expect(JSON.stringify(f.calls[0])).not.toContain(EMAIL);
-    expect(await gate(cfg, "confirm", EMAIL, null, f.impl)).toMatchObject({ status: 429, detail: "try_later" });
-    expect(f.calls[1].headers["CloudFront-Viewer-Address"]).toBeUndefined();
-    expect(await gate(cfg, "code", EMAIL, null, f.impl)).toMatchObject({ status: 502, detail: "unavailable" });
-    expect(await gate(cfg, "code", EMAIL, null, f.impl)).toMatchObject({ status: 502, detail: "unavailable" });
+    expect(JSON.stringify(f.calls[0])).not.toContain("203.0.113.7");
+    expect(await gate(cfg, "confirm", EMAIL, null, f.impl, limiter)).toMatchObject({ status: 429, detail: "try_later" });
+    expect(await gate(cfg, "code", EMAIL, null, f.impl, limiter)).toMatchObject({ status: 502, detail: "unavailable" });
+    expect(await gate(cfg, "code", EMAIL, null, f.impl, limiter)).toMatchObject({ status: 502, detail: "unavailable" });
+  });
+
+  it("counts each visitor on the browser's CloudFront-Viewer-Address with the limit the API states (both steps together)", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const limiter = new ResetVisitorLimiter();
+    const f = fakeNet([stated("2"), stated("2"), stated("2"), stated("2"), stated("2")]);
+    const t = Date.UTC(2026, 11, 11, 9, 5);
+    expect(await gate(cfg, "code", EMAIL, VIEWER, f.impl, limiter, t)).toBe("ok");
+    expect(limiter.limit).toBe(2);
+    expect(await gate(cfg, "confirm", "minh@juniper-coast.example", VIEWER, f.impl, limiter, t)).toBe("ok");
+    // The third step of this visitor in the hour: refused here, no API call (the address's slot is not used).
+    expect(await gate(cfg, "code", "an@pine-hill.example", "203.0.113.7:61000", f.impl, limiter, t)).toMatchObject({ status: 429 });
+    expect(f.calls).toHaveLength(2);
+    expect(logLines(info)).toContain(JSON.stringify({ event: "crm_web_password_reset_throttled", step: "code", limit: "visitor" }));
+    // Another visitor (another IPv4; an IPv6 visitor counts per /64) is not affected; the next hour starts again.
+    expect(await gate(cfg, "code", EMAIL, "198.51.100.9:51000", f.impl, limiter, t)).toBe("ok");
+    expect(await gate(cfg, "code", EMAIL, "2001:db8:aa:1:9::7:443", f.impl, limiter, t)).toBe("ok");
+    expect(await gate(cfg, "code", EMAIL, VIEWER, f.impl, limiter, t + 3_600_000)).toBe("ok");
+    expect(f.calls).toHaveLength(5);
+  });
+
+  it("follows the setting: a lower or higher stated limit, 0 = off, a garbled header changes nothing", () => {
+    const limiter = new ResetVisitorLimiter();
+    const t = Date.UTC(2026, 11, 11, 10, 0);
+    limiter.learn("1");
+    const first = limiter.admit("203.0.113.7", t);
+    expect(first.ok).toBe(true);
+    expect(limiter.admit("203.0.113.7", t).ok).toBe(false);
+    limiter.learn("abc");
+    limiter.learn("-3");
+    expect(limiter.limit).toBe(1);
+    limiter.learn("3");
+    expect(limiter.admit("203.0.113.7", t).ok).toBe(true);
+    limiter.learn("0");
+    for (let i = 0; i < 50; i += 1) expect(limiter.admit("203.0.113.7", t).ok).toBe(true);
+  });
+
+  it("until the API stated its limit: one step in flight per visitor", () => {
+    const limiter = new ResetVisitorLimiter();
+    const t = Date.UTC(2026, 11, 11, 11, 0);
+    const first = limiter.admit("203.0.113.7", t);
+    expect(first.ok).toBe(true);
+    expect(limiter.admit("203.0.113.7", t).ok).toBe(false);
+    expect(limiter.admit("198.51.100.9", t).ok).toBe(true);
+    if (first.ok) first.release();
+    expect(limiter.admit("203.0.113.7", t).ok).toBe(true);
+  });
+
+  it("the API route states the setting on 429 too, and a 429 is try later", async () => {
+    const limiter = new ResetVisitorLimiter();
+    const f = fakeNet([stated("4", 429)]);
+    expect(await gate(cfg, "code", EMAIL, VIEWER, f.impl, limiter)).toMatchObject({ status: 429, detail: "try_later" });
+    expect(limiter.limit).toBe(4);
   });
 });
 
