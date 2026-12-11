@@ -3234,10 +3234,12 @@ Design v3 §6.3 CRM-22 (M4, R38, R9; F4 / WF-5 A-05; Q1 2.3); migration crm-022;
   counts / times / links only, same `WHERE` as the pages it links to): every role its tasks past due and due today and
   the clients who replied; the owner also discounts and refunds to decide, AA holds expiring (due today by the agency
   calendar), AA final prices changed (the owner's own bell), client payments and AA invoices overdue, new Trip planner
-  leads; the agent ("consultant") also their trips per board stage and the new leads; the assistant ("reader") a
-  read-only line. A member with a Content studio seat (`lib/studioAccess.ts` "yes") also gets the studio rows (pieces
-  ready to review and publish, pieces being written), read in the browser through the studio BFF
-  (`lib/agencyTodayStudio.ts`, the agency's own studio only). (2) **What you sell** (`components/home/WhatYouSell.tsx`,
+  leads; the agent ("consultant") also their trips per board stage and the new leads; the assistant (strip id
+  "reader", titled "Today · Assistant") a line that AA tours and prices are read only for them (the matrix gives the
+  assistant the rest of its CRM work). A member with a Content studio seat (`lib/studioAccess.ts` "yes") also gets the
+  studio rows (pieces ready to review and publish, pieces being written), read in the browser through the studio BFF
+  (`lib/agencyTodayStudio.ts`, the agency's own studio only, with the person's studio role); a studio viewer cannot
+  review or publish, so for them the ready pieces are a watch row outside the total. (2) **What you sell** (`components/home/WhatYouSell.tsx`,
   streamed in `Suspense`): AA's tours grouped from the tariff (USD) with AA's price to the agency "from" per person and
   AA's RRP, read only, linked to `/aa-tariff`; without AA prices (switch off) or with AA down, the catalogue's tours
   (`GET /aa/catalog`) and the reason. (3) The KPI tiles and the checklist below; one column at 390 px. The **owner's

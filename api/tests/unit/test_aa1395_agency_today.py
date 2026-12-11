@@ -348,7 +348,7 @@ async def test_the_consultant_strip_has_my_trips_by_next_step_and_leads() -> Non
 
 
 @pytest.mark.asyncio
-async def test_the_assistant_strip_is_read_only_work() -> None:
+async def test_the_assistant_strip_is_their_own_work() -> None:
     out = await today_rows.today(tenant_ctx(_today_conn(), role="assistant"), now=NOW)
     assert (out["strip"], _ids(out["rows"])) == ("reader", ["tasks_overdue", "tasks_today", "replied"])
 

@@ -5,9 +5,12 @@
 //
 // - The strip: the API's rows (counts, times and links only) as kit NeedsYouNow queues, worded here. The strip by
 //   role: owner (approvals, AA events, money at risk, new Trip planner leads), consultant (= the CRM agent: my trips by
-//   next step, clients who replied, new leads), reader (the assistant: their tasks and replies, read only).
+//   next step, clients who replied, new leads), reader (the assistant: their tasks and replies; AA tours and prices
+//   are read only for them, the rest of their CRM work they do).
 // - Studio rows (a member with a Content studio seat): the pieces ready to review and publish, and those being written,
-//   counted from the studio's own review list (lib/agencyTodayStudio.ts), never from the CRM.
+//   counted from the studio's own review list (lib/agencyTodayStudio.ts), never from the CRM. Only the studio owner and
+//   editors review and publish (lib/studio/roleGate.ts "content"): for a viewer the ready pieces are a watch row
+//   ("waiting for review") that never counts toward the total.
 // - "What you sell": the tariff's rows grouped by tour, with the lowest price per person ("from"), or (no AA prices
 //   for this member: the owner's switch is off) the catalogue's tours without a price. The agency's margin and
 //   commission are never here: the API strips them for a role without view_margin and the tariff has none.
@@ -16,6 +19,7 @@ import type { NeedsBand, NeedsQueue } from "@/app/_kit/core/needsYouNow";
 import type { CatalogTour } from "./aa";
 import type { TariffItem, TariffMoney } from "./aaTariff";
 import { t, type Lang, type MessageKey } from "./i18n";
+import { studioGateAllowed } from "./studio/roleGate";
 
 /** The CRM API paths (lib/bff.ts). */
 export const TODAY_PATH = "today";
@@ -96,16 +100,20 @@ function oldest(pieces: readonly StudioPieceLike[]): string | null {
 }
 
 /** The studio rows from the person's own review list: pieces ready to review and publish (do), pieces being written
- *  (watch). null = the list could not be read (no rows; the source chip says so). */
-export function studioQueues(pieces: readonly StudioPieceLike[] | null, lang: Lang): NeedsQueue[] {
+ *  (watch). null = the list could not be read (no rows; the source chip says so). `role` is the person's Content
+ *  studio role: a viewer cannot review or publish, so the ready pieces are a watch row for them, outside the total
+ *  (an unknown role is a viewer, as CIS fails closed; null = a token with no role, the owner). */
+export function studioQueues(pieces: readonly StudioPieceLike[] | null, lang: Lang, role: string | null = null): NeedsQueue[] {
   if (pieces === null) return [];
   const live = pieces.filter((p) => !p.published_at);
   const ready = live.filter((p) => p.ready_state === "ready");
   const writing = live.filter((p) => p.ready_state === "in_progress");
+  const decides = studioGateAllowed("content", role, "success") === true;
   return [
     {
-      kind: "queue", id: "studio:ready", source: "studio", band: "do", label: rowLabel("studio.ready", lang),
-      count: ready.length, oldestAt: oldest(ready), href: STUDIO_CONTENT_HREF,
+      kind: "queue", id: "studio:ready", source: "studio", band: decides ? "do" : "watch",
+      label: rowLabel(decides ? "studio.ready" : "studio.readyView", lang), count: ready.length, oldestAt: oldest(ready),
+      ...(decides ? {} : { countsTowardTotal: false }), href: STUDIO_CONTENT_HREF,
     },
     {
       kind: "queue", id: "studio:writing", source: "studio", band: "watch", label: rowLabel("studio.writing", lang),

@@ -2,12 +2,14 @@
 // web/components/home/AgencyToday.tsx — AA-1395 (root ADR 0025 d8): the role strip at the top of Home, the kit
 // "Needs you now" block. The CRM rows come from GET /crm/v1/today, read on the server (lib/agencyToday.ts crmQueues);
 // for a member with a Content studio seat, the studio rows (pieces ready to review and publish, pieces being written)
-// are read here in the browser through the studio BFF (lib/agencyTodayStudio.ts), so a slow studio never holds Home.
-// The assistant's strip says it is read only. Counts, times and links only: no amount, no name.
+// are read here in the browser through the studio BFF (lib/agencyTodayStudio.ts), so a slow studio never holds Home;
+// a studio viewer gets the ready pieces as a watch row only (they cannot review or publish). The assistant's strip
+// says AA tours and prices are read only for them (the rest of their CRM work they do). Counts, times and links only:
+// no amount, no name.
 import { useEffect, useMemo, useState } from "react";
 import { K, NeedsYouNow, SPACE, TYPE, type NeedsSource } from "@/app/_kit";
-import { crmQueues, stripOf, stripTitle, studioQueues, type StudioPieceLike, type TodayView } from "@/lib/agencyToday";
-import { readStudioPieces } from "@/lib/agencyTodayStudio";
+import { crmQueues, stripOf, stripTitle, studioQueues, type TodayView } from "@/lib/agencyToday";
+import { readStudioPieces, type StudioPieces } from "@/lib/agencyTodayStudio";
 import { t, type Lang } from "@/lib/i18n";
 
 export interface AgencyTodayProps {
@@ -21,7 +23,7 @@ export interface AgencyTodayProps {
   builtAt: number;
 }
 
-type StudioRead = { state: "loading" } | { state: "ok"; pieces: StudioPieceLike[]; at: string } | { state: "error" };
+type StudioRead = { state: "loading" } | { state: "ok"; read: StudioPieces; at: string } | { state: "error" };
 
 /** The studio rows' read (a member with a studio seat only), with a retry. */
 function useStudioRead(studioSeat: boolean, tenantId: string): { read: StudioRead; retry: () => void } {
@@ -30,8 +32,8 @@ function useStudioRead(studioSeat: boolean, tenantId: string): { read: StudioRea
   useEffect(() => {
     if (!studioSeat) return;
     let live = true;
-    void readStudioPieces(tenantId).then((pieces) => {
-      if (live) setRead(pieces === null ? { state: "error" } : { state: "ok", pieces, at: new Date().toISOString() });
+    void readStudioPieces(tenantId).then((got) => {
+      if (live) setRead(got === null ? { state: "error" } : { state: "ok", read: got, at: new Date().toISOString() });
     });
     return () => {
       live = false;
@@ -56,10 +58,10 @@ export function AgencyToday({ view, role, lang, studioSeat, tenantId, builtAt }:
   const { read: studio, retry } = useStudioRead(studioSeat, tenantId);
   const strip = view?.strip ?? stripOf(role);
   const generated = view ? Date.parse(view.generated_at) : NaN;
-  const pieces = studioSeat && studio.state === "ok" ? studio.pieces : null;
+  const got = studioSeat && studio.state === "ok" ? studio.read : null;
   const rows = useMemo(
-    () => [...crmQueues(view, lang), ...(studioSeat ? studioQueues(pieces, lang) : [])],
-    [view, lang, studioSeat, pieces],
+    () => [...crmQueues(view, lang), ...(studioSeat ? studioQueues(got?.pieces ?? null, lang, got?.role ?? null) : [])],
+    [view, lang, studioSeat, got],
   );
   const sources = sourcesOf(view, studioSeat ? studio : null, retry, lang);
   return (

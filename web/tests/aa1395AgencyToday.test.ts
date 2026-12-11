@@ -75,7 +75,17 @@ describe("the strip by role", () => {
   it("maps roles to strips, also without an API answer", () => {
     expect([stripOf("owner"), stripOf("agent"), stripOf("assistant"), stripOf(null)]).toEqual(["owner", "consultant", "reader", "reader"]);
     expect(stripTitle("consultant", "en")).toBe("Today · Consultant");
-    expect(stripTitle("reader", "vi")).toBe("Hôm nay · Chỉ xem");
+    expect(stripTitle("reader", "en")).toBe("Today · Assistant");
+    expect(stripTitle("reader", "vi")).toBe("Hôm nay · Trợ lý");
+  });
+
+  it("the assistant's note says only AA tours and prices are read only (the matrix gives them the rest of their CRM work)", () => {
+    for (const lang of ["en", "vi"] as const) {
+      expect(stripTitle("reader", lang)).not.toMatch(/read only|chỉ xem/i);
+    }
+    expect(MESSAGES.en["today.readOnly"]).toMatch(/^AA tours and prices are read only for you\./);
+    expect(MESSAGES.en["today.readOnly"]).not.toMatch(/trips/i);
+    expect(MESSAGES.vi["today.readOnly"]).toMatch(/^Tour và giá AA chỉ để bạn xem\./);
   });
 
   it("words every row the API sends, in both languages (api/app/today.py)", () => {
@@ -84,7 +94,7 @@ describe("the strip by role", () => {
     const stages = [...api.matchAll(/\("([a-z_]+)", "(?:do|watch)"\)/g)].map((m) => `my_trips.${m[1]}`);
     expect(ids.length).toBeGreaterThanOrEqual(10);
     expect(stages).toHaveLength(5);
-    for (const id of [...ids, ...stages, "studio.ready", "studio.writing"]) {
+    for (const id of [...ids, ...stages, "studio.ready", "studio.readyView", "studio.writing"]) {
       for (const lang of ["en", "vi"] as const) {
         expect(MESSAGES[lang][`today.row.${id}` as keyof (typeof MESSAGES)["en"]], `${lang} ${id}`).toBeTruthy();
       }
@@ -152,17 +162,40 @@ describe("studio rows for a member with a studio seat", () => {
       ["studio:writing", "watch", 1, "/portal/content"],
     ]);
     expect(rows[0]).toMatchObject({ oldestAt: "2031-03-01T00:00:00Z", label: "Content ready to review and publish" });
+    expect(rows[0].countsTowardTotal).not.toBe(false);
     expect(studioQueues(null, "en")).toEqual([]);
+  });
+
+  it("the studio owner and editors review and publish; a viewer (or an unknown role) only watches, outside the total", () => {
+    const pieces = [{ ready_state: "ready" }, { ready_state: "ready" }, { ready_state: "in_progress" }];
+    for (const role of ["owner", "editor", null]) {
+      const [ready] = studioQueues(pieces, "en", role);
+      expect([ready.band, ready.label, ready.countsTowardTotal]).toEqual(["do", "Content ready to review and publish", undefined]);
+    }
+    for (const role of ["viewer", "someday-role"]) {
+      const rows = studioQueues(pieces, "en", role);
+      expect(rows.map((r) => [r.id, r.band, r.count, r.countsTowardTotal])).toEqual([
+        ["studio:ready", "watch", 2, false],
+        ["studio:writing", "watch", 1, false],
+      ]);
+      expect(rows[0].label).toBe("Content waiting for review");
+      expect(rows.some((r) => r.band !== "watch" || /publish/i.test(r.label))).toBe(false);
+    }
+    expect(studioQueues(pieces, "vi", "viewer")[0].label).toBe("Nội dung chờ duyệt");
   });
 
   it("reads the pieces of this agency's studio only, and a failure is null", async () => {
     const answers: Record<string, unknown> = {
-      "/api/tenant/me": { tenant_id: "agency-a" },
+      "/api/tenant/me": { tenant_id: "agency-a", content_studio_role: "viewer" },
       "/api/tenant/v1/content-writing/reviews": { data: [{ ready_state: "ready" }] },
     };
     const ok = (async (url: string) => new Response(JSON.stringify(answers[url]), { status: 200 })) as unknown as typeof fetch;
-    expect(await readStudioPieces("agency-a", ok)).toEqual([{ ready_state: "ready" }]);
-    expect(await readStudioPieces("agency-b", ok)).toEqual([]);
+    expect(await readStudioPieces("agency-a", ok)).toEqual({ pieces: [{ ready_state: "ready" }], role: "viewer" });
+    expect(await readStudioPieces("agency-b", ok)).toEqual({ pieces: [], role: "viewer" });
+    const noRole = (async (url: string) => new Response(JSON.stringify(
+      url === "/api/tenant/me" ? { tenant_id: "agency-a" } : answers[url],
+    ), { status: 200 })) as unknown as typeof fetch;
+    expect(await readStudioPieces("agency-a", noRole)).toEqual({ pieces: [{ ready_state: "ready" }], role: null });
     const down = (async () => new Response("{}", { status: 503 })) as unknown as typeof fetch;
     expect(await readStudioPieces("agency-a", down)).toBeNull();
   });

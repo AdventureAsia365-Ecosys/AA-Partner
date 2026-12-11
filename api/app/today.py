@@ -32,8 +32,9 @@ Every count uses the same ``WHERE`` as the page it links to or the Home read it 
 (:mod:`app.finance.agenda`), so the strip and the page never disagree. No new threshold: "today" is the agency's
 calendar day, "late" is past due, and a hold's band follows its own expiry.
 
-``strip`` names the strip the web draws: ``owner``, ``consultant`` (agent) or ``reader`` (assistant: read-only work,
-its tasks and the trips waiting on the agency).
+``strip`` names the strip the web draws: ``owner``, ``consultant`` (agent) or ``reader`` (assistant: its tasks and
+the trips waiting on the agency; only AA tours and prices are read only for this role, the permission matrix gives it
+the rest of its CRM work).
 """
 
 from __future__ import annotations
