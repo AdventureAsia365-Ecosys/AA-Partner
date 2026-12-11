@@ -6,8 +6,14 @@
 // AA-962 (card CRM-31, Fix E2): the checklist is the agency's own (GET /crm/v1/onboarding): the three required steps,
 // then the optional ones not done and not on "Later", each linking to its setup page; the full list, the marks and the
 // shared-responsibility acknowledgement are on /onboarding.
+// AA-1395 (root ADR 0025 d8, Jira PR-38): Home is the agency Today, the landing of every CRM member (lib/landing.ts):
+// the role strip first (components/home/AgencyToday.tsx, GET /crm/v1/today, plus the Content studio rows for a member
+// with a studio seat; it replaces the "Needs you" panel), then "What you sell" (AA tours with AA's prices to the
+// agency, read only, streamed: components/home/WhatYouSell.tsx), then the KPIs (the today tiles, the 12-month tiles)
+// and the getting-started checklist. One column on a phone.
 import { CheckCircle2, Circle } from "lucide-react";
 import Link from "next/link";
+import { Suspense } from "react";
 import { K } from "@/app/_kit";
 import { Panel, PageTitle } from "@/components/PageTitle";
 import { crmCall } from "@/lib/crmApi";
@@ -15,7 +21,10 @@ import { crmContext } from "@/lib/crmContext";
 import { formatDate } from "@/lib/dates";
 import { HomeTiles } from "@/components/reports/HomeTiles";
 import { AgendaTiles, readAgenda } from "@/components/finance/AgendaTiles";
-import { NeedsYou } from "@/components/home/NeedsYou";
+import { AgencyToday } from "@/components/home/AgencyToday";
+import { WhatYouSell, WhatYouSellLoading } from "@/components/home/WhatYouSell";
+import { TODAY_PATH, type TodayView } from "@/lib/agencyToday";
+import { studioAccess } from "@/lib/studioAccess";
 import { NewTripDrawer } from "@/components/pipeline/NewTripDrawer";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { homeSteps, type OnboardingView } from "@/lib/onboarding";
@@ -31,19 +40,38 @@ export default async function HomePage() {
   const onboarding = session ? await crmCall<OnboardingView>(ctx.cfg, session, "GET", "onboarding") : null;
   const view = onboarding && onboarding.ok ? onboarding.data : null;
   const steps = view ? homeSteps(view) : [];
-  const agenda = session ? await readAgenda(ctx.cfg, session) : null;
+  const [agenda, today, seat] = session
+    ? await Promise.all([
+        readAgenda(ctx.cfg, session),
+        crmCall<TodayView>(ctx.cfg, session, "GET", TODAY_PATH),
+        ctx.cfg.cisApiUrl ? studioAccess(ctx.cfg.cisApiUrl, session) : Promise.resolve("unknown" as const),
+      ])
+    : [null, null, "unknown" as const];
   return (
-    <div style={{ display: "grid", gap: 16 }} data-testid="crm-home">
+    // minmax(0, 1fr): a wide child never stretches the page past a 390 px phone (S254 lesson).
+    <div style={{ display: "grid", gap: 16, gridTemplateColumns: "minmax(0, 1fr)" }} data-testid="crm-home">
       <HomeHeader
         title={`${t(lang, "home.title")} · ${ctx.me.display_name ?? ""}`}
         subtitle={`${formatDate(new Date(), locale)} · ${t(lang, "home.subtitle")}`}
         lang={lang}
         newTrip={Boolean(session)}
       />
+      <AgencyToday
+        view={today && today.ok ? today.data : null}
+        role={ctx.role}
+        lang={lang}
+        studioSeat={seat === "yes"}
+        tenantId={ctx.me.tenant_id}
+        builtAt={Date.now()}
+      />
+      {session && (
+        <Suspense fallback={<WhatYouSellLoading lang={lang} />}>
+          <WhatYouSell cfg={ctx.cfg} session={session} me={ctx.me} lang={lang} locale={locale} />
+        </Suspense>
+      )}
       <AgendaTiles agenda={agenda} lang={lang} locale={locale} />
       {session && <HomeTiles cfg={ctx.cfg} session={session} lang={lang} locale={locale} />}
-      <div style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))" }}>
-        <NeedsYou agenda={agenda} lang={lang} />
+      <div style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit, minmax(min(280px, 100%), 1fr))" }}>
         <Panel title={t(lang, "home.checklist")} testId="crm-home-checklist">
           {view ? (
             <>

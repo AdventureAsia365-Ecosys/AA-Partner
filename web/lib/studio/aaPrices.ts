@@ -9,7 +9,8 @@
 // The API answers the prices as `agency_*` (its margin serializer strips `b2b_*` for a caller without a CRM role); the
 // route handler turns them back into the CRM's TariffView shape, so the page reuses the CRM's table
 // (components/aaTariff/AaTariffView.tsx AaTariffTable). Display states are 200 with a `kind` (lessons: a 4xx a page
-// expects is a console error in the UI smoke): ok, not_linked (not activated), no_access (a viewer). USD only (S295).
+// expects is a console error in the UI smoke): ok, not_linked (not activated), no_access (not a reader), prices_off
+// (AA-1395: a viewer while the owner's "AA prices for every member" switch is off). USD only (S295).
 // Pure helpers here (tests/studioAaPrices.test.ts).
 
 import { toCsv } from "@/app/_kit/core/csv";
@@ -26,10 +27,19 @@ export const STUDIO_AA_PRICES_CURRENCY = "USD";
 export type StudioPricesAnswer =
   | { kind: "ok"; view: TariffView }
   | { kind: "not_linked" }
-  | { kind: "no_access" };
+  | { kind: "no_access" }
+  | { kind: "prices_off" };
 
-/** May this Content studio role (the verified studio token's csr) read AA prices? Owner and editors. */
+/** May this Content studio role (the verified studio token's csr) ask for AA prices? Owner and editors always;
+ *  AA-1395 (root ADR 0025 d8): a viewer too, and the API answers by the owner's "AA prices for every member" switch
+ *  (403 aa_prices_off when it is off). */
 export function studioSeesPrices(role: string | null | undefined): boolean {
+  return role === "owner" || role === "editor" || role === "viewer";
+}
+
+/** AA-1395: who may save the shown rows as a CSV file (owner and editors; a viewer reads on screen only, as the CRM's
+ *  assistant). */
+export function studioExportsPrices(role: string | null | undefined): boolean {
   return role === "owner" || role === "editor";
 }
 
@@ -67,6 +77,7 @@ export function studioPricesAnswer(
     return view ? { status: 200, body: { kind: "ok", view } } : { status: 503, body: { detail: "booking_unavailable" } };
   }
   if (result.detail === "aa_partner_not_active") return { status: 200, body: { kind: "not_linked" } };
+  if (result.detail === "aa_prices_off") return { status: 200, body: { kind: "prices_off" } };
   if (result.detail === "role_forbidden" || result.detail === "not_studio_member") {
     return { status: 200, body: { kind: "no_access" } };
   }
@@ -74,7 +85,7 @@ export function studioPricesAnswer(
 }
 
 /** What the page shows: the studio role first (null = still loading it), then the read. */
-export type StudioPricesState = "loading" | "no_access" | "error" | "not_linked" | "ok";
+export type StudioPricesState = "loading" | "no_access" | "prices_off" | "error" | "not_linked" | "ok";
 
 export function studioPricesState(
   role: string | null,

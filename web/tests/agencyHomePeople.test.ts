@@ -96,7 +96,8 @@ describe("P1: Needs you", () => {
   it("Home reads the agenda once and no longer shows a fixed empty state", () => {
     const page = read("app/(crm)/page.tsx");
     expect(page).toContain("readAgenda(ctx.cfg, session)");
-    expect(page).toContain("<NeedsYou agenda={agenda} lang={lang} />");
+    // AA-1395: the role strip (components/home/AgencyToday.tsx) took the "Needs you" panel's place on Home.
+    expect(page).toContain("<AgencyToday");
     expect(page).not.toContain("home.needsEmpty");
   });
 });

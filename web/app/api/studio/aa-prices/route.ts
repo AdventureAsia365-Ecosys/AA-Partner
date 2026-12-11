@@ -1,6 +1,8 @@
 // web/app/api/studio/aa-prices/route.ts
 // AA-1189 D1 — the Content studio's "AA prices for your agency" page (lib/studio/aaPrices.ts): GET only. The studio
-// role is checked here first (owner / editor; a viewer gets {kind: "no_access"} and the CRM API is not asked), then
+// role is checked here first (owner / editor / viewer, AA-1395: the API answers a viewer by the owner's "AA prices for
+// every member" switch, {kind: "prices_off"} when it is off; any other role gets {kind: "no_access"} and the CRM API
+// is not asked), then
 // the CRM API GET /crm/v1/studio/aa-prices with the person's own partner access token and the verified studio token's
 // tenant (never the request's; crmCall, lib/bff.ts SERVER_ONLY_ROUTES). The API checks the studio membership with CIS
 // again, writes the audit event and reads Booking for that tenant only. Display states answer 200 + kind (not linked,

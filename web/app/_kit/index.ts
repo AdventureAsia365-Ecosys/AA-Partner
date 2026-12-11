@@ -28,6 +28,9 @@ export * from "./core/Toast";
 export * from "./core/DataTable";
 // AA-966: the KPI tile (Reports and Home tiles).
 export { KpiTile } from "./core/KpiTile";
+// AA-1395: the agency Today strip on Home (root ADR 0025 d8) is the kit "Needs you now" block.
+export { NeedsYouNow, type NeedsYouNowProps } from "./core/NeedsYouNow";
+export type { NeedsBand, NeedsQueue, NeedsRow, NeedsSource } from "./core/needsYouNow";
 // AA-1036 (R3): the kit card region, first used by the Content studio in place of its legacy Card.
 export { Section } from "./core/Section";
 // AA-1221 (S300 audit P0-11): the card-level "could not load" with Retry; a failed read never looks empty or all clear.

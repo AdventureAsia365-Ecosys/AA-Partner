@@ -9,6 +9,9 @@
 // AA-1188: "Priced tours N of M", the notes under the table (twin share + single supplement, early booking,
 // departures with their own price; AA-1356: no group-size note, AA tours are private, FIT) and "Booking conditions with AA" (GET
 // /crm/v1/aa/terms) below the prices; the sidebar lists the page under Money (D10).
+// AA-1395 (root ADR 0025 d8): the assistant reads the page too while the owner's "AA prices for every member" switch is
+// on (/me permissions.aa_tariff_view); the API answers its prices as agency_* (mapped back by toTariffView) and the
+// CSV download is owner and agent only (permissions.aa_tariff_download).
 import { EmptyState, ErrorState, K } from "@/app/_kit";
 import { AaTariffTable, AaTariffToolbar } from "@/components/aaTariff/AaTariffView";
 import { AaTermsPanel } from "@/components/aaTariff/AaTermsPanel";
@@ -16,6 +19,7 @@ import { PageTitle } from "@/components/PageTitle";
 import {
   coverageText,
   offeredCurrencies,
+  downloadsAaTariff,
   pickCurrency,
   seesAaTariff,
   TARIFF_CURRENCIES_PATH,
@@ -31,6 +35,7 @@ import { crmContext } from "@/lib/crmContext";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { serverContext } from "@/lib/serverContext";
+import { toTariffView } from "@/lib/studio/aaPrices";
 
 export const dynamic = "force-dynamic";
 
@@ -81,12 +86,14 @@ export default async function AaTariffPage({ searchParams }: { searchParams: Pro
   const offered = offeredCurrencies(await crmCall<TariffCurrencies>(ctx.cfg, session, "GET", TARIFF_CURRENCIES_PATH));
   const { currency, fellBack } = pickCurrency((await searchParams).currency, offered);
   const [view, terms] = await Promise.all([
-    crmCall<TariffView>(ctx.cfg, session, "GET", "aa/tariff", {
+    crmCall<unknown>(ctx.cfg, session, "GET", "aa/tariff", {
       query: new URLSearchParams({ currency }),
       timeoutMs: TARIFF_TIMEOUT_MS,
     }),
     crmCall<AaTerms>(ctx.cfg, session, "GET", AA_TERMS_PATH),
   ]);
+  // AA-1395: an assistant's answer carries the prices as agency_* (the owner's and agent's as b2b_*): one table shape.
+  const shown: TariffView | null = view.ok ? toTariffView(view.data) : null;
   return (
     // minmax(0, 1fr): the table's min width never stretches the page's grid (S254 lesson).
     <div data-testid="crm-aa-tariff" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12, maxWidth: 1200 }}>
@@ -94,18 +101,18 @@ export default async function AaTariffPage({ searchParams }: { searchParams: Pro
       <p data-testid="tariff-indicative" style={{ margin: 0, fontSize: 13, color: K.ink, fontWeight: 600 }}>
         {tr("tariff.indicative")}
       </p>
-      <AaTariffToolbar currency={currency} currencies={offered} lang={ctx.lang} />
+      <AaTariffToolbar currency={currency} currencies={offered} lang={ctx.lang} download={downloadsAaTariff(ctx.me)} />
       {fellBack && (
         <p role="status" style={{ margin: 0, fontSize: 12.5, color: K.amberDeep }} data-testid="tariff-currency-fallback">
           {fmt(tr("tariff.currencyFallback"), { currency: fellBack })}
         </p>
       )}
-      {!view.ok ? (
-        <div data-testid="tariff-error" data-detail={view.detail}>
-          <ErrorState message={tr(tariffErrorKey(view.detail))} />
+      {!view.ok || !shown ? (
+        <div data-testid="tariff-error" data-detail={view.ok ? "booking_unavailable" : view.detail}>
+          <ErrorState message={tr(tariffErrorKey(view.ok ? "booking_unavailable" : view.detail))} />
         </div>
       ) : (
-        <TariffBody view={view.data} lang={ctx.lang} locale={ctx.locale} />
+        <TariffBody view={shown} lang={ctx.lang} locale={ctx.locale} />
       )}
       <AaTermsPanel terms={terms.ok ? terms.data : null} lang={ctx.lang} />
     </div>

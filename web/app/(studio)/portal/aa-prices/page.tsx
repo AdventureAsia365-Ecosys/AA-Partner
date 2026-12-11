@@ -2,8 +2,9 @@
 // web/app/(studio)/portal/aa-prices/page.tsx — AA-1189 D1: "AA prices for your agency" in the Content studio, read
 // only, for every agency Adventure Asia has activated for B2B (the CRM add-on is not needed). Fed by the studio's route
 // handler (app/api/studio/aa-prices -> CRM API /crm/v1/studio/aa-prices: CIS checks the studio membership, the read
-// is audited, Booking prices the tenant only; lib/studio/aaPrices.ts). Owner and editors see the prices; a viewer is
-// told to ask the owner; an agency AA has not activated is told so. USD only. The search box and the country filter
+// is audited, Booking prices the tenant only; lib/studio/aaPrices.ts). Owner and editors see the prices; AA-1395: a
+// viewer too while the owner's "AA prices for every member" switch is on (on screen only: no Export CSV), else told to
+// ask the owner; an agency AA has not activated is told so. USD only. The search box and the country filter
 // narrow the rows; Export CSV saves exactly the rows shown, Print prints them (app/globals.css + studio.css print
 // rules leave the shell and the controls out). The table is the CRM's (components/aaTariff/AaTariffView.tsx).
 // Kit: PageHeader, Input, Select, Button, EmptyState, ErrorState, SkeletonBar, K; react-query key ["studio-aa-prices"].
@@ -24,6 +25,7 @@ import {
   pricesFilename,
   STUDIO_AA_PRICES_API,
   studioPricesState,
+  studioExportsPrices,
   studioSeesPrices,
   visiblePrices,
   type StudioPricesAnswer,
@@ -38,7 +40,7 @@ function errorDetail(e: unknown): string {
   return "api_unreachable";
 }
 
-function Prices({ view, lang }: { view: TariffView; lang: Lang }) {
+function Prices({ view, lang, exports }: { view: TariffView; lang: Lang; exports: boolean }) {
   const tr = (key: string) => t(lang, key as MessageKey);
   const locale = lang === "vi" ? "vi-VN" : "en-GB";
   const [query, setQuery] = useState("");
@@ -64,12 +66,14 @@ function Prices({ view, lang }: { view: TariffView; lang: Lang }) {
         <Select size="sm" aria-label={tr("studioPrices.country")} value={country} data-testid="studio-prices-country"
                 onChange={(e) => setCountry(e.target.value)}
                 options={[{ value: "", label: tr("studioPrices.allCountries") }, ...countries.map((c) => ({ value: c, label: c }))]} />
-        <span data-testid="studio-prices-export">
-          <Button type="button" size="sm" variant="secondary" disabled={!shown.length}
-                  onClick={() => downloadCsv(pricesFilename(view.currency), pricesCsv(shown, view.currency, lang))}>
-            {tr("studioPrices.export")}
-          </Button>
-        </span>
+        {exports && (
+          <span data-testid="studio-prices-export">
+            <Button type="button" size="sm" variant="secondary" disabled={!shown.length}
+                    onClick={() => downloadCsv(pricesFilename(view.currency), pricesCsv(shown, view.currency, lang))}>
+              {tr("studioPrices.export")}
+            </Button>
+          </span>
+        )}
         <span data-testid="studio-prices-print">
           <Button type="button" size="sm" variant="ghost" onClick={() => window.print()}>{tr("tariff.print")}</Button>
         </span>
@@ -94,6 +98,13 @@ function Notice({ state, lang, detail, onRetry }: {
   const tr = (key: string) => t(lang, key as MessageKey);
   // AA-1240: the studio's one "only … can" style (the kit lock note): AA prices are the owner's and editors' to see.
   if (state === "no_access") return <StudioLockNote need="see" testId="studio-prices-no-access" />;
+  if (state === "prices_off") {
+    return (
+      <div data-testid="studio-prices-off">
+        <EmptyState title={tr("studioPrices.pricesOff.title")} description={tr("studioPrices.pricesOff.body")} />
+      </div>
+    );
+  }
   if (state === "not_linked") {
     return (
       <div data-testid="studio-prices-not-linked">
@@ -118,7 +129,7 @@ function Body({ role, lang }: { role: string | null; lang: Lang }) {
   });
   const state = studioPricesState(role, answer);
   if (state === "loading") return <SkeletonBar h={240} r={12} />;
-  if (state === "ok" && answer.data?.kind === "ok") return <Prices view={answer.data.view} lang={lang} />;
+  if (state === "ok" && answer.data?.kind === "ok") return <Prices view={answer.data.view} lang={lang} exports={studioExportsPrices(role)} />;
   const notice = state === "ok" ? "error" : state;
   return <Notice state={notice} lang={lang} detail={errorDetail(answer.error)} onRetry={() => void answer.refetch()} />;
 }
