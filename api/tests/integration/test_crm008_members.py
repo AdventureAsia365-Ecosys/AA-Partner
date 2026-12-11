@@ -328,10 +328,10 @@ class _SlowDirectory(MemoryDirectory):
 
     calls = 0
 
-    async def create_or_find(self, email: str):  # noqa: ANN201
+    async def create_or_find(self, email: str, *, still_needed=None):  # noqa: ANN001, ANN201
         type(self).calls += 1
         await asyncio.sleep(0.3)
-        return await super().create_or_find(email)
+        return await super().create_or_find(email, still_needed=still_needed)
 
 
 async def test_two_claims_and_two_accepts_of_one_invitation_run_one_after_the_other(migrated_app_dsn: str) -> None:
