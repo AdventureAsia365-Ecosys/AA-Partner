@@ -335,12 +335,17 @@ def studio_row(sub: str, status: str, expires: dt.datetime) -> dict[str, Any]:
 async def test_the_claim_asks_whether_anything_else_still_needs_one_account() -> None:
     """AA-1276 (review): before a claim deletes a never-signed-in account to make it again, the same rules as the
     clean-up for that one identity: a member, a live or accepted CRM invitation in any agency, a live studio invitation
-    or a studio membership keeps it; ended invitations (even within the clean-up's grace) and other identities do not."""
+    or a studio membership keeps it; ended invitations (even within the clean-up's grace) and other identities do
+    not."""
     live = NOW + dt.timedelta(days=3)
     member = {"cognito_iss": PARTNER_ISSUER, "cognito_sub": "s"}
     cases: list[tuple[dict[uuid.UUID, dict[str, Any]], list[dict[str, Any]], str | None]] = [
         ({AGENCY_A: {"inv": [inv("s")]}, AGENCY_B: {"inv": [], "mem": [member]}}, [], "member"),
-        ({AGENCY_A: {"inv": [inv("s")]}, AGENCY_B: {"inv": [inv("s", "claimed", expires=live)]}}, [], "live_invitation"),
+        (
+            {AGENCY_A: {"inv": [inv("s")]}, AGENCY_B: {"inv": [inv("s", "claimed", expires=live)]}},
+            [],
+            "live_invitation",
+        ),
         ({AGENCY_A: {"inv": [inv("s"), inv("s", "accepted")]}}, [], "accepted_invitation"),
         ({AGENCY_A: {"inv": [inv("s")]}}, [studio_row("s", "claimed", live)], "studio_invitation"),
         ({AGENCY_A: {"inv": []}}, [studio_row("s", "activated", LONG_AGO)], "studio_member"),

@@ -141,7 +141,8 @@ NeedCheck = Callable[[str], Awaitable[bool]]
 
 @dataclass(frozen=True)
 class _Unfinished:
-    """An existing account that never finished its first sign-in (``FORCE_CHANGE_PASSWORD``), as ``ListUsers`` read it."""
+    """An existing account that never finished its first sign-in (``FORCE_CHANGE_PASSWORD``), as ``ListUsers`` read
+    it."""
 
     sub: str
     username: str

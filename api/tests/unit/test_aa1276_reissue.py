@@ -73,8 +73,9 @@ async def test_cognito_directory_make_again_races() -> None:
 
 @pytest.mark.asyncio
 async def test_cognito_directory_keeps_an_account_another_invitation_still_needs() -> None:
-    """AA-1276 (review): the sub of a never-signed-in account is bound to another live invitation (or the check could not
-    tell): never deleted; RESEND gives it a new temporary password and keeps the sub (Cognito mails it, as before)."""
+    """AA-1276 (review): the sub of a never-signed-in account is bound to another live invitation (or the check could
+    not tell): never deleted; RESEND gives it a new temporary password and keeps the sub (Cognito mails it, as
+    before)."""
     pending = {
         "Username": "u-1",
         "UserStatus": "FORCE_CHANGE_PASSWORD",
