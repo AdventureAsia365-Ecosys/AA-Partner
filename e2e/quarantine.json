@@ -1,5 +1,14 @@
 {
   "format": 1,
   "_comment": "AA-1273: time-boxed quarantine of the E2E Dev (suite e2e) and Visual (suite visual) Playwright runs. Each entry: suite, spec (path under e2e/), title (optional, the test title or a part of it), until (YYYY-MM-DD, last skipped day, UTC), issue (#n or a GitHub issue URL that owns the fix), reason. The run lists every entry in its summary; an expired entry runs again and fails the run until it is renewed or removed. Rules and checker: .github/scripts/quarantine.py.",
-  "entries": []
+  "entries": [
+    {
+      "suite": "visual",
+      "spec": "visual/visual.spec.ts",
+      "title": "signed-out",
+      "until": "2026-12-19",
+      "issue": "#542",
+      "reason": "AA-1273 live demo only (throwaway draft PR, never merged)"
+    }
+  ]
 }
