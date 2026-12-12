@@ -69,6 +69,9 @@ const EMAIL_INVALID: Refused = { ok: false, status: 422, detail: "email_invalid"
 const CODE_WRONG: Refused = { ok: false, status: 422, detail: "code_wrong" };
 const CODE_EXPIRED: Refused = { ok: false, status: 422, detail: "code_expired" };
 const REJECTED: Refused = { ok: false, status: 422, detail: "password_rejected" };
+const MISMATCH: Refused = { ok: false, status: 400, detail: "password_mismatch" };
+const SHORT: Refused = { ok: false, status: 422, detail: "password_short" };
+const COMMON: Refused = { ok: false, status: 422, detail: "password_common" };
 const TRY_LATER: Refused = { ok: false, status: 429, detail: "try_later" };
 const UNAVAILABLE: Refused = { ok: false, status: 502, detail: "unavailable" };
 
@@ -111,15 +114,14 @@ function confirmFields(body: unknown): ConfirmBody | null {
   return !password || tooLong ? null : { email, code, password, repeat };
 }
 
-/** The new password's refusal (two different fields, too short, on the common list), or null. */
-function passwordRefusal(password: string, repeat: string): Refused | null {
-  if (password !== repeat) return { ok: false, status: 400, detail: "password_mismatch" };
-  if (password.length < POOL_MIN_LENGTH) return { ok: false, status: 422, detail: "password_short" };
-  return isCommonPassword(password) ? { ok: false, status: 422, detail: "password_common" } : null;
-}
-
-/** Step 2's body, or a refusal decided without any call, in the order the person fixes them. Passwords are never
- *  trimmed (V6.2.8); spaces inside a pasted code are dropped. */
+/** Step 2's body, or a refusal decided without any call, in the order the person fixes them (two different fields,
+ *  too short, on the common list). Passwords are never trimmed (V6.2.8); spaces inside a pasted code are dropped.
+ *
+ *  Each password check is a plain condition that returns one of the constant refusals above, and the body is a new
+ *  object built from the parsed fields only: nothing a password check returns ever becomes part of the body, whose
+ *  address later feeds the SECRET_HASH (HMAC) and the throttle's address digest (SHA-256). CodeQL
+ *  js/insufficient-password-hash (S312) traced a refusal helper's result, merged into the body with `??`, into those
+ *  two digests; keep the checks as conditions, not a helper whose result is merged with the body. */
 export function parseConfirm(body: unknown): ConfirmBody | Refused {
   const fields = confirmFields(body);
   if (!fields) return INVALID;
@@ -127,7 +129,10 @@ export function parseConfirm(body: unknown): ConfirmBody | Refused {
   if (!email) return EMAIL_INVALID;
   const code = fields.code.replace(/\s+/g, "");
   if (!CODE.test(code)) return CODE_WRONG;
-  return passwordRefusal(fields.password, fields.repeat) ?? { ...fields, email, code };
+  if (fields.password !== fields.repeat) return MISMATCH;
+  if (fields.password.length < POOL_MIN_LENGTH) return SHORT;
+  if (isCommonPassword(fields.password)) return COMMON;
+  return { email, code, password: fields.password, repeat: fields.repeat };
 }
 
 /** Each visitor's reset steps per hour (both steps together), counted here; the limit is the CRM setting the API states. */

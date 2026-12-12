@@ -132,6 +132,21 @@ describe("checks before any call", () => {
     expect(parseConfirm({ ...base, password: "x".repeat(257), repeat: "x".repeat(257) })).toMatchObject({ detail: "invalid_body" });
     expect(parseConfirm(null)).toMatchObject({ detail: "invalid_body" });
   });
+
+  it("the body is a new object of the four parsed fields, and a refusal carries no field of the request", () => {
+    const base = { email: EMAIL, code: CODE, password: STRONG, repeat: STRONG };
+    const parsed = parseConfirm({ ...base, email: `  ${EMAIL} `, extra: "kept out" });
+    expect(parsed).toEqual(base);
+    expect(Object.keys(parsed).sort()).toEqual(["code", "email", "password", "repeat"]);
+    for (const refused of [
+      parseConfirm({ ...base, repeat: `${STRONG}.` }),
+      parseConfirm({ ...base, password: "short pass 1", repeat: "short pass 1" }),
+      parseConfirm({ ...base, password: COMMON, repeat: COMMON }),
+    ]) {
+      expect(Object.keys(refused).sort()).toEqual(["detail", "ok", "status"]);
+      expect(JSON.stringify(refused)).not.toContain(EMAIL);
+    }
+  });
 });
 
 describe("the throttle: per visitor here, per address in the CRM API", () => {
