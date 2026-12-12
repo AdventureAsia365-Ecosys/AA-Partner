@@ -2,7 +2,8 @@
 // partner pool with required MFA. The owner invites the e2e invitee address with the assistant role; the AA mail
 // arrives in the e2e mailbox; the invitee opens the link, gets the one-time password, signs in through managed login
 // (own password, authenticator enrolment), accepts, and lands in the agency as an assistant. Then the owner removes
-// the member again.
+// the member again. A member left over from an earlier run (one that stopped before its clean-up) is removed before
+// the invitation is sent, so it never holds a seat or blocks the run (AA-1276, S312).
 //
 // Opt-in (E2ECRMINVITE=1) and one-off: the invitee's partner-pool account must not exist before a run
 // (AA-CIS-Infra tools/identity/crm_dev_identity.py invitee-reset --apply deletes it). Environment (no underscores):
@@ -34,7 +35,7 @@ import { chooseFirstPassword, managedLoginFirstPassword } from "../helpers/joinP
 import { resetThroughOwnPage } from "../helpers/passwordReset";
 import { landOnPartner, signIn } from "../helpers/signin";
 import { freshTotp, parseSetupSecret } from "../helpers/totp";
-import { inviteOwnerFrom, seatProblem } from "../helpers/team";
+import { inviteOwnerFrom, memberLabelPattern, seatProblem } from "../helpers/team";
 
 const env = (name: string) => (process.env[name] ?? "").trim().replace(/\/+$/, "");
 const PARTNER = env("E2ECRMPARTNER");
@@ -59,6 +60,38 @@ async function click(page: Page, name: RegExp): Promise<void> {
   await page.getByRole("button", { name }).first().click();
 }
 
+// AA-1276 (S312, run 48966252422): the clean-up looked for the member row by the invitee's address, which the Team page
+// never shows (the Members table's label is "<local part> · <role>", helpers/team.ts memberLabelPattern), so the click
+// waited for the whole 420 s test limit. Rows are found by that label now, and every step of a removal has its own
+// short limit: a miss fails in seconds with the step named.
+const REMOVE = /^(remove|xoá khỏi nhóm)$/i;
+const REMOVE_STEP_MS = 15_000;
+
+/** The invitee's member rows that can still be removed (a removed member stays listed, without a Remove button). */
+function removableRows(owner: Page, label: RegExp) {
+  return owner
+    .getByTestId("team-member-row")
+    .filter({ has: owner.getByText(label) })
+    .filter({ has: owner.getByRole("button", { name: REMOVE }) });
+}
+
+/** Removes every removable row of the invitee through the kit confirm dialog; returns how many it removed. */
+async function removeInvitee(owner: Page, label: RegExp): Promise<number> {
+  const rows = removableRows(owner, label);
+  let removed = 0;
+  for (let left = await rows.count(); left > 0; left -= 1) {
+    await rows.first().getByRole("button", { name: REMOVE }).click({ timeout: REMOVE_STEP_MS });
+    // Removing a member waits for the kit confirm dialog (no window.confirm any more).
+    const removeConfirm = owner.getByTestId("team-remove-confirm");
+    await expect(removeConfirm).toBeVisible({ timeout: REMOVE_STEP_MS });
+    await removeConfirm.getByRole("button", { name: REMOVE }).click({ timeout: REMOVE_STEP_MS });
+    await expect(owner.getByTestId("team-message")).toContainText(/removed|đã xoá/i, { timeout: REMOVE_STEP_MS });
+    await expect(rows).toHaveCount(left - 1, { timeout: REMOVE_STEP_MS });
+    removed += 1;
+  }
+  return removed;
+}
+
 test.describe("CRM-11 invite -> active on Dev", () => {
   test.skip(process.env.E2ECRMINVITE !== "1", "opt-in, one-off: run through e2e-dev.yml with E2ECRMINVITE=1");
   test.skip(!INVITE_OWNER.ok, INVITE_OWNER.ok ? "" : INVITE_OWNER.reason);
@@ -74,6 +107,12 @@ test.describe("CRM-11 invite -> active on Dev", () => {
     // that limit. 420 s leaves room for both mailbox waits; the five-minute assertion is unchanged.
     test.setTimeout(420_000);
     if (!INVITE_OWNER.ok) throw new Error(INVITE_OWNER.reason); // skipped above; narrows the type
+    const memberLabel = memberLabelPattern(INVITEE);
+    if (!memberLabel) throw new Error("E2ECRMINVITEE has no local part");
+    // The leftover removal finds rows by the label alone: the owner's own row must never look like the invitee's.
+    if (memberLabel.test(`${INVITE_OWNER.email.split("@", 1)[0]} · Owner`)) {
+      throw new Error("the inviting owner and the invitee share a local part, so the Team page shows them alike");
+    }
     const owner = await (await browser.newContext()).newPage();
     await owner.goto(`${PARTNER}/settings/team`);
     await signIn(owner, { email: INVITE_OWNER.email, password: INVITE_OWNER.password, totpSecret: INVITE_OWNER.totpSecret });
@@ -92,6 +131,11 @@ test.describe("CRM-11 invite -> active on Dev", () => {
       await revokeConfirm.getByRole("button", { name: /^(withdraw|thu hồi)$/i }).click();
       await expect(pending).toHaveCount(left - 1, { timeout: 15_000 });
     }
+
+    // A member left by an earlier run that stopped before its clean-up holds a seat and makes the invitation fail
+    // ("already belongs to an active member"): remove it the same way as the clean-up below.
+    const leftover = await removeInvitee(owner, memberLabel);
+    console.log(JSON.stringify({ event: "crm_e2e_invite_leftover_removed", members: leftover }));
 
     // AA-1276 (S312): a pending invitation holds a seat, so read the plan line after the withdrawals. A full agency
     // keeps "Send invitation" disabled: fail now, naming the agency, instead of waiting on the button.
@@ -166,13 +210,12 @@ test.describe("CRM-11 invite -> active on Dev", () => {
     }
 
     // Clean-up: the owner removes the member again (the account stays; invitee-reset deletes it before a rerun).
+    // The row is found by its label, not the address (removeInvitee); each step has its own short limit.
     await owner.goto(`${PARTNER}/settings/team`);
-    const row = owner.getByTestId("team-member-row").filter({ hasText: INVITEE });
-    await row.getByRole("button", { name: /remove|xoá khỏi nhóm/i }).click();
-    // Removing a member waits for the kit confirm dialog (no window.confirm any more).
-    const removeConfirm = owner.getByTestId("team-remove-confirm");
-    await expect(removeConfirm).toBeVisible({ timeout: 15_000 });
-    await removeConfirm.getByRole("button", { name: /^(remove|xoá khỏi nhóm)$/i }).click();
-    await expect(owner.getByTestId("team-message")).toContainText(/removed|đã xoá/i);
+    await expect(owner.getByTestId("team-admin")).toHaveAttribute("data-hydrated", "true", { timeout: REMOVE_STEP_MS });
+    await expect(removableRows(owner, memberLabel), "the invitee's member row with a Remove button").toHaveCount(1, {
+      timeout: REMOVE_STEP_MS,
+    });
+    expect(await removeInvitee(owner, memberLabel)).toBe(1);
   });
 });

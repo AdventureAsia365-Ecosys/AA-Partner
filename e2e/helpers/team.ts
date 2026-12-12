@@ -67,3 +67,26 @@ export function seatProblem(agency: string, planText: string): string | null {
     "invitation\" button stays disabled. Free a seat there, or point E2ECRMINVITEOWNER* at an agency with one"
   );
 }
+
+// AA-1276 (S312, run 48966252422): the clean-up looked for the member row by the invitee's full address and timed out
+// at the test limit. The Members table never shows an address: its first cell is `memberLabel` (web/lib/team.ts ->
+// web/lib/people.ts), "<local part> · <role>" ("lan.nguyen · Assistant", the local part cut to 64 characters), and
+// " · You" on the signed-in owner's own row. The run finds the invitee's row by that label.
+
+/** The local part as the Members table shows it (web/lib/people.ts nameFromEmail: up to 64 characters). */
+const NAME_MAX = 64;
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * The start of the Members table's label for a member invited with `address` ("lan.nguyen · Assistant"), as a pattern
+ * for the label's own element (anchored, so "lan" never matches "lan.nguyen" and "nguyen" never matches it either), or
+ * null for an address without a local part.
+ */
+export function memberLabelPattern(address: string): RegExp | null {
+  const local = address.split("@", 1)[0].trim().slice(0, NAME_MAX);
+  if (!local) return null;
+  return new RegExp(`^${escapeRegExp(local)}\\s+·\\s`, "i");
+}
