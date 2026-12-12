@@ -63,6 +63,10 @@ test.describe("CRM-11 invite -> active on Dev", () => {
   });
 
   test("an invited assistant is active in under five minutes", async ({ browser }) => {
+    // The whole run (invite -> active, timed below against LIMIT_MS, then the own-page reset, a second sign-in and the
+    // clean-up) needs more than the config's 240 s: the S311 Dev run finished the flow and went red at the clean-up on
+    // that limit. 420 s leaves room for both mailbox waits; the five-minute assertion is unchanged.
+    test.setTimeout(420_000);
     const owner = await (await browser.newContext()).newPage();
     await owner.goto(`${PARTNER}/settings/team`);
     await signIn(owner, { email: OWNER, password: OWNER_PASSWORD, totpSecret: OWNER_TOTP });
