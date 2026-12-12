@@ -1,5 +1,55 @@
 # Changelog
 
+## [0.21.0](https://github.com/AdventureAsia365-Ecosys/AA-Partner/compare/v0.20.0...v0.21.0) (2026-12-11)
+
+
+### Features
+
+* agency app cards and popovers on the kit elevation levels ([#507](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/507)) ([4466fd2](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/4466fd2208c566731bf9081590b3bb95e1e90c73))
+* agency members change their own password after a step-up sign-in, common passwords refused ([#496](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/496)) ([2d69599](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/2d69599a12621efd2f9a2d02071ff199930a5952))
+* agency owner and AA support reset a lost authenticator; a member replaces their own from Settings ([#528](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/528)) ([d305ed6](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/d305ed65885c345c35990a020a0015979e006f1b))
+* agency Today on Home, AA tours and prices for every member, the owner's AA prices switch ([#544](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/544)) ([178add2](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/178add252011a69b3701815e41b7639b99d7ee89))
+* an authenticator reset ends every CRM session of the person (401 session_revoked) and asks for a full sign-in ([#533](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/533)) ([8fd6baa](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/8fd6baa1dece2ba3e8a4ce362ccbb5e3ecf1e041))
+* CRM mobile Phase 0 phone measurement, installable app preview, iOS sign-in spike logs ([#489](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/489)) ([84f8bfe](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/84f8bfeded9a5230a7148aa4083793e6c2b3f5ab))
+* CRM retention runs stop at twice the previous run's count ([#517](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/517)) ([bef847e](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/bef847ebf63e9560ffc7358a6a1a93e4d3636067))
+* CRM Settings &gt; Your calendar and a granted-scope check at calendar connect ([#530](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/530)) ([a16be1c](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/a16be1c67ed3b8b819758cf326e9fabdddb24a62))
+* CRM settings and the Content studio gate their write controls with the kit RoleGate ([#518](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/518)) ([b2fd126](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/b2fd1264ec1b640abc298cc578973df201804534))
+* CRM thresholds, targets, windows and caps become admin settings the pages read from the API ([#500](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/500)) ([7137c0f](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/7137c0fc46b91173550bb744b916c2f99a463e24))
+* crm-100 to crm-102, accounting records block the trash and every erase but offboarding, a closed kept trip's client can be erased, per-person session revocation table ([#531](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/531)) ([774999c](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/774999c2b52164f3c5c9abb52660ee44ee3c2670))
+* crm-104, the CRM trash window defaults to 30 days with a floor of 7 ([#536](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/536)) ([9659fca](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/9659fca166a3a97365aadf394934b51934a37592))
+* crm-105, the owner's switch AA prices for every member ([#543](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/543)) ([34ee7e2](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/34ee7e25251d8d16c8c314a827517c31b02f442f))
+* invited members choose their first password on the join page, common passwords refused ([#545](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/545)) ([afa5ccf](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/afa5ccf135b67a758450ac9760c2f3bf7cc65473))
+* kit adoption in the Partner web: link tabs, DateField, CountrySelect, money rule, shell names ([#519](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/519)) ([369798f](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/369798ffb74428b95a490ae66722378edb8ead34))
+* kit form-control and brand rules on every AA-Partner page ([#510](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/510)) ([6f592a7](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/6f592a7b59d95ffbebe114723c3cc6731eebc63e))
+* one entry for agencies, one agency chooser for the CRM and the Content studio ([#513](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/513)) ([feee8c5](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/feee8c59b5dc5fa06532be6dadc0510809148d3d))
+* Reply-To role mailbox on the CRM's AA system e-mail ([#498](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/498)) ([8a8ba2e](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/8a8ba2e740b0cf6f9cfaf38d1e19333fbf99cc52))
+* show until when AA holds a final price and re-read the hold when a confirm meets an unseen rise ([#491](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/491)) ([613c7cf](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/613c7cf7fbbf86e0f324112a13f17c08f20c8079))
+* the load-test token helper can sign in the E2E Content studio user ([#515](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/515)) ([6f479be](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/6f479be18f37cf313b2e34f0cedbba5db0f4ff01))
+* time-boxed test quarantine for the E2E and Visual runs, one issue while either is red on main ([#538](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/538)) ([81eb45d](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/81eb45d9817a539ab60ed6ed3a915d20d8596f96))
+* UX measurement of the agency journeys (pipeline to a trip, studio publish) in E2E Dev ([#522](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/522)) ([5b51de9](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/5b51de9ab656984bd3ec11c6a73ba979c3ef64fe))
+* workqueue counts route (counts only, other apps' staff tokens) ([#503](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/503)) ([396f39d](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/396f39dfa2069e8fdca9946d67cfc75afe931960))
+
+
+### Bug Fixes
+
+* a revoked person's token and the Your password step-up need a Cognito session id, so a silent managed-login sign-in cannot pass ([#540](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/540)) ([7e9dd14](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/7e9dd1440e8c0f3aa722a1cb6fffa39185d9d94c))
+* accounting records keep trips, booking lines and suppliers out of the CRM trash; a closed kept trip's client is erased with an honest receipt and a sealed bill-to ([#532](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/532)) ([aac3191](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/aac319103b13ba4799efbfd827cd437b13de9fcf))
+* calendar push logs the provider reason, stores ids only and writes readable event titles ([#516](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/516)) ([6a69f2f](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/6a69f2f4dd9635fa7736f6358b76d25f8464e4fc))
+* CRM owner-only states use the kit lock note, studio viewer reading link, phone search and account-menu names ([#523](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/523)) ([9c04b49](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/9c04b49fb7b61a02f7d61650a1c96c8194301719))
+* E2E slice 1 reads the inquiry task title the web shows, pinned by a web unit test ([#505](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/505)) ([8f117cf](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/8f117cfd9f5b2d2688e00adca3ff8d3816a8ddc4))
+* invitation mail and join pages tell the truth for new, existing and claimed accounts ([#525](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/525)) ([08a279b](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/08a279b98a06016b4ce277e930e5befb5cf5fab4))
+* staff console title uses the kit brand text token (4.5:1 on every /staff page) ([#511](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/511)) ([ebe682a](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/ebe682a8aaa3c396be5299841104b1034e6136ed))
+* the AA add-on row no longer shows a minimum number of travellers ([#495](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/495)) ([c26f61a](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/c26f61ae18fb16ad005b6ea235831d7e89557c38))
+* the AA add-on row no longer shows a minimum number of travellers ([#497](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/497)) ([5889761](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/588976139d2a6999e61a4b1bc0ac876e28e82df7))
+* the CRM trash purge counts a relationship pair once and an item its own run already removed as already gone, not kept ([#537](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/537)) ([b14c4de](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/b14c4de7e76a7e763dce550d808ab78cb9614070))
+* the studio tour card button is named by its visible text (WCAG 2.5.3) ([#529](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/529)) ([fc9b91c](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/fc9b91caf035ff72549e6634d91b6513ee66dabe))
+* the Your password step-up keeps its tokens in two cookies under the browser limit ([#524](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/524)) ([c1a12b9](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/c1a12b982a777d712ecfe6f13a22f83371d0bf33))
+
+
+### Performance Improvements
+
+* the Booking sync's proposal reads run once per agency and skip agencies with nothing due ([#492](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/492)) ([4502c6e](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/4502c6e3c1e48d6e4cf9cbf98d08a38bcb7cfb2f))
+
 ## [0.20.0](https://github.com/AdventureAsia365-Ecosys/AA-Partner/compare/v0.19.0...v0.20.0) (2026-12-06)
 
 
