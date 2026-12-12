@@ -193,6 +193,9 @@ jobs:
           COGNITO_CLIENT_ID: ciclient
           COGNITO_CLIENT_SECRET: x
           WEB_SESSION_SECRET: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+          # AA-1276: the own reset page (/auth/forgot) renders only when a Cognito Region is known; without it the page
+          # sends the browser to the fake managed-login host, which does not resolve. No AWS call is made by looking.
+          AWS_REGION: us-west-1
           GIT_SHA: ${{ github.sha }}
         run: |
           nohup node .next/standalone/server.js > "$RUNNER_TEMP/web.log" 2>&1 &

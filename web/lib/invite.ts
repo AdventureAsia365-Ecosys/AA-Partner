@@ -297,7 +297,8 @@ function previewAnswer(ok: boolean, json: Record<string, unknown> | null): Invit
   return { ok: true, agency: agencyName(json.agency), role: invitedRole(json.role), opened: json.state === "claimed" };
 }
 
-/** AA-1397: where "Forgot your password?" leads (managed login's reset page, then back to accepting the invitation). */
+/** AA-1397: managed login's reset page, then back to accepting the invitation. AA-1276 slice 2: the fallback when the
+ *  CRM's own reset page is off (lib/resetLink.ts forgotPasswordHref; the join page uses that). */
 export const FORGOT_PASSWORD_HREF = `/auth/sign-in?forgot=1&next=${encodeURIComponent("/join/accept")}`;
 
 /** Which help text the invitation page shows under the address (AA-1397: the one that is true for this claim). */

@@ -48,6 +48,11 @@
 //                          password and the person chooses their own on managed login, as before. Anything else (unset
 //                          included) = the invitation page asks "Choose your password" and refuses a common one before
 //                          Cognito sees it (lib/firstPassword.ts). Undo = set it to "false" in AA-CIS-Infra crm_web.tf.
+//   WEB_OWN_PASSWORD_RESET  AA-1276 (root ADR 0006f amendment A2): "false" = "Forgot your password?" opens managed
+//                          login's reset page, as before. Anything else (unset included) = it opens the CRM's own page
+//                          /auth/forgot (lib/passwordReset.ts: e-mail -> code -> new password twice, common passwords
+//                          refused, the same answer whether or not the address has an account, throttled through the
+//                          CRM API). Undo = set it to "false" in AA-CIS-Infra crm_web.tf.
 //   AWS_REGION / AWS_DEFAULT_REGION  set by ECS on every task (never by Terraform here): the Region of the Cognito
 //                          user-pool API the first-password step calls (the partner pool lives in the task's Region).
 //                          Missing or malformed = the first-password step is off (the page falls back to the one-time
@@ -77,6 +82,9 @@ export interface WebConfig {
   /** AA-1276: the invitation page asks for the first password and checks it (WEB_FIRST_PASSWORD_CHECK, on unless
    *  "false"). Used only together with `cognitoRegion` ({@link firstPasswordEnabled}). */
   firstPasswordCheck: boolean;
+  /** AA-1276 slice 2: "Forgot your password?" opens the CRM's own reset page (WEB_OWN_PASSWORD_RESET, on unless
+   *  "false"). Used only together with `cognitoRegion` ({@link ownPasswordResetEnabled}). */
+  ownPasswordReset: boolean;
   /** AA-1276: the Region of the Cognito user-pool API (AWS_REGION, else AWS_DEFAULT_REGION, set by ECS); "" = unknown. */
   cognitoRegion: string;
   version: string;
@@ -209,6 +217,7 @@ export function loadConfig(env: Env = process.env): WebConfig {
     cisApiUrl,
     contentHome: text(env, "WEB_CONTENT_HOME").toLowerCase() === "true",
     firstPasswordCheck: text(env, "WEB_FIRST_PASSWORD_CHECK").toLowerCase() !== "false",
+    ownPasswordReset: text(env, "WEB_OWN_PASSWORD_RESET").toLowerCase() !== "false",
     cognitoRegion: region(env),
     version: text(env, "APP_VERSION") || "unknown",
     gitSha: text(env, "GIT_SHA") || "unknown",
@@ -236,6 +245,12 @@ function region(env: Env): string {
 /** AA-1276: the invitation page asks for the first password (the setting is on and the Cognito Region is known). */
 export function firstPasswordEnabled(cfg: Pick<WebConfig, "firstPasswordCheck" | "cognitoRegion" | "authConfigured">): boolean {
   return cfg.authConfigured && cfg.firstPasswordCheck && cfg.cognitoRegion !== "";
+}
+
+/** AA-1276 slice 2: the CRM's own "Forgot password" page runs (the setting is on, sign-in is configured, the Cognito
+ *  Region is known); otherwise "Forgot your password?" opens managed login's reset page, as before. */
+export function ownPasswordResetEnabled(cfg: Pick<WebConfig, "ownPasswordReset" | "cognitoRegion" | "authConfigured">): boolean {
+  return cfg.authConfigured && cfg.ownPasswordReset && cfg.cognitoRegion !== "";
 }
 
 type AcademyFields = Pick<

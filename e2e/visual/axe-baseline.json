@@ -6,6 +6,22 @@
     "critical"
   ],
   "pages": {
+    "/auth/forgot [1440 dark]": [],
+    "/auth/forgot [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "c84b69a42c974218",
+        "selector": "div[data-testid]"
+      }
+    ],
+    "/auth/forgot [390 dark]": [],
+    "/auth/forgot [390 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "c84b69a42c974218",
+        "selector": "div[data-testid]"
+      }
+    ],
     "/health [1440 dark]": [],
     "/health [1440 light]": [
       {

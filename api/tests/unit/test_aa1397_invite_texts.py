@@ -56,7 +56,7 @@ async def test_claim_again_says_whether_the_account_was_set_up(
     again = await invitations.claim(conn, object(), directory, TOKEN)  # type: ignore[arg-type]
     assert again.state == "already_claimed" and again.account == expected
     assert again.body().get("account") == expected and again.body()["agency"] == "Harbour Test Travel"
-    assert directory.resent == []
+    assert directory.reissued == []
 
 
 @pytest.mark.asyncio

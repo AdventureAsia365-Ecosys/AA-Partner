@@ -147,7 +147,8 @@ async def test_a_password_never_seen_is_reissued_by_a_new_invitation_never_by_th
     """S263, found live on Dev: the invitation was claimed once, the join page never showed the temporary password
     and the account stayed in FORCE_CHANGE_PASSWORD. Opening the same link again answers already_claimed and keeps the
     password (a second tab must not rotate the one a first tab shows); a new invitation to the address after the owner
-    revoked the first one gives the never-signed-in account a new temporary password."""
+    revoked the first one gives the never-signed-in account a new temporary password (AA-1276: by making the account
+    again, a new sub and nothing mailed by Cognito; the claim binds the new sub)."""
     keys = _keys()
     tenant_id, [(owner, _)] = await _agency(app_pool, "owner")
     directory = MemoryDirectory(ISS)
@@ -156,7 +157,7 @@ async def test_a_password_never_seen_is_reissued_by_a_new_invitation_never_by_th
     again = await invitations.claim(app_pool, keys, directory, token)
     assert (first.state, again.state) == ("created", "already_claimed")
     account = directory.accounts["kim@agency.example"]
-    assert account["password"] == first.temporary_password and directory.resent == []
+    assert account["password"] == first.temporary_password and directory.reissued == []
     events = [(e["outcome"], e["reason"]) for e in await _events(admin, tenant_id, "invitation_claim")]
     assert events == [("allowed", "account_created"), ("denied", "already_claimed")]
     # The owner withdraws it and invites the address again: the account is still never signed in -> a new password.
@@ -164,9 +165,12 @@ async def test_a_password_never_seen_is_reissued_by_a_new_invitation_never_by_th
         await team.revoke_invitation(ctx, uuid.UUID(invited["invitation_id"]))
     _, token2 = await _invite(app_pool, keys, owner, tenant_id, "kim@agency.example", "agent")
     fresh = await invitations.claim(app_pool, keys, directory, token2)
+    old_sub, account = account["sub"], directory.accounts["kim@agency.example"]
     assert fresh.state == "created" and fresh.temporary_password == account["password"]
     assert fresh.temporary_password != first.temporary_password
-    assert len(directory.accounts) == 1 and directory.resent == [account["sub"]]
+    assert len(directory.accounts) == 1 and directory.reissued == [old_sub] and account["sub"] != old_sub
+    with pytest.raises(Forbidden):  # the old sub is gone: only the made-again account can accept
+        await invitations.accept(app_pool, _caller(old_sub), token2)
     assert (await invitations.accept(app_pool, _caller(account["sub"]), token2))["member_role"] == "agent"
     # Accepted: the link is used.
     account["status"] = "CONFIRMED"
@@ -324,10 +328,10 @@ class _SlowDirectory(MemoryDirectory):
 
     calls = 0
 
-    async def create_or_find(self, email: str):  # noqa: ANN201
+    async def create_or_find(self, email: str, *, still_needed=None):  # noqa: ANN001, ANN201
         type(self).calls += 1
         await asyncio.sleep(0.3)
-        return await super().create_or_find(email)
+        return await super().create_or_find(email, still_needed=still_needed)
 
 
 async def test_two_claims_and_two_accepts_of_one_invitation_run_one_after_the_other(migrated_app_dsn: str) -> None:
@@ -344,7 +348,7 @@ async def test_two_claims_and_two_accepts_of_one_invitation_run_one_after_the_ot
         # One account, one password; the waiting claim saw "claimed" after the first committed and never resets the
         # password the first one shows (S263 join fix).
         assert sorted([first.state, second.state]) == ["already_claimed", "created"]
-        assert _SlowDirectory.calls == 1 and len(directory.accounts) == 1 and directory.resent == []
+        assert _SlowDirectory.calls == 1 and len(directory.accounts) == 1 and directory.reissued == []
         person = _caller(directory.accounts["twice@agency.example"]["sub"])
 
         async def accept() -> str:

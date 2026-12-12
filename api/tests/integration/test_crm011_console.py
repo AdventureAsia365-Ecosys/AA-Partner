@@ -285,7 +285,8 @@ async def test_s263_withdraw_a_claimed_owner_invitation_then_a_new_one_reissues_
     second = await invitations.claim(app_pool, keys, directory, second_token)
     account = directory.accounts["mai.owner@lotus.example"]
     assert second.state == "created" and second.temporary_password == account["password"] != first.temporary_password
-    assert directory.resent == [account["sub"]] and len(directory.accounts) == 1
+    # AA-1276: the never-signed-in account is made again (a new sub, nothing mailed by Cognito).
+    assert len(directory.reissued) == 1 and directory.reissued[0] != account["sub"] and len(directory.accounts) == 1
     assert (await invitations.accept(app_pool, _caller(account["sub"]), second_token))["member_role"] == "owner"
     withdrawn = [e for e in await _audit(admin, tenant_id) if e["action"] == "owner_invite_withdraw"]
     assert [(e["actor_kind"], e["object_id"], e["object_ids"]) for e in withdrawn] == [

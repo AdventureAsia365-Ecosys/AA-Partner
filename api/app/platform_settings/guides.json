@@ -1504,6 +1504,38 @@
     "when": "Giữ nguyên trừ khi cần chạy bù nhiều tháng theo kế hoạch; khi đó duyệt số đếm của lượt chạy thử thay vì tăng hẳn giá trị này.",
     "example": "Với mặc định 1, việc xoá phân vùng của một tháng luôn được chạy, còn lượt định xoá từ hai phân vùng trở lên sẽ dừng trừ khi lượt trước đã xoá ít nhất một."
    }
+  },
+  "crm.rate.password_reset_per_address_per_hour": {
+   "en": {
+    "what": "How many times one e-mail address may ask for a password reset code per hour on the CRM's own Forgot password page, and separately how many new-password attempts it may make. 0 turns the limit off.",
+    "raise": "A member who mistypes the code or asks for several codes is refused less often; someone flooding one person's inbox with codes gets more through.",
+    "lower": "Stops one address from being sent many codes or many guesses, but a member who makes several mistakes waits longer.",
+    "when": "Raise it when real members report that the reset page told them to try later; lower it when the logs show many refusals for one address.",
+    "example": "With the default of 5 an hour, the sixth code request for one address within the hour is told to try again later."
+   },
+   "vi": {
+    "what": "Số lần một địa chỉ e-mail được xin mã đặt lại mật khẩu mỗi giờ trên trang Quên mật khẩu của CRM, và riêng số lần thử mật khẩu mới. 0 là tắt giới hạn.",
+    "raise": "Thành viên gõ sai mã hay xin nhiều mã ít bị từ chối hơn; kẻ muốn làm ngập hộp thư của một người cũng gửi được nhiều mã hơn.",
+    "lower": "Chặn việc gửi nhiều mã hay đoán nhiều lần cho một địa chỉ, nhưng thành viên nhầm nhiều lần phải chờ lâu hơn.",
+    "when": "Tăng khi thành viên thật báo trang đặt lại mật khẩu bảo họ thử lại sau; giảm khi log cho thấy nhiều lượt bị từ chối cho cùng một địa chỉ.",
+    "example": "Với mặc định 5 mỗi giờ, lần xin mã thứ sáu cho một địa chỉ trong cùng một giờ được báo thử lại sau."
+   }
+  },
+  "crm.rate.password_reset_per_ip_per_hour": {
+   "en": {
+    "what": "How many password reset steps (code requests and new-password attempts together) one visitor address may make per hour on the CRM's own Forgot password page, counted by the CRM web for the address each browser connects from. 0 turns the limit off.",
+    "raise": "Members behind a shared address (an office, a hotel) are refused less often; a script trying many addresses from one machine gets further.",
+    "lower": "Slows a script that tries many addresses or codes from one machine, but a busy shared office may be told to try later.",
+    "when": "Raise it when an agency office reports refused resets; lower it when the logs show many refused reset steps.",
+    "example": "With the default of 30 an hour, the 31st reset step from one visitor address within the hour is told to try again later."
+   },
+   "vi": {
+    "what": "Số bước đặt lại mật khẩu (xin mã và thử mật khẩu mới cộng chung) một địa chỉ truy cập được làm mỗi giờ trên trang Quên mật khẩu của CRM, do web CRM đếm theo địa chỉ mà mỗi trình duyệt kết nối tới. 0 là tắt giới hạn.",
+    "raise": "Thành viên dùng chung một địa chỉ (văn phòng, khách sạn) ít bị từ chối hơn; một đoạn script thử nhiều địa chỉ từ một máy cũng đi xa hơn.",
+    "lower": "Hãm script thử nhiều địa chỉ hay nhiều mã từ một máy, nhưng một văn phòng đông người có thể được báo thử lại sau.",
+    "when": "Tăng khi văn phòng của một đại lý báo việc đặt lại mật khẩu bị từ chối; giảm khi log cho thấy nhiều bước đặt lại mật khẩu bị từ chối.",
+    "example": "Với mặc định 30 mỗi giờ, bước đặt lại mật khẩu thứ 31 từ một địa chỉ truy cập trong cùng một giờ được báo thử lại sau."
+   }
   }
  }
 }

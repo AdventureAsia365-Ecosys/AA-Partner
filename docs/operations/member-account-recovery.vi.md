@@ -26,11 +26,11 @@ nằm ở ADR gốc 0006b sửa đổi A2 và ADR 0006f; ghi chú triển khai �
 | Tình huống | Cần làm gì |
 |---|---|
 | Bạn muốn đổi mật khẩu | Cài đặt > Mật khẩu của bạn > **Xác nhận đó là bạn** (nhập lại mật khẩu và mã xác thực), rồi nhập mật khẩu hiện tại và mật khẩu mới hai lần. Mật khẩu cũ hết hiệu lực ngay. |
-| Bạn quên mật khẩu | Ở trang đăng nhập chọn liên kết **quên mật khẩu**. AA Partner gửi mã tới e-mail của bạn (hiệu lực một giờ). Nhập mã cùng mật khẩu mới, rồi đăng nhập bằng mật khẩu mới và ứng dụng xác thực như thường lệ. |
+| Bạn quên mật khẩu | Chọn liên kết **quên mật khẩu** (ở trang đã đăng xuất, trang lời mời hoặc trang đăng nhập). Trên trang đặt lại mật khẩu của chính AA Partner, nhập địa chỉ e-mail; AA Partner gửi mã tới địa chỉ đó (hiệu lực một giờ). Nhập mã và mật khẩu mới hai lần (ít nhất 14 ký tự; mật khẩu quá phổ biến bị từ chối; thanh đo cho biết mật khẩu mạnh tới đâu), rồi chọn **Đăng nhập** và dùng mật khẩu mới cùng ứng dụng xác thực như thường lệ. Trang trả lời giống nhau dù địa chỉ có tài khoản hay không. Không thấy e-mail? Hãy xem thư mục thư rác hoặc chọn **Gửi mã mới**. Thử quá nhiều lần: hãy chờ tối đa một giờ. |
 | Điện thoại mới, vẫn còn điện thoại cũ | Cài đặt > Mật khẩu của bạn > **Xác nhận đó là bạn** bằng ứng dụng cũ, rồi **Thay ứng dụng xác thực**. Trong ứng dụng mới, thêm một tài khoản bằng khoá cài đặt mà trang hiện ra (hoặc, trên điện thoại, mở liên kết), nhập mã 6 số của ứng dụng mới rồi chọn **Chuyển sang ứng dụng mới**. Ứng dụng cũ vẫn dùng được tới lúc đó và hết dùng được sau đó. Bạn vẫn đăng nhập. |
 | Mất điện thoại có ứng dụng xác thực | Nhờ chủ đại lý đặt lại (Cài đặt > Nhóm > **Đặt lại ứng dụng xác thực**). Nếu bạn là chủ đại lý duy nhất, hoặc đại lý đã xoá bạn khỏi nhóm, hãy nhờ bộ phận hỗ trợ của Adventure Asia. Mọi phiên AA Partner của bạn kết thúc ngay: mỗi trình duyệt bạn đang đăng nhập sẽ hiện trang đăng nhập ở thao tác tiếp theo. Hãy đăng nhập bằng mật khẩu của mình (địa chỉ e-mail đã được điền sẵn) và cài ứng dụng mới từ mã QR. Mật khẩu không đổi. |
 | Bạn được mời lại sau khi đã rời một đại lý, hoặc bạn đang làm cho một đại lý khác trên AA Partner | Tài khoản của bạn vẫn còn: trang lời mời không hiện mật khẩu dùng một lần. Hãy đăng nhập bằng mật khẩu và ứng dụng xác thực của bạn; dùng liên kết quên mật khẩu hoặc nhờ đặt lại ứng dụng xác thực khi cần. |
-| Trang lời mời báo lời mời đã được mở trước đó | Nếu bạn đã tự đặt mật khẩu, hãy đăng nhập bằng mật khẩu đó. Nếu bạn chưa từng thấy hoặc chưa dùng mật khẩu dùng một lần, hãy nhờ chủ đại lý gửi lời mời mới: lời mời mới hiện một mật khẩu dùng một lần mới. |
+| Trang lời mời báo lời mời đã được mở trước đó | Nếu bạn đã tự đặt mật khẩu, hãy đăng nhập bằng mật khẩu đó. Nếu bạn chưa từng chọn mật khẩu, hãy nhờ chủ đại lý gửi lời mời mới: đường link của lời mời mở lại trang lời mời, nơi bạn chọn mật khẩu (AA Partner không bao giờ gửi mật khẩu tạm qua e-mail cho bạn). |
 | Trang lời mời báo lượt đăng nhập một lần đã hết hạn khi bạn chọn mật khẩu | Lượt đăng nhập một lần của lời mời chỉ có hiệu lực một ngày. Nếu bạn đã chọn mật khẩu (ví dụ ở một thẻ khác), hãy chọn **Tiếp tục đăng nhập** và dùng mật khẩu đó. Nếu chưa, hãy nhờ chủ đại lý gửi lời mời mới. |
 
 Mã gửi qua e-mail không bao giờ thay cho ứng dụng xác thực: đặt lại mật khẩu vẫn cần ứng dụng ở lần đăng nhập sau, và
@@ -94,13 +94,19 @@ chủ đại lý hoặc bộ phận hỗ trợ AA đặt lại ứng dụng xác
   tự thay; lần bị từ chối ghi `denied` kèm lý do) và, sau khi chủ đại lý hoặc hỗ trợ AA đặt lại, `member_sessions_end`
   (các phiên kết thúc thế nào): nhật ký truy cập của đại lý, chỉ mã và id.
 - Web ghi `crm_web_password_step_up` (kèm kích thước cookie step-up), `crm_web_password_change`,
-  `crm_web_authenticator_replace`, `crm_web_forgot_password_started` và `crm_web_session_revoked` (một trình duyệt có
+  `crm_web_authenticator_replace`, `crm_web_forgot_password_started` (trang của trang đăng nhập Cognito, khi tắt thiết
+  lập), `crm_web_password_reset` (trang của chính AA Partner: bước và kết quả) và `crm_web_session_revoked` (một trình duyệt có
   phiên bị kết thúc: ở đâu, vì sao); API ghi `crm_member_authenticator_reset` và `crm_session_revoked`. Không bao giờ
   ghi mật khẩu, mã hay token.
-- Việc đặt lại mật khẩu khi quên diễn ra trên trang đăng nhập do Cognito quản lý, nên CRM không thấy và nhật ký truy
-  cập của đại lý không có dòng cho việc này. Dấu vết kiểm toán nằm ở AWS, ở hai nơi, đều giữ 365 ngày (AA-CIS-Infra
+- Việc đặt lại mật khẩu khi quên diễn ra trên trang của chính AA Partner (AA-1276, `WEB_OWN_PASSWORD_RESET` bật) hoặc,
+  khi tắt thiết lập đó hay khi ai đó dùng liên kết riêng của trang đăng nhập Cognito, trên trang đăng nhập do Cognito
+  quản lý. Cả hai cách, nhật ký truy cập của đại lý đều không có dòng cho việc này (người đó chưa đăng nhập vào đại lý
+  nào). Web ghi `crm_web_password_reset` cho từng bước (chỉ kết quả) và `crm_web_password_reset_throttled` khi giới
+  hạn theo người truy cập từ chối một bước; API ghi `crm_password_reset_throttled` khi giới hạn theo địa chỉ e-mail
+  từ chối một bước. Dấu vết kiểm toán nằm ở AWS, ở hai nơi, đều giữ 365 ngày (AA-CIS-Infra
   `identity_partner.tf`, ADR gốc 0006b A2):
-  - **yêu cầu mã**: CloudTrail ghi `forgotPassword_POST` của trang đăng nhập và quy tắc chép nó vào log group
+  - **yêu cầu mã**: CloudTrail ghi lệnh gọi API `ForgotPassword` của trang riêng, hoặc `forgotPassword_POST` của
+    trang đăng nhập, và quy tắc chép nó vào log group
     `/aws/events/aa-identity-<env>-partner-password-reset`. Sự kiện có thời điểm, IP nguồn, trình duyệt và app client,
     nhưng **không có người nào** (không `sub`, không địa chỉ: lúc đó chưa biết là ai);
   - **đặt mật khẩu mới (bước xác nhận)**: trang đăng nhập **không** ghi sự kiện CloudTrail nào cho bước này (đã kiểm

@@ -606,6 +606,10 @@ export const auditLogVi: Record<keyof typeof auditLogEn, string> = {
   "why.try_later": "thử quá nhiều lần",
   // AA-1397: authenticator reset (who did it, why it was refused).
   "why.account_gone": "tài khoản đăng nhập không còn",
+  "why.account_created": "đã tạo tài khoản đăng nhập mới cho địa chỉ được mời",
+  "why.account_existing": "địa chỉ được mời đã có tài khoản đăng nhập",
+  "why.account_password_reissued": "tài khoản của địa chỉ được mời chưa từng đăng nhập nên được cấp mật khẩu đầu tiên mới",
+  "why.account_made_again": "tài khoản của địa chỉ được mời chưa từng đăng nhập và không còn gì cần đến nó, nên đã được xoá và tạo lại",
   "why.by_aa_support": "bởi bộ phận hỗ trợ của Adventure Asia",
   "why.by_owner": "bởi chủ đại lý",
   "why.directory_not_configured": "dịch vụ đăng nhập chưa được thiết lập",

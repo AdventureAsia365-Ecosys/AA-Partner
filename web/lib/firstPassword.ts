@@ -12,13 +12,13 @@
 //      web never sets up the authenticator and holds no token. The person then signs in on managed login with the
 //      chosen password and sets up the authenticator app there, as before.
 // The passwords exist only in this request's memory: never logged, never stored, sent only to Cognito.
-import { createHmac } from "node:crypto";
 import type { WebConfig } from "./config";
 import { isCommonPassword } from "./commonPasswords";
+import { call, secretHash, type Answer, type CognitoError } from "./cognitoUserPool";
 import type { Fetch } from "./oauth";
 import { MAX_PASSWORD, POOL_MIN_LENGTH } from "./passwordChange";
 
-const CALL_TIMEOUT_MS = 10_000; // technical-constant
+export { secretHash, userPoolEndpoint, type CognitoError } from "./cognitoUserPool";
 
 export type FirstPasswordRefusal =
   | "invalid_body" // a field missing, not a string, or longer than Cognito accepts
@@ -76,57 +76,11 @@ const COGNITO_ERRORS: Readonly<Record<string, Refused>> = {
   UserNotConfirmedException: EXPIRED,
 };
 
-/** A Cognito error: its type without namespace, and its message. */
-export interface CognitoError {
-  type: string;
-  message: string;
-}
-
 /** Cognito's error mapped to a refusal. NotAuthorizedException: throttled sign-in ("attempts exceeded") or a one-time
  *  password that no longer works (expired, or already replaced by a chosen password). */
 export function mapFirstPasswordError(err: CognitoError): Refused {
   if (err.type === "NotAuthorizedException") return /attempts exceeded/i.test(err.message) ? TRY_LATER : EXPIRED;
   return Object.hasOwn(COGNITO_ERRORS, err.type) ? COGNITO_ERRORS[err.type] : UNAVAILABLE;
-}
-
-/** The SECRET_HASH of a confidential app client (Base64 HMAC-SHA256 of username + client id, keyed by the secret). */
-export function secretHash(username: string, clientId: string, clientSecret: string): string {
-  return createHmac("sha256", clientSecret).update(username + clientId).digest("base64");
-}
-
-/** The Cognito user-pool API endpoint of a Region. */
-export function userPoolEndpoint(region: string): string {
-  return `https://cognito-idp.${region}.amazonaws.com/`;
-}
-
-type Answer = { ok: true; body: Record<string, unknown> } | { ok: false; error: CognitoError | null };
-
-/** One call of the Cognito user-pool API (public, client-secret authenticated: no AWS credentials). */
-async function call(cfg: WebConfig, target: string, payload: Record<string, unknown>, fetchImpl: Fetch): Promise<Answer> {
-  let res: Response;
-  try {
-    res = await fetchImpl(userPoolEndpoint(cfg.cognitoRegion), {
-      method: "POST",
-      headers: { "Content-Type": "application/x-amz-json-1.1", "X-Amz-Target": `AWSCognitoIdentityProviderService.${target}` },
-      body: JSON.stringify(payload),
-      cache: "no-store",
-      signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
-    });
-  } catch {
-    return { ok: false, error: null };
-  }
-  const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
-  if (res.ok) return body ? { ok: true, body } : { ok: false, error: null };
-  return { ok: false, error: cognitoError(body) };
-}
-
-/** Cognito's error answer (`__type`, possibly prefixed with a namespace and `#`, and its message), or null. */
-function cognitoError(body: Record<string, unknown> | null): CognitoError | null {
-  const raw = typeof body?.__type === "string" ? body.__type : "";
-  const type = raw.split("#").pop() ?? "";
-  if (!type) return null;
-  const message = [body?.message, body?.Message].find((m): m is string => typeof m === "string") ?? "";
-  return { type, message };
 }
 
 /** The challenge Cognito answered (after a SELECT_CHALLENGE, the password one), or the error. */

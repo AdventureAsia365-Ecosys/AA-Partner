@@ -36,6 +36,8 @@ export const PAGES: VisualPage[] = [
   // Public (no session).
   { slug: "signed-out", route: "/signed-out", path: "/signed-out", auth: "public", frame: false },
   { slug: "health", route: "/health", path: "/health", auth: "public", frame: false },
+  // AA-1276 slice 2: the own "Forgot password" page (its first stage; nothing is sent by looking).
+  { slug: "password-reset", route: "/auth/forgot", path: "/auth/forgot", auth: "public", frame: false },
   { slug: "legal-partner-terms", route: "/legal/partner-terms", path: "/legal/partner-terms", auth: "public" },
   { slug: "legal-privacy", route: "/legal/privacy", path: "/legal/privacy", auth: "public" },
   // AA-970: the public data and sub-processor pages, rendered from the root DPA Annex 3.

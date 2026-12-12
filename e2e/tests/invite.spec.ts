@@ -17,11 +17,17 @@
 // is saved (Cognito UserStatus CONFIRMED before the authenticator is set up; check it read-only with admin-get-user),
 // and managed login asks only for that password and the authenticator. With the setting off the run takes the
 // one-time password path, as before (helpers/joinPassword.ts handles both).
+//
+// AA-1276 slice 2 (root ADR 0006f amendment A2): once active, the invitee signs out and resets the password on the CRM
+// web's own "Forgot password" page (WEB_OWN_PASSWORD_RESET on, the default; helpers/passwordReset.ts): an unknown
+// address gets the same page, the code comes from the e2e mailbox, a common 14+ password is refused, a strong one is
+// accepted, and the invitee signs in with it and the authenticator. With the setting off this part is skipped.
 import { expect, test, type Page } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import { baseline, waitForInviteLink } from "../helpers/mailbox";
 import { chooseFirstPassword, managedLoginFirstPassword } from "../helpers/joinPassword";
+import { resetThroughOwnPage } from "../helpers/passwordReset";
 import { landOnPartner, signIn } from "../helpers/signin";
 import { freshTotp, parseSetupSecret } from "../helpers/totp";
 
@@ -57,6 +63,10 @@ test.describe("CRM-11 invite -> active on Dev", () => {
   });
 
   test("an invited assistant is active in under five minutes", async ({ browser }) => {
+    // The whole run (invite -> active, timed below against LIMIT_MS, then the own-page reset, a second sign-in and the
+    // clean-up) needs more than the config's 240 s: the S311 Dev run finished the flow and went red at the clean-up on
+    // that limit. 420 s leaves room for both mailbox waits; the five-minute assertion is unchanged.
+    test.setTimeout(420_000);
     const owner = await (await browser.newContext()).newPage();
     await owner.goto(`${PARTNER}/settings/team`);
     await signIn(owner, { email: OWNER, password: OWNER_PASSWORD, totpSecret: OWNER_TOTP });
@@ -124,6 +134,19 @@ test.describe("CRM-11 invite -> active on Dev", () => {
     await shot(person, "invite-02-active");
     expect(elapsed, `invite -> active took ${Math.round(elapsed / 1000)} s`).toBeLessThan(LIMIT_MS);
     console.log(JSON.stringify({ event: "crm_e2e_invite_to_active", seconds: Math.round(elapsed / 1000) }));
+
+    // AA-1276 slice 2: Forgot password on the CRM's own page, then a sign-in with the new password and the authenticator.
+    const resetter = await (await browser.newContext()).newPage();
+    const resetPassword = newPassword();
+    if (await resetThroughOwnPage(resetter, PARTNER, INVITEE, resetPassword)) {
+      await shot(resetter, "invite-03-reset-done");
+      await resetter.getByTestId("reset-sign-in").click();
+      await signIn(resetter, { email: INVITEE, password: resetPassword, totpSecret: secret });
+      await landOnPartner(resetter, PARTNER);
+      console.log(JSON.stringify({ event: "crm_e2e_password_reset", outcome: "signed_in" }));
+    } else {
+      console.log(JSON.stringify({ event: "crm_e2e_password_reset", outcome: "setting_off" }));
+    }
 
     // Clean-up: the owner removes the member again (the account stays; invitee-reset deletes it before a rerun).
     await owner.goto(`${PARTNER}/settings/team`);

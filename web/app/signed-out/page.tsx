@@ -1,8 +1,11 @@
 // web/app/signed-out/page.tsx — public: after sign-out (Cognito logout_uri), or when sign-in failed / is not
-// configured (?reason=failed | unavailable). AA-935.
+// configured (?reason=failed | unavailable). AA-935. AA-1276 slice 2: "Forgot your password?" under "Sign in" (the CRM's
+// own reset page, else managed login's).
 import { CenteredCard, SIGN_IN_PATH, linkButton } from "@/components/CenteredCard";
+import { ownPasswordResetEnabled } from "@/lib/config";
+import { forgotPasswordHref } from "@/lib/resetLink";
 import { LocaleSwitch } from "@/components/LocaleSwitch";
-import { K } from "@/app/_kit";
+import { K, TYPE } from "@/app/_kit";
 import { t } from "@/lib/i18n";
 import { serverContext } from "@/lib/serverContext";
 
@@ -27,6 +30,11 @@ export default async function SignedOutPage({ searchParams }: { searchParams: Pr
         {cfg.authConfigured && (
           <a href={SIGN_IN_PATH} style={linkButton} data-testid="sign-in-link">
             {t(lang, "auth.signIn")}
+          </a>
+        )}
+        {cfg.authConfigured && (
+          <a href={forgotPasswordHref(ownPasswordResetEnabled(cfg), "/")} style={{ fontSize: TYPE.small, color: K.ink }} data-testid="forgot-password-link">
+            {t(lang, "join.forgotPassword")}
           </a>
         )}
         <LocaleSwitch locale={locale} label={t(lang, "shell.language")} example={t(lang, "shell.dateExample")} next="/signed-out" />

@@ -24,11 +24,11 @@ is root ADR 0006b amendment A2 and ADR 0006f; the build notes are `docs/implemen
 | Situation | What to do |
 |---|---|
 | You want a new password | Settings > Your password > **Confirm it's you** (password and authenticator code again), then type the current password and the new one twice. The old password stops working at once. |
-| You forgot your password | On the sign-in page choose **Forgot your password?**. AA Partner e-mails a code to your address (valid one hour). Type it with a new password, then sign in with the new password and your authenticator app as usual. |
+| You forgot your password | Choose **Forgot your password?** (on the signed-out page, the invitation page, or the sign-in page). On AA Partner's own reset page type your e-mail address; AA Partner e-mails a code to it (valid one hour). Type the code and a new password twice (at least 14 characters; very common passwords are refused; the meter shows how strong it is), then choose **Sign in** and use the new password and your authenticator app as usual. The page says the same whether or not an account uses the address. No e-mail? Check the spam folder or choose **Send a new code**. Too many tries: wait up to an hour. |
 | New phone, old phone still in hand | Settings > Your password > **Confirm it's you** with the old app, then **Replace my authenticator app**. In the new app add an account with the setup key the page shows (or, on the phone, open the link), type the new app's 6-digit code and choose **Switch to the new app**. The old app keeps working until then and stops working after. You stay signed in. |
 | Lost the phone with the authenticator app | Ask your agency owner to reset it (Settings > Team > **Reset authenticator**). If you are the only owner, or the agency removed you, ask Adventure Asia support. Every AA Partner session of yours ends at once: each browser where you were signed in shows the sign-in page at its next step. Sign in with your own password (the e-mail address is filled in) and set up a new app from the QR code. Your password does not change. |
 | You were invited again after leaving an agency, or you already work for another agency on AA Partner | Your account still exists: the invitation page shows no one-time password. Sign in with your own password and authenticator app; use **Forgot your password?** or ask for an authenticator reset if needed. |
-| The invitation page says it was opened before | If you chose your own password, sign in with it. If you never saw or never used the one-time password, ask the agency owner for a new invitation: it shows a new one-time password. |
+| The invitation page says it was opened before | If you chose your own password, sign in with it. If you never chose one, ask the agency owner for a new invitation: its link opens the invitation page again, where you choose your password (AA Partner never e-mails you a temporary password). |
 | The invitation page says the one-time sign-in has expired when you choose your password | The invitation's one-time sign-in lasts one day. If you already chose your password (for example in another tab), choose **Continue to sign in** and use it. Otherwise ask the agency owner for a new invitation. |
 
 An e-mailed code never replaces the authenticator app: the password reset needs the app at the next sign-in, and a
@@ -90,13 +90,18 @@ then the owner or AA support resets the authenticator. No AWS console step is ne
   owner or AA support reset, `member_sessions_end` (how the sessions ended): the agency's access log, ids and codes
   only.
 - The web logs `crm_web_password_step_up` (with the step-up cookie sizes), `crm_web_password_change`,
-  `crm_web_authenticator_replace`, `crm_web_forgot_password_started` and `crm_web_session_revoked` (a browser whose
+  `crm_web_authenticator_replace`, `crm_web_forgot_password_started` (managed login's page, setting off),
+  `crm_web_password_reset` (the own page: step and outcome) and `crm_web_session_revoked` (a browser whose
   session was ended: where, why); the API logs `crm_member_authenticator_reset` and `crm_session_revoked`. Never a
   password, a code or a token.
-- The forgot-password reset itself happens on Cognito's managed login, so the CRM does not see it and the agency's
-  access log has no row for it. Its audit trail is in AWS, in two places, both kept 365 days (AA-CIS-Infra
+- The forgot-password reset runs on AA Partner's own page (AA-1276, `WEB_OWN_PASSWORD_RESET` on) or, when that is off
+  or someone uses managed login's own link, on Cognito's managed login. Either way the agency's access log has no row
+  for it (the person is not signed in to an agency). The web logs `crm_web_password_reset` per step (outcome only);
+  the web logs `crm_web_password_reset_throttled` when its per-visitor limit refuses a step, and the API logs
+  `crm_password_reset_throttled` when its per-address limit does. Its audit trail is in AWS, in two places, both kept 365 days (AA-CIS-Infra
   `identity_partner.tf`, root ADR 0006b A2):
-  - **the code request**: CloudTrail records managed login's `forgotPassword_POST` and the rule copies it into the
+  - **the code request**: CloudTrail records the `ForgotPassword` API call of the own page, or managed login's
+    `forgotPassword_POST`, and the rule copies it into the
     log group `/aws/events/aa-identity-<env>-partner-password-reset`. The event has the time, the source IP, the
     browser and the app client, but **not who** (no `sub`, no address: the person is not known yet);
   - **the new password set (the confirm step)**: managed login records **no** CloudTrail event for it (checked on

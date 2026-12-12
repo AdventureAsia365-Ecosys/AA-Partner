@@ -412,25 +412,6 @@ async def test_claim_again_and_closed_invitations(monkeypatch: pytest.MonkeyPatc
 
 
 @pytest.mark.asyncio
-async def test_a_new_invitation_to_an_account_never_signed_in_gives_a_new_temporary_password(
-    monkeypatch: pytest.MonkeyPatch, vault: None
-) -> None:
-    """S263 (live, Dev): the first claim's password was never seen and the account stayed in FORCE_CHANGE_PASSWORD.
-    A new invitation to that address used to answer 409 account_setup_pending; now it re-issues a password."""
-    conn = ScriptedConn()
-    ctx = _system(conn)
-    pending_setup = MemoryDirectory(PARTNER_ISSUER)
-    sub = pending_setup.add("lan@agency.example", status="FORCE_CHANGE_PASSWORD")
-    monkeypatch.setattr(invitations, "invitation_tx", fake_tx(ctx, _invitation()))
-    claimed = await invitations.claim(conn, object(), pending_setup, TOKEN)  # type: ignore[arg-type]
-    assert claimed.state == "created" and claimed.temporary_password
-    assert claimed.temporary_password == pending_setup.accounts["lan@agency.example"]["password"]
-    assert pending_setup.resent == [sub] and len(pending_setup.accounts) == 1
-    assert conn.sql("SET status = 'claimed'") == [(INV, PARTNER_ISSUER, sub)]
-    assert ctx.audit_events[-1].reason == "account_password_reissued"
-
-
-@pytest.mark.asyncio
 async def test_claim_again_never_replaces_a_password_even_while_the_account_was_never_signed_in(
     monkeypatch: pytest.MonkeyPatch, vault: None
 ) -> None:
@@ -442,7 +423,7 @@ async def test_claim_again_never_replaces_a_password_even_while_the_account_was_
     monkeypatch.setattr(invitations, "invitation_tx", fake_tx(_system(conn), _invitation("claimed", sub=first.sub)))
     again = await invitations.claim(conn, object(), directory, TOKEN)  # type: ignore[arg-type]
     assert again.state == "already_claimed" and again.temporary_password is None
-    assert directory.resent == [] and directory.accounts["lan@agency.example"]["password"] == first.temporary_password
+    assert directory.reissued == [] and directory.accounts["lan@agency.example"]["password"] == first.temporary_password
     assert conn.sql("SET status = 'claimed'") == []
 
 
@@ -726,6 +707,9 @@ class FakeIdp:
         class UsernameExistsException(Exception):
             pass
 
+        class UserNotFoundException(Exception):
+            pass
+
     def __init__(self, *, exists: dict[str, Any] | None = None, sub: str | None = "sub-new") -> None:
         self.exists = exists
         self.sub = sub
@@ -733,8 +717,10 @@ class FakeIdp:
 
     def admin_create_user(self, **kw: Any) -> dict[str, Any]:
         self.calls.append(("admin_create_user", kw))
-        if kw["MessageAction"] == "RESEND":  # resets an existing account's temporary password
-            return {"User": self.exists or {}}
+        if kw["MessageAction"] == "RESEND":  # AA-1276: only for an account another live invitation still needs
+            assert self.exists is not None and kw["DesiredDeliveryMediums"] == ["EMAIL"]
+            return {"User": self.exists}
+        assert kw["MessageAction"] == "SUPPRESS"
         if self.exists is not None:
             raise self.exceptions.UsernameExistsException()
         attrs = [{"Name": "sub", "Value": self.sub}] if self.sub else []
@@ -746,6 +732,12 @@ class FakeIdp:
 
     def admin_user_global_sign_out(self, **kw: Any) -> None:
         self.calls.append(("admin_user_global_sign_out", kw))
+
+    def admin_delete_user(self, **kw: Any) -> None:
+        self.calls.append(("admin_delete_user", kw))
+        if self.exists is None:
+            raise self.exceptions.UserNotFoundException()
+        self.exists = None
 
 
 POOL = "us-west-1_TESTPARTN"
@@ -799,29 +791,6 @@ async def test_cognito_directory_existing_accounts() -> None:
     assert await CognitoDirectory(POOL, PARTNER_ISSUER, client=FakeIdp()).email_for("nobody") is None
 
 
-@pytest.mark.asyncio
-async def test_cognito_directory_resends_a_temporary_password_to_an_account_never_signed_in() -> None:
-    """S263: an existing FORCE_CHANGE_PASSWORD account gets a new temporary password through AdminCreateUser RESEND
-    (the action the task role already has), mailed by e-mail (never the SMS default)."""
-    pending = {
-        "Username": "u-1",
-        "UserStatus": "FORCE_CHANGE_PASSWORD",
-        "Attributes": [{"Name": "sub", "Value": "s-old"}, {"Name": "email", "Value": "e@x.io"}],
-    }
-    idp = FakeIdp(exists=pending)
-    account = await CognitoDirectory(POOL, PARTNER_ISSUER, client=idp).create_or_find("e@x.io")
-    assert account.sub == "s-old" and account.temporary_password and account.reissued
-    name, kw = idp.calls[-1]
-    assert name == "admin_create_user" and kw == {
-        "UserPoolId": POOL,
-        "Username": "e@x.io",  # the address: e-mail-username pools refuse the internal username (S263 live)
-        "TemporaryPassword": account.temporary_password,
-        "MessageAction": "RESEND",
-        "DesiredDeliveryMediums": ["EMAIL"],
-    }
-    assert [c[1]["MessageAction"] for c in idp.calls if c[0] == "admin_create_user"] == ["SUPPRESS", "RESEND"]
-
-
 def test_directory_helpers() -> None:
     for _ in range(50):
         value = temporary_password()
@@ -839,12 +808,20 @@ async def test_memory_directory() -> None:
     directory = MemoryDirectory()
     created = await directory.create_or_find("A@B.io")
     assert created.temporary_password and await directory.email_for(created.sub) == "a@b.io"
-    again = await directory.create_or_find("a@b.io")  # created but never signed in: a new password
-    assert again.sub == created.sub and again.reissued and again.temporary_password != created.temporary_password
+    kept = await directory.create_or_find("a@b.io")  # never signed in, no check given: kept, a new password (RESEND)
+    assert kept.sub == created.sub and kept.reissued and kept.temporary_password != created.temporary_password
+    assert directory.resent == [created.sub] and directory.reissued == []
+    again = await directory.create_or_find("a@b.io", still_needed=_nothing_else)  # nothing else needs it: made again
+    assert again.sub != created.sub and again.reissued and again.temporary_password != kept.temporary_password
+    assert directory.reissued == [created.sub] and await directory.email_for(created.sub) is None
     directory.accounts["a@b.io"]["status"] = "CONFIRMED"
     confirmed = await directory.create_or_find("a@b.io")  # has its own password: found, never reset
     assert not confirmed.reissued and confirmed.temporary_password is None
     assert await directory.email_for("nobody") is None
+
+
+async def _nothing_else(sub: str) -> bool:
+    return False
 
 
 # ── mail ─────────────────────────────────────────────────────────────────────────────────────────
