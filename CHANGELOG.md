@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.22.0](https://github.com/AdventureAsia365-Ecosys/AA-Partner/compare/v0.21.0...v0.22.0) (2026-12-12)
+
+
+### Features
+
+* the CRM's own Forgot password page, throttled reset and invitation links without a Cognito password ([#547](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/547)) ([f7fd406](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/f7fd4061d47de58abc0bcf6e4baea5b56a85028d))
+
+
+### Bug Fixes
+
+* the Dev invite E2E finds the invitee's member row by its label and removes a leftover member first ([#553](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/553)) ([0c8bf06](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/0c8bf062c6dcf33a1a4d795d3b8d2e029c0f442b))
+* the Dev invite E2E signs in as its own owner and checks for a free seat first ([#552](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/552)) ([cafa307](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/cafa307b03bf8f8f09f19f1bdae0f84416616f34))
+
 ## [0.21.0](https://github.com/AdventureAsia365-Ecosys/AA-Partner/compare/v0.20.0...v0.21.0) (2026-12-11)
 
 
