@@ -6,7 +6,11 @@
 //
 // Opt-in (E2ECRMINVITE=1) and one-off: the invitee's partner-pool account must not exist before a run
 // (AA-CIS-Infra tools/identity/crm_dev_identity.py invitee-reset --apply deletes it). Environment (no underscores):
-//   E2ECRMPARTNER, E2ECRMEMAIL, E2ECRMPASSWORD, E2ECRMTOTP   the owner (as slice1.spec.ts)
+//   E2ECRMPARTNER   the partner host (as slice1.spec.ts)
+//   E2ECRMINVITEOWNEREMAIL, E2ECRMINVITEOWNERPASSWORD, E2ECRMINVITEOWNERTOTP   the inviting owner (AA-1276, S312):
+//                   the owner of an agency with a free seat (Dev: the Harbour Lights owner, the invitee's agency in
+//                   crm_e2e_users.json), never the shared owner E2ECRMEMAIL (its agency's three seats are taken).
+//                   Without them the test skips with the reason (helpers/team.ts).
 //   E2ECRMINVITEE   the invitee address (a recipient of the e2e mailbox rule, crm_e2e_users.json "invitee": true)
 //
 // The managed login v2 new-password and authenticator-setup pages were checked on a throwaway Dev user (S249): see the
@@ -30,12 +34,13 @@ import { chooseFirstPassword, managedLoginFirstPassword } from "../helpers/joinP
 import { resetThroughOwnPage } from "../helpers/passwordReset";
 import { landOnPartner, signIn } from "../helpers/signin";
 import { freshTotp, parseSetupSecret } from "../helpers/totp";
+import { inviteOwnerFrom, seatProblem } from "../helpers/team";
 
 const env = (name: string) => (process.env[name] ?? "").trim().replace(/\/+$/, "");
 const PARTNER = env("E2ECRMPARTNER");
-const OWNER = env("E2ECRMEMAIL");
-const OWNER_PASSWORD = (process.env.E2ECRMPASSWORD ?? "").trim();
-const OWNER_TOTP = (process.env.E2ECRMTOTP ?? "").trim();
+// AA-1276 (S312, run 48942750628): the shared owner's agency has no free seat, so the "Send invitation" button stayed
+// disabled for seven minutes. The run invites as its own owner, never the shared one.
+const INVITE_OWNER = inviteOwnerFrom(process.env);
 const INVITEE = env("E2ECRMINVITEE").toLowerCase();
 const SHOTS = "results";
 const LIMIT_MS = 5 * 60 * 1000;
@@ -56,8 +61,9 @@ async function click(page: Page, name: RegExp): Promise<void> {
 
 test.describe("CRM-11 invite -> active on Dev", () => {
   test.skip(process.env.E2ECRMINVITE !== "1", "opt-in, one-off: run through e2e-dev.yml with E2ECRMINVITE=1");
+  test.skip(!INVITE_OWNER.ok, INVITE_OWNER.ok ? "" : INVITE_OWNER.reason);
   test.beforeAll(() => {
-    for (const [k, v] of Object.entries({ PARTNER, OWNER, OWNER_PASSWORD, OWNER_TOTP, INVITEE })) {
+    for (const [k, v] of Object.entries({ PARTNER, INVITEE })) {
       if (!v) throw new Error(`missing ${k}`);
     }
   });
@@ -67,20 +73,31 @@ test.describe("CRM-11 invite -> active on Dev", () => {
     // clean-up) needs more than the config's 240 s: the S311 Dev run finished the flow and went red at the clean-up on
     // that limit. 420 s leaves room for both mailbox waits; the five-minute assertion is unchanged.
     test.setTimeout(420_000);
+    if (!INVITE_OWNER.ok) throw new Error(INVITE_OWNER.reason); // skipped above; narrows the type
     const owner = await (await browser.newContext()).newPage();
     await owner.goto(`${PARTNER}/settings/team`);
-    await signIn(owner, { email: OWNER, password: OWNER_PASSWORD, totpSecret: OWNER_TOTP });
+    await signIn(owner, { email: INVITE_OWNER.email, password: INVITE_OWNER.password, totpSecret: INVITE_OWNER.totpSecret });
     await landOnPartner(owner, PARTNER);
     await owner.goto(`${PARTNER}/settings/team`);
     await expect(owner.getByTestId("team-admin")).toHaveAttribute("data-hydrated", "true", { timeout: 15_000 });
 
     // A run that failed after sending leaves its invitation pending ("already has a pending invitation"), and the
     // list masks addresses: the synthetic agency only ever has this test's invitations, so revoke every pending one.
+    // Withdrawing waits for the kit confirm dialog (AA-1218, TeamAdmin.tsx revokeInvitation): confirm it each time.
     const pending = owner.getByTestId("team-invitations").getByRole("button", { name: /withdraw|thu hồi/i });
     for (let left = await pending.count(); left > 0; left -= 1) {
       await pending.first().click();
+      const revokeConfirm = owner.getByTestId("team-revoke-confirm");
+      await expect(revokeConfirm).toBeVisible({ timeout: 15_000 });
+      await revokeConfirm.getByRole("button", { name: /^(withdraw|thu hồi)$/i }).click();
       await expect(pending).toHaveCount(left - 1, { timeout: 15_000 });
     }
+
+    // AA-1276 (S312): a pending invitation holds a seat, so read the plan line after the withdrawals. A full agency
+    // keeps "Send invitation" disabled: fail now, naming the agency, instead of waiting on the button.
+    const agency = ((await owner.getByTestId("crm-agency").locator("span").first().textContent({ timeout: 5_000 }).catch(() => "")) ?? "").trim();
+    const noSeat = seatProblem(agency, await owner.getByTestId("team-plan").innerText());
+    expect(noSeat, noSeat ?? "").toBeNull();
 
     const before = await baseline();
     const started = Date.now();
