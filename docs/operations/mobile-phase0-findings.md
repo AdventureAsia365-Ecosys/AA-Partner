@@ -127,7 +127,8 @@ first week.
 
 What is built (behind the preview switch `home.installable-app`, off by default): the manifest `/app.webmanifest`
 (`display: standalone`, `scope: /`, start URL `/home?launch=app`), the iPhone tags, and log lines that follow a sign-in
-that starts from the installed app (`launch: "app"`). See CONTEXT.md, "Installable agency app".
+that starts from the installed app (`launch: "app"`). See "Installable agency app" in
+[`docs/context/support-access-and-hosts.md`](../context/support-access-and-hosts.md) (a detail page of CONTEXT.md).
 
 What iOS is expected to do, from WebKit's documented behaviour and developer reports (not yet proven on a device):
 

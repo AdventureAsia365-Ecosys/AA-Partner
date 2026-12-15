@@ -15,7 +15,7 @@ related: [SEC-01, OPS-01-crm-slo, ARCH-06-partner]
 # AA-Partner input validation and sign-in protections
 
 One page that lists, per kind of data, where the CRM checks its input, and what protects the agency sign-in. It
-summarises rules that live in code and in `CONTEXT.md`; when they differ, the code wins and this page is fixed in the
+summarises rules that live in code, in `CONTEXT.md` and its pages under `docs/context/`; when they differ, the code wins and this page is fixed in the
 same PR. The ecosystem security baseline is the root `docs/security/baseline.md` (SEC-01).
 
 ## Input validation per data item

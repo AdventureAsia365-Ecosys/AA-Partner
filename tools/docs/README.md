@@ -9,8 +9,9 @@ These files are copies of AA-Ecosys `tools/docs/`, the source of truth, and must
 the copies in AA-Booking, AA-Partner, AA-TripPlanner-Web and AA-CIS-Infra: `docslib.py`, `check_docs_text.py`,
 `check_adr_index.py`, `check_frontmatter.py`, `test_docs_tools.py`, `lychee.toml`, `requirements.txt`. The schema
 [`docs/templates/frontmatter.schema.json`](../../docs/templates/frontmatter.schema.json) is a copy of AA-Ecosys
-`docs/templates/frontmatter.schema.json`. Only this README is repo-specific. `test_docs_tools.py` tests only these
-vendored scripts; a root-only tool (for example the AI gateway names check) keeps its tests in its own root file
+`docs/templates/frontmatter.schema.json`. Only this README and `test_context_pages.py` are repo-specific
+(AA-1353: `CONTEXT.md` stays at most 300 lines and indexes every detail page under `docs/context/`; the same test sits
+in AA-Booking, AA-Partner and AA-TripPlanner-Web). `test_docs_tools.py` tests only these vendored scripts; a root-only tool (for example the AI gateway names check) keeps its tests in its own root file
 (AA-1134). `check_docs_text.py retired-phrases` (AA-1134) flags phrases that describe a retired thing as live; this
 repo's docs job does not run it yet. AA-1118 (synced from the root): the phrase list grew (Bedrock on acc3 alone, acc1
 "removed" without its S278 Bedrock role, a `develop` branch, `:latest` tags) and `--scope` narrows it;

@@ -1,6 +1,7 @@
 # AA-Partner — agent instructions
 
-- Read `CONTEXT.md` first, then root ADR 0010 (`AA-Ecosys/docs/adr/0010-aa-partner-app.md`) and ADR 0006b
+- Read `CONTEXT.md` first (the short core page; its "Detail pages" table names the `docs/context/` page of the area
+  you change: read that page too), then root ADR 0010 (`AA-Ecosys/docs/adr/0010-aa-partner-app.md`) and ADR 0006b
   (route classes). Code that disagrees with CONTEXT.md is a question to raise, not to ignore.
 - Commits: `feat|fix|chore|refactor|test|docs: <english>`, body `Refs AA-xxx`. Never `[AA-xx]` in the subject, never
   `Fixes`/`Closes` (Linear auto-closes on those).
