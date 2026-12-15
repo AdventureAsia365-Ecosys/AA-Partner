@@ -82,21 +82,24 @@ class FakeAws:
             return {"service": {}}
         if (svc, op) == ("ecs", "wait"):
             return None
-        if (svc, op) == ("ecs", "list-tasks") and opt.get("--desired-status") == "STOPPED":
+        if (svc, op) in (("ecs", "list-tasks"), ("ecs", "describe-tasks")):
+            return self._tasks(op, args, opt)
+        raise AssertionError(f"unexpected call {args}")
+
+    def _tasks(self, op, args, opt):
+        if op == "list-tasks" and opt["--desired-status"] == "STOPPED":
             return {"taskArns": [f"arn:task/stopped-{i}" for i in range(len(self.stopped))]}
-        if (svc, op) == ("ecs", "list-tasks"):
+        if op == "list-tasks":
             return {"taskArns": ["arn:task/1"] if self.desired else []}
-        if (svc, op) == ("ecs", "describe-tasks") and args[args.index("--tasks") + 1].startswith("arn:task/stopped-"):
+        if args[args.index("--tasks") + 1].startswith("arn:task/stopped-"):
             return {
                 "tasks": [
                     {"taskArn": f"{ARN}stopped-{i}", "taskDefinitionArn": ARN + td, "stoppedReason": reason}
                     for i, (td, reason) in enumerate(self.stopped)
                 ]
             }
-        if (svc, op) == ("ecs", "describe-tasks"):
-            tag = self.stable_runs or self.tds[self.current][1]
-            return {"tasks": [{"containers": [{"name": "web", "image": f"{REGISTRY}/{FAMILY}:{tag}"}]}]}
-        raise AssertionError(f"unexpected call {args}")
+        tag = self.stable_runs or self.tds[self.current][1]
+        return {"tasks": [{"containers": [{"name": "web", "image": f"{REGISTRY}/{FAMILY}:{tag}"}]}]}
 
 
 def run(argv, aws):
