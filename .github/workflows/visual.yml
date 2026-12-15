@@ -32,7 +32,8 @@ name: Visual
 #             authenticator), and dispatch from main with base_url: the changed pages (the deployed commit against its
 #             parent: main is squash-merged, one commit a PR; or `pages`) on the agency host:
 #             public pages without a session, the CRM and studio pages signed in as the e2e studio user (the studio
-#             smoke's partner sign-in). A page that session is sent away from is reported as skipped. Only PNGs and
+#             smoke's partner sign-in). A page that session is sent away from is reported as skipped (no signed-in page
+#             at all = red; no CRM page = red once vars.VISUAL_CRM_REQUIRED is 1: e2e/visual/signed-gate.mjs). Only PNGs and
 #             report.json are uploaded, never the auth state.
 # AA-1273: the visual-red issue of a red `deployed` run is kept by visual-report.yml (workflow_run on this workflow's
 # completion), never by a job here: this workflow's cancel-in-progress could cancel it. Its last step, "Every page
@@ -421,6 +422,15 @@ jobs:
             python3 -B ../.github/scripts/quarantine.py listed --suite visual --list quarantined-signed.txt --label "signed-in pages" --summary "$GITHUB_STEP_SUMMARY"
           fi
           npx playwright test -c playwright.visual.config.ts --project=visual-signed-1440 --project=visual-signed-390 --reporter=list --pass-with-no-tests "${skip[@]}"
+
+      # GRD-15 (lesson S296): no signed-in capture at all = red. Every CRM page sent elsewhere (the e2e user has no CRM
+      # membership) = red once the repository variable VISUAL_CRM_REQUIRED is 1, a warning until then.
+      - name: The signed-in session opened the pages
+        if: always() && steps.pages.outputs.slugs != '' && steps.quarantine.outputs.grep_invert == ''
+        env:
+          VISUAL_SLUGS: ${{ steps.pages.outputs.slugs }}
+          VISUAL_CRM_REQUIRED: ${{ vars.VISUAL_CRM_REQUIRED }}
+        run: node --experimental-strip-types --no-warnings visual/signed-gate.mjs
 
       # AA-1201 scope 4: the same ratchet on the deployed host. Not --strict: the signed-in CRM and studio pages are
       # seeded from this job's artifact (a11y records) by a baseline change (`axe-gate.mjs update`), which then adds

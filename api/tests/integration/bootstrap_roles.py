@@ -20,6 +20,10 @@ Roles, as AA-CIS-Infra ``db/migrations/roles/003_crm_roles.sql`` and ``004_crm_n
   tests' 42501 checks have something to refuse.
 
 Schema ``crm`` itself is (re)created by ``conftest.py`` as the master, owned by ``crm_owner``, like rl-003 does.
+
+One cluster per app: the bootstrap refuses a cluster that AA-Booking's integration bootstrap has set up (role
+``booking`` with LOGIN, or a Booking test database), because setting ``booking`` back to NOLOGIN here breaks the other
+lane's tests (S296). CI starts a fresh container per job, so CI never meets that case.
 """
 
 from __future__ import annotations
@@ -33,6 +37,28 @@ import asyncpg
 from tests.integration.conftest import ADMIN_DSN, APP_ROLE, CRM_TEST_PASSWORD, MASTER, OWNER, READERS
 
 OTHER_APP_ROLES = ("cis_app", "booking")
+# What AA-Booking's integration bootstrap leaves on a cluster: its runtime role with LOGIN and its test database.
+FOREIGN_LOGIN_ROLE = "booking"
+FOREIGN_DATABASES = ("booking_ci", "booking_test")
+SHARED_CLUSTER_MESSAGE = "this cluster serves the other app's tests; use a separate cluster"
+
+
+async def foreign_app_marks(conn: asyncpg.Connection) -> list[str]:
+    """What on this cluster shows that AA-Booking's integration bootstrap has set it up (empty on a fresh cluster)."""
+    marks: list[str] = []
+    if await conn.fetchval("SELECT rolcanlogin FROM pg_roles WHERE rolname = $1", FOREIGN_LOGIN_ROLE):
+        marks.append(f"role {FOREIGN_LOGIN_ROLE} has LOGIN")
+    for row in await conn.fetch(
+        "SELECT datname FROM pg_database WHERE datname = ANY($1::text[]) ORDER BY datname", list(FOREIGN_DATABASES)
+    ):
+        marks.append(f"database {row['datname']} exists")
+    return marks
+
+
+async def refuse_shared_cluster(conn: asyncpg.Connection) -> None:
+    marks = await foreign_app_marks(conn)
+    if marks:
+        raise SystemExit(f"{SHARED_CLUSTER_MESSAGE} ({', '.join(marks)})")
 
 
 async def _ensure_role(conn: asyncpg.Connection, name: str, attributes: str, password: str | None) -> None:
@@ -55,6 +81,7 @@ async def bootstrap(superuser_dsn: str, admin_dsn: str) -> None:
     try:
         if not await conn.fetchval("SELECT rolsuper FROM pg_roles WHERE rolname = current_user"):
             raise SystemExit(f"{target.username!r} is not a superuser")
+        await refuse_shared_cluster(conn)
         await _ensure_role(
             conn,
             MASTER,

@@ -1,0 +1,12 @@
+{
+  "tests/integration/test_builder_api.py::987.65": 2,
+  "tests/unit/test_aa1030_tariff.py::388": 1,
+  "tests/unit/test_aa1166_redteam_crm.py::9876": 1,
+  "tests/unit/test_aa1189_studio_aa_prices.py::388": 1,
+  "tests/unit/test_aa1189_studio_aa_prices.py::40.00": 1,
+  "tests/unit/test_builder_service.py::987.65": 1,
+  "tests/unit/test_duty_calendar.py::1250": 1,
+  "tests/unit/test_privacy_scrubber.py::1234567": 1,
+  "tests/unit/test_privacy_scrubber.py::1985": 1,
+  "tests/unit/test_privacy_scrubber.py::345": 2
+}

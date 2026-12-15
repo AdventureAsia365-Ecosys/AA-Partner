@@ -11,6 +11,9 @@ name: PR title
 # An id the Refs line names may appear anywhere in the body; an id inside a file path is ignored. The Refs line is
 # "Refs AA-<n>[, AA-<m>...]" at the start of a line and may go on with free text ("Refs AA-1040 (EU AI Act ...).").
 # Same rules as the root repo's pr-title.yml and the orchestrator's PR opener (tools/github in the root repo).
+# The body rules read the PR as it is when the job runs (gh api), not the event payload: a re-run keeps the payload of
+# its first run, so a body fixed by an App-token edit (which starts no new run) stayed red until an empty commit was
+# pushed (lesson S288, Booking #303). The title is checked on the live PR too.
 #
 # Free: one short job per PR event, no checkout, no secrets beyond the default read-only token.
 on:
@@ -60,17 +63,27 @@ jobs:
             The title "{title}" carries a Linear issue id. Remove it from the title and put
             "Refs AA-..." in the PR body instead.
 
+      - name: Read the PR as it is now (a re-run sees an edited body)
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" > "$RUNNER_TEMP/pr.json"
+
       - name: Linear ids only on the Refs line, no closing keywords
         if: github.event_name == 'pull_request'
         env:
-          BODY: ${{ github.event.pull_request.body }}
-          HEAD_REF: ${{ github.event.pull_request.head.ref }}
-          AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_JSON: ${{ runner.temp }}/pr.json
         shell: python3 {0}
         run: |
           # Same rule as stray_issue_ids() of the root repo's PR opener (tools/github); keep the two in step.
-          import os, re, sys
-          body = os.environ.get("BODY", "").replace("\r", "")
+          import json, os, re, sys
+          with open(os.environ["PR_JSON"], encoding="utf-8") as fh:
+              pr = json.load(fh)
+          if re.search(r"\bAA-\d+\b", pr.get("title") or ""):
+              print("::error title=Linear id in the title::Remove the issue id from the title; put 'Refs AA-...' in the body.")
+              sys.exit(1)
+          body = (pr.get("body") or "").replace("\r", "")
           lines = body.splitlines()
           closing = re.compile(r"(?<![0-9A-Za-z])(close[sd]?|closing|fix(e[sd])?|fixing|resolve[sd]?|resolving"
                                r"|complete[sd]?|completing)[\s:*_`\[(\-]*(?:(?:https?://)?linear\.app/\S*?/issue/)?AA-\d+", re.IGNORECASE)
@@ -83,8 +96,8 @@ jobs:
           # Generated bodies of the dependency / release / schema bots cite issues for context. The orchestrator's
           # App (aa-agent[bot]) is NOT exempt: its PRs are the ones this rule is for.
           bots = {"dependabot[bot]", "github-actions[bot]", "aa-ecosys-ci-bot[bot]"}
-          head = os.environ.get("HEAD_REF", "")
-          if os.environ.get("AUTHOR", "") in bots or head.startswith(("bot/", "release-please--")):
+          head = (pr.get("head") or {}).get("ref") or ""
+          if ((pr.get("user") or {}).get("login") or "") in bots or head.startswith(("bot/", "release-please--")):
               print("Bot PR: issue ids beyond the Refs line are not checked.")
               sys.exit(0)
           issue = re.compile(r"\bAA-\d+\b")
