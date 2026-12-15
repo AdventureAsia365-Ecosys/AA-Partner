@@ -27,7 +27,8 @@ Refs AA-
 
 ## Docs checklist
 
-- [ ] `CONTEXT.md` updated (boundary, stack, ownership, endpoints or migrations list changed), or N/A
+- [ ] `CONTEXT.md` or its page under `docs/context/` updated (boundary, stack, ownership, endpoints or migrations list
+  changed; CONTEXT.md stays at most 300 lines), or N/A
 - [ ] ADR added or amended, and listed in `docs/adr/README.md`; cross-repo decisions go to the root ADRs; or N/A
 - [ ] Runbook or how-to updated (an ops procedure changed), or N/A
 - [ ] Contract or API shape change noted (contract version, CHANGELOG), or N/A
