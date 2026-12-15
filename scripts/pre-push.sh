@@ -375,6 +375,25 @@ self_test() {
   fi
   rm -rf "$tmp"
 
+  # The install-step retry (lesson S291) and the node_modules check (lesson S308), on scratch files.
+  local scratch flag log FAILED=() WARNED=()
+  scratch="$(mktemp -d)"; flag="$scratch/ran-once"; log="$scratch/log"
+  run_step_retry flaky-install "" "-" "flaky" -- bash -c '[[ -e "$0" ]] || { : >"$0"; exit 1; }' "$flag" >"$log" 2>&1
+  n=$((n + 1))
+  if [[ ${#FAILED[@]} -eq 0 ]] && grep -q "retried install step" "$log"; then echo "ok   install step: a cold first run is retried once"
+  else echo "FAIL install step: a cold first run is retried once"; fails=$((fails + 1)); fi
+  run_step_retry broken-install "" "-" "broken" -- false >"$log" 2>&1
+  n=$((n + 1))
+  if [[ ${#FAILED[@]} -eq 1 ]] && grep -q "retried install step" "$log"; then echo "ok   install step: a real failure stays red"
+  else echo "FAIL install step: a real failure stays red"; fails=$((fails + 1)); fi
+  mkdir -p "$scratch/real/node_modules" "$scratch/main/node_modules" "$scratch/lane"
+  ln -s "$scratch/main/node_modules" "$scratch/lane/node_modules"
+  n=$((n + 1))
+  if [[ -z "$(REPO_ROOT="$scratch" node_modules_problem real)" && "$(REPO_ROOT="$scratch" node_modules_problem lane)" == "symlinked node_modules"* \
+    && "$(REPO_ROOT="$scratch" node_modules_problem none)" == *"missing" ]]; then echo "ok   node_modules: a symlink is refused, npm ci passes"
+  else echo "FAIL node_modules: a symlink is refused, npm ci passes"; fails=$((fails + 1)); fi
+  rm -rf "$scratch"
+
   echo "self-test: $((n - fails))/$n passed"
   [[ $fails -eq 0 ]]
 }
@@ -470,10 +489,37 @@ fail_setup() {
   FAILED+=("$1${SEP}.${SEP}$4${SEP}$2")
 }
 
-# need_node_modules <check id> <dir> <ci reference> <install command> -> 0 when <dir>/node_modules exists
+# run_step_retry: run_step for a step that fetches dependencies or advisories (pip-audit, npm audit). A first red on a cold cache
+# or a network blip in a fresh worktree passed on the next run (lesson S291, TP #301: 5 checks red, then 13/13 green),
+# so a red first run is re-run once and prints "retried install step"; a real failure (a vulnerable pin, a broken
+# lockfile) fails both runs and stays red.
+run_step_retry() {
+  local id="$1" before=${#FAILED[@]}
+  run_step "$@"
+  if (( ${#FAILED[@]} > before )); then
+    FAILED=("${FAILED[@]:0:before}")
+    echo "    retried install step: [$id] once more (a cold cache or a network blip fails the first run only)"
+    run_step "$@"
+    (( ${#FAILED[@]} == before )) && WARNED+=("$id: retried install step (the first run failed, the second passed)")
+  fi
+  return 0
+}
+
+# node_modules_problem <dir relative to the repo root> -> prints what is wrong with <dir>/node_modules ("" = usable).
+# A lane worktree must install its own (npm ci): a symlink to the main checkout's tree runs that checkout's older
+# tools against this branch's lockfile and fails for reasons the diff never touched (lesson S308).
+node_modules_problem() {
+  local nm="$REPO_ROOT/$1/node_modules"
+  if [[ -L "$nm" ]]; then echo "symlinked node_modules ($1/node_modules -> $(readlink "$nm")); run npm ci in this worktree"
+  elif [[ ! -d "$nm" ]]; then echo "$1/node_modules missing"
+  fi
+}
+
+# need_node_modules <check id> <dir> <ci reference> <install command> -> 0 when <dir>/node_modules is this worktree's own
 need_node_modules() {
-  [[ -d "$REPO_ROOT/$2/node_modules" ]] && return 0
-  fail_setup "$1" "$3" "$2/node_modules missing" "(cd $2 && $4)"
+  local problem; problem="$(node_modules_problem "$2")"
+  [[ -z "$problem" ]] && return 0
+  fail_setup "$1" "$3" "$problem" "rm -f $2/node_modules; (cd $2 && $4)"
   return 1
 }
 
@@ -572,7 +618,7 @@ run_check() {
           "${API_PY:-python3} -m pip install $want"
         return
       fi
-      run_step "$id" api "ci.yml / Security Audit / pip-audit" \
+      run_step_retry "$id" api "ci.yml / Security Audit / pip-audit" \
         "pip-audit -r requirements.txt && pip-audit -r requirements-dev.txt" -- \
         bash -c '"$0" -m pip_audit -r requirements.txt && "$0" -m pip_audit -r requirements-dev.txt' "$API_PY" ;;
     unit-full | unit-changed)
@@ -683,7 +729,7 @@ run_check() {
     web-kit) kit_check "$id" web "Web Build" ;;
     web-lint) kit_lint "$id" web "Web Build" ;;
     web-audit)
-      run_step "$id" web "ci.yml / Security Audit / npm audit (web, failing on high)" \
+      run_step_retry "$id" web "ci.yml / Security Audit / npm audit (web, failing on high)" \
         "npm audit --audit-level=high" -- npm audit --audit-level=high ;;
     e2e-typecheck)
       need_node_modules "$id" e2e "ui-smoke-portal.yml (tsc)" "npm install --no-audit --no-fund --ignore-scripts" || return
