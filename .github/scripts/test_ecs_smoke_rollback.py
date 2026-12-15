@@ -46,6 +46,7 @@ class FakeAws:
         self.ecr = set(ecr)
         self.stable_runs = stable_runs  # image tag the tasks run after the wait (None: the service's)
         self.single = False  # one container per task definition (no sidecar)
+        self.stopped: list[tuple[str, str]] = []  # (task definition, stoppedReason) of the service's stopped tasks
         self.calls: list[list[str]] = []
         self.writes: list[list[str]] = []
 
@@ -81,8 +82,17 @@ class FakeAws:
             return {"service": {}}
         if (svc, op) == ("ecs", "wait"):
             return None
+        if (svc, op) == ("ecs", "list-tasks") and opt.get("--desired-status") == "STOPPED":
+            return {"taskArns": [f"arn:task/stopped-{i}" for i in range(len(self.stopped))]}
         if (svc, op) == ("ecs", "list-tasks"):
             return {"taskArns": ["arn:task/1"] if self.desired else []}
+        if (svc, op) == ("ecs", "describe-tasks") and args[args.index("--tasks") + 1].startswith("arn:task/stopped-"):
+            return {
+                "tasks": [
+                    {"taskArn": f"{ARN}stopped-{i}", "taskDefinitionArn": ARN + td, "stoppedReason": reason}
+                    for i, (td, reason) in enumerate(self.stopped)
+                ]
+            }
         if (svc, op) == ("ecs", "describe-tasks"):
             tag = self.stable_runs or self.tds[self.current][1]
             return {"tasks": [{"containers": [{"name": "web", "image": f"{REGISTRY}/{FAMILY}:{tag}"}]}]}
@@ -180,6 +190,28 @@ class RollbackTests(unittest.TestCase):
                 self.assertEqual(code, 3, err)
                 self.assertEqual(aws.writes, [])
                 self.assertIn("REFUSED", err)
+
+    def test_spot_interruption_of_the_deployed_build_keeps_it(self):
+        aws = FakeAws()
+        aws.stopped = [(f"{FAMILY}:7", "Your Spot Task was interrupted.")]
+        code, _, err = run(rb(), aws)
+        self.assertEqual(code, 3, err)
+        self.assertEqual(aws.writes, [])
+        self.assertIn(f"stopped task stopped-0 of {FAMILY}:7: Your Spot Task was interrupted.", err)
+        self.assertIn("REFUSED (nothing changed): spot_interruption", err)
+        self.assertNotIn("123456789012", err)
+
+    def test_a_crashed_task_names_its_reason_and_rolls_back(self):
+        aws = FakeAws()
+        aws.stopped = [
+            (f"{FAMILY}:7", "Essential container in task exited"),
+            (f"{FAMILY}:6", "Your Spot Task was interrupted."),  # the old revision's task: not this deploy's smoke
+        ]
+        code, _, err = run(rb(), aws)
+        self.assertEqual(code, 0, err)
+        self.assertIn("Essential container in task exited", err)
+        self.assertNotIn("spot_interruption", err)
+        self.assertEqual(aws.current, f"{FAMILY}:6")
 
     def test_wrong_image_after_the_wait_fails(self):
         aws = FakeAws(stable_runs=NEW)

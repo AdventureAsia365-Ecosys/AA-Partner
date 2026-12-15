@@ -1,0 +1,15 @@
+[
+  "test_aa_lines_api.py",
+  "test_aa_lines_final_quote_api.py",
+  "test_aa_supplier_state_api.py",
+  "test_builder_api.py",
+  "test_client_proposal_aa_confirm_api.py",
+  "test_client_proposal_api.py",
+  "test_crm017_schema.py",
+  "test_crm022_schema.py",
+  "test_invoice_claims_api.py",
+  "test_margin_routes_api.py",
+  "test_proposal_confirm_api.py",
+  "test_text_proposal_api.py",
+  "test_trip_cancel_api.py"
+]

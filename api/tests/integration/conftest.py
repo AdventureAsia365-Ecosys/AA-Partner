@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
+import json
 import os
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -172,3 +173,46 @@ def _job_status_cache_per_test() -> object:
     yield
     tenant_status.forget()
     proposal_checks.CHECKS.forget()
+
+
+# The CIS catalogue caches: platform tables with no tenant. One session DB serves every module of a shard, so a row a
+# module adds here outlives it and changes what a later module counts (S285, AA-Partner #362: a T-949 catalog row left
+# by one file made test_aa_lines_api.py see 5 tours instead of 4).
+PLATFORM_TABLES = ("crm.aa_catalog_state", "crm.aa_catalog_tour", "crm.aa_content")
+# Modules that leave catalogue rows today (15/12/2026; fixed ids, so a second run adds none). The list may only shrink:
+# a module leaves it once it deletes its rows in a fixture.
+PLATFORM_ROWS_BASELINE = Path(__file__).resolve().parent / "platform_rows_baseline.json"
+
+
+async def platform_row_counts(admin_dsn: str) -> dict[str, int]:
+    conn = await asyncpg.connect(admin_dsn)
+    try:
+        await conn.execute(f"SET ROLE {OWNER}")
+        return {table: await conn.fetchval(f"SELECT count(*) FROM {table}") for table in PLATFORM_TABLES}
+    finally:
+        await conn.close()
+
+
+def rows_left_behind(before: dict[str, int], after: dict[str, int]) -> dict[str, int]:
+    """Rows a module added to a platform table and did not remove (table -> how many)."""
+    return {table: after[table] - before[table] for table in PLATFORM_TABLES if after[table] > before[table]}
+
+
+def platform_rows_baseline() -> frozenset[str]:
+    return frozenset(json.loads(PLATFORM_ROWS_BASELINE.read_text(encoding="utf-8")))
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _platform_tables_left_clean(request: pytest.FixtureRequest) -> object:
+    """Every module removes the catalogue rows it adds (lesson S285): delete them in a fixture or roll the transaction
+    back, like ``_no_catalog_row_left`` in test_aa1062_retail_pricing_api.py."""
+    module = Path(request.module.__file__).name
+    if not ADMIN_DSN or module in platform_rows_baseline():
+        yield
+        return
+    dsn = request.getfixturevalue("migrated_admin_dsn")
+    before = asyncio.run(platform_row_counts(dsn))
+    yield
+    left = rows_left_behind(before, asyncio.run(platform_row_counts(dsn)))
+    if left:
+        pytest.fail(f"{module} left rows in platform tables {left}: delete them in a fixture (lesson S285)")

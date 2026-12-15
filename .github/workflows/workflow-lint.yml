@@ -33,6 +33,7 @@ on:
       - ".github/scripts/test_workflow_lint.py"
       - ".github/scripts/ecs_smoke_rollback.py"
       - ".github/scripts/test_ecs_smoke_rollback.py"
+      - ".github/scripts/test_pr_title_live.py"
       - ".github/scripts/ecs_api_rollback.py"
       - ".github/scripts/test_ecs_api_rollback.py"
       - ".github/scripts/lychee_bin.py"
@@ -64,6 +65,7 @@ on:
       - ".github/scripts/test_workflow_lint.py"
       - ".github/scripts/ecs_smoke_rollback.py"
       - ".github/scripts/test_ecs_smoke_rollback.py"
+      - ".github/scripts/test_pr_title_live.py"
       - ".github/scripts/ecs_api_rollback.py"
       - ".github/scripts/test_ecs_api_rollback.py"
       - ".github/scripts/lychee_bin.py"
@@ -121,6 +123,7 @@ jobs:
           python -m pip install --quiet pyyaml==6.0.2
           python -B -m unittest discover -s .github/scripts -p 'test_workflow_lint.py'
           python -B -m unittest discover -s .github/scripts -p 'test_ecs_smoke_rollback.py'
+          python -B -m unittest discover -s .github/scripts -p 'test_pr_title_live.py'
           python -B -m unittest discover -s .github/scripts -p 'test_ecs_api_rollback.py'
           python -B -m unittest discover -s .github/scripts -p 'test_lychee_bin.py'
           python -B -m unittest discover -s .github/scripts -p 'test_release_bin.py'

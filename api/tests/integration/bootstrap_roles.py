@@ -21,9 +21,9 @@ Roles, as AA-CIS-Infra ``db/migrations/roles/003_crm_roles.sql`` and ``004_crm_n
 
 Schema ``crm`` itself is (re)created by ``conftest.py`` as the master, owned by ``crm_owner``, like rl-003 does.
 
-One cluster per app: the bootstrap refuses a cluster that AA-Booking's integration bootstrap has set up (role ``booking``
-with LOGIN, or a Booking test database), because setting ``booking`` back to NOLOGIN here breaks the other lane's tests
-(S296). CI starts a fresh container per job, so CI never meets that case.
+One cluster per app: the bootstrap refuses a cluster that AA-Booking's integration bootstrap has set up (role
+``booking`` with LOGIN, or a Booking test database), because setting ``booking`` back to NOLOGIN here breaks the other
+lane's tests (S296). CI starts a fresh container per job, so CI never meets that case.
 """
 
 from __future__ import annotations
