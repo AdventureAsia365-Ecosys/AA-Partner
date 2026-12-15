@@ -18,9 +18,10 @@ tools/ops/ecs_rollback.sh (target = the revision before the bad deploy), in a fo
              no previous revision; desired count 0; the previous image tag equals the deployed one; the service no
              longer runs the deployed image (someone moved it: a later deploy or a hand rollback); a deployment is
              still in progress;
-             the previous revision is not ACTIVE, not a real build, or its image left ECR; a task of the deployed
-             revision was stopped by a Spot interruption (`spot_interruption`: the red smoke met a reclaimed task, not
-             a bad build; lesson S268, a single Fargate Spot task). The stoppedReason of every stopped task of the
+             the previous revision is not ACTIVE, not a real build, or its image left ECR; every stopped task of
+             the deployed revision was stopped by a Spot interruption (`spot_interruption`: the red smoke met a
+             reclaimed task, not a bad build; lesson S268, a single Fargate Spot task). One stop for any other reason
+             (a crash), or no answer to the lookup, rolls back. The stoppedReason of every stopped task of the
              deployed revision is printed first, so a red smoke names its cause. Already on --previous:
              exit 0 without a write (a re-run is idempotent). Without --apply it is a dry run that prints the command.
              With --apply: update-service, wait services-stable, then every running task must carry the previous
@@ -160,11 +161,16 @@ def stopped_reasons(aws: Aws, cluster: str, service: str, td: str) -> list[tuple
 
 
 def _spot_check(aws: Aws, a: argparse.Namespace, current: str, log: Callable[[str], None]) -> None:
-    """Print why each task of the deployed revision stopped; refuse the rollback when Spot reclaimed one."""
-    stopped = stopped_reasons(aws, a.cluster, a.service, current)
+    """Print why each task of the deployed revision stopped; refuse the rollback when Spot reclaimed all of them. Any
+    other reason, or a failed lookup, never holds the rollback back: a bad build must not stay live."""
+    try:
+        stopped = stopped_reasons(aws, a.cluster, a.service, current)
+    except AwsError as exc:
+        log(f"could not read why tasks of {current} stopped ({exc}): rolling back as usual")
+        return
     for task, reason in stopped:
         log(f"stopped task {task} of {current}: {reason}")
-    if any(SPOT_REASON.search(reason) for _, reason in stopped):
+    if stopped and all(SPOT_REASON.search(reason) for _, reason in stopped):
         raise Refused(
             f"spot_interruption: a task of {current} was reclaimed by Fargate Spot during the smoke; the build is kept "
             "(re-run the smoke once the replacement task is healthy)"

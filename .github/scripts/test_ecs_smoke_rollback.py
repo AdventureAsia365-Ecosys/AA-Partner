@@ -47,6 +47,7 @@ class FakeAws:
         self.stable_runs = stable_runs  # image tag the tasks run after the wait (None: the service's)
         self.single = False  # one container per task definition (no sidecar)
         self.stopped: list[tuple[str, str]] = []  # (task definition, stoppedReason) of the service's stopped tasks
+        self.stopped_error = False  # list-tasks STOPPED fails (throttled)
         self.calls: list[list[str]] = []
         self.writes: list[list[str]] = []
 
@@ -88,6 +89,8 @@ class FakeAws:
 
     def _tasks(self, op, args, opt):
         if op == "list-tasks" and opt["--desired-status"] == "STOPPED":
+            if self.stopped_error:
+                raise esr.AwsError("ThrottlingException")
             return {"taskArns": [f"arn:task/stopped-{i}" for i in range(len(self.stopped))]}
         if op == "list-tasks":
             return {"taskArns": ["arn:task/1"] if self.desired else []}
@@ -214,6 +217,24 @@ class RollbackTests(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertIn("Essential container in task exited", err)
         self.assertNotIn("spot_interruption", err)
+        self.assertEqual(aws.current, f"{FAMILY}:6")
+
+    def test_a_crash_next_to_a_spot_stop_still_rolls_back(self):
+        aws = FakeAws()
+        aws.stopped = [
+            (f"{FAMILY}:7", "Essential container in task exited"),
+            (f"{FAMILY}:7", "Your Spot Task was interrupted."),
+        ]
+        code, _, err = run(rb(), aws)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(aws.current, f"{FAMILY}:6")
+
+    def test_a_failed_reason_lookup_never_blocks_the_rollback(self):
+        aws = FakeAws()
+        aws.stopped_error = True
+        code, _, err = run(rb(), aws)
+        self.assertEqual(code, 0, err)
+        self.assertIn("rolling back as usual", err)
         self.assertEqual(aws.current, f"{FAMILY}:6")
 
     def test_wrong_image_after_the_wait_fails(self):
