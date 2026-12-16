@@ -14,7 +14,7 @@ import { Badge, Button, K, useHydrated, LinkButton, Pressable, formatMoney } fro
 import { DateInput } from "@/components/DateInput";
 import { Panel } from "@/components/PageTitle";
 import { BeforeYouGoPanel } from "@/components/proposals/BeforeYouGoPanel";
-import { BuilderAaFinalInZone } from "@/components/proposals/BuilderAaFinal";
+import { BuilderAaFinalInZone, BuilderAaNetChanged } from "@/components/proposals/BuilderAaFinal";
 import { InclusionsPanel } from "@/components/proposals/InclusionsPanel";
 import { BuilderAaDrawer, type Supplier } from "@/components/proposals/BuilderAaDrawer";
 import { BuilderMap } from "@/components/proposals/BuilderMap";
@@ -378,8 +378,7 @@ export function BuilderPage({
           {view.published_at && <span style={{ fontSize: 12.5, color: K.muted }}>{fmt(tr("builder.publishedOn"), { date: formatDate(view.published_at.slice(0, 10), locale) })}</span>}
           <span style={{ flex: 1 }} />
           {draft && hasAa && (
-            // The kit Button (a byte copy of CIS app/_kit) forwards no data-* props: the test id sits on a wrapper, as
-            // show-email in TripPanel. E2E run 40262333536 waited 545 s for a data-testid the Button had dropped.
+            // The kit Button forwards no data-* props: the test id sits on a wrapper (E2E run 40262333536 waited on it).
             <span data-testid="builder-aa-refresh">
               <Button size="sm" disabled={!hydrated || busy} onClick={refreshAa}>
                 {tr("builder.aa.refresh")}
@@ -421,6 +420,7 @@ export function BuilderPage({
           {/* AA-1362: AA's final price notice, as on the trip's builder row (the net and margin are the first quote) */}
           <BuilderAaFinalInZone p={{ ...view, hold_final_status: view.hold_final_status ?? null }} closed={view.trip_stage === "cancelled"} tr={tr} locale={locale} agencyZone={view.agency_timezone} />
         </p>
+        <BuilderAaNetChanged view={view} canMoney={canMoney} tr={tr} locale={locale} />
         {(view.checks.blocking.length > 0 || view.checks.warnings.length > 0) && (
           <ul style={{ margin: "8px 0 0", padding: 0, listStyle: "none", display: "flex", gap: 6, flexWrap: "wrap" }} data-testid="builder-checks">
             {view.checks.blocking.map((c) => (

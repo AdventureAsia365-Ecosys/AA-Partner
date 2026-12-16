@@ -10,8 +10,9 @@
 // AA-1355 (contract 1.20, root ADR 0024 7c / 12): then "AA holds this price until <time>" (the version's hold runs
 // until then at the new price; releasing it before is free), in the agency timezone.
 import { useEffect, useState } from "react";
-import { K, formatMoney } from "@/app/_kit";
+import { K, SPACE, TYPE, formatMoney } from "@/app/_kit";
 import { aaHeldUntil } from "@/lib/aa";
+import type { BuilderView } from "@/lib/builder";
 import { bffSend } from "@/lib/bffClient";
 import { formatInstant, type DateLocale } from "@/lib/dates";
 import { fmt } from "@/lib/i18n";
@@ -113,4 +114,22 @@ export function BuilderAaFinalInZone({
 }: Omit<Parameters<typeof BuilderAaFinal>[0], "timeZone"> & { agencyZone: string | null | undefined }) {
   const timeZone = useDisplayZone(agencyZone);
   return <BuilderAaFinal {...props} timeZone={timeZone} />;
+}
+
+/** AA-1355: an accepted version whose AA price changed after it was sent. The header's net and margin follow AA's price
+ * now; the client's price stays as accepted. */
+export function BuilderAaNetChanged({ view, canMoney, tr, locale }: {
+  view: BuilderView;
+  canMoney: boolean;
+  tr: (key: string) => string;
+  locale: DateLocale;
+}) {
+  const { aa_net_sent: sent, aa_net_now: now } = view.totals;
+  if (!canMoney || !sent || !now) return null;
+  const money = (v: string) => formatMoney(v, view.currency, moneyLang(locale));
+  return (
+    <p style={{ margin: 0, paddingTop: SPACE.sm, fontSize: TYPE.small, color: K.muted }} data-testid="builder-aa-net-changed">
+      {fmt(tr("builder.totals.aaNetChanged"), { from: money(sent), to: money(now) })}
+    </p>
+  );
 }

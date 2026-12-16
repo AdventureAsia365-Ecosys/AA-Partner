@@ -8,7 +8,9 @@ them. Every amount is a decimal string in the agency's base currency.
   planned, AA cancellation fees, the departure share, the sales partner commission: 0 until that card), supplier
   commission income, margin, margin % and per traveller. ``notes`` names what is not in the numbers yet (lines still
   planning, an invoice without an FX rate, money frozen in an earlier base currency, AA invoices that differ from the
-  quote, a cancelled trip whose charge stands in for its sales) so the card can say so.
+  quote, a cancelled trip whose charge stands in for its sales) so the card can say so. ``headline`` is the profit the
+  card opens with (AA-1355, :mod:`app.finance.headline`): while the agreed price is not fully invoiced it is the
+  expected profit, not the invoices so far against the whole cost; every other key keeps the invoiced basis.
 - **Cube** (:func:`profit_cube`): the trips that travel in the report window (start date, else the planned month)
   and reached booked (or were cancelled after it), grouped by one dimension: ``lead_source``, ``sales_partner``,
   ``product`` (AA tour vs the agency's own ancillary lines, from the confirmed lines' sell and cost), ``travel_month``
@@ -27,6 +29,7 @@ from decimal import Decimal
 from typing import Any
 
 from app.errors import Invalid, NotFound
+from app.finance import headline as card
 from app.reports import period as periods
 from app.reports import service as reports
 from app.tenancy import TenantContext
@@ -63,21 +66,25 @@ def margin_pct(margin: Decimal, revenue: Decimal) -> str | None:
     return str((margin * 100 / revenue).quantize(CENT))
 
 
-def view(row: Any) -> dict[str, Any]:
-    """The trip card's body from one ``crm.v_trip_pnl`` row."""
+def view(row: Any, deal: card.Agreed | None = None) -> dict[str, Any]:
+    """The trip card's body from one ``crm.v_trip_pnl`` row and the trip's agreed total."""
+    top, missing = card.headline(row, deal)
+    # The expected cost holds the agreed lines that are not confirmed yet (one without a cost: the note no_costs).
+    expected = deal is not None and (top["basis"] == card.EXPECTED or "no_costs" in missing)
+    held = deal.planned_lines + deal.planned_no_cost if deal is not None and expected else 0
     notes = [
         code
         for code, on in (
-            ("lines_planning", row["lines_planning"] > 0),
+            ("lines_planning", row["lines_planning"] - held > 0),
             ("revenue_unconverted", row["revenue_unconverted"] > 0),
             ("lines_other_base", row["lines_other_base"] > 0),
             ("aa_invoice_mismatch", row["aa_lines_mismatch"] > 0),
             # A trip cancelled with a charge (crm-049): the charge stands in for its sales and refunds.
             ("cancellation_charge", bool(row["cancellation_charged"])),
-            ("no_revenue", Decimal(row["revenue_base"]) == 0),
+            ("no_revenue", Decimal(row["revenue_base"]) == 0 and not expected),
         )
         if on
-    ]
+    ] + missing
     return {
         "trip_id": str(row["trip_id"]),
         "base_currency": row["base_currency"],
@@ -117,6 +124,8 @@ def view(row: Any) -> dict[str, Any]:
             "revenue_unconverted": row["revenue_unconverted"],
         },
         "notes": notes,
+        "headline": top,
+        "agreed": card.agreed_view(deal),
     }
 
 
@@ -134,7 +143,8 @@ async def trip_pnl(ctx: TenantContext, trip_id: uuid.UUID) -> dict[str, Any]:
         raise NotFound("trip_not_found")
     ctx.audit("view", "allowed", "trip_pnl", str(trip_id))
     requested = int(await ctx.conn.fetchval(REQUESTED_SQL, trip_id) or 0)
-    return view({**dict(row), "lines_planning": row["lines_planning"] + requested} if requested else row)
+    deal = await card.agreed(ctx, trip_id, row["base_currency"])
+    return view({**dict(row), "lines_planning": row["lines_planning"] + requested} if requested else row, deal)
 
 
 # ── the cube ─────────────────────────────────────────────────────────────────────────────────────────────────────

@@ -149,7 +149,8 @@ def test_the_assistant_reaches_only_the_agenda_and_the_group_code(
 # ── the P&L view and the cube ────────────────────────────────────────────────────────────────────────────────────
 def pnl_row(**over: Any) -> dict[str, Any]:
     row = dict(
-        trip_id=uuid.UUID(ID), base_currency="USD", pax=3, revenue_sales_base=D("1000"), revenue_service_fee_base=D(55),
+        trip_id=uuid.UUID(ID), stage="booked", base_currency="USD", pax=3,
+        revenue_sales_base=D("1000"), revenue_service_fee_base=D(55),
         revenue_cancellation_fee_base=D(0), refunds_base=D(200), revenue_base=D(855), revenue_unconverted=0,
         cancellation_charged=False,
         aa_cost_quoted_base=D(250), aa_cost_base=D(260), agency_cost_planned_base=D(400), agency_cost_base=D(430),

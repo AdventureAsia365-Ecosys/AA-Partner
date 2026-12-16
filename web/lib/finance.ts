@@ -47,8 +47,47 @@ export interface TripPnl {
     revenue_unconverted: number;
   };
   notes: PnlNote[];
+  /** AA-1355: the profit the card opens with. Absent from an API older than this web: {@link headlineOf}. */
+  headline?: PnlHeadline;
+  /** AA-1355: the accepted proposal's total; null without one. */
+  agreed?: PnlAgreed | null;
   group_code: string | null;
   departure_refs: string[];
+}
+
+/** AA-1355: expected = the agreed price (invoiced so far + not invoiced yet) minus the costs; invoiced = the invoices
+ * minus the costs; incomplete = the profit is not known (no margin; a note says what is missing). */
+export interface PnlHeadline {
+  basis: "expected" | "invoiced" | "incomplete";
+  revenue_base: string;
+  cost_base: string;
+  margin_base: string | null;
+  margin_pct: string | null;
+  margin_per_pax_base: string | null;
+}
+
+export interface PnlAgreed {
+  currency: string;
+  /** Tax included, in the proposal's currency; open = not invoiced yet. */
+  total_amount: string;
+  open_amount: string;
+  /** Net of tax in the base currency; null without an exchange rate. */
+  open_base: string | null;
+  /** The agreed items not confirmed yet, at their current cost (part of the expected costs). */
+  planned_cost_base: string;
+}
+
+export function headlineOf(pnl: TripPnl): PnlHeadline {
+  return (
+    pnl.headline ?? {
+      basis: "invoiced",
+      revenue_base: pnl.revenue.total_base,
+      cost_base: pnl.costs.total_base,
+      margin_base: pnl.margin_base,
+      margin_pct: pnl.margin_pct,
+      margin_per_pax_base: pnl.margin_per_pax_base,
+    }
+  );
 }
 
 export type PnlNote =
@@ -57,7 +96,10 @@ export type PnlNote =
   | "lines_other_base"
   | "aa_invoice_mismatch"
   | "cancellation_charge"
-  | "no_revenue";
+  | "no_revenue"
+  | "agreed_unconverted"
+  | "no_costs"
+  | "no_agreed_total";
 
 export interface SupplierBill {
   supplier_bill_id: string;

@@ -57,6 +57,7 @@ from app.ledger import agency_items
 from app.margin import sees_margin
 from app.payments import schedule_plan
 from app.proposals import aa_days, discount, inclusions, option_fields, prep_packs, pricing, retail, rounding, rules
+from app.proposals.accepted_net import OPEN_FOR_PICKS, priced
 from app.proposals.body import open_body
 from app.proposals.day_map import with_points as day_map_points
 from app.proposals.option_fields import rules_json as _rules_json
@@ -79,7 +80,6 @@ MAX_OPTIONS_PER_BLOCK = 12
 MAX_RULES = 100
 MAX_NOTES = 4000
 MAX_SKELETON_DAYS = 30
-OPEN_FOR_PICKS = ("published", "sent")
 AVAILABILITY_FROM_QUOTE = {"available": "instant", "on_request": "on_request", "sold_out": "sold_out"}
 
 TRIP_SQL = """
@@ -550,7 +550,8 @@ async def view(ctx: TenantContext, vault: Vault, proposal_id: uuid.UUID, *, audi
             "notes": notes,
             "blocks": blocks_by_day.get(str(d["proposal_day_id"]), []),
         })  # fmt: skip
-    sums = _charged(s, picks if row["status"] in OPEN_FOR_PICKS else None, row["deposit_pct"])
+    now_priced = await priced(ctx, row, s, defaults, picks, sees_margin=margin)  # AA-1355: accepted = AA's price now
+    sums = _charged(now_priced.structure, now_priced.picks, row["deposit_pct"])
     totals: dict[str, Any] = {
         "currency": row["currency"],
         "sell_total": _amount(sums["sell_total"]),
@@ -564,8 +565,7 @@ async def view(ctx: TenantContext, vault: Vault, proposal_id: uuid.UUID, *, audi
         totals.update(subtotal=_amount(sums["subtotal"]), discount_pct=str(s["discount_pct"]),
                       discount=_amount(sums["discount"]))  # fmt: skip
     if margin:
-        totals["net_total"] = _amount(sums["net_total"])
-        totals["margin_total"] = _amount(sums["margin_total"])
+        totals |= {f"{k}_total": _amount(sums[f"{k}_total"]) for k in ("net", "margin")} | now_priced.aa_net
     base = None
     if row["based_on_proposal_id"] is not None:
         b = await ctx.conn.fetchrow(BASE_SQL, row["based_on_proposal_id"])
