@@ -109,7 +109,8 @@ async def test_an_aa_line_from_quote_hold_confirm_and_feed(app_pool: asyncpg.Poo
     assert made["aa"]["sub_status"] == "pending" and made["aa"]["pending"]["kind"] == "quote"
     assert made["service_from"] == "2026-12-01" and made["service_to"] == "2026-12-03"
 
-    await _sync(app_pool, fake, s["tenant"])
+    # This agency only: other tests in the same database may leave agencies with work of their own.
+    await _sync(app_pool, fake, s["tenant"], feed=False)
     quoted = await _line(app_pool, s, line_id)
     assert quoted["aa"]["sub_status"] == "quoted" and quoted["aa"]["pending"] is None
     assert quoted["money"]["cost"]["amount"] == "1000.00" and quoted["money"]["cost"]["fx"]["source"] == "aa_quote_lock"
