@@ -55,13 +55,13 @@ async def _aa(pool: asyncpg.Pool, s: dict[str, Any], fake: FakeBooking, v: dict[
     return await _as(pool, s, "agent", builder.add_aa_option, plan, quote, body)
 
 
-async def _sent(pool: asyncpg.Pool, *, riverside_requires_upgrade: bool = False,
-                second_aa: bool = False, discount_pct: Decimal | None = None) -> dict[str, Any]:  # fmt: skip
+async def _sent(pool: asyncpg.Pool, *, riverside_requires_upgrade: bool = False, second_aa: bool = False,
+                discount_pct: Decimal | None = None, dinner_net: Decimal | None = None) -> dict[str, Any]:  # fmt: skip
     """A sent builder version: four lodging nights (day 1: Lodge 1 or Riverside +40), a fixed park fee paid on
     arrival, an AA day tour on day 2 (500, or the 650 upgrade) and an agency dinner on day 4 that may wait. Booking
     keeps its own rules for one version (``strict_version_set``). ``riverside_requires_upgrade``: the agency's rule
     "Riverside 1 requires the 650 upgrade". ``second_aa``: a second AA block, "Rafting" on day 3 (200, or 230).
-    ``discount_pct``: the version's discount (AA-1066; stay at or below the agency limit, no approval asked)."""
+    ``discount_pct``: the version's discount (AA-1066; within the agency limit). ``dinner_net``: the dinner's net."""
     s = await _setup(pool)
     async with pool.acquire() as conn:
         await conn.execute(
@@ -80,7 +80,7 @@ async def _sent(pool: asyncpg.Pool, *, riverside_requires_upgrade: bool = False,
     v = await _as(pool, s, "agent", builder.add_block, _pid(v), v["edit_seq"], uuid.UUID(day4["proposal_day_id"]),
                   {"title": "Dinner", "type": "meal"})  # fmt: skip
     v = await _option(pool, s, v, _block(v, 4, 1), title="Cooking class dinner", sell_amount=Decimal("60"),
-                      choose_later_allowed=True)  # fmt: skip
+                      net_amount=dinner_net, choose_later_allowed=True)  # fmt: skip
     if second_aa:
         day3 = next(d for d in v["days"] if d["day_no"] == 3)
         v = await _as(pool, s, "agent", builder.add_block, _pid(v), v["edit_seq"],

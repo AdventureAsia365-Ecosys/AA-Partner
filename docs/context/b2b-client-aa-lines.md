@@ -366,6 +366,10 @@ There is no acceptance step; the CRM tells the agency. Decisions in `docs/implem
   once per final quote (`proposal.aa_final_quote`); the options stay bookable. The builder row (`BuilderAaFinal`)
   reads the amounts live (`GET /crm/v1/proposals/{id}/aa-final-quote`) and says "AA updated the price of the client's
   AA items after the supplier confirmed: +X (first quote A, now B). Review your client price."
+- **An accepted version's header** (AA-1355, `app/proposals/accepted_net.py`): its sell is the client's accepted choice
+  and its net and margin follow the current cost of the trip's AA lines (line id = option id), with one line "AA's price
+  changed after this version was sent: A to B" when they differ (`totals.aa_net_sent` / `aa_net_now`, margin data). Read
+  only: the stored version, the client's price and the client's page do not change. Every other status keeps its price.
 - **The agency decides; no free cancel** (tech lead decision S305, 05/12/2026, superseding the same day's "legal
   guard"): the CRM tells the agency the first quote and the new price, up or down, and nothing more: no threshold, no
   "cancel at no charge" sentence, no free-cancel bell. A cancellation afterwards follows AA's normal cancellation terms

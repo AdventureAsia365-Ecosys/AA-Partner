@@ -36,9 +36,9 @@ from tests.integration.test_client_proposal_api import _accept, _hold, _raw, _se
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
 
-async def _accepted(pool: asyncpg.Pool, discount_pct: Decimal | None = None) -> dict[str, Any]:
+async def _accepted(pool: asyncpg.Pool, discount_pct: Decimal | None = None, **kw: Any) -> dict[str, Any]:
     """A sent version with two AA blocks (the day tour 500 and rafting 200 by default), held and accepted."""
-    s = await _sent(pool, second_aa=True, discount_pct=discount_pct)
+    s = await _sent(pool, second_aa=True, discount_pct=discount_pct, **kw)
     status, out = await _hold(pool, s)
     assert status == 200 and out["outcome"] == "held"
     assert (await _accept(pool, s, out["page"]))["status"] == "accepted"

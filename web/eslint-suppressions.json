@@ -1440,10 +1440,10 @@
   },
   "components/finance/TripMoneyCard.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 5
+      "count": 3
     },
     "aa-kit/no-raw-spacing": {
-      "count": 12
+      "count": 7
     }
   },
   "components/home/NeedsYou.tsx": {

@@ -135,6 +135,9 @@ export interface BuilderView {
     balance: string;
     net_total?: string | null;
     margin_total?: string | null;
+    /** AA-1355: an accepted version whose AA price changed after it was sent: AA's price in the version and now. */
+    aa_net_sent?: string;
+    aa_net_now?: string;
     /** AA-1066: only with a discount. */
     subtotal?: string;
     discount_pct?: string;
