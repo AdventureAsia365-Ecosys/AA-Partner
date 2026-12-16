@@ -6,6 +6,8 @@ an accepted version, from the accept to the last invoice.
   version, its total and the client's page do not move.
 - Only the deposit invoiced: still the expected profit, the invoices so far on their own key. A void invoice opens its
   part again; an extra (an adjustment) adds to the agreed total; all invoiced = the view's own numbers.
+- A voided balance is not money to come: the gap is named, and an adjustment for the same amount counts once.
+- A text proposal has no items: every line of the trip that is not confirmed yet is in the expected cost.
 - A refused assistant; another agency sees nothing.
 """
 
@@ -23,13 +25,17 @@ import pytest_asyncio
 from app.errors import Forbidden, NotFound
 from app.finance import pnl
 from app.invoices import service as invoices
+from app.ledger import lines, suppliers
 from app.permissions import Action
 from app.proposals import builder
 from app.proposals import public as page
+from app.proposals import service as proposals
 from app.tenancy import system_tx, tenant_tx
 from app.vault import Vault
+from tests.integration.test_aa1067_retail_payments_api import _accepted_text
 from tests.integration.test_builder_api import _setup
 from tests.integration.test_client_proposal_api import _accept, _hold, _pick, _pid, _raw, _sent
+from tests.integration.test_lifecycle_api import _setup as _text_setup
 from tests.integration.test_proposal_confirm_api import _accepted, _sync
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
@@ -54,8 +60,7 @@ async def _totals(pool: asyncpg.Pool, s: dict[str, Any], role: str = "agent") ->
 
 
 async def _schedule(pool: asyncpg.Pool, s: dict[str, Any]) -> dict[str, uuid.UUID]:
-    rows = await _raw(pool, s, "SELECT kind, schedule_id FROM crm.payment_schedule WHERE proposal_id = $1",
-                      _pid(s["v"]))  # fmt: skip
+    rows = await _raw(pool, s, "SELECT kind, schedule_id FROM crm.payment_schedule WHERE trip_id = $1", s["trip"])
     return {r["kind"]: r["schedule_id"] for r in rows}
 
 
@@ -78,6 +83,45 @@ async def _final_price(pool: asyncpg.Pool, s: dict[str, Any], line: uuid.UUID, a
         await ctx.conn.fetchval(
             "SELECT crm.booking_line_aa_money($1, 'cost', $2, 'USD', 1, current_date)", line, D(amount)
         )
+
+
+async def _adjust(pool: asyncpg.Pool, s: dict[str, Any], amount: str) -> None:
+    async with tenant_tx(pool, s["who"]["owner"], s["tenant"]) as ctx:
+        draft = await invoices.create_typed(
+            ctx, s["trip"], kind="adjustment", currency="USD",
+            lines=[{"description": "Extra", "quantity": "1", "unit_amount": amount}],
+        )  # fmt: skip
+        await invoices.issue(ctx, uuid.UUID(draft["invoice_id"]))
+
+
+async def _void_row(pool: asyncpg.Pool, s: dict[str, Any], schedule_id: uuid.UUID) -> None:
+    async with tenant_tx(pool, s["who"]["owner"], s["tenant"]) as ctx:
+        await proposals.void(ctx, schedule_id)
+
+
+async def _own_line(pool: asyncpg.Pool, s: dict[str, Any], title: str, cost: str | None) -> uuid.UUID:
+    """A planning line of the agency's own supplier, not from a proposal."""
+    async with tenant_tx(pool, s["who"]["agent"], s["tenant"]) as ctx:
+        if "supplier" not in s:
+            made = await suppliers.create_supplier(
+                ctx, Vault(s["keys"], ctx), {"name": "Invented Flights", "category": "flight"}
+            )
+            s["supplier"] = uuid.UUID(made["agency_supplier_id"])
+        body = {"category": "flight", "agency_supplier_id": s["supplier"], "title": title, "confirmation_no": "IT-1"}
+        line = uuid.UUID((await lines.create_line(ctx, s["trip"], body))["booking_line_id"])
+        if cost is not None:
+            await _cost(ctx, line, cost)
+    return line
+
+
+async def _cost(ctx: Any, line: uuid.UUID, cost: str) -> None:
+    price = {"amount": cost, "currency": "USD"}
+    await lines.put_money(ctx, line, {"cost": price, "sell": price})
+
+
+async def _confirm(pool: asyncpg.Pool, s: dict[str, Any], line: uuid.UUID) -> None:
+    async with tenant_tx(pool, s["who"]["agent"], s["tenant"]) as ctx:
+        await lines.confirm(ctx, line)
 
 
 def _head(card: dict[str, Any]) -> tuple[Any, ...]:
@@ -120,12 +164,7 @@ async def test_the_headline_from_the_accept_to_the_last_invoice(app_pool: asyncp
     card = await _card(app_pool, s)
     assert card["revenue"]["total_base"] == "0.00" and _head(card)[0::3] == ("expected", profit)
 
-    async with tenant_tx(app_pool, s["who"]["owner"], s["tenant"]) as ctx:  # an extra outside the agreed total
-        extra = await invoices.create_typed(
-            ctx, s["trip"], kind="adjustment", currency="USD",
-            lines=[{"description": "Late check-out", "quantity": "1", "unit_amount": "50"}],
-        )  # fmt: skip
-        await invoices.issue(ctx, uuid.UUID(extra["invoice_id"]))
+    await _adjust(app_pool, s, "50")  # an extra outside the agreed total
     card = await _card(app_pool, s)
     assert card["headline"]["revenue_base"] == "1810.00" and _head(card)[3] == str(D(profit) + 50)
 
@@ -154,3 +193,48 @@ async def test_the_accepted_header_follows_the_clients_pick(app_pool: asyncpg.Po
     agreed = (await _card(app_pool, s))["agreed"]
     assert totals["sell_total"] == agreed["total_amount"] == "1600.00"
     assert agreed["planned_cost_base"] == totals["net_total"]
+
+
+async def test_a_voided_balance_billed_by_an_adjustment_counts_once(app_pool: asyncpg.Pool) -> None:
+    """Agreed 1,000 as text (deposit 300, balance 700), one flight of 800 confirmed."""
+    s = await _text_setup(app_pool)
+    await _accepted_text(app_pool, s)
+    await _confirm(app_pool, s, await _own_line(app_pool, s, "Charter flight", "800"))
+    rows = await _schedule(app_pool, s)
+    await _bill(app_pool, s, rows["deposit"])
+    assert _head(await _card(app_pool, s)) == ("expected", "1000.00", "800.00", "200.00")
+
+    await _void_row(app_pool, s, rows["balance"])
+    card = await _card(app_pool, s)
+    assert card["agreed"]["open_amount"] == "0.00" and card["agreed"]["total_amount"] == "1000.00"
+    assert _head(card) == ("incomplete", "300.00", "800.00", None) and card["notes"] == ["schedule_voided"]
+
+    await _adjust(app_pool, s, "100")  # part of the voided amount only
+    card = await _card(app_pool, s)
+    assert _head(card) == ("incomplete", "400.00", "800.00", None) and card["notes"] == ["schedule_voided"]
+    await _adjust(app_pool, s, "600")
+    card = await _card(app_pool, s)
+    assert _head(card) == ("invoiced", "1000.00", "800.00", "200.00") and card["notes"] == []
+
+
+async def test_a_text_proposal_counts_every_planning_line(app_pool: asyncpg.Pool) -> None:
+    s = await _text_setup(app_pool)
+    await _accepted_text(app_pool, s)
+    await _confirm(app_pool, s, await _own_line(app_pool, s, "Domestic flight", "40"))
+    back = await _own_line(app_pool, s, "Return flight", None)
+    card = await _card(app_pool, s)
+    assert _head(card) == ("incomplete", "0.00", "40.00", None) and card["notes"] == ["no_costs"]
+    async with tenant_tx(app_pool, s["who"]["agent"], s["tenant"]) as ctx:
+        await _cost(ctx, back, "700")
+    card = await _card(app_pool, s)
+    assert _head(card) == ("expected", "1000.00", "740.00", "260.00") and card["notes"] == []
+    assert card["agreed"]["planned_cost_base"] == "700.00"
+
+    # The deposit marked paid without an invoice stays in the part still to invoice: the view counts invoices only.
+    rows = await _schedule(app_pool, s)
+    async with tenant_tx(app_pool, s["who"]["owner"], s["tenant"]) as ctx:
+        await proposals.mark_paid(ctx, Vault(s["keys"], ctx), rows["deposit"], received_on=None, method="cash")
+    await _confirm(app_pool, s, back)
+    card = await _card(app_pool, s)
+    assert _head(card) == ("expected", "1000.00", "740.00", "260.00")
+    assert card["agreed"]["open_amount"] == "1000.00" and card["agreed"]["planned_cost_base"] == "0.00"

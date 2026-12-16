@@ -240,11 +240,13 @@ invoice reads), `app/ledger/lines.py` (the line's actual cost); web `components/
   counted apart. The trip page's **Money** card (`GET /trips/{id}/pnl`) is owner / agent only.
 - **The Money card's headline** (AA-1355, `app/finance/headline.py`; the answer's `headline` and `agreed`): while the
   accepted proposal's total is not fully invoiced, the card opens with the **expected** profit: the invoices so far
-  (extras in, refunds off) + the part still to invoice (accepted total - issued invoices of its payment schedule, net of
-  the agency's invoice tax, at today's rate) - the booked costs - the current cost of the agreed items not confirmed
-  yet; "Invoiced so far" is its own line. `invoiced` = the view's own numbers (all invoiced, a lost or cancelled trip).
-  `incomplete` = "Not known yet" with a note: no accepted proposal while the invoices are below the costs, no exchange
-  rate, or an agreed item without a cost. The profit cube, the departure P&L and the CSV stay on the invoiced basis.
+  (extras in, refunds off) + the part still to invoice (the payment schedule rows that are not void and that no issued
+  invoice bills, net of the agency's invoice tax, at today's rate) - the booked costs - the current cost of the agreed
+  items not confirmed yet (a text proposal has no items: every line of the trip not confirmed yet); "Invoiced so far" is
+  its own line. `invoiced` = the view's own numbers (all invoiced, a lost or cancelled trip). `incomplete` = "Not known
+  yet" with a note: no accepted proposal while the invoices are below the costs, a voided payment that no adjustment
+  replaced while the result is a loss, no exchange rate, or an agreed item without a cost. The profit cube, the
+  departure P&L and the CSV stay on the invoiced basis.
 - **Supplier bills** (`crm.supplier_bill` recorded -> paid | void, paid -> void; `crm.supplier_bill_line`): a bill of an
   own supplier pays confirmed agency lines of that supplier (CRM51 guard), FX of the bill date frozen on the bill; each
   billed line gets the money kind **`actual_cost`** (`crm.booking_line_actual_cost`: the sum of its live bill lines in

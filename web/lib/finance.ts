@@ -68,7 +68,7 @@ export interface PnlHeadline {
 
 export interface PnlAgreed {
   currency: string;
-  /** Tax included, in the proposal's currency; open = not invoiced yet. */
+  /** Tax included, in the proposal's currency; open = the payments still to invoice (a voided one is not). */
   total_amount: string;
   open_amount: string;
   /** Net of tax in the base currency; null without an exchange rate. */
@@ -99,7 +99,8 @@ export type PnlNote =
   | "no_revenue"
   | "agreed_unconverted"
   | "no_costs"
-  | "no_agreed_total";
+  | "no_agreed_total"
+  | "schedule_voided";
 
 export interface SupplierBill {
   supplier_bill_id: string;

@@ -72,6 +72,7 @@ describe("the Money card's headline (AA-1355)", () => {
       ["no_agreed_total", /No accepted proposal/],
       ["no_costs", /has no cost yet/],
       ["agreed_unconverted", /no exchange rate yet/],
+      ["schedule_voided", /was voided and not invoiced another way/],
     ] as const) {
       const at = card({
         ...DEPOSIT_ONLY, notes: [note], agreed: null,

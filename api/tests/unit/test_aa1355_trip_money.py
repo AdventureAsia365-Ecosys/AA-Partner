@@ -136,10 +136,42 @@ def test_a_missing_exchange_rate_gives_no_profit() -> None:
     assert top(lost)[0] == "incomplete" and "revenue_unconverted" in lost["notes"]
 
 
-def _read(currency: str = "USD", invoiced: str = "1776.90", tax: str = "0", rate: Any = D(1)) -> ScriptedConn:
+def test_a_voided_payment_is_not_money_to_come() -> None:
+    """The balance voided: billed again by an adjustment it counts once; not billed, the gap is not called a loss."""
+    again = pnl.view(trip(revenue_sales_base=TOTAL), deal("0"))
+    assert top(again) == ("invoiced", "5923.00", "717.79", "12.12")
+    gone = pnl.view(trip(), deal("0", void_amount=D("4146.10")))
+    assert top(gone) == ("incomplete", "1776.90", None, None) and gone["notes"] == ["schedule_voided"]
+    # One instalment voided, the rest still to invoice.
+    part = pnl.view(trip(), deal("1000", void_amount=D("3146.10")))
+    assert top(part) == ("incomplete", "1776.90", None, None) and part["notes"] == ["schedule_voided"]
+    # A profit without the voided part stays a profit, and a real loss on the full price stays a loss.
+    ahead = pnl.view(trip(aa_cost_base=D("1000")), deal("0", void_amount=D("4146.10")))
+    assert top(ahead)[:3] == ("invoiced", "1776.90", "776.90") and ahead["notes"] == []
+    loss = pnl.view(trip(revenue_sales_base=TOTAL, aa_cost_base=D("6000")), deal("0"))
+    assert top(loss)[2] == "-77.00" and loss["notes"] == []
+
+
+def test_a_text_proposal_counts_every_line_not_confirmed_yet() -> None:
+    """Agreed 5,923.00 as text, an agency transfer confirmed (100.00), the AA line still planning: no 98 % profit."""
+    row = trip(revenue_sales_base=D(0), aa_cost_base=D(0), agency_cost_base=D("100"), lines_planning=1)
+    v = pnl.view(row, deal("5923.00", planned_lines=1, planned_cost_base=FINAL_NET))
+    assert top(v) == ("expected", "5923.00", "617.79", "10.43") and v["notes"] == []
+    unknown = pnl.view(row, deal("5923.00", planned_no_cost=1))
+    assert top(unknown)[0] == "incomplete" and unknown["notes"] == ["no_costs"]
+    for kind, every in (("text", True), ("builder", False)):
+        conn = _read(kind=kind)
+        run(card.agreed(tenant_ctx(conn), TRIP, "USD"))
+        assert conn.sql("AS lines_no_cost")[0][4] is every
+
+
+def _read(
+    currency: str = "USD", rest: str = "4146.10", tax: str = "0", rate: Any = D(1), kind: str = "builder"
+) -> ScriptedConn:
     conn = ScriptedConn().on("FROM crm.v_trip_pnl WHERE trip_id", trip())
-    conn.on("FROM crm.proposal p", {"proposal_id": PROPOSAL, "currency": currency, "total_amount": TOTAL,
-                                    "invoiced_amount": D(invoiced), "tax_rate": D(tax)})  # fmt: skip
+    conn.on("FROM crm.proposal p", {"proposal_id": PROPOSAL, "kind": kind, "currency": currency,
+                                    "total_amount": TOTAL, "open_amount": D(rest), "void_amount": D(0),
+                                    "tax_rate": D(tax)})  # fmt: skip
     conn.on("now() AT TIME ZONE", TODAY)
     conn.on("rate_date, fx_source", rate and {"rate": rate, "rate_date": TODAY, "fx_source": "manual",
                                               "stale_days": 0})  # fmt: skip
@@ -150,13 +182,13 @@ def _read(currency: str = "USD", invoiced: str = "1776.90", tax: str = "0", rate
 def test_the_read_takes_the_rest_net_of_tax_at_todays_rate() -> None:
     conn = _read()
     assert run(pnl.trip_pnl(tenant_ctx(conn), TRIP))["headline"]["margin_base"] == "717.79"
-    assert conn.sql("AS lines_no_cost") == [(TRIP, PROPOSAL, "USD", TODAY)]
+    assert conn.sql("AS lines_no_cost") == [(TRIP, PROPOSAL, "USD", TODAY, False)]
     taxed = run(card.agreed(tenant_ctx(_read(tax="10")), TRIP, "USD"))
     assert taxed is not None and taxed.open_amount == D("4146.10") and taxed.open_base == D("3769.18")
     euro = run(card.agreed(tenant_ctx(_read("EUR", rate=D("1.1"))), TRIP, "USD"))
     assert euro is not None and euro.open_base == D("4560.71")
     assert run(card.agreed(tenant_ctx(_read("EUR", rate=None)), TRIP, "USD")).open_base is None
-    done = _read(invoiced="5923.00")
+    done = _read(rest="0")
     assert run(card.agreed(tenant_ctx(done), TRIP, "USD")).open_amount == 0 and not done.sql("AS lines_no_cost")
     assert run(card.agreed(tenant_ctx(ScriptedConn()), TRIP, "USD")) is None
 
