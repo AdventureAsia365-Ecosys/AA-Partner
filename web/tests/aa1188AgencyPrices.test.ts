@@ -160,7 +160,7 @@ describe("AA prices page", () => {
     expect(body).toContain("Deposit: 30% of the AA total when the booking is confirmed");
     expect(body).toContain("60+ days before departure: 10% of the booking total");
     expect(body).toContain("Less than 30 days before departure: 100% of the booking total");
-    expect(body).toContain("A quote holds its price for 14 days");
+    expect(body).toContain("A quoted price is valid for 14 days; it is final once AA confirms");
     expect(body).toContain("Children: up to 11 years · Infants: up to 1 years");
     expect(body).toContain("Invented price correction");
     expect(body).toContain("Free cancellation within 3 days of AA's notice");
