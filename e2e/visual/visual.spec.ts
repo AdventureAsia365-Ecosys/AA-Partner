@@ -20,6 +20,7 @@
 // runs only the planted-overflow pages (expected to fail: the workflow checks they did). Signed runs load the studio
 // smoke's storage state (the e2e studio user, project visual-setup); a page that session is sent away from is skipped.
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { unnamedControls } from "./a11yNames";
@@ -49,12 +50,25 @@ if (AUTH === "signed" && fs.existsSync(TENANT_STATE)) test.use({ storageState: T
 // 5 minutes (429, rule CloudFrontViewerRateLimit, root AA-1165); a run over every page (a kit or shell change) from one
 // runner passed it, so every page after went red and the security alarm fired on our own run. The run counts its own
 // same-origin requests over a sliding 5-minute window and waits before the next page when the window is near the
-// limit; the WAF rule stays as it is. A run against the in-runner server (localhost) has no budget. workers: 1, so one
-// counter per run is the whole run.
+// limit; the WAF rule stays as it is. A run against the in-runner server (localhost) has no budget. The request
+// times live in a file, not only in memory: Playwright starts a new worker process for the next project (1440, then 390)
+// and after a failed test, so a counter in memory goes back to 0 halfway (CIS admin #1914 went red on that, S314).
 const DEPLOYED = !/^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(process.env.BASE_URL ?? "http://localhost:3005");
 const WINDOW_MS = 300_000;
 const BUDGET = Number(process.env.VISUAL_REQUEST_BUDGET ?? 4000); // 80 % of the WAF limit
-const sent: number[] = [];
+const SENT_FILE = path.join(os.tmpdir(), "aa-partner-visual-request-times.log");
+const sent: number[] = DEPLOYED ? readSent(SENT_FILE, Date.now()) : [];
+
+/** The request times earlier worker processes of this machine wrote, those of the last window only (no file = none). */
+function readSent(file: string, now: number, windowMs = WINDOW_MS): number[] {
+  if (!fs.existsSync(file)) return [];
+  return fs.readFileSync(file, "utf8").split("\n").map(Number).filter((t) => t > now - windowMs && t <= now);
+}
+
+function recordSent(now: number): void {
+  sent.push(now);
+  fs.appendFileSync(SENT_FILE, `${now}\n`);
+}
 
 /** Milliseconds to wait before the next page so the last 5 minutes stay under the budget (0 = go now). */
 function budgetWait(times: number[], now: number, budget = BUDGET, windowMs = WINDOW_MS): number {
@@ -146,7 +160,7 @@ for (const p of selectPages(PAGES, { auth: AUTH, slugs: SLUGS, gallery: GALLERY,
 
       if (DEPLOYED) {
         page.on("request", (r) => {
-          if (r.url().startsWith(origin)) sent.push(Date.now());
+          if (r.url().startsWith(origin)) recordSent(Date.now());
         });
         const wait = budgetWait(sent, Date.now());
         if (wait > 0) {
