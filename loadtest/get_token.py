@@ -46,6 +46,12 @@ def secret_id(identity: str, env: str) -> str:
     return f"crm/{env}/{IDENTITIES[identity]}"
 
 
+def web_client_secret(sm: Any, env: str) -> str:
+    """The secret of the partner-web app client, from the CRM web's Secrets Manager entry. Cognito no longer returns it
+    (DescribeUserPoolClient has no ClientSecret once a client holds a managed list of secrets; seen on 17/12/2026)."""
+    return str(json.loads(sm.get_secret_value(SecretId=f"crm/{env}/web")["SecretString"])["cognito_client_secret"])
+
+
 def totp(secret_b32: str, at: float | None = None, step: int = 30) -> str:
     """RFC 6238 (SHA-1, 6 digits), as the e2e sign-in helpers."""
     key = base64.b32decode(secret_b32.upper() + "=" * (-len(secret_b32) % 8))
@@ -145,9 +151,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"aa-partner-{args.env}-partner-web",
         "ClientId",
     )
-    client_secret = idp.describe_user_pool_client(UserPoolId=pool_id, ClientId=client_id)["UserPoolClient"][
-        "ClientSecret"
-    ]
+    client_secret = web_client_secret(sm, args.env)
     token = sign_in(idp, client_id, client_secret, who)
     write_private(Path(args.out), token)
     print(json.dumps({"token_file": args.out, "identity": args.identity, "valid_minutes": 30}))
