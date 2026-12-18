@@ -13,6 +13,7 @@ import { crmCall } from "@/lib/crmApi";
 import { crmContext } from "@/lib/crmContext";
 import { t } from "@/lib/i18n";
 import { serverContext } from "@/lib/serverContext";
+import { agencyPlanHref } from "@/lib/planServer";
 import type { ReassignQueue, TeamPage } from "@/lib/team";
 
 export const dynamic = "force-dynamic";
@@ -42,6 +43,7 @@ export default async function TeamSettingsPage() {
         crmCall<{ aa_prices_all_members: boolean }>(ctx.cfg, session, "GET", AA_PRICES_SETTING_PATH),
       ])
     : [null, null, null];
+  const planHref = await agencyPlanHref(ctx.cfg, session);
   return (
     <div data-testid="crm-settings-team" style={{ display: "grid", gap: 14, maxWidth: 980 }}>
       {back}
@@ -49,7 +51,7 @@ export default async function TeamSettingsPage() {
       {!page || !page.ok ? (
         <ErrorState message={t(ctx.lang, "error.api")} />
       ) : (
-        <TeamAdmin page={page.data} queue={queue && queue.ok ? queue.data : null} lang={ctx.lang} locale={ctx.locale} />
+        <TeamAdmin page={page.data} queue={queue && queue.ok ? queue.data : null} lang={ctx.lang} locale={ctx.locale} planHref={planHref} />
       )}
       <ReadSection result={prices} what={t(ctx.lang, "loadError.aaPricesSetting")} testId="aa-prices-setting-error">
         {(data) => <AaPricesSwitch on={data.aa_prices_all_members} lang={ctx.lang} />}

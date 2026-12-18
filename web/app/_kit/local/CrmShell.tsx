@@ -51,7 +51,7 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  IconButton, K, KitLinkProvider, serif, ListButton, NavGroup, ShellFrame, ToastProvider, useNavGroups, useThemeChoice, type ThemeChoice,
+  IconButton, K, KitLinkProvider, ListButton, space, NavGroup, ShellFrame, ToastProvider, useNavGroups, useThemeChoice, type ThemeChoice,
 } from "@/app/_kit";
 import type { DateLocale } from "@/lib/dates";
 import { CRM_TERMS_PATH } from "@/lib/legal";
@@ -60,6 +60,8 @@ import { GROUP_LABEL, GROUP_ORDER, visibleSections, type IconName, type Role, ty
 import { BellMenu } from "@/components/BellMenu";
 import { LocaleSwitch } from "@/components/LocaleSwitch";
 import { SearchPalette } from "@/components/search/SearchPalette";
+import { PRODUCT_NAME } from "@/lib/product";
+import { ProductBrand } from "./ProductBrand";
 import type { SearchConfig } from "@/lib/search";
 
 type Dict = Record<MessageKey, string>;
@@ -164,8 +166,9 @@ function CrmSidebar({
   return (
     <nav data-crm="sidebar" aria-label={dict["app.name"]}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "16px 18px 6px" }}>
-        <span style={{ fontFamily: serif, fontSize: 18, color: K.accent }}>
-          {dict["app.short"]}
+        {/* AA-1437: the one brand block of both agency sidebars (lib/product.ts), as in the Content studio. */}
+        <span style={{ display: "flex", alignItems: "center", gap: space(3) }}>
+          <ProductBrand />
         </span>
         <span data-crm="menu-button">
           <IconButton label={dict["shell.closeMenu"]} variant="plain" onClick={onClose} style={{ color: K.sideText }}>
@@ -304,7 +307,7 @@ export function CrmShell({ children, locale, search, ...props }: ShellProps) {
       <ShellFrame
         drawerBelow={900}
         scroll="document"
-        appName="Adventure Asia Partner"
+        appName={PRODUCT_NAME}
         sidebarId="crm-sidebar"
         mainId="main"
         frameProps={{ "data-crm": "frame" }}

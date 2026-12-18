@@ -7,7 +7,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Badge, Button, DataTable, EmptyState, K, LoadError, SPACE, useHydrated } from "@/app/_kit";
+import { Badge, Button, DataTable, EmptyState, K, LoadError, SPACE, space, TYPE, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import { useConfirm } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
@@ -29,7 +29,11 @@ const field: React.CSSProperties = {
   boxSizing: "border-box",
 };
 
-export function TeamAdmin({ page, queue, lang, locale }: { page: TeamPage; queue: ReassignQueue | null; lang: Lang; locale: DateLocale }) {
+/** AA-1437: `planHref` is the one Plan and billing page (lib/plan.ts planPageHref); the panel names the CRM add-on
+ *  level, never "the plan", and links there. */
+export function TeamAdmin({ page, queue, lang, locale, planHref }: {
+  page: TeamPage; queue: ReassignQueue | null; lang: Lang; locale: DateLocale; planHref?: string | null;
+}) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<Role>("agent");
@@ -204,6 +208,11 @@ export function TeamAdmin({ page, queue, lang, locale }: { page: TeamPage; queue
           {t(lang, `team.plan.${page.plan.plan}` as MessageKey)} ·{" "}
           {t(lang, "team.seats").replace("{used}", String(page.plan.seats_used)).replace("{limit}", String(page.plan.member_limit))}
         </p>
+        {planHref && (
+          <p style={{ margin: 0, marginTop: space(2), fontSize: TYPE.small }}>
+            <a href={planHref} data-testid="team-plan-page-link">{t(lang, "plan.page")}</a>
+          </p>
+        )}
       </Panel>
 
       <Panel title={t(lang, "team.invite")} testId="team-invite">

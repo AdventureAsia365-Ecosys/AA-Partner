@@ -21,6 +21,7 @@ import { PortalBottomNav } from "./PortalBottomNav";
 import { PortalCommandPalette } from "./PortalCommandPalette";
 import { ROUTES } from "./portalNav";
 import { MY_VERSIONS_KEY, useActivityView, useBilling, useCatalog, usePoolTotal, useTenantMe } from "./useShellData";
+import { PRODUCT_NAME } from "@/lib/product";
 
 export function PortalShell({ children }: { children: React.ReactNode }) {
   return (
@@ -66,7 +67,7 @@ function StudioShell({ children }: { children: React.ReactNode }) {
     <PortalShellContext.Provider value={value}>
       <ShellFrame
         drawerBelow={900}
-        appName="Content studio · Adventure Asia Partner"
+        appName={PRODUCT_NAME}
         sidebarId="portal-sidebar"
         mainId="main"
         frameProps={{ "data-pshell": "frame" }}

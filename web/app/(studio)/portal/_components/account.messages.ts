@@ -155,7 +155,7 @@ export const BILLING_MESSAGES = defineMessages(
     subject: (s: string) => `Subject: ${s}`,
     emailUs: "Email us",
     unlimited: "Unlimited",
-    title: "Billing",
+    title: "Plan and billing",
     subLoading: "Your plan and usage for this billing period.",
     yourBilling: "your billing",
     loadingPlan: "Loading your plan",

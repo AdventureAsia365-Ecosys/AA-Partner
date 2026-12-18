@@ -12,9 +12,10 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, CurrencySelect, DataTable, Drawer, K, TEXT, space, formatMoney } from "@/app/_kit";
+import { Badge, Button, CurrencySelect, DataTable, Drawer, K, TEXT, TYPE, space, formatMoney } from "@/app/_kit";
 import {
   AA_TARIFF_PATH,
+  coverageText,
   discountText,
   hasIncludes,
   includesText,
@@ -26,6 +27,7 @@ import {
   tariffPath,
   type TariffIncludes,
   type TariffItem,
+  type TariffView,
 } from "@/lib/aaTariff";
 import { bffDownload } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
@@ -40,6 +42,34 @@ export const TOUR_COLUMN_MIN_WIDTH = 200;
 
 const small: React.CSSProperties = { display: "block", fontSize: 12, color: K.muted, overflowWrap: "break-word" };
 const nowrap: React.CSSProperties = { whiteSpace: "nowrap" };
+
+function tierLabel(code: string): string {
+  return code ? code.charAt(0).toUpperCase() + code.slice(1).replace(/_/g, " ") : "";
+}
+
+/**
+ * AA-1437 (step 10b, one AA price source): the line over the AA price table, the same on the CRM's AA prices page and
+ * the Content studio's: the date AA priced on, the agency's tier when AA names one, and "Priced tours N of M"
+ * (coverageText). Both pages read one Booking answer (the CRM API's one TariffReader: /crm/v1/aa/tariff and
+ * /crm/v1/studio/aa-prices share its cache) and show it through this one component, so the count cannot be
+ * formatted or picked differently on the two pages. `testId` keeps each page's own hook; the count is always
+ * `aa-price-coverage`.
+ */
+export function AaPriceMeta({ view, lang, locale, testId }: {
+  view: Pick<TariffView, "priced_on" | "tier_code" | "tours_priced" | "catalog_tours">;
+  lang: Lang;
+  locale: DateLocale;
+  testId: string;
+}) {
+  const coverage = coverageText(view, lang);
+  return (
+    <p style={{ margin: 0, fontSize: TYPE.caption, color: K.muted }} data-testid={testId}>
+      {fmt(t(lang, "tariff.pricedOn"), { date: formatDate(view.priced_on, locale) })}
+      {view.tier_code ? ` · ${fmt(t(lang, "tariff.tier"), { tier: tierLabel(view.tier_code) })}` : ""}
+      {coverage ? <span data-testid="aa-price-coverage">{` · ${coverage}`}</span> : null}
+    </p>
+  );
+}
 
 /** The download's error text: a busy agency read (429 aa_tariff_busy) with the BFF's Retry-After seconds when given. */
 export function downloadErrorText(lang: Lang, detail: string, retryAfter?: number): string {

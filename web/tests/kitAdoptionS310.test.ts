@@ -2,6 +2,7 @@
 // AA-1242 (the kit DateField for every calendar day, the kit CountrySelect for the visa template country), AA-1248 (money
 // through the kit rule only) and AA-1230 (the app-local shell's accessible names start with their visible text). The
 // lint rules 15 and 16 refuse new hand-made money and native date inputs; these tests pin what the lint cannot see.
+import { PRODUCT_BRAND, PRODUCT_LINE } from "@/lib/product";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { createElement } from "react";
@@ -57,7 +58,8 @@ describe("label in name (AA-1230)", () => {
   it("the studio brand link and the account button names start with their visible text", () => {
     for (const lang of ["en", "vi"] as const) {
       const m = STUDIO_MESSAGES[lang];
-      expect(m.brandHomeAria.startsWith(`${m.brandName} ${m.brandProduct}`)).toBe(true);
+      // AA-1437: the brand block shows the one product name (lib/product.ts) in both languages.
+      expect(m.brandHomeAria.startsWith(`${PRODUCT_BRAND} ${PRODUCT_LINE}`)).toBe(true);
       expect(m.accountMenuFor("Lantern Bay Travel").startsWith("Lantern Bay Travel")).toBe(true);
     }
   });
