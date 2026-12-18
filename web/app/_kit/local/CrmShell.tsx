@@ -17,6 +17,8 @@
 // AA-963 (CRM-32, R35): with search on for the agency (`search`, GET /crm/v1/search/config) the search box opens the
 // global search palette (components/search/SearchPalette.tsx; ⌘K / Ctrl K through the ShellFrame palette slot), and
 // a search icon replaces the box on a phone. Off: the box stays a hint ("not switched on yet").
+// AA-1433: the sidebar shows only the member's tabs (/me `tabs`, lib/nav.ts visibleSections) and the palette drops
+// results that open a hidden tab's page.
 
 import {
   BookOpen,
@@ -56,7 +58,7 @@ import {
 import type { DateLocale } from "@/lib/dates";
 import { CRM_TERMS_PATH } from "@/lib/legal";
 import type { MessageKey } from "@/lib/i18n";
-import { GROUP_LABEL, GROUP_ORDER, visibleSections, type IconName, type Role, type Section } from "@/lib/nav";
+import { GROUP_LABEL, GROUP_ORDER, hrefVisible, visibleSections, type IconName, type Role, type Section } from "@/lib/nav";
 import { BellMenu } from "@/components/BellMenu";
 import { LocaleSwitch } from "@/components/LocaleSwitch";
 import { SearchPalette } from "@/components/search/SearchPalette";
@@ -90,6 +92,8 @@ const ICONS: Record<IconName, React.ComponentType<{ size?: number; "aria-hidden"
 export interface ShellProps {
   dict: Dict;
   role: Role;
+  /** AA-1433: the member's tabs from /me (null or absent on an older API: the role's matrix ceiling only). */
+  tabs?: readonly string[] | null;
   agencyName: string;
   agencyCount: number;
   contentStudioHref: string | null;
@@ -152,6 +156,7 @@ function ThemeButton({ label }: { label: string }) {
 function CrmSidebar({
   dict,
   role,
+  tabs,
   agencyName,
   agencyCount,
   contentStudioHref,
@@ -160,7 +165,7 @@ function CrmSidebar({
   pathname,
   onClose,
 }: Omit<ShellProps, "children" | "locale"> & { pathname: string; onClose: () => void }) {
-  const sections = visibleSections(role);
+  const sections = visibleSections(role, tabs);
   const activeGroup = sections.find((s) => isActive(s, pathname))?.group ?? null;
   const navGroups = useNavGroups("crm-web", activeGroup, pathname);
   return (
@@ -324,6 +329,7 @@ export function CrmShell({ children, locale, search, ...props }: ShellProps) {
                   contentEnabled={search.contentEnabled}
                   tenantId={search.tenantId}
                   lang={search.lang}
+                  visible={(href) => hrefVisible(href, props.role, props.tabs)}
                 />
               )
             : undefined

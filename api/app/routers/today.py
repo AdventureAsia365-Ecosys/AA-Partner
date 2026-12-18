@@ -1,4 +1,5 @@
-"""``/crm/v1`` agency Today and the owner's AA prices switch (route class AGENCY; AA-1395, root ADR 0025 d8).
+"""``/crm/v1`` agency Today, the owner's AA prices switch (route class AGENCY; AA-1395, root ADR 0025 d8) and the
+owner's tabs by role (AA-1433).
 
 =============================================  =============================================  ======================
 Route                                          What                                           Who
@@ -7,6 +8,8 @@ Route                                          What                             
                                                :mod:`app.today`)
 ``GET  /settings/aa-prices``                   the "AA prices for every member" switch        owner
 ``PUT  /settings/aa-prices``                   set it (one audit event)                       owner
+``GET  /settings/role-tabs``                   the tabs each role sees (:mod:`app.role_tabs`) owner
+``PUT  /settings/role-tabs``                   set them per role (one audit event)            owner
 =============================================  =============================================  ======================
 
 The switch (crm-105, :mod:`app.aa_prices`): on (the default), the agency's assistants read AA's prices to the agency
@@ -14,6 +17,14 @@ on screen and its Content studio viewers on the studio's AA prices page; off, on
 and editors). The agency's own margin and commission stay hidden from those roles either way. Changing it is owner
 only (``team_manage``: it decides what the team sees) and is one ``update`` audit event on ``tenant_settings`` naming
 the field (never the value), like the other owner switches.
+
+AA-1433 (owner meeting 17/12/2026): the owner sets which tabs the agent and the assistant see (crm-NEXT_crm,
+``crm.tenant_settings.role_tabs``; :mod:`app.role_tabs`). ``PUT`` takes ``{"role_tabs": {"agent": [...] | null,
+"assistant": [...] | null}}``: a list replaces that role's tabs, ``null`` puts the role back on its standard tabs, a
+role left out keeps what it had. Refused with 422: an unknown role (the owner always sees every tab), an unknown or
+fixed tab, a tab the permission matrix keeps from the role, a repeat. Owner only (``team_manage``: it decides what the
+team sees), one ``update`` audit event on ``tenant_settings`` naming the field ``role_tabs`` (never the value). The
+member's own tabs reach the web on ``GET /me`` (``tabs``).
 """
 
 from __future__ import annotations
@@ -24,7 +35,7 @@ from typing import Annotated, Any
 from fastapi import Depends, Request
 from pydantic import BaseModel, ConfigDict
 
-from app import aa_prices
+from app import aa_prices, role_tabs
 from app import today as today_rows
 from app.auth.identity_config import AGENCY
 from app.auth.route_guard import Caller, class_router, current_caller
@@ -37,6 +48,12 @@ router = class_router(AGENCY, tags=["today"])
 
 CallerDep = Annotated[Caller, Depends(current_caller)]
 TenantDep = Annotated[uuid.UUID, Depends(tenant_header)]
+
+
+class RoleTabsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role_tabs: dict[str, list[str] | None]
 
 
 class AaPricesIn(BaseModel):
@@ -71,3 +88,28 @@ async def put_aa_prices_setting(
         await aa_prices.set_switch(ctx, body.aa_prices_all_members)
         ctx.audit("update", "allowed", "tenant_settings", None, fields=("aa_prices_all_members",))
         return {"aa_prices_all_members": body.aa_prices_all_members}
+
+
+@router.get("/settings/role-tabs")
+async def get_role_tabs(request: Request, caller: CallerDep, tenant_id: TenantDep) -> dict[str, Any]:
+    """AA-1433: the tabs each agency role sees, the standard tabs and the tabs a role may be given."""
+    pool = await request_pool(request)
+    async with tenant_tx(pool, caller, tenant_id, action=Action.TEAM_MANAGE) as ctx:
+        return role_tabs.matrix(await role_tabs.read(ctx))
+
+
+@router.put("/settings/role-tabs")
+async def put_role_tabs(request: Request, caller: CallerDep, tenant_id: TenantDep, body: RoleTabsIn) -> dict[str, Any]:
+    """AA-1433: set the tabs of the agent and the assistant (applies at each member's next page)."""
+    pool = await request_pool(request)
+    async with tenant_tx(pool, caller, tenant_id, action=Action.TEAM_MANAGE) as ctx:
+        change = role_tabs.validate(body.role_tabs)
+        current = role_tabs.stored(await role_tabs.read(ctx))
+        for role, tabs in body.role_tabs.items():
+            if tabs is None:
+                current.pop(role, None)
+            else:
+                current[role] = change[role]
+        await role_tabs.save(ctx, current)
+        ctx.audit("update", "allowed", "tenant_settings", None, fields=("role_tabs",))
+        return role_tabs.matrix(current or None)

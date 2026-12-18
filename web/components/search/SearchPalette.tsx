@@ -8,6 +8,7 @@
 // studios (`contentEnabled`) and the studio token is this agency's (`tenantId`), filtered with the API's accent fold.
 // Every answer names the term it belongs to (AA-963 review): while the debounce has not sent the term typed now, the
 // previous term's results are not shown, so Enter never opens a record that does not match the visible term.
+// AA-1433: a result that opens a page of a tab the member does not see is dropped (`visible`, from the shell).
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -42,6 +43,8 @@ export function SearchPalette(props: {
   contentEnabled: boolean;
   tenantId: string;
   lang: "en" | "vi";
+  /** AA-1433: whether a result's page is one of the member's tabs (lib/nav.ts hrefVisible); the others are dropped. */
+  visible?: (href: string) => boolean;
 }) {
   if (!props.open) return null;
   return <Palette {...props} />;
@@ -87,7 +90,7 @@ function useContentPieces(enabled: boolean, tenantId: string, lang: "en" | "vi")
   return pieces;
 }
 
-function Palette({ onClose, dict, config, contentEnabled, tenantId, lang }: Parameters<typeof SearchPalette>[0]) {
+function Palette({ onClose, dict, config, contentEnabled, tenantId, lang, visible }: Parameters<typeof SearchPalette>[0]) {
   const router = useRouter();
   const [term, setTerm] = useState("");
   const [selected, setSelected] = useState(0);
@@ -104,8 +107,8 @@ function Palette({ onClose, dict, config, contentEnabled, tenantId, lang }: Para
   const result = status.kind === "done" ? status.result : null;
   const groups = useMemo(() => {
     const content = wantsContent ? matchContentPieces(pieces, term, config.results_per_kind) : [];
-    return paletteGroups(result, content, dict["search.archived"]);
-  }, [result, pieces, term, wantsContent, config.results_per_kind, dict]);
+    return paletteGroups(result, content, dict["search.archived"], visible);
+  }, [result, pieces, term, wantsContent, config.results_per_kind, dict, visible]);
   const notice = noticeOf(result);
   const flat = useMemo(() => groups.flatMap((g) => g.rows), [groups]);
   const safeSelected = flat.length === 0 ? 0 : Math.min(selected, flat.length - 1);

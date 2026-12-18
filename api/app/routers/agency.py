@@ -19,7 +19,8 @@ switches one agency on at Platform > Settings): the web shows its preview featur
 only when it is true. It never gates privacy or price logic (``api/scripts/preview_flag_lint.py``). AA-1189 D6: ``/me``
 stays open when the agency's CRM plan ended past its grace period (``lapsed_ok``, :mod:`app.plan_lapse`) and answers
 ``plan_lapse`` (``state`` grace / ended, the end and grace dates, the renewal message ``{en, vi}``; None while the plan
-is live), so the web shows the grace banner or the "plan ended" page instead of broken screens.
+is live), so the web shows the grace banner or the "plan ended" page instead of broken screens. AA-1433: ``tabs`` lists
+the agency app tabs the member sees (:mod:`app.role_tabs`); a menu only, the matrix still guards every route.
 Margin-bearing fields arrive with later cards behind the per-role serializer allow-list (design v3 §4.6).
 
 ``GET /crm/v1/memberships`` is the one route without ``X-AA-Tenant-Id``: it lists the agencies the caller belongs to
@@ -33,7 +34,7 @@ from typing import Annotated, Any
 
 from fastapi import Depends, Header, HTTPException, Request
 
-from app import aa_prices, entitlements, plan_lapse, release_preview
+from app import aa_prices, entitlements, plan_lapse, release_preview, role_tabs
 from app.auth.identity_config import AGENCY
 from app.auth.route_guard import Caller, class_router, current_caller
 from app.db import request_pool
@@ -82,6 +83,9 @@ async def me(
             },
             # AA-970: the agency is on preview (its own crm.release.preview value; a failed read = the platform value).
             "preview": await release_preview.on_preview(ctx),
+            # AA-1433: the tabs this member sees (app.role_tabs: every tab for the owner, else the agency's choice for
+            # the role or its standard tabs); the web shows only these and refuses the others' pages.
+            "tabs": role_tabs.tabs_for(ctx.member_role, await role_tabs.read(ctx)),
             # AA-1189 D6: the CRM plan ended (grace: a banner; ended: the "plan ended" page), None while it is live.
             "plan_lapse": await _plan_lapse(ctx),
         }

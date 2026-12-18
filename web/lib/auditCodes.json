@@ -481,6 +481,7 @@
     "retail_markup_pct",
     "retired_at",
     "role",
+    "role_tabs",
     "rooming",
     "schedule_template",
     "show_identity",

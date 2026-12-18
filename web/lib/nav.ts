@@ -5,6 +5,13 @@
 //
 // Role visibility follows design v3 §2.2 / §4.6: Commissions is hidden for the assistant, Marketing is owner / agent
 // only. Hiding is a convenience; the API enforces the matrix (AA-939). Edge-safe.
+//
+// AA-1433 (owner meeting 17/12/2026): a role sees only the tabs its work needs, nothing else (no "More"). /me `tabs`
+// (api app/role_tabs.py) lists the member's tabs: every tab for the owner, else the agency owner's choice for the role
+// (Settings > Team > Tabs by role) or the role's standard tabs. `roles` below stays the matrix ceiling: a tab is shown
+// only when both allow it. A hidden tab's pages are refused by app/(crm)/layout.tsx and its records stay out of the ⌘K
+// palette (`hrefVisible`). An older API without `tabs` keeps the ceiling only. The keys are the API's tab keys
+// (api/tests/unit/test_aa1433_role_tabs.py reads this file).
 
 import type { MessageKey } from "./i18n";
 
@@ -81,8 +88,25 @@ export function isRole(value: unknown): value is Role {
   return value === "owner" || value === "agent" || value === "assistant";
 }
 
-export function visibleSections(role: Role): Section[] {
-  return SECTIONS.filter((s) => s.roles.includes(role));
+/** The sections the member sees: the role's matrix ceiling, narrowed to /me `tabs` when the API sent them. */
+export function visibleSections(role: Role, tabs?: readonly string[] | null): Section[] {
+  const shown = Array.isArray(tabs) ? new Set(tabs) : null;
+  return SECTIONS.filter((s) => s.roles.includes(role) && (shown === null || shown.has(s.key)));
+}
+
+/** AA-1433: the section of a path the member may not open (a hidden tab), or null when the path is theirs or belongs
+ *  to no tab (/onboarding, /legal…). Query and hash are ignored. */
+export function hiddenSection(pathname: string, role: Role, tabs?: readonly string[] | null): Section | null {
+  const path = pathname.split(/[?#]/)[0] || "/";
+  const section = activeSection(path);
+  if (!section) return null;
+  return visibleSections(role, tabs).some((s) => s.key === section.key) ? null : section;
+}
+
+/** AA-1433: whether an in-app link opens a page the member may see (the ⌘K palette drops the others). */
+export function hrefVisible(href: string, role: Role, tabs?: readonly string[] | null): boolean {
+  if (!href.startsWith("/")) return true;
+  return hiddenSection(href, role, tabs) === null;
 }
 
 /** The section of a top-level path segment ("pipeline"), or null for an unknown one. */

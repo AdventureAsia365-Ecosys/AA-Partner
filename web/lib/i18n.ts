@@ -28,6 +28,7 @@ import { tripPlannerEn, tripPlannerVi } from "./i18nTripPlanner";
 import { pluralsEn, pluralsVi } from "./i18nPlurals";
 import { plannerPricesEn, plannerPricesVi } from "./i18nPlannerPrices";
 import { agencyTodayEn, agencyTodayVi } from "./i18nAgencyToday";
+import { roleTabsEn, roleTabsVi } from "./i18nRoleTabs";
 import { tripClosedEn, tripClosedVi } from "./i18nTripClosed";
 import { tripCodesEn, tripCodesVi } from "./i18nTripCodes";
 import { workflowsEn, workflowsVi } from "./i18nWorkflows";
@@ -94,6 +95,7 @@ const en = {
   ...offlineEn, // AA-954: the installable, offline traveller page (lib/i18nOffline.ts)
   ...commissionEn, // AA-957: A-12 Commissions, commission follow-up, the cancel dialog (lib/i18nCommission.ts)
   ...agencyTodayEn, // AA-1395: the agency Today on Home and the AA prices switch (lib/i18nAgencyToday.ts)
+  ...roleTabsEn, // AA-1433: Tabs by role (Settings > Team) and the page of a tab not in the menu (lib/i18nRoleTabs.ts)
   ...plannerPricesEn, // AA-1152: the AA add-on drawer tab and Settings > Payments planner prices (lib/i18nPlannerPrices.ts)
   ...tripClosedEn, // AA-957 round 3: a cancelled trip on every card, lead sources (lib/i18nTripClosed.ts)
   ...pluralsEn, // AA-957 round 3: the singular of counted messages, read by plural() (lib/i18nPlurals.ts)
@@ -3037,6 +3039,7 @@ const vi: Record<MessageKey, string> = {
   ...offlineVi,
   ...commissionVi,
   ...agencyTodayVi,
+  ...roleTabsVi,
   ...plannerPricesVi,
   ...tripClosedVi,
   ...pluralsVi,
