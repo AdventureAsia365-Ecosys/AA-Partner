@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { matchBff, BFF_ROUTES, SERVER_ONLY_ROUTES } from "@/lib/bff";
 import { dictionary } from "@/lib/i18n";
-import { hiddenSection, hrefVisible, SECTIONS, visibleSections } from "@/lib/nav";
+import { hiddenSection, hrefVisible, SECTIONS, tabsOf, visibleSections } from "@/lib/nav";
 import { bodyOf, draftOf, isStandard, toggle, type RoleTabsView } from "@/lib/roleTabs";
 import { paletteGroups, type SearchResult } from "@/lib/search";
 
@@ -17,6 +17,11 @@ describe("the sidebar follows /me tabs", () => {
   it("never shows a tab over the role's matrix ceiling, even when listed", () => {
     const keys = visibleSections("assistant", ["home", "commissions", "marketing", "pipeline"]).map((s) => s.key);
     expect(keys).toEqual(["home", "pipeline"]);
+  });
+
+  it("reads the tabs of a /me answer, null for an older API", () => {
+    expect(tabsOf({ tabs: ["home", 7, "pipeline"] })).toEqual(["home", "pipeline"]);
+    expect(tabsOf({})).toBeNull();
   });
 
   it("keeps the ceiling only for an older API without tabs", () => {
