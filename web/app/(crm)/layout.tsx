@@ -18,6 +18,8 @@
 // AA-1219: every CRM page sits inside the kit EnabledCurrenciesProvider (GET /currencies, read once here), so each kit
 // CurrencySelect offers only the enabled currencies (USD only when the read fails).
 // AA-1386: the installable-app head tags for an agency on preview (components/pwa/AgencyAppHead.tsx).
+// AA-1433: the sidebar shows only the member's tabs (/me `tabs`), and a page of a tab the member does not see (a link,
+// a bookmark, a typed address) shows "This page is not in your menu" instead of the page (components/team/TabGate.tsx).
 import { EnabledCurrenciesProvider, ErrorState, PageFrame } from "@/app/_kit";
 import { MailboxBanner } from "@/components/mail/MailboxBanner";
 import { SupportBanner } from "@/components/support/SupportBanner";
@@ -26,7 +28,8 @@ import { crmCall, type Membership } from "@/lib/crmApi";
 import { CURRENCIES_PATH, enabledFrom, type CurrenciesView } from "@/lib/currencies";
 import { crmContext } from "@/lib/crmContext";
 import { dictionary, t } from "@/lib/i18n";
-import { contentStudioHref } from "@/lib/nav";
+import { contentStudioHref, tabsOf } from "@/lib/nav";
+import { TabGate } from "@/components/team/TabGate";
 import { serverContext } from "@/lib/serverContext";
 import type { WebConfig } from "@/lib/config";
 import type { Session } from "@/lib/session";
@@ -81,11 +84,13 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
   const agencies = await switchCount(ctx.cfg, session, ctx.memberships);
   const search = await shellSearch(ctx.cfg, session, { tenantId: ctx.me.tenant_id, lang: ctx.lang, studio });
   const currencies = await enabledOf(ctx.cfg, session);
+  const tabs = tabsOf(ctx.me);
   return (
     <AppLang lang={ctx.lang} locale={ctx.locale}>
       <CrmShell
         dict={dictionary(ctx.lang)}
         role={ctx.role}
+        tabs={tabs}
         agencyName={ctx.me.display_name ?? ctx.me.tenant_id}
         agencyCount={agencies}
         contentStudioHref={contentHref}
@@ -102,7 +107,9 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
         {down.length > 0 && <MailboxBanner lang={ctx.lang} />}
         {ctx.me.ai_paused === true && <AiPausedBanner lang={ctx.lang} />}
         <PlanGraceBanner me={ctx.me} lang={ctx.lang} locale={ctx.locale} role={ctx.role} />
-        <EnabledCurrenciesProvider currencies={currencies}>{children}</EnabledCurrenciesProvider>
+        <TabGate role={ctx.role} tabs={tabs} lang={ctx.lang}>
+          <EnabledCurrenciesProvider currencies={currencies}>{children}</EnabledCurrenciesProvider>
+        </TabGate>
       </CrmShell>
     </AppLang>
   );

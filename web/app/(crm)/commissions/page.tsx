@@ -13,7 +13,7 @@ import { CommissionsTable } from "@/components/commissions/CommissionsTable";
 import { PageTitle } from "@/components/PageTitle";
 import { canFollowUp, type CommissionList, isFilter } from "@/lib/commissions";
 import { crmCall } from "@/lib/crmApi";
-import { crmContext } from "@/lib/crmContext";
+import { tabContext } from "@/lib/crmContext";
 import { plural, t, type MessageKey } from "@/lib/i18n";
 import { serverContext } from "@/lib/serverContext";
 import { moneyLang } from "@/lib/money";
@@ -21,7 +21,7 @@ import { moneyLang } from "@/lib/money";
 export const dynamic = "force-dynamic";
 
 export default async function CommissionsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
-  const ctx = await crmContext();
+  const ctx = await tabContext("commissions"); // AA-1433: a hidden tab stops here
   if (ctx.apiDown) return null;
   const tr = (key: string) => t(ctx.lang, key as MessageKey);
   if (!canFollowUp(ctx.role)) {

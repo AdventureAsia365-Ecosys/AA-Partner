@@ -10,7 +10,7 @@ import { RefundsPanel } from "@/components/invoices/RefundsPanel";
 import { PageTitle } from "@/components/PageTitle";
 import { ReadSection } from "@/components/ReadSection";
 import { crmCall } from "@/lib/crmApi";
-import { crmContext } from "@/lib/crmContext";
+import { tabContext } from "@/lib/crmContext";
 import { t, type MessageKey } from "@/lib/i18n";
 import { STATUSES, type InvoiceStatus, type ReceivablesView, type RefundRequest } from "@/lib/invoices";
 import { serverContext } from "@/lib/serverContext";
@@ -18,7 +18,7 @@ import { serverContext } from "@/lib/serverContext";
 export const dynamic = "force-dynamic";
 
 export default async function PaymentsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
-  const ctx = await crmContext();
+  const ctx = await tabContext("payments"); // AA-1433: a hidden tab stops here
   if (ctx.apiDown) return null;
   const { session } = await serverContext();
   if (!session) return null;

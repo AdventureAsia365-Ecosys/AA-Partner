@@ -725,6 +725,7 @@ export const auditLogVi: Record<keyof typeof auditLogEn, string> = {
   "why.saved": "đã lưu",
   // AA-1395: the owner's "AA prices for every member" switch (crm-105) and the reads it allows or refuses
   "field.aa_prices_all_members": "giá AA cho mọi thành viên",
+  "field.role_tabs": "thẻ theo vai trò",
   "why.all_members": "giá AA cho mọi thành viên",
   "why.aa_prices_off": "chủ đại lý đã tắt giá AA",
   "why.studio_view": "từ Content studio",

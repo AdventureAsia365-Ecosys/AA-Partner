@@ -19,7 +19,8 @@ switches one agency on at Platform > Settings): the web shows its preview featur
 only when it is true. It never gates privacy or price logic (``api/scripts/preview_flag_lint.py``). AA-1189 D6: ``/me``
 stays open when the agency's CRM plan ended past its grace period (``lapsed_ok``, :mod:`app.plan_lapse`) and answers
 ``plan_lapse`` (``state`` grace / ended, the end and grace dates, the renewal message ``{en, vi}``; None while the plan
-is live), so the web shows the grace banner or the "plan ended" page instead of broken screens.
+is live), so the web shows the grace banner or the "plan ended" page instead of broken screens. AA-1433: ``tabs`` lists
+the agency app tabs the member sees (:mod:`app.role_tabs`); a menu only, the matrix still guards every route.
 Margin-bearing fields arrive with later cards behind the per-role serializer allow-list (design v3 §4.6).
 
 ``GET /crm/v1/memberships`` is the one route without ``X-AA-Tenant-Id``: it lists the agencies the caller belongs to
@@ -33,7 +34,7 @@ from typing import Annotated, Any
 
 from fastapi import Depends, Header, HTTPException, Request
 
-from app import aa_prices, entitlements, plan_lapse, release_preview
+from app import aa_prices, entitlements, plan_lapse, release_preview, role_tabs
 from app.auth.identity_config import AGENCY
 from app.auth.route_guard import Caller, class_router, current_caller
 from app.db import request_pool
@@ -65,6 +66,7 @@ async def me(
     pool = await request_pool(request)
     async with tenant_tx(pool, caller, tenant_id, action=Action.SESSION_VIEW, lapsed_ok=True) as ctx:
         label = await ctx.conn.fetchrow(TENANT_LABEL_SQL, ctx.tenant_id)
+        aa_on = await aa_prices.switch(ctx)
         return {
             "tenant_id": str(ctx.tenant_id),
             "member_id": str(ctx.member_id),
@@ -77,11 +79,15 @@ async def me(
             # prices also for the assistant while the owner's switch is on (app.aa_prices), on screen only (the CSV
             # file is aa_tariff_download: owner and agent).
             "permissions": {
-                "aa_tariff_view": aa_prices.crm_reads(ctx.member_role, await aa_prices.switch(ctx)),
+                "aa_tariff_view": aa_prices.crm_reads(ctx.member_role, aa_on),
                 "aa_tariff_download": may(ctx.member_role, Action.AA_TARIFF_VIEW),
             },
             # AA-970: the agency is on preview (its own crm.release.preview value; a failed read = the platform value).
             "preview": await release_preview.on_preview(ctx),
+            # AA-1433: the tabs this member sees (app.role_tabs: every tab for the owner, else the agency's choice for
+            # the role or its standard tabs, AA prices by the switch above); the web shows only these and refuses the
+            # others' list pages.
+            "tabs": role_tabs.tabs_for(ctx.member_role, await role_tabs.read(ctx), aa_on),
             # AA-1189 D6: the CRM plan ended (grace: a banner; ended: the "plan ended" page), None while it is live.
             "plan_lapse": await _plan_lapse(ctx),
         }

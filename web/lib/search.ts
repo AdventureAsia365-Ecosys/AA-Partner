@@ -187,8 +187,14 @@ export interface PaletteGroup {
   rows: PaletteRow[];
 }
 
-/** The palette's groups, in the API's kind order, then the Content pieces. Pure. */
-export function paletteGroups(result: SearchResult | null, content: ContentPieceHit[], archivedLabel: string): PaletteGroup[] {
+/** The palette's groups, in the API's kind order, then the Content pieces. Pure. AA-1433: `visible` drops a row that
+ *  opens a page of a tab the member does not see (lib/nav.ts hrefVisible), and a group left empty. */
+export function paletteGroups(
+  result: SearchResult | null,
+  content: ContentPieceHit[],
+  archivedLabel: string,
+  visible: (href: string) => boolean = () => true,
+): PaletteGroup[] {
   const groups: PaletteGroup[] = (result?.groups ?? [])
     .filter((g) => (SEARCH_KINDS as readonly string[]).includes(g.kind) && g.items.length > 0)
     .map((g) => ({
@@ -199,8 +205,9 @@ export function paletteGroups(result: SearchResult | null, content: ContentPiece
         sub: subOf(g.kind, item, archivedLabel),
         href: hrefFor(g.kind, item),
         external: false,
-      })),
-    }));
+      })).filter((row) => visible(row.href)),
+    }))
+    .filter((g) => g.rows.length > 0);
   if (content.length > 0) {
     groups.push({
       kind: "content",

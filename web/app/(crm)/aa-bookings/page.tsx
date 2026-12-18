@@ -10,7 +10,7 @@ import { Badge, EmptyState, ErrorState, K, KpiTile, formatMoney } from "@/app/_k
 import { Panel, PageTitle } from "@/components/PageTitle";
 import { ReportTable } from "@/components/reports/ReportTable";
 import { crmCall } from "@/lib/crmApi";
-import { crmContext } from "@/lib/crmContext";
+import { tabContext } from "@/lib/crmContext";
 import { formatDate } from "@/lib/dates";
 import { type AaBookingRow, type AaBookingsView, canSeeMoney } from "@/lib/finance";
 import { fmt, t, type MessageKey } from "@/lib/i18n";
@@ -22,7 +22,7 @@ export const dynamic = "force-dynamic";
 const BANNER_TONE = { past_due: K.danger, warn: K.amber, overdue: K.amber } as const;
 
 export default async function AaBookingsPage() {
-  const ctx = await crmContext();
+  const ctx = await tabContext("aa-bookings"); // AA-1433: a hidden tab stops here
   if (ctx.apiDown) return null;
   const tr = (key: string) => t(ctx.lang, key as MessageKey);
   if (!canSeeMoney(ctx.role)) {

@@ -41,6 +41,9 @@ export interface Me {
    *  is also true for the assistant while the owner's "AA prices for every member" switch is on; aa_tariff_download
    *  (the CSV file) stays owner and agent. */
   permissions?: { aa_tariff_view?: boolean; aa_tariff_download?: boolean };
+  /** AA-1433: the agency app tabs the member sees (every tab for the owner, else the owner's choice for the role or its
+   *  standard tabs; lib/nav.ts); absent on an older API = the role's matrix ceiling only. */
+  tabs?: string[];
   /** AA-970 (R42): the agency is on preview (crm.release.preview); absent on an older API = not on preview. */
   preview?: boolean;
   /** AA-1189 D6: the agency's CRM plan ended (grace / ended, lib/planLapse.ts); null or absent while the plan is live. */

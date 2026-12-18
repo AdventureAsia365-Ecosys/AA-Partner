@@ -30,7 +30,7 @@ import {
 } from "@/lib/aaTariff";
 import { AA_TERMS_PATH, type AaTerms } from "@/lib/aaTerms";
 import { crmCall } from "@/lib/crmApi";
-import { crmContext } from "@/lib/crmContext";
+import { tabContext } from "@/lib/crmContext";
 import type { DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { serverContext } from "@/lib/serverContext";
@@ -69,7 +69,7 @@ function tariffShown(read: { ok: true; data: unknown } | { ok: false; detail: st
 }
 
 export default async function AaTariffPage({ searchParams }: { searchParams: Promise<{ currency?: string | string[] }> }) {
-  const ctx = await crmContext();
+  const ctx = await tabContext("aa-tariff"); // AA-1433: a hidden tab stops here
   if (ctx.apiDown) return null;
   const tr = (key: string) => t(ctx.lang, key as MessageKey);
   if (!seesAaTariff(ctx.me)) {

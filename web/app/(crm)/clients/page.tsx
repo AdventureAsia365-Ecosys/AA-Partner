@@ -13,7 +13,7 @@ import { PageTitle } from "@/components/PageTitle";
 import { directoryHref, leadSourceLabel, parseDirectory, SEARCH_MAX, tripsCount, type Directory } from "@/lib/clients";
 import { openSearch, searchCookieName } from "@/lib/clientSearch";
 import { crmCall } from "@/lib/crmApi";
-import { crmContext } from "@/lib/crmContext";
+import { tabContext } from "@/lib/crmContext";
 import { formatDate } from "@/lib/dates";
 import { fmt, t } from "@/lib/i18n";
 import { serverContext } from "@/lib/serverContext";
@@ -32,7 +32,7 @@ const chip = (active: boolean): React.CSSProperties => ({
 });
 
 export default async function ClientsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const ctx = await crmContext();
+  const ctx = await tabContext("clients"); // AA-1433: a hidden tab stops here
   if (ctx.apiDown) return null;
   const { session } = await serverContext();
   const f = parseDirectory(await searchParams);

@@ -1536,6 +1536,22 @@
     "when": "Tăng khi văn phòng của một đại lý báo việc đặt lại mật khẩu bị từ chối; giảm khi log cho thấy nhiều bước đặt lại mật khẩu bị từ chối.",
     "example": "Với mặc định 30 mỗi giờ, bước đặt lại mật khẩu thứ 31 từ một địa chỉ truy cập trong cùng một giờ được báo thử lại sau."
    }
+  },
+  "crm.role_tabs.standard": {
+   "en": {
+    "what": "The tabs of the agency app an advisor and an assistant see until their agency owner chooses their tabs in Settings > Team. Home, Settings and Help are always shown; the owner always sees every tab.",
+    "raise": "Not a number: add a tab key to a role when most agencies give that role the tab anyway (for example payments for the advisor). Agencies that already chose keep their own choice.",
+    "lower": "Removing a tab hides it from that role in every agency that has not chosen; the pages stay reachable by links and the permission matrix still decides what the role may do.",
+    "when": "Change it after the business owner reviews how advisors and assistants work; it changes the menu of every agency that kept the standard.",
+    "example": "With the default, an advisor sees Pipeline, Clients, Inbox, Tasks, Calendar and AA prices; an assistant also sees Travelling (AA prices while the agency's switch is on)."
+   },
+   "vi": {
+    "what": "Các tab của ứng dụng đại lý mà tư vấn viên và trợ lý thấy cho tới khi chủ đại lý tự chọn tab ở Settings > Team. Home, Settings và Help luôn hiện; chủ đại lý luôn thấy mọi tab.",
+    "raise": "Không phải số: thêm khoá tab cho một vai trò khi phần lớn đại lý đều giao tab đó cho vai trò ấy (ví dụ payments cho tư vấn viên). Đại lý đã tự chọn giữ lựa chọn của mình.",
+    "lower": "Bỏ một tab sẽ ẩn nó khỏi vai trò đó ở mọi đại lý chưa tự chọn; các trang vẫn mở được qua liên kết và ma trận quyền vẫn quyết định vai trò được làm gì.",
+    "when": "Đổi sau khi chủ doanh nghiệp xem lại cách tư vấn viên và trợ lý làm việc; thay đổi áp cho menu của mọi đại lý đang dùng mặc định.",
+    "example": "Với mặc định, tư vấn viên thấy Pipeline, Clients, Inbox, Tasks, Calendar và AA prices; trợ lý thấy thêm Travelling (AA prices khi công tắc của đại lý đang bật)."
+   }
   }
  }
 }

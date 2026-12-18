@@ -161,6 +161,9 @@ MEMBER_TRIP_SOURCES = "crm.intake.member_trip_sources"
 # AA-1384 (crm-096): the role mailboxes of the AA system e-mail the CRM sends (Reply-To per mail role, business owner
 # decision D16); read by app/mail_roles.py.
 MAIL_ROLE_MAILBOXES = "crm.platform.mail_role_mailboxes"
+# AA-1433 (crm-108): the standard tabs of the advisor (agent) and the assistant while the agency owner has not chosen
+# (Settings > Team > Tabs by role); read by app/role_tabs.py.
+ROLE_TABS_STANDARD = "crm.role_tabs.standard"
 # AA-1341 (crm-097, S300 UI audit CRM batches 2, 3, 5, 7, 8): the pipeline, report, duty-of-care, list-cap and staff
 # console thresholds that were code constants. Readers: app/stages.py, app/reports/service.py, app/intake/process.py,
 # app/workflows/tick.py, app/tags/model.py, app/duty/service.py, app/observability/reveal_meter.py,

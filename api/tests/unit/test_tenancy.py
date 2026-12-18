@@ -7,6 +7,7 @@ import uuid
 import pytest
 from fastapi.testclient import TestClient
 
+from app import role_tabs
 from app.auth.route_guard import Caller
 from app.db import Database
 from app.errors import Forbidden, NotFound
@@ -119,6 +120,7 @@ def test_me_route_goes_through_tenant_tx(entitled: bool) -> None:
         # AA-1030: the owner sees the AA prices page; AA-1395: and downloads the CSV file
         "permissions": {"aa_tariff_view": True, "aa_tariff_download": True},
         "preview": False,  # AA-970: no agency value of crm.release.preview, the compiled default (off)
+        "tabs": list(role_tabs.TABS),  # AA-1433: the owner sees every tab
         "plan_lapse": None,  # AA-1189 D6: no lapse row, the plan is live
     }
     assert conn.sql("projected_at IS NOT NULL AND plan = 'free'") == [()]

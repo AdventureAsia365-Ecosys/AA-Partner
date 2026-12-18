@@ -5,6 +5,17 @@
 //
 // Role visibility follows design v3 §2.2 / §4.6: Commissions is hidden for the assistant, Marketing is owner / agent
 // only. Hiding is a convenience; the API enforces the matrix (AA-939). Edge-safe.
+//
+// AA-1433 (owner meeting 17/12/2026): a role sees only the tabs its work needs, nothing else (no "More"). /me `tabs`
+// (api app/role_tabs.py) lists the member's tabs: every tab for the owner, else the agency owner's choice for the role
+// (Settings > Team > Tabs by role) or the platform's standard tabs. `roles` below stays the matrix ceiling: a tab is
+// shown only when both allow it, except AA prices, whose ceiling is the owner's "AA prices for every member" switch
+// (AA-1395): the API applies it, so for that tab /me `tabs` is the ceiling (`SWITCHED_TABS`). A hidden tab's list page
+// is refused (`hiddenSection`: the page itself returns nothing, `tabRefused` via lib/crmContext.ts `tabContext`, and
+// components/team/TabGate.tsx shows
+// "not in your menu"); a record or sub-page under it, reached by a link from a page the member sees, still opens. Its
+// records stay out of the ⌘K palette (`hrefVisible`). An older API without `tabs` keeps the ceiling only and refuses
+// nothing. The keys are the API's tab keys (api/tests/unit/test_aa1433_role_tabs.py reads this file).
 
 import type { MessageKey } from "./i18n";
 
@@ -81,8 +92,57 @@ export function isRole(value: unknown): value is Role {
   return value === "owner" || value === "agent" || value === "assistant";
 }
 
-export function visibleSections(role: Role): Section[] {
-  return SECTIONS.filter((s) => s.roles.includes(role));
+/** AA-1433: the tabs whose ceiling is a per-agency switch the API applies (AA prices: the owner's "AA prices for every
+ *  member", AA-1395), so /me `tabs` decides them, not `roles`. */
+export const SWITCHED_TABS: ReadonlySet<string> = new Set(["aa-tariff"]);
+
+/** The sections the member sees: the role's matrix ceiling, narrowed to /me `tabs` when the API sent them (for a
+ *  switched tab, /me `tabs` alone). */
+export function visibleSections(role: Role, tabs?: readonly string[] | null): Section[] {
+  if (!Array.isArray(tabs)) return SECTIONS.filter((s) => s.roles.includes(role));
+  const shown = new Set(tabs);
+  return SECTIONS.filter((s) => shown.has(s.key) && (s.roles.includes(role) || SWITCHED_TABS.has(s.key)));
+}
+
+/** AA-1433: the member's tabs from a /me answer, or null for an older API without them. */
+export function tabsOf(me: { tabs?: unknown }): string[] | null {
+  return Array.isArray(me.tabs) ? me.tabs.filter((t): t is string => typeof t === "string") : null;
+}
+
+function sectionShown(section: Section, role: Role, tabs?: readonly string[] | null): boolean {
+  return visibleSections(role, tabs).some((s) => s.key === section.key);
+}
+
+/** AA-1433: the hidden tab whose list page `pathname` is (the tab's own path), or null. A record or sub-page under a
+ *  hidden tab (/payments/<id>, reached by a link from a trip) is not refused: the menu decides what the member is
+ *  shown, the API's matrix what they may read. Pages outside every tab (/onboarding, /legal…) and an older API
+ *  without `tabs` are never refused. Query and hash are ignored. */
+export function hiddenSection(pathname: string, role: Role, tabs?: readonly string[] | null): Section | null {
+  if (!Array.isArray(tabs)) return null;
+  const path = (pathname.split(/[?#]/)[0] || "/").replace(/(.)\/+$/, "$1");
+  const section = activeSection(path);
+  if (!section || section.key === "home" || path !== section.path) return null;
+  return sectionShown(section, role, tabs) ? null : section;
+}
+
+/** AA-1433: the server half of the refusal: whether the list page of tab `key` is hidden from this member. A tab's list
+ *  page reads its context through lib/crmContext.ts tabContext(key), which answers "hidden" then, so the page makes no
+ *  API read and sends nothing; TabGate shows the message. */
+export function tabRefused(ctx: { role: Role; me: { tabs?: unknown } }, key: string): boolean {
+  const section = sectionByKey(key);
+  return section !== null && hiddenSection(section.path, ctx.role, tabsOf(ctx.me)) !== null;
+}
+
+/** AA-1433: whether an in-app link opens a page of a tab the member sees (the ⌘K palette drops the others' records). */
+export function hrefVisible(href: string, role: Role, tabs?: readonly string[] | null): boolean {
+  if (!href.startsWith("/")) return true;
+  const section = activeSection(href.split(/[?#]/)[0] || "/");
+  return section === null || sectionShown(section, role, tabs);
+}
+
+/** AA-1433: whether an in-app link opens at all (Home's Today rows): only a hidden tab's list page is refused. */
+export function linkOpens(href: string, role: Role, tabs?: readonly string[] | null): boolean {
+  return !href.startsWith("/") || hiddenSection(href, role, tabs) === null;
 }
 
 /** The section of a top-level path segment ("pipeline"), or null for an unknown one. */
