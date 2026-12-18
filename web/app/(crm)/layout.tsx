@@ -28,7 +28,7 @@ import { crmCall, type Membership } from "@/lib/crmApi";
 import { CURRENCIES_PATH, enabledFrom, type CurrenciesView } from "@/lib/currencies";
 import { crmContext } from "@/lib/crmContext";
 import { dictionary, t } from "@/lib/i18n";
-import { contentStudioHref } from "@/lib/nav";
+import { contentStudioHref, tabsOf } from "@/lib/nav";
 import { TabGate } from "@/components/team/TabGate";
 import { serverContext } from "@/lib/serverContext";
 import type { WebConfig } from "@/lib/config";
@@ -84,7 +84,7 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
   const agencies = await switchCount(ctx.cfg, session, ctx.memberships);
   const search = await shellSearch(ctx.cfg, session, { tenantId: ctx.me.tenant_id, lang: ctx.lang, studio });
   const currencies = await enabledOf(ctx.cfg, session);
-  const tabs = Array.isArray(ctx.me.tabs) ? ctx.me.tabs : null;
+  const tabs = tabsOf(ctx.me);
   return (
     <AppLang lang={ctx.lang} locale={ctx.locale}>
       <CrmShell

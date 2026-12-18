@@ -24,7 +24,7 @@ import { AgendaTiles, readAgenda } from "@/components/finance/AgendaTiles";
 import { AgencyToday } from "@/components/home/AgencyToday";
 import { WhatYouSell, WhatYouSellLoading } from "@/components/home/WhatYouSell";
 import { TODAY_PATH, type TodayView } from "@/lib/agencyToday";
-import { hrefVisible } from "@/lib/nav";
+import { hrefVisible, tabsOf, type Role } from "@/lib/nav";
 import { studioAccess } from "@/lib/studioAccess";
 import { NewTripDrawer } from "@/components/pipeline/NewTripDrawer";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -43,10 +43,9 @@ export default async function HomePage() {
   const onboarding = session ? await crmCall<OnboardingView>(ctx.cfg, session, "GET", "onboarding") : null;
   const view = onboarding && onboarding.ok ? onboarding.data : null;
   const steps = view ? homeSteps(view) : [];
-  const { agenda, today: allToday, seat, builtAt } = await todayReads(ctx.cfg, session);
-  // AA-1433: a Today row that opens a page of a tab the member does not see is left out (lib/nav.ts hrefVisible).
-  const tabs = Array.isArray(ctx.me.tabs) ? ctx.me.tabs : null;
-  const today = allToday && { ...allToday, rows: allToday.rows.filter((r) => hrefVisible(r.href, ctx.role, tabs)) };
+  const reads = await todayReads(ctx.cfg, session);
+  const { agenda, seat, builtAt } = reads;
+  const today = visibleToday(reads.today, ctx.role, tabsOf(ctx.me));
   return (
     // minmax(0, 1fr): a wide child never stretches the page past a 390 px phone (S254 lesson).
     <div style={{ display: "grid", gap: 16, gridTemplateColumns: "minmax(0, 1fr)" }} data-testid="crm-home">
@@ -112,6 +111,11 @@ export default async function HomePage() {
       </div>
     </div>
   );
+}
+
+/** AA-1433: the Today rows without those that open a page of a tab the member does not see (lib/nav.ts hrefVisible). */
+function visibleToday(today: TodayView | null, role: Role, tabs: string[] | null): TodayView | null {
+  return today && { ...today, rows: today.rows.filter((r) => hrefVisible(r.href, role, tabs)) };
 }
 
 /** AA-1395: the reads of the agency Today, side by side: the agenda (KPI tiles), the role strip's rows and whether

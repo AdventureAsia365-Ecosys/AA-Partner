@@ -94,6 +94,11 @@ export function visibleSections(role: Role, tabs?: readonly string[] | null): Se
   return SECTIONS.filter((s) => s.roles.includes(role) && (shown === null || shown.has(s.key)));
 }
 
+/** AA-1433: the member's tabs from a /me answer, or null for an older API without them. */
+export function tabsOf(me: { tabs?: unknown }): string[] | null {
+  return Array.isArray(me.tabs) ? me.tabs.filter((t): t is string => typeof t === "string") : null;
+}
+
 /** AA-1433: the section of a path the member may not open (a hidden tab), or null when the path is theirs or belongs
  *  to no tab (/onboarding, /legal…). Query and hash are ignored. */
 export function hiddenSection(pathname: string, role: Role, tabs?: readonly string[] | null): Section | null {
