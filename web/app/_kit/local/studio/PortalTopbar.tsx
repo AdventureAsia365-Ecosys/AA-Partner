@@ -32,6 +32,7 @@ import { ROUTES, pageGroup, pageTitle } from "./portalNav";
 import { STUDIO_MESSAGES, type StudioKey } from "./studio.messages";
 import { useStudioLocale } from "./StudioLang";
 import { STUDIO_APPS_KEY, SWITCH_AGENCY_HREF, fetchStudioApps } from "./studioApps";
+import { planName } from "@/lib/plan";
 
 type T = Translator<typeof STUDIO_MESSAGES.en>;
 
@@ -141,7 +142,8 @@ function AccountMenu({ t, tenantName, planTier }: { t: T; tenantName: string; pl
   // Initials from the words that start with a letter or digit ("Atlas & Hearth" → "AH", not "A&").
   const initials = tenantName.split(/\s+/).filter((w) => /^[\p{L}\p{N}]/u.test(w)).map((w) => w[0])
     .join("").slice(0, 2).toUpperCase() || "P";
-  const plan = planTier ? t("plan", `${planTier.charAt(0).toUpperCase()}${planTier.slice(1)}`) : "";
+  // AA-1437: the one plan name (lib/plan.ts), formatted as on every other page.
+  const plan = planTier ? t("plan", planName(planTier)) : "";
 
   useEffect(() => {
     if (!open) return;

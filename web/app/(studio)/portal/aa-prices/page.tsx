@@ -15,9 +15,8 @@ import {
 } from "@/app/_kit";
 import { useStudioRole } from "@/app/_kit/local/studio/useShellData";
 import { StudioLockNote } from "../_components/StudioRoleGate";
-import { AaTariffTable } from "@/components/aaTariff/AaTariffView";
-import { coverageText, tariffErrorKey, tariffNotes, type TariffView } from "@/lib/aaTariff";
-import { formatDate } from "@/lib/dates";
+import { AaPriceMeta, AaTariffTable } from "@/components/aaTariff/AaTariffView";
+import { tariffErrorKey, tariffNotes, type TariffView } from "@/lib/aaTariff";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import {
   priceCountries,
@@ -47,13 +46,10 @@ function Prices({ view, lang, exports }: { view: TariffView; lang: Lang; exports
   const [country, setCountry] = useState("");
   const countries = useMemo(() => priceCountries(view.items), [view.items]);
   const shown = useMemo(() => visiblePrices(view.items, query, country, lang), [view.items, query, country, lang]);
-  const coverage = coverageText(view, lang);
   return (
     <>
-      <p style={small} data-testid="studio-prices-meta">
-        {fmt(tr("tariff.pricedOn"), { date: formatDate(view.priced_on, locale) })}
-        {coverage ? ` · ${coverage}` : ""}
-      </p>
+      {/* AA-1437: the one AA price line of both pages (the CRM's AA prices shows the same component). */}
+      <AaPriceMeta view={view} lang={lang} locale={locale} testId="studio-prices-meta" />
       {view.truncated && (
         <p role="status" style={{ ...small, color: K.amberDeep }}>{tr("tariff.truncated")}</p>
       )}
@@ -141,7 +137,7 @@ export default function StudioAaPricesPage() {
     // minmax(0, 1fr): the table's min width never stretches the page's grid (S254 lesson).
     <div data-testid="studio-aa-prices"
          style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12, fontFamily: sans, maxWidth: 1200 }}>
-      <PageHeader title={t(lang, "studioPrices.title")} description={t(lang, "studioPrices.subtitle")} />
+      <PageHeader title={t(lang, "tariff.title")} description={t(lang, "studioPrices.subtitle")} />
       <p data-testid="studio-prices-indicative" style={{ margin: 0, fontSize: 13, color: K.ink, fontWeight: 600 }}>
         {t(lang, "tariff.indicative")}
       </p>

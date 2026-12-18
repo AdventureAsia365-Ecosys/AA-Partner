@@ -7,8 +7,9 @@ import { defineMessages } from "@/app/_kit";
 
 export const STUDIO_MESSAGES = defineMessages(
   {
-    metaTitle: "Adventure Asia — Partner Portal",
-    metaDescription: "Adventure Asia B2B partner portal",
+    // AA-1437: the one product name (lib/product.ts PRODUCT_NAME), the same as the CRM's.
+    metaTitle: "Adventure Asia Partner",
+    metaDescription: "Adventure Asia Partner: the Content studio and CRM of your travel agency",
 
     // nav groups
     groupOverview: "Overview",
@@ -31,7 +32,7 @@ export const STUDIO_MESSAGES = defineMessages(
     navSocial: "Social Posts",
     navArticles: "Articles",
     navMyContent: "My Content",
-    navBilling: "Billing",
+    navBilling: "Plan and billing",
     navActivity: "Activity",
     navSettings: "Account settings",
     navMembers: "Members",
@@ -50,9 +51,7 @@ export const STUDIO_MESSAGES = defineMessages(
 
     // sidebar
     sidebarAria: "Portal navigation",
-    brandName: "Adventure Asia",
-    brandProduct: "Partner Portal",
-    brandHomeAria: "Adventure Asia Partner Portal — go to Dashboard",
+    brandHomeAria: "Adventure Asia Partner — go to Dashboard",
     brandHomeTitle: "Adventure Asia — Dashboard",
     collapse: "Collapse",
     expandSidebar: "Expand sidebar",
@@ -122,8 +121,8 @@ export const STUDIO_MESSAGES = defineMessages(
     statusWriting: "Writing",
   },
   {
-    metaTitle: "Adventure Asia — Cổng đối tác",
-    metaDescription: "Cổng đối tác B2B của Adventure Asia",
+    metaTitle: "Adventure Asia Partner",
+    metaDescription: "Adventure Asia Partner: Content studio và CRM của đại lý du lịch",
 
     groupOverview: "Tổng quan",
     groupTours: "Tour",
@@ -162,9 +161,7 @@ export const STUDIO_MESSAGES = defineMessages(
     navPrimaryMobile: "Điều hướng chính (điện thoại)",
 
     sidebarAria: "Điều hướng cổng đối tác",
-    brandName: "Adventure Asia",
-    brandProduct: "Cổng đối tác",
-    brandHomeAria: "Adventure Asia Cổng đối tác — về trang Tổng quan",
+    brandHomeAria: "Adventure Asia Partner — về trang Tổng quan",
     brandHomeTitle: "Adventure Asia — Tổng quan",
     collapse: "Thu gọn",
     expandSidebar: "Mở rộng thanh bên",

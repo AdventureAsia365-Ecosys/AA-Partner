@@ -29,9 +29,11 @@ import { billOf, currentPlanPrice, dueSoFar, billingAmount, planPrice, type Bill
 import { comparePlansKey, noOverageKey, planFeeKey, QuoteCard } from "./QuoteCard";
 import { signedInText } from "@/lib/studio/crmIdentity";
 import { useCrmIdentity } from "@/lib/studio/useCrmIdentity";
+import { planName } from "@/lib/plan";
 
 
-const titleCase = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+// AA-1437: every plan name on these pages is lib/plan.ts planName (the one format of the agency app).
+const titleCase = planName;
 
 // AA-760 — "Couldn't load …" + Retry on the Billing page (a failed /v1/billing call used to read as
 // "$0 · Custom pricing").

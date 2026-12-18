@@ -109,8 +109,9 @@ export const CONTENT_STUDIO_PATH = "/portal/dashboard";
  * AA-979 P2b: on the agency host itself (`publicOrigin` = CONTENT_STUDIO_URL's origin) it is the same-origin path, one
  * host and one sign-in; from partner-dev. it stays the absolute portal. URL.
  */
-export function contentStudioHref(contentStudioUrl: string, publicOrigin = ""): string | null {
+export function contentStudioHref(contentStudioUrl: string, publicOrigin = "", path: string = CONTENT_STUDIO_PATH): string | null {
   if (!contentStudioUrl) return null;
-  if (publicOrigin && new URL(contentStudioUrl).origin === publicOrigin) return CONTENT_STUDIO_PATH;
-  return `${contentStudioUrl}${CONTENT_STUDIO_PATH}`;
+  // AA-1437: `path` opens another studio page (the one Plan and billing page, lib/plan.ts); the dashboard by default.
+  if (publicOrigin && new URL(contentStudioUrl).origin === publicOrigin) return path;
+  return `${contentStudioUrl}${path}`;
 }
