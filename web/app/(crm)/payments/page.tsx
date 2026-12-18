@@ -11,6 +11,7 @@ import { PageTitle } from "@/components/PageTitle";
 import { ReadSection } from "@/components/ReadSection";
 import { crmCall } from "@/lib/crmApi";
 import { crmContext } from "@/lib/crmContext";
+import { tabRefused } from "@/lib/nav";
 import { t, type MessageKey } from "@/lib/i18n";
 import { STATUSES, type InvoiceStatus, type ReceivablesView, type RefundRequest } from "@/lib/invoices";
 import { serverContext } from "@/lib/serverContext";
@@ -20,6 +21,7 @@ export const dynamic = "force-dynamic";
 export default async function PaymentsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
   const ctx = await crmContext();
   if (ctx.apiDown) return null;
+  if (tabRefused(ctx, "payments")) return null; // AA-1433: a tab hidden from this role (TabGate shows why)
   const { session } = await serverContext();
   if (!session) return null;
   const { status: raw } = await searchParams;

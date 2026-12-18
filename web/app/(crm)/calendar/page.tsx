@@ -25,6 +25,7 @@ import {
 import { CRM_CALENDAR_RETURN } from "@/lib/calendarSync";
 import { crmCall } from "@/lib/crmApi";
 import { crmContext } from "@/lib/crmContext";
+import { tabRefused } from "@/lib/nav";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { memberLabel, type Member } from "@/lib/pipeline";
@@ -63,6 +64,7 @@ export default async function CalendarPage({
 }) {
   const ctx = await crmContext();
   if (ctx.apiDown) return null;
+  if (tabRefused(ctx, "calendar")) return null; // AA-1433: a tab hidden from this role (TabGate shows why)
   const { session } = await serverContext();
   if (!session) return null;
   const params = await searchParams;

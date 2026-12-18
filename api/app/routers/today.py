@@ -18,11 +18,12 @@ and editors). The agency's own margin and commission stay hidden from those role
 only (``team_manage``: it decides what the team sees) and is one ``update`` audit event on ``tenant_settings`` naming
 the field (never the value), like the other owner switches.
 
-AA-1433 (owner meeting 17/12/2026): the owner sets which tabs the agent and the assistant see (crm-NEXT_crm,
+AA-1433 (owner meeting 17/12/2026): the owner sets which tabs the agent and the assistant see (crm-107,
 ``crm.tenant_settings.role_tabs``; :mod:`app.role_tabs`). ``PUT`` takes ``{"role_tabs": {"agent": [...] | null,
 "assistant": [...] | null}}``: a list replaces that role's tabs, ``null`` puts the role back on its standard tabs, a
 role left out keeps what it had. Refused with 422: an unknown role (the owner always sees every tab), an unknown or
-fixed tab, a tab the permission matrix keeps from the role, a repeat. Owner only (``team_manage``: it decides what the
+fixed tab, a tab the permission matrix keeps from the role (AA prices for the assistant only while the switch above is
+on), a repeat. Owner only (``team_manage``: it decides what the
 team sees), one ``update`` audit event on ``tenant_settings`` naming the field ``role_tabs`` (never the value). The
 member's own tabs reach the web on ``GET /me`` (``tabs``).
 """
@@ -95,7 +96,7 @@ async def get_role_tabs(request: Request, caller: CallerDep, tenant_id: TenantDe
     """AA-1433: the tabs each agency role sees, the standard tabs and the tabs a role may be given."""
     pool = await request_pool(request)
     async with tenant_tx(pool, caller, tenant_id, action=Action.TEAM_MANAGE) as ctx:
-        return role_tabs.matrix(await role_tabs.read(ctx))
+        return role_tabs.matrix(await role_tabs.read(ctx), await aa_prices.switch(ctx))
 
 
 @router.put("/settings/role-tabs")
@@ -103,7 +104,8 @@ async def put_role_tabs(request: Request, caller: CallerDep, tenant_id: TenantDe
     """AA-1433: set the tabs of the agent and the assistant (applies at each member's next page)."""
     pool = await request_pool(request)
     async with tenant_tx(pool, caller, tenant_id, action=Action.TEAM_MANAGE) as ctx:
-        change = role_tabs.validate(body.role_tabs)
+        aa_on = await aa_prices.switch(ctx)
+        change = role_tabs.validate(body.role_tabs, aa_on)
         current = role_tabs.stored(await role_tabs.read(ctx))
         for role, tabs in body.role_tabs.items():
             if tabs is None:
@@ -112,4 +114,4 @@ async def put_role_tabs(request: Request, caller: CallerDep, tenant_id: TenantDe
                 current[role] = change[role]
         await role_tabs.save(ctx, current)
         ctx.audit("update", "allowed", "tenant_settings", None, fields=("role_tabs",))
-        return role_tabs.matrix(current or None)
+        return role_tabs.matrix(current or None, aa_on)

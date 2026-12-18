@@ -24,7 +24,7 @@ import { AgendaTiles, readAgenda } from "@/components/finance/AgendaTiles";
 import { AgencyToday } from "@/components/home/AgencyToday";
 import { WhatYouSell, WhatYouSellLoading } from "@/components/home/WhatYouSell";
 import { TODAY_PATH, type TodayView } from "@/lib/agencyToday";
-import { hrefVisible, tabsOf, type Role } from "@/lib/nav";
+import { linkOpens, tabsOf, type Role } from "@/lib/nav";
 import { studioAccess } from "@/lib/studioAccess";
 import { NewTripDrawer } from "@/components/pipeline/NewTripDrawer";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -113,9 +113,10 @@ export default async function HomePage() {
   );
 }
 
-/** AA-1433: the Today rows without those that open a page of a tab the member does not see (lib/nav.ts hrefVisible). */
+/** AA-1433: the Today rows without those that open the list page of a tab the member does not see (lib/nav.ts
+ *  linkOpens); a row opening a record still shows, its page opens. */
 function visibleToday(today: TodayView | null, role: Role, tabs: string[] | null): TodayView | null {
-  return today && { ...today, rows: today.rows.filter((r) => hrefVisible(r.href, role, tabs)) };
+  return today && { ...today, rows: today.rows.filter((r) => linkOpens(r.href, role, tabs)) };
 }
 
 /** AA-1395: the reads of the agency Today, side by side: the agenda (KPI tiles), the role strip's rows and whether

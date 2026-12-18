@@ -7,7 +7,7 @@ import { Section } from "@/app/_kit";
 import { PageTitle } from "@/components/PageTitle";
 import { crmContext } from "@/lib/crmContext";
 import { t, type MessageKey } from "@/lib/i18n";
-import { contentStudioHref } from "@/lib/nav";
+import { contentStudioHref, tabRefused } from "@/lib/nav";
 import { libraryEntries } from "@/lib/search";
 import { serverContext } from "@/lib/serverContext";
 import { studioAccess, studioLink } from "@/lib/studioAccess";
@@ -17,6 +17,7 @@ export const dynamic = "force-dynamic";
 export default async function LibraryPage() {
   const ctx = await crmContext();
   if (ctx.apiDown) return null;
+  if (tabRefused(ctx, "library")) return null; // AA-1433: a tab hidden from this role (TabGate shows why)
   const { session } = await serverContext();
   const studioHref = contentStudioHref(ctx.cfg.contentStudioUrl, ctx.cfg.publicOrigin);
   const studio = studioHref && session ? await studioAccess(ctx.cfg.cisApiUrl, session) : "unknown";

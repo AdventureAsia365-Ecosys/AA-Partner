@@ -1,13 +1,18 @@
-// AA-1433 (owner meeting 17/12/2026): each agency role sees only its tabs (/me `tabs`), the others' pages are refused
-// and kept out of the ⌘K palette; the owner's "Tabs by role" card sends only what changed.
+// AA-1433 (owner meeting 17/12/2026): each agency role sees only its tabs (/me `tabs`), the others' list pages are
+// refused (on the server and by the client gate) and their records kept out of the ⌘K palette; a record reached by a
+// link still opens; AA prices follows the owner's switch (AA-1395); the owner's "Tabs by role" card sends only what
+// changed.
+import { readdirSync, readFileSync, existsSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { matchBff, BFF_ROUTES, SERVER_ONLY_ROUTES } from "@/lib/bff";
 import { dictionary } from "@/lib/i18n";
-import { hiddenSection, hrefVisible, SECTIONS, tabsOf, visibleSections } from "@/lib/nav";
+import { hiddenSection, hrefVisible, linkOpens, SECTIONS, tabRefused, tabsOf, visibleSections } from "@/lib/nav";
 import { bodyOf, draftOf, isStandard, toggle, type RoleTabsView } from "@/lib/roleTabs";
 import { paletteGroups, type SearchResult } from "@/lib/search";
 
 const ADVISOR = ["home", "pipeline", "clients", "inbox", "tasks", "calendar", "aa-tariff", "settings", "help"];
+const ASSISTANT = ["home", "pipeline", "clients", "inbox", "tasks", "travelling", "calendar", "aa-tariff", "settings", "help"];
 
 describe("the sidebar follows /me tabs", () => {
   it("shows only the member's tabs, in menu order", () => {
@@ -28,13 +33,56 @@ describe("the sidebar follows /me tabs", () => {
     expect(visibleSections("agent", null)).toEqual(visibleSections("agent"));
     expect(visibleSections("owner", undefined)).toHaveLength(SECTIONS.length);
   });
+
+  it("shows the assistant AA prices when the API lists it (the owner's AA prices switch is on)", () => {
+    expect(visibleSections("assistant", ASSISTANT).map((s) => s.key)).toContain("aa-tariff");
+    expect(visibleSections("assistant", ASSISTANT.filter((k) => k !== "aa-tariff")).map((s) => s.key)).not.toContain("aa-tariff");
+  });
 });
 
-describe("a hidden tab's page is refused", () => {
-  it("refuses the list page and every page under it", () => {
+describe("a hidden tab's list page is refused", () => {
+  it("refuses the list page, with a query or a trailing slash", () => {
     expect(hiddenSection("/reports", "agent", ADVISOR)?.key).toBe("reports");
-    expect(hiddenSection("/payments/abc?x=1", "agent", ADVISOR)?.key).toBe("payments");
-    expect(hiddenSection("/commissions", "assistant", null)?.key).toBe("commissions");
+    expect(hiddenSection("/payments?status=due", "agent", ADVISOR)?.key).toBe("payments");
+    expect(hiddenSection("/bookings/", "agent", ADVISOR)?.key).toBe("bookings");
+  });
+
+  it("opens a record under a hidden tab reached by a link (a trip's booking, payment or supplier)", () => {
+    for (const path of ["/bookings/b-1", "/payments/p-1?x=1", "/suppliers/s-1"]) {
+      expect(hiddenSection(path, "agent", ADVISOR)).toBeNull();
+      expect(linkOpens(path, "agent", ADVISOR)).toBe(true);
+    }
+    expect(linkOpens("/reports", "agent", ADVISOR)).toBe(false);
+  });
+
+  it("refuses nothing for an older API without tabs", () => {
+    expect(hiddenSection("/commissions", "assistant", null)).toBeNull();
+    expect(hiddenSection("/aa-tariff", "assistant", undefined)).toBeNull();
+  });
+
+  it("opens AA prices for the assistant while the owner's switch is on (AA-1395), refuses it when off", () => {
+    expect(hiddenSection("/aa-tariff", "assistant", ASSISTANT)).toBeNull();
+    expect(hiddenSection("/aa-tariff", "assistant", ASSISTANT.filter((k) => k !== "aa-tariff"))?.key).toBe("aa-tariff");
+  });
+
+  it("refuses on the server too: the list page returns before any read", () => {
+    const agent = { role: "agent" as const, me: { tabs: ADVISOR } };
+    expect(tabRefused(agent, "reports")).toBe(true);
+    expect(tabRefused(agent, "pipeline")).toBe(false);
+    expect(tabRefused({ role: "assistant", me: { tabs: ASSISTANT } }, "aa-tariff")).toBe(false);
+    expect(tabRefused({ role: "assistant", me: {} }, "commissions")).toBe(false);
+  });
+
+  it("every configurable tab's list page calls tabRefused with its own key first", () => {
+    const root = join(__dirname, "..", "app", "(crm)");
+    const fixed = new Set(["home", "settings", "help"]);
+    const pages = SECTIONS.filter((s) => !fixed.has(s.key)).map((s) => [s.key, join(root, s.path.slice(1), "page.tsx")] as const);
+    expect(pages.length).toBeGreaterThan(15);
+    for (const [key, file] of pages) {
+      expect(existsSync(file), file).toBe(true);
+      expect(readFileSync(file, "utf8"), file).toContain(`if (tabRefused(ctx, "${key}")) return null;`);
+    }
+    expect(readdirSync(root).length).toBeGreaterThan(pages.length);
   });
 
   it("lets the member's own tabs and pages outside every tab through", () => {

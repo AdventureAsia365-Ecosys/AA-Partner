@@ -6,6 +6,7 @@ import { PageTitle } from "@/components/PageTitle";
 import { TasksBoard, type TaskScope } from "@/components/workflows/TasksBoard";
 import { crmCall } from "@/lib/crmApi";
 import { crmContext } from "@/lib/crmContext";
+import { tabRefused } from "@/lib/nav";
 import { t } from "@/lib/i18n";
 import type { Member } from "@/lib/pipeline";
 import { serverContext } from "@/lib/serverContext";
@@ -18,6 +19,7 @@ const SCOPES: readonly TaskScope[] = ["mine", "team", "done"];
 export default async function TasksPage({ searchParams }: { searchParams: Promise<{ scope?: string }> }) {
   const ctx = await crmContext();
   if (ctx.apiDown) return null;
+  if (tabRefused(ctx, "tasks")) return null; // AA-1433: a tab hidden from this role (TabGate shows why)
   const { session } = await serverContext();
   if (!session) return null;
   const { scope: raw } = await searchParams;

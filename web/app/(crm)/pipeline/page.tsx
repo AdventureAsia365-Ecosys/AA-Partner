@@ -10,6 +10,7 @@ import { PageTitle } from "@/components/PageTitle";
 import { ReadSection } from "@/components/ReadSection";
 import { crmCall } from "@/lib/crmApi";
 import { crmContext } from "@/lib/crmContext";
+import { tabRefused } from "@/lib/nav";
 import { dictionary, t } from "@/lib/i18n";
 import { parseFilter, type Board } from "@/lib/pipeline";
 import { serverContext } from "@/lib/serverContext";
@@ -20,6 +21,7 @@ export const dynamic = "force-dynamic";
 export default async function PipelinePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const ctx = await crmContext();
   if (ctx.apiDown) return null;
+  if (tabRefused(ctx, "pipeline")) return null; // AA-1433: a tab hidden from this role (TabGate shows why)
   const { session } = await serverContext();
   const filter = parseFilter(await searchParams);
   const query = new URLSearchParams();

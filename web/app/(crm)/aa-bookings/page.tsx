@@ -11,6 +11,7 @@ import { Panel, PageTitle } from "@/components/PageTitle";
 import { ReportTable } from "@/components/reports/ReportTable";
 import { crmCall } from "@/lib/crmApi";
 import { crmContext } from "@/lib/crmContext";
+import { tabRefused } from "@/lib/nav";
 import { formatDate } from "@/lib/dates";
 import { type AaBookingRow, type AaBookingsView, canSeeMoney } from "@/lib/finance";
 import { fmt, t, type MessageKey } from "@/lib/i18n";
@@ -24,6 +25,7 @@ const BANNER_TONE = { past_due: K.danger, warn: K.amber, overdue: K.amber } as c
 export default async function AaBookingsPage() {
   const ctx = await crmContext();
   if (ctx.apiDown) return null;
+  if (tabRefused(ctx, "aa-bookings")) return null; // AA-1433: a tab hidden from this role (TabGate shows why)
   const tr = (key: string) => t(ctx.lang, key as MessageKey);
   if (!canSeeMoney(ctx.role)) {
     return (

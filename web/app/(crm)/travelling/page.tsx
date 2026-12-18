@@ -9,6 +9,7 @@ import { ReachList } from "@/components/duty/ReachList";
 import { Panel, PageTitle } from "@/components/PageTitle";
 import { crmCall } from "@/lib/crmApi";
 import { crmContext } from "@/lib/crmContext";
+import { tabRefused } from "@/lib/nav";
 import { formatDate } from "@/lib/dates";
 import { regionLabel, requestedDays, tripWhen, windowLinks, type DutyTrip, type TravellingView } from "@/lib/duty";
 import { fmt, plural, t, type MessageKey } from "@/lib/i18n";
@@ -19,6 +20,7 @@ export const dynamic = "force-dynamic";
 export default async function TravellingPage({ searchParams }: { searchParams: Promise<{ days?: string }> }) {
   const ctx = await crmContext();
   if (ctx.apiDown) return null;
+  if (tabRefused(ctx, "travelling")) return null; // AA-1433: a tab hidden from this role (TabGate shows why)
   const { session } = await serverContext();
   if (!session) return null;
   const { days: raw } = await searchParams;

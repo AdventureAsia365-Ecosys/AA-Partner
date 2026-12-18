@@ -7,6 +7,7 @@ import { ServicesView } from "@/components/catalogue/ServicesView";
 import type { CatalogueView } from "@/lib/catalogue";
 import { crmCall } from "@/lib/crmApi";
 import { crmContext } from "@/lib/crmContext";
+import { tabRefused } from "@/lib/nav";
 import { t } from "@/lib/i18n";
 import type { SuppliersView } from "@/lib/ledger";
 import { serverContext } from "@/lib/serverContext";
@@ -16,6 +17,7 @@ export const dynamic = "force-dynamic";
 export default async function ServicesPage() {
   const ctx = await crmContext();
   if (ctx.apiDown) return null;
+  if (tabRefused(ctx, "services")) return null; // AA-1433: a tab hidden from this role (TabGate shows why)
   const { session } = await serverContext();
   if (!session) return null;
   const [view, suppliers] = await Promise.all([

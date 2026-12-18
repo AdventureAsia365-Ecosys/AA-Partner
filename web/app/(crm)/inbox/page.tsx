@@ -9,6 +9,7 @@ import { NoTripInbox } from "@/components/messaging/NoTripInbox";
 import { ReadSection } from "@/components/ReadSection";
 import { crmCall } from "@/lib/crmApi";
 import { crmContext } from "@/lib/crmContext";
+import { tabRefused } from "@/lib/nav";
 import { t } from "@/lib/i18n";
 import type { Conversation } from "@/lib/mail";
 import { serverContext } from "@/lib/serverContext";
@@ -18,6 +19,7 @@ export const dynamic = "force-dynamic";
 export default async function InboxPage() {
   const ctx = await crmContext();
   if (ctx.apiDown) return null;
+  if (tabRefused(ctx, "inbox")) return null; // AA-1433: a tab hidden from this role (TabGate shows why)
   const { session } = await serverContext();
   if (!session) return null;
   const [list, noTrip] = await Promise.all([

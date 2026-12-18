@@ -66,6 +66,7 @@ async def me(
     pool = await request_pool(request)
     async with tenant_tx(pool, caller, tenant_id, action=Action.SESSION_VIEW, lapsed_ok=True) as ctx:
         label = await ctx.conn.fetchrow(TENANT_LABEL_SQL, ctx.tenant_id)
+        aa_on = await aa_prices.switch(ctx)
         return {
             "tenant_id": str(ctx.tenant_id),
             "member_id": str(ctx.member_id),
@@ -78,14 +79,15 @@ async def me(
             # prices also for the assistant while the owner's switch is on (app.aa_prices), on screen only (the CSV
             # file is aa_tariff_download: owner and agent).
             "permissions": {
-                "aa_tariff_view": aa_prices.crm_reads(ctx.member_role, await aa_prices.switch(ctx)),
+                "aa_tariff_view": aa_prices.crm_reads(ctx.member_role, aa_on),
                 "aa_tariff_download": may(ctx.member_role, Action.AA_TARIFF_VIEW),
             },
             # AA-970: the agency is on preview (its own crm.release.preview value; a failed read = the platform value).
             "preview": await release_preview.on_preview(ctx),
             # AA-1433: the tabs this member sees (app.role_tabs: every tab for the owner, else the agency's choice for
-            # the role or its standard tabs); the web shows only these and refuses the others' pages.
-            "tabs": role_tabs.tabs_for(ctx.member_role, await role_tabs.read(ctx)),
+            # the role or its standard tabs, AA prices by the switch above); the web shows only these and refuses the
+            # others' list pages.
+            "tabs": role_tabs.tabs_for(ctx.member_role, await role_tabs.read(ctx), aa_on),
             # AA-1189 D6: the CRM plan ended (grace: a banner; ended: the "plan ended" page), None while it is live.
             "plan_lapse": await _plan_lapse(ctx),
         }

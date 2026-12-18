@@ -31,6 +31,7 @@ import {
 import { AA_TERMS_PATH, type AaTerms } from "@/lib/aaTerms";
 import { crmCall } from "@/lib/crmApi";
 import { crmContext } from "@/lib/crmContext";
+import { tabRefused } from "@/lib/nav";
 import type { DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { serverContext } from "@/lib/serverContext";
@@ -71,6 +72,7 @@ function tariffShown(read: { ok: true; data: unknown } | { ok: false; detail: st
 export default async function AaTariffPage({ searchParams }: { searchParams: Promise<{ currency?: string | string[] }> }) {
   const ctx = await crmContext();
   if (ctx.apiDown) return null;
+  if (tabRefused(ctx, "aa-tariff")) return null; // AA-1433: a tab hidden from this role (TabGate shows why)
   const tr = (key: string) => t(ctx.lang, key as MessageKey);
   if (!seesAaTariff(ctx.me)) {
     return (

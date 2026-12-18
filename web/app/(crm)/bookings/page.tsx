@@ -7,6 +7,7 @@ import { BookingLinesTable } from "@/components/ledger/BookingLinesTable";
 import { Panel, PageTitle } from "@/components/PageTitle";
 import { crmCall } from "@/lib/crmApi";
 import { crmContext } from "@/lib/crmContext";
+import { tabRefused } from "@/lib/nav";
 import { fmt, t, type MessageKey } from "@/lib/i18n";
 import { type LedgerView, type LineStatus } from "@/lib/ledger";
 import { serverContext } from "@/lib/serverContext";
@@ -19,6 +20,7 @@ const STATUSES: readonly LineStatus[] = ["planning", "requested", "confirmed", "
 export default async function BookingsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
   const ctx = await crmContext();
   if (ctx.apiDown) return null;
+  if (tabRefused(ctx, "bookings")) return null; // AA-1433: a tab hidden from this role (TabGate shows why)
   const { session } = await serverContext();
   if (!session) return null;
   const { status: raw } = await searchParams;

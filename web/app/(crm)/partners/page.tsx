@@ -10,6 +10,7 @@ import { PartnerCommissionsTable } from "@/components/partners/PartnerCommission
 import { PartnersTable } from "@/components/partners/PartnersTable";
 import { crmCall } from "@/lib/crmApi";
 import { crmContext } from "@/lib/crmContext";
+import { tabRefused } from "@/lib/nav";
 import { fmt, t, type MessageKey } from "@/lib/i18n";
 import { canManage, FILTERS, isFilter, type PartnerCommissionList, type PartnerList, seesMoney } from "@/lib/partners";
 import { serverContext } from "@/lib/serverContext";
@@ -20,6 +21,7 @@ export const dynamic = "force-dynamic";
 export default async function PartnersPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
   const ctx = await crmContext();
   if (ctx.apiDown) return null;
+  if (tabRefused(ctx, "partners")) return null; // AA-1433: a tab hidden from this role (TabGate shows why)
   const { session } = await serverContext();
   if (!session) return null;
   const tr = (key: string) => t(ctx.lang, key as MessageKey);

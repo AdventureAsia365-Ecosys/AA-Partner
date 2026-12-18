@@ -8,15 +8,21 @@ the administrator sees everything and adjusts what the other roles see. In the C
 Role           Tabs
 =============  ===================================================================================================
 owner          every tab, always (not configurable)
-agent          the agency's choice (``crm.tenant_settings.role_tabs``, crm-NEXT_crm), else :data:`STANDARD_TABS`
-assistant      the agency's choice, else :data:`STANDARD_TABS`
+agent          the agency's choice (``crm.tenant_settings.role_tabs``, crm-107), else the standard tabs
+assistant      the agency's choice, else the standard tabs
 =============  ===================================================================================================
 
+The standard tabs of the agent and the assistant (what an agency that has not chosen gets) are the platform setting
+``crm.role_tabs.standard`` (:data:`app.platform_settings.ROLE_TABS_STANDARD`, seeded by crm-108; the operator changes
+it on CIS Platform > Settings, approved and audited), read at each call: :func:`standard`.
+
 Home, Settings and Help are always shown (:data:`ALWAYS`): Settings holds the member's own mailbox, calendar feed and
-password pages, Help the guides. A tab the permission matrix keeps from a role (:data:`CEILING`: AA bookings, AA prices,
-Commissions and Marketing are owner and agent only, the same rule the web's ``lib/nav.ts`` had before) can never be
-given to it. The tab keys are the web's section keys (``web/lib/nav.ts`` ``SECTIONS``;
-``tests/unit/test_aa1433_role_tabs.py`` checks the two lists stay equal).
+password pages, Help the guides. A tab the permission matrix keeps from a role can never be given to it
+(:func:`allowed`): AA bookings, Commissions and Marketing are owner and agent only (:data:`CEILING`, the same rule the
+web's ``lib/nav.ts`` had before), and AA prices follows the matrix and the owner's "AA prices for every member" switch
+(:func:`app.aa_prices.crm_reads`, AA-1395: the assistant may have it while the switch is on, the default). The tab keys
+are the web's section keys (``web/lib/nav.ts`` ``SECTIONS``; ``tests/unit/test_aa1433_role_tabs.py`` checks the two
+lists stay equal).
 
 This is a menu, not a permission: the permission matrix (:mod:`app.permissions`) stays the boundary on every route, so
 a tab the owner gives never widens what a role may do, and a hidden tab's page is refused by the web
@@ -29,6 +35,8 @@ import json
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from app import aa_prices
+from app import platform_settings as ps
 from app.errors import Invalid
 from app.tenancy import TenantContext
 
@@ -62,21 +70,15 @@ CONFIGURABLE: tuple[str, ...] = tuple(t for t in TABS if t not in ALWAYS)
 ADMIN_ROLE = "owner"
 SET_ROLES: tuple[str, ...] = ("agent", "assistant")
 
-# The roles a tab may ever be shown to (the permission matrix's answer; absent = every role).
+# The roles a tab may ever be shown to (the permission matrix's answer; absent = every role). AA prices is not here:
+# its ceiling depends on the agency's switch (:data:`AA_PRICES_TAB`, :func:`allowed`).
 _NO_ASSISTANT = frozenset({"owner", "agent"})
 CEILING: Mapping[str, frozenset[str]] = {
     "aa-bookings": _NO_ASSISTANT,
-    "aa-tariff": _NO_ASSISTANT,
     "commissions": _NO_ASSISTANT,
     "marketing": _NO_ASSISTANT,
 }
-
-# The standard tabs of a role while the agency has not chosen (besides ALWAYS): the advisor's daily work (eight menu
-# entries with Home and Settings, plus Help) and the assistant's (the same trips, the travellers on the road).
-STANDARD_TABS: Mapping[str, tuple[str, ...]] = {
-    "agent": ("pipeline", "clients", "inbox", "tasks", "calendar", "aa-tariff"),
-    "assistant": ("pipeline", "clients", "inbox", "tasks", "travelling", "calendar"),
-}
+AA_PRICES_TAB = "aa-tariff"
 
 READ_SQL = "SELECT role_tabs FROM crm.tenant_settings"
 UPSERT_SQL = """
@@ -85,8 +87,11 @@ ON CONFLICT (tenant_id) DO UPDATE SET role_tabs = EXCLUDED.role_tabs
 """
 
 
-def allowed(role: str, tab: str) -> bool:
-    """Whether ``tab`` may ever be shown to ``role`` (the matrix ceiling)."""
+def allowed(role: str, tab: str, aa_prices_on: bool) -> bool:
+    """Whether ``tab`` may be shown to ``role`` now (the matrix ceiling; for AA prices, the matrix or the agency's
+    "AA prices for every member" switch ``aa_prices_on``, :func:`app.aa_prices.crm_reads`)."""
+    if tab == AA_PRICES_TAB:
+        return aa_prices.crm_reads(role, aa_prices_on)
     return role in CEILING.get(tab, frozenset({role}))
 
 
@@ -94,8 +99,9 @@ def _ordered(keys: set[str]) -> list[str]:
     return [t for t in TABS if t in keys]
 
 
-def stored(raw: Any) -> dict[str, list[str]]:
-    """The stored choice, read tolerantly: unknown roles, unknown tabs and tabs over the ceiling are dropped."""
+def _roles_of(raw: Any) -> dict[str, list[str]]:
+    """A ``{role: [tab keys]}`` value read tolerantly: unknown roles, unknown or fixed tabs and non-lists are dropped.
+    The ceiling is not applied here (it can change with the AA prices switch): :func:`tabs_for` applies it."""
     try:
         data = json.loads(raw) if isinstance(raw, str) else raw
     except ValueError:
@@ -106,34 +112,49 @@ def stored(raw: Any) -> dict[str, list[str]]:
     for role in SET_ROLES:
         tabs = data.get(role)
         if isinstance(tabs, list):
-            out[role] = _ordered({t for t in tabs if t in CONFIGURABLE and allowed(role, t)})
+            out[role] = _ordered({t for t in tabs if t in CONFIGURABLE})
     return out
 
 
-def tabs_for(role: str | None, raw: Any) -> list[str]:
+def stored(raw: Any) -> dict[str, list[str]]:
+    """The agency's stored choice (``crm.tenant_settings.role_tabs``), read tolerantly (:func:`_roles_of`)."""
+    return _roles_of(raw)
+
+
+def standard() -> dict[str, list[str]]:
+    """The platform's standard tabs per role (``crm.role_tabs.standard``, read at each call). A role the value does
+    not list as a list of tabs falls back to the compiled default, so a malformed value never empties a menu."""
+    value = _roles_of(ps.get(ps.ROLE_TABS_STANDARD))
+    fallback = _roles_of(ps.definition(ps.ROLE_TABS_STANDARD).default_value)
+    return {role: value.get(role, fallback.get(role, [])) for role in SET_ROLES}
+
+
+def tabs_for(role: str | None, raw: Any, aa_prices_on: bool) -> list[str]:
     """The tabs ``role`` sees, in menu order: every tab for the owner, else Home / Settings / Help and the agency's
-    choice (the standard tabs when the agency has not chosen for this role). An unknown role sees only ALWAYS."""
+    choice (the standard tabs when the agency has not chosen for this role), within the ceiling. An unknown role sees
+    only ALWAYS."""
     if role == ADMIN_ROLE:
         return list(TABS)
     if role not in SET_ROLES:
         return _ordered(set(ALWAYS))
     chosen = stored(raw).get(role)
-    picked = set(STANDARD_TABS[role]) if chosen is None else set(chosen)
-    return _ordered(ALWAYS | {t for t in picked if allowed(role, t)})
+    picked = set(standard()[role]) if chosen is None else set(chosen)
+    return _ordered(ALWAYS | {t for t in picked if allowed(role, t, aa_prices_on)})
 
 
-def matrix(raw: Any) -> dict[str, Any]:
+def matrix(raw: Any, aa_prices_on: bool) -> dict[str, Any]:
     """The owner's view of Settings > Team > Tabs by role: the tabs the agent and the assistant see, the standard
-    tabs, the tabs a role may be given and whether the agency changed the standard."""
+    tabs, the tabs a role may be given now and whether the agency changed the standard (all within the ceiling)."""
     saved = stored(raw)
+    base = standard()
     return {
         "tabs": list(CONFIGURABLE),
         "always": _ordered(set(ALWAYS)),
         "roles": {
             role: {
-                "tabs": [t for t in tabs_for(role, raw) if t not in ALWAYS],
-                "standard": list(STANDARD_TABS[role]),
-                "allowed": [t for t in CONFIGURABLE if allowed(role, t)],
+                "tabs": [t for t in tabs_for(role, raw, aa_prices_on) if t not in ALWAYS],
+                "standard": [t for t in base[role] if allowed(role, t, aa_prices_on)],
+                "allowed": [t for t in CONFIGURABLE if allowed(role, t, aa_prices_on)],
                 "customised": role in saved,
             }
             for role in SET_ROLES
@@ -141,9 +162,10 @@ def matrix(raw: Any) -> dict[str, Any]:
     }
 
 
-def validate(choice: Mapping[str, Sequence[str] | None]) -> dict[str, list[str]]:
+def validate(choice: Mapping[str, Sequence[str] | None], aa_prices_on: bool) -> dict[str, list[str]]:
     """The owner's choice, checked: only the agent and the assistant, only configurable tabs, never one over the
-    matrix ceiling, no repeats. A role given ``None`` goes back to its standard tabs (left out of the stored object)."""
+    ceiling now (AA prices for the assistant only while the switch is on), no repeats. A role given ``None`` goes back
+    to its standard tabs (left out of the stored object)."""
     out: dict[str, list[str]] = {}
     for role, tabs in choice.items():
         if role not in SET_ROLES:
@@ -155,7 +177,7 @@ def validate(choice: Mapping[str, Sequence[str] | None]) -> dict[str, list[str]]
         unknown = [t for t in tabs if t not in CONFIGURABLE]
         if unknown:
             raise Invalid("role_tabs_unknown", f"unknown or fixed tab: {unknown[0]}")
-        over = [t for t in tabs if not allowed(role, t)]
+        over = [t for t in tabs if not allowed(role, t, aa_prices_on)]
         if over:
             raise Invalid("role_tabs_forbidden", f"the {role} role may not have the {over[0]} tab")
         out[role] = _ordered(set(tabs))

@@ -14,6 +14,7 @@ import { PageTitle } from "@/components/PageTitle";
 import { canFollowUp, type CommissionList, isFilter } from "@/lib/commissions";
 import { crmCall } from "@/lib/crmApi";
 import { crmContext } from "@/lib/crmContext";
+import { tabRefused } from "@/lib/nav";
 import { plural, t, type MessageKey } from "@/lib/i18n";
 import { serverContext } from "@/lib/serverContext";
 import { moneyLang } from "@/lib/money";
@@ -23,6 +24,7 @@ export const dynamic = "force-dynamic";
 export default async function CommissionsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
   const ctx = await crmContext();
   if (ctx.apiDown) return null;
+  if (tabRefused(ctx, "commissions")) return null; // AA-1433: a tab hidden from this role (TabGate shows why)
   const tr = (key: string) => t(ctx.lang, key as MessageKey);
   if (!canFollowUp(ctx.role)) {
     return (

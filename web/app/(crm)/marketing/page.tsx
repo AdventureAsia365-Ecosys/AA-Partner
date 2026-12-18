@@ -12,6 +12,7 @@ import { Panel, PageTitle } from "@/components/PageTitle";
 import type { CampaignList, CampaignOptions } from "@/lib/campaigns";
 import { crmCall } from "@/lib/crmApi";
 import { crmContext } from "@/lib/crmContext";
+import { tabRefused } from "@/lib/nav";
 import { formatDate } from "@/lib/dates";
 import { fmt, plural, t, type Lang } from "@/lib/i18n";
 import { serverContext } from "@/lib/serverContext";
@@ -40,6 +41,7 @@ function CampaignsSection({ lang, campaigns, options }: { lang: Lang; campaigns:
 export default async function MarketingPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const ctx = await crmContext();
   if (ctx.apiDown) return null;
+  if (tabRefused(ctx, "marketing")) return null; // AA-1433: a tab hidden from this role (TabGate shows why)
   const { lang, locale } = ctx;
   if (!seesMarketing(ctx.role)) {
     return (
