@@ -143,8 +143,8 @@
   Commissions, Marketing owner and agent; AA prices owner and agent, and the assistant while the owner's "AA prices for
   every member" switch is on (AA-1395, `aa_prices.crm_reads`). The tab keys are the web's `lib/nav.ts` section keys (a
   unit test reads that file). `/me` carries `tabs`; the web sidebar shows only those (`visibleSections(role, tabs)`).
-  A hidden tab's list page is refused: the page returns nothing on the server before any read (`tabRefused`, one line
-  in each tab list page, a test checks them all) and `components/team/TabGate.tsx` shows "This page is not in your
+  A hidden tab's list page is refused: the page returns nothing on the server before any read (each tab list page reads
+  its context through `lib/crmContext.ts` `tabContext(key)`, a test checks them all) and `components/team/TabGate.tsx` shows "This page is not in your
   menu"; a record under a hidden tab reached by a link (a trip's booking or payment) opens. The ⌘K palette drops
   results that open a hidden tab, and Home drops Today rows that open a hidden tab's list page. A menu, not a permission: every route still answers by the matrix.
 - **Permission matrix** (`app/permissions.py`, design v3 §4.6): every agency action x owner / agent / assistant with

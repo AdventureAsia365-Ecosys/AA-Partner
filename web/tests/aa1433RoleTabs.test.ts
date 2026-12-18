@@ -73,14 +73,16 @@ describe("a hidden tab's list page is refused", () => {
     expect(tabRefused({ role: "assistant", me: {} }, "commissions")).toBe(false);
   });
 
-  it("every configurable tab's list page calls tabRefused with its own key first", () => {
+  it("every configurable tab's list page reads its context through tabContext with its own key", () => {
     const root = join(__dirname, "..", "app", "(crm)");
     const fixed = new Set(["home", "settings", "help"]);
     const pages = SECTIONS.filter((s) => !fixed.has(s.key)).map((s) => [s.key, join(root, s.path.slice(1), "page.tsx")] as const);
     expect(pages.length).toBeGreaterThan(15);
     for (const [key, file] of pages) {
       expect(existsSync(file), file).toBe(true);
-      expect(readFileSync(file, "utf8"), file).toContain(`if (tabRefused(ctx, "${key}")) return null;`);
+      const text = readFileSync(file, "utf8");
+      expect(text, file).toContain(`const ctx = await tabContext("${key}");`);
+      expect(text, file).not.toMatch(/await crmContext\(\)/);
     }
     expect(readdirSync(root).length).toBeGreaterThan(pages.length);
   });

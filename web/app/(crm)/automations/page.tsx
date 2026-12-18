@@ -6,8 +6,7 @@ import { PageTitle } from "@/components/PageTitle";
 import { CoveragePanel } from "@/components/tags/CoveragePanel";
 import { AutomationsBoard } from "@/components/workflows/AutomationsBoard";
 import { crmCall } from "@/lib/crmApi";
-import { crmContext } from "@/lib/crmContext";
-import { tabRefused } from "@/lib/nav";
+import { tabContext } from "@/lib/crmContext";
 import { t } from "@/lib/i18n";
 import type { MessagingView } from "@/lib/messaging";
 import type { Member } from "@/lib/pipeline";
@@ -18,9 +17,8 @@ import type { WorkflowOverview } from "@/lib/workflows";
 export const dynamic = "force-dynamic";
 
 export default async function AutomationsPage() {
-  const ctx = await crmContext();
+  const ctx = await tabContext("automations"); // AA-1433: a hidden tab stops here
   if (ctx.apiDown) return null;
-  if (tabRefused(ctx, "automations")) return null; // AA-1433: a tab hidden from this role (TabGate shows why)
   const { session } = await serverContext();
   if (!session) return null;
   const owner = ctx.role === "owner";

@@ -16,9 +16,11 @@ const asked: { path: string; query: string | null }[] = [];
 const state: { view: LedgerView | null } = { view: null };
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }), redirect: () => {} }));
-vi.mock("@/lib/crmContext", () => ({
-  crmContext: async () => ({ apiDown: false, lang: "en", locale: "en-AU", role: "owner", cfg: {}, me: {} }),
-}));
+// AA-1433: the tab list pages read their context through tabContext (the same answer here).
+vi.mock("@/lib/crmContext", () => {
+  const crmContext = async () => ({ apiDown: false, lang: "en", locale: "en-AU", role: "owner", cfg: {}, me: {} });
+  return { crmContext, tabContext: crmContext };
+});
 vi.mock("@/lib/serverContext", () => ({ serverContext: async () => ({ session: { at: "x", tid: "t" } }) }));
 vi.mock("@/lib/crmApi", () => ({
   crmCall: async (_cfg: unknown, _s: unknown, _m: string, path: string, opts?: { query?: URLSearchParams }) => {

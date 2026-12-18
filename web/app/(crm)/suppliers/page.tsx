@@ -4,8 +4,7 @@ import { ErrorState } from "@/app/_kit";
 import { PageTitle } from "@/components/PageTitle";
 import { SuppliersView } from "@/components/ledger/SuppliersView";
 import { crmCall } from "@/lib/crmApi";
-import { crmContext } from "@/lib/crmContext";
-import { tabRefused } from "@/lib/nav";
+import { tabContext } from "@/lib/crmContext";
 import { t } from "@/lib/i18n";
 import type { SuppliersView as View } from "@/lib/ledger";
 import { serverContext } from "@/lib/serverContext";
@@ -13,9 +12,8 @@ import { serverContext } from "@/lib/serverContext";
 export const dynamic = "force-dynamic";
 
 export default async function SuppliersPage() {
-  const ctx = await crmContext();
+  const ctx = await tabContext("suppliers"); // AA-1433: a hidden tab stops here
   if (ctx.apiDown) return null;
-  if (tabRefused(ctx, "suppliers")) return null; // AA-1433: a tab hidden from this role (TabGate shows why)
   const { session } = await serverContext();
   if (!session) return null;
   const view = await crmCall<View>(ctx.cfg, session, "GET", "suppliers");

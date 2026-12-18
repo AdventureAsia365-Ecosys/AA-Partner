@@ -15,8 +15,7 @@ import { BarList, TileRow } from "@/components/reports/ReportParts";
 import { ReportTable } from "@/components/reports/ReportTable";
 import { leadSourceLabel } from "@/lib/clients";
 import { crmCall } from "@/lib/crmApi";
-import { crmContext } from "@/lib/crmContext";
-import { tabRefused } from "@/lib/nav";
+import { tabContext } from "@/lib/crmContext";
 import { formatDate } from "@/lib/dates";
 import { canSeeMoney, isDimension, type ProfitView } from "@/lib/finance";
 import { fmt, plural, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -46,9 +45,8 @@ export default async function ReportsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const ctx = await crmContext();
+  const ctx = await tabContext("reports"); // AA-1433: a hidden tab stops here
   if (ctx.apiDown) return null;
-  if (tabRefused(ctx, "reports")) return null; // AA-1433: a tab hidden from this role (TabGate shows why)
   const { session } = await serverContext();
   if (!session) return null;
   const params = await searchParams;

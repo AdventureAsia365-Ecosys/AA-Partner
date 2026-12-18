@@ -11,7 +11,8 @@
 // (Settings > Team > Tabs by role) or the platform's standard tabs. `roles` below stays the matrix ceiling: a tab is
 // shown only when both allow it, except AA prices, whose ceiling is the owner's "AA prices for every member" switch
 // (AA-1395): the API applies it, so for that tab /me `tabs` is the ceiling (`SWITCHED_TABS`). A hidden tab's list page
-// is refused (`hiddenSection`: the page itself returns nothing, `tabRefused`, and components/team/TabGate.tsx shows
+// is refused (`hiddenSection`: the page itself returns nothing, `tabRefused` via lib/crmContext.ts `tabContext`, and
+// components/team/TabGate.tsx shows
 // "not in your menu"); a record or sub-page under it, reached by a link from a page the member sees, still opens. Its
 // records stay out of the ⌘K palette (`hrefVisible`). An older API without `tabs` keeps the ceiling only and refuses
 // nothing. The keys are the API's tab keys (api/tests/unit/test_aa1433_role_tabs.py reads this file).
@@ -124,9 +125,9 @@ export function hiddenSection(pathname: string, role: Role, tabs?: readonly stri
   return sectionShown(section, role, tabs) ? null : section;
 }
 
-/** AA-1433: the server half of the refusal. A tab's list page calls it first (`if (tabRefused(ctx, "reports")) return
- *  null;`), so a refused page makes no API read and sends nothing, on a full load and on an in-app navigation (the
- *  shared layout is not rendered again then); TabGate shows the message. */
+/** AA-1433: the server half of the refusal: whether the list page of tab `key` is hidden from this member. A tab's list
+ *  page reads its context through lib/crmContext.ts tabContext(key), which answers "hidden" then, so the page makes no
+ *  API read and sends nothing; TabGate shows the message. */
 export function tabRefused(ctx: { role: Role; me: { tabs?: unknown } }, key: string): boolean {
   const section = sectionByKey(key);
   return section !== null && hiddenSection(section.path, ctx.role, tabsOf(ctx.me)) !== null;

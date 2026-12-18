@@ -9,8 +9,7 @@ import { CoveragePanel } from "@/components/tags/CoveragePanel";
 import { PageTitle } from "@/components/PageTitle";
 import { ReadSection } from "@/components/ReadSection";
 import { crmCall } from "@/lib/crmApi";
-import { crmContext } from "@/lib/crmContext";
-import { tabRefused } from "@/lib/nav";
+import { tabContext } from "@/lib/crmContext";
 import { dictionary, t } from "@/lib/i18n";
 import { parseFilter, type Board } from "@/lib/pipeline";
 import { serverContext } from "@/lib/serverContext";
@@ -19,9 +18,8 @@ import { canBulkTag, type Coverage } from "@/lib/tags";
 export const dynamic = "force-dynamic";
 
 export default async function PipelinePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const ctx = await crmContext();
+  const ctx = await tabContext("pipeline"); // AA-1433: a hidden tab stops here
   if (ctx.apiDown) return null;
-  if (tabRefused(ctx, "pipeline")) return null; // AA-1433: a tab hidden from this role (TabGate shows why)
   const { session } = await serverContext();
   const filter = parseFilter(await searchParams);
   const query = new URLSearchParams();

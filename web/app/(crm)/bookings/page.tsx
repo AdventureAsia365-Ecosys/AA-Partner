@@ -6,8 +6,7 @@ import { ErrorState, K, formatMoney } from "@/app/_kit";
 import { BookingLinesTable } from "@/components/ledger/BookingLinesTable";
 import { Panel, PageTitle } from "@/components/PageTitle";
 import { crmCall } from "@/lib/crmApi";
-import { crmContext } from "@/lib/crmContext";
-import { tabRefused } from "@/lib/nav";
+import { tabContext } from "@/lib/crmContext";
 import { fmt, t, type MessageKey } from "@/lib/i18n";
 import { type LedgerView, type LineStatus } from "@/lib/ledger";
 import { serverContext } from "@/lib/serverContext";
@@ -18,9 +17,8 @@ export const dynamic = "force-dynamic";
 const STATUSES: readonly LineStatus[] = ["planning", "requested", "confirmed", "cancelled"];
 
 export default async function BookingsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
-  const ctx = await crmContext();
+  const ctx = await tabContext("bookings"); // AA-1433: a hidden tab stops here
   if (ctx.apiDown) return null;
-  if (tabRefused(ctx, "bookings")) return null; // AA-1433: a tab hidden from this role (TabGate shows why)
   const { session } = await serverContext();
   if (!session) return null;
   const { status: raw } = await searchParams;
