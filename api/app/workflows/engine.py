@@ -102,9 +102,12 @@ TEMPLATE_SQL = """
 SELECT message_template_id, locale, title, body_enc FROM crm.message_template
  WHERE message_template_id = $1 AND deleted_at IS NULL
 """
+# AA-1441: a member who left the agency has no mailbox here; their trips send from the agency mailbox.
 MAILBOX_SQL = """
 SELECT channel_account_id FROM crm.channel_account
  WHERE deleted_at IS NULL AND (member_id = $1 OR member_id IS NULL)
+   AND (member_id IS NULL OR EXISTS (SELECT 1 FROM crm.member m WHERE m.member_id = channel_account.member_id
+                                    AND m.status = 'active' AND m.deleted_at IS NULL))
  ORDER BY member_id NULLS LAST
  LIMIT 1
 """

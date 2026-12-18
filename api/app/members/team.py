@@ -32,6 +32,7 @@ import asyncpg
 
 from app import platform_settings as ps
 from app.errors import Conflict, Invalid, NotFound
+from app.mail import member_exit
 from app.members.directory import PartnerDirectory
 from app.members.mail import Mailer, invitation_message
 from app.permissions import Action, require
@@ -374,6 +375,8 @@ async def remove_member(ctx: TenantContext, directory: PartnerDirectory | None, 
         except asyncpg.PostgresError as exc:
             raise _membership_conflict(exc) from None
         ctx.audit("member_remove", "allowed", "member", str(member_id), fields=("status",))
+    # AA-1441: their own mailbox stops sending (also for a member disabled before this rule: removing again cleans up).
+    mailbox_disconnected = await member_exit.disconnect_member(ctx, member_id, reason="member_removed")
     signed_out = False
     if directory is not None and row["cognito_iss"] == directory.issuer:
         try:
@@ -386,6 +389,7 @@ async def remove_member(ctx: TenantContext, directory: PartnerDirectory | None, 
         "member_id": str(member_id),
         "status": "disabled",
         "signed_out": signed_out,
+        "mailbox_disconnected": mailbox_disconnected,
         "to_reassign": int(open_trips or 0),
     }
 

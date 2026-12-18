@@ -44,6 +44,7 @@ from typing import Any
 import asyncpg
 
 from app.errors import Conflict, Invalid, NotFound
+from app.mail import member_exit
 from app.members import authenticator
 from app.members.directory import PartnerDirectory
 from app.members.mail import Mailer, Message, recovery_message
@@ -348,6 +349,7 @@ async def deactivate_member(
                 fields=("status",),
                 object_ids=ticket_ids(ticket_ref),
             )
+        await member_exit.disconnect_member(ctx, member_id, reason="member_deactivated")  # AA-1441
         owners_left = len(await ctx.conn.fetch(OWNERS_SQL))
     signed_out = False
     if directory is not None and row["cognito_iss"] == directory.issuer:

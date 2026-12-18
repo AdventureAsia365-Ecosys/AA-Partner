@@ -10,6 +10,7 @@ a reconnect replaces its credential and may change its kind.
   queue. Another mail credential of the same scope (the kind changed) is deleted.
 - :func:`disconnect` sets the mailbox ``disconnected`` and deletes the credential (errata §2: "Disconnect deletes the
   credential row ... keeps the history, audits it"). Messages sent to clients from then on wait in ``held_reconnect``.
+- A member who leaves the agency loses their own mailbox: :func:`app.mail.member_exit.disconnect_member` (AA-1441).
 - :func:`view` answers what the settings page shows: kind, address, health (status, failure class, last ok, last test),
   never a secret.
 - :func:`ingest_address` is the agency's forward-in address (created on first read: ``<slug>-<16 hex>``, 64 random
@@ -30,11 +31,11 @@ import asyncpg
 
 from app.errors import Conflict, NotFound
 from app.mail import state
+from app.mail.member_exit import MAIL_PROVIDERS
 from app.settings import Settings
 from app.tenancy import TenantContext
 from app.vault import Vault
 
-MAIL_PROVIDERS = ("google", "microsoft", "smtp")
 KIND_OF = {"google": "gmail", "microsoft": "microsoft", "smtp": "smtp"}
 PURPOSE = "mail"
 

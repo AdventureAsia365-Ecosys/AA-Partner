@@ -250,15 +250,15 @@ async def test_remove_member_disables_signs_out_and_counts_trips_to_reassign() -
     directory = MemoryDirectory(PARTNER_ISSUER)
     conn = ScriptedConn().on("FOR UPDATE", _member()).on("SELECT count(*) FROM crm.trip", 3)
     out = await team.remove_member(tenant_ctx(conn), directory, OTHER_MEMBER)
+    assert out.pop("mailbox_disconnected") is False  # AA-1441: no mailbox to disconnect
     assert out == {"member_id": str(OTHER_MEMBER), "status": "disabled", "signed_out": True, "to_reassign": 3}
     assert directory.signed_out == ["s-1"] and conn.sql("SET status = 'disabled'") == [(OTHER_MEMBER,)]
     # Already disabled, another issuer (EXTERNAL bridge), no directory: no update, no sign-out.
     gone = ScriptedConn().on("FOR UPDATE", {**_member(status="disabled"), "cognito_iss": "https://other/x"})
     assert (await team.remove_member(tenant_ctx(gone), directory, OTHER_MEMBER))["signed_out"] is False
     assert gone.sql("SET status = 'disabled'") == []
-    assert (await team.remove_member(tenant_ctx(ScriptedConn().on("FOR UPDATE", _member())), None, OTHER_MEMBER))[
-        "signed_out"
-    ] is False
+    no_dir = await team.remove_member(tenant_ctx(ScriptedConn().on("FOR UPDATE", _member())), None, OTHER_MEMBER)
+    assert no_dir["signed_out"] is False
     with pytest.raises(NotFound):
         await team.remove_member(tenant_ctx(ScriptedConn()), directory, OTHER_MEMBER)
     last = ScriptedConn().on("FOR UPDATE", _member("owner")).on("SET status = 'disabled'", PgError("CRM01"))
