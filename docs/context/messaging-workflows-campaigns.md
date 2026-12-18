@@ -44,7 +44,12 @@ secret `crm/<env>/mail-oauth`.
   PKCE, the state sealed under the agency's mail DEK and bound to the member (`app/mail/oauth.py`, 10 minutes, no
   server-side store); SMTP is logged in once before it is stored, and only after the caller's membership and
   permission for the scope were checked (the check dials a host the caller names). Credentials are `crm.integration_credential` per
-  member (crm-015); Disconnect deletes the credential and keeps the mailbox row.
+  member (crm-015); Disconnect deletes the credential and keeps the mailbox row. A member who leaves the agency (removed by an owner, deactivated
+  by the CIS feed or by AA support) loses their own mailbox in that transaction (AA-1441, `app/mail/member_exit.py`):
+  `disconnected`, every mail credential of the member deleted, audited `mailbox_disconnect` (reason `member_removed` /
+  `cis_membership_removed` / `member_deactivated`) in the owner's access log. The sender also fails a message of a
+  member mailbox whose member is not active (`member_inactive`, never another path); workflows, the client portal and
+  the sales partner pages then pick the agency mailbox, and the ingest no longer counts that address as the agency's.
 - **Work**: conversations by trip / client / Unmatched (`GET /crm/v1/conversations`, ids and counts only, one
   `list_view`; AA-1129: the Unmatched list alone adds the latest inbound message's sender, subject and a 140-character
   preview, opened by the vault with a second `list_view` naming the messages, so a thread with no client can be triaged), a thread decrypted for the agent (one `view`), link an Unmatched thread to a client (`CLIENT_EDIT`),

@@ -65,6 +65,7 @@ from app.cis import contract, feed_state
 from app.cis.http import DEFAULT_TIMEOUT_S, HttpError, Transport, urllib_transport
 from app.cis.m2m import TokenError, TokenProvider
 from app.jobs.queue import Job
+from app.mail import member_exit
 from app.members.directory import PartnerDirectory
 from app.observability import ops_alerts
 from app.tenancy import SystemContext, membership_feed_tx
@@ -239,6 +240,7 @@ async def _apply_removal(ctx: SystemContext, event_id: uuid.UUID, membership: di
         reason="cis_membership_removed",
         object_ids=ids,
     )
+    await member_exit.disconnect_member(ctx, member["member_id"], reason="cis_membership_removed")  # AA-1441
     reason = "member_disabled"
     was_owner = member["role"] == "owner" and member["status"] == "active"
     if was_owner and int(await ctx.conn.fetchval(ACTIVE_OWNERS_SQL) or 0) == 0:
