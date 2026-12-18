@@ -151,6 +151,24 @@ class MailSender:
     def __init__(self, runtime: MailRuntime) -> None:
         self.runtime = runtime
 
+    async def _refused(self, ctx: SystemContext, message_id: uuid.UUID, mailbox: Any) -> str | None:
+        """The outcome when the sending mailbox may not send (the message updated), else None."""
+        if mailbox is not None and not mailbox["owner_ok"]:
+            # AA-1441: the member left the agency; their mailbox never sends again, and no other path takes the mail.
+            await ctx.conn.execute(FAIL_SQL, message_id, MEMBER_INACTIVE)
+            log.info("mail_send_refused reason=%s", MEMBER_INACTIVE)
+            return "send_failed"
+        if (
+            mailbox is None
+            or self.runtime.providers.get(mailbox["kind"]) is None
+            or mailbox["status"] == "disconnected"
+            or mailbox["credential_id"] is None
+            or mailbox["secret_enc"] is None
+        ):
+            await ctx.conn.execute(HOLD_SQL, message_id, "mailbox_disconnected")
+            return "held_reconnect"
+        return None
+
     async def send(self, ctx: SystemContext, dispatch_id: uuid.UUID, channel: str, message_id: uuid.UUID | None) -> str:
         if channel != "email" or message_id is None or self.runtime.keys is None:
             return "no_message"
@@ -167,21 +185,10 @@ class MailSender:
         ):
             return "no_message"
         mailbox = await ctx.conn.fetchrow(MAILBOX_SQL, row["channel_account_id"]) if row["channel_account_id"] else None
-        if mailbox is not None and not mailbox["owner_ok"]:
-            # AA-1441: the member left the agency; their mailbox never sends again, and no other path takes the mail.
-            await ctx.conn.execute(FAIL_SQL, message_id, MEMBER_INACTIVE)
-            log.info("mail_send_refused reason=%s", MEMBER_INACTIVE)
-            return "send_failed"
-        provider = self.runtime.providers.get(mailbox["kind"]) if mailbox else None
-        if (
-            mailbox is None
-            or provider is None
-            or mailbox["status"] == "disconnected"
-            or mailbox["credential_id"] is None
-            or mailbox["secret_enc"] is None
-        ):
-            await ctx.conn.execute(HOLD_SQL, message_id, "mailbox_disconnected")
-            return "held_reconnect"
+        refused = await self._refused(ctx, message_id, mailbox)
+        if refused is not None:
+            return refused
+        provider = self.runtime.providers[mailbox["kind"]]
         vault = Vault(self.runtime.keys, ctx)
         if row.get("agency_supplier_id") is not None:  # AA-1069: a supplier request thread
             to_enc = await ctx.conn.fetchval(SUPPLIER_SQL, row["agency_supplier_id"])

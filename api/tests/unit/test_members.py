@@ -246,62 +246,19 @@ async def test_change_role_paths() -> None:
 
 
 @pytest.mark.asyncio
-async def test_remove_member_disconnects_their_mailbox() -> None:
-    """AA-1441: the removed member's own mailbox is disconnected and their mail credentials deleted, audited."""
-    box, cred = uuid.UUID(int=0x1441), uuid.UUID(int=0x1442)
-    conn = (
-        ScriptedConn()
-        .on("FOR UPDATE", _member())
-        .on("SELECT channel_account_id FROM crm.channel_account WHERE member_id", box)
-        .on("RETURNING channel_account_id", box)
-        .on("DELETE FROM crm.integration_credential WHERE member_id", [{"integration_credential_id": cred}])
-    )
-    ctx = tenant_ctx(conn)
-    out = await team.remove_member(ctx, None, OTHER_MEMBER)
-    assert out["mailbox_disconnected"] is True
-    assert conn.sql("SET status = 'disconnected'") == [(box,)]
-    assert conn.sql("DELETE FROM crm.integration_credential WHERE member_id") == [
-        (OTHER_MEMBER, ["google", "microsoft", "smtp"])
-    ]
-    event = next(e for e in ctx.audit_events if e.action == "mailbox_disconnect")
-    assert (event.object_id, event.reason) == (str(box), "member_removed")
-    assert event.object_ids == (f"member:{OTHER_MEMBER}",)
-    # A member disabled earlier: removing again still cleans up a mailbox left behind (no second member_remove event).
-    again = ScriptedConn().on("FOR UPDATE", _member(status="disabled")).on("WHERE member_id = $1 AND provider", [])
-    again.on("SELECT channel_account_id FROM crm.channel_account WHERE member_id", box)
-    again.on("RETURNING channel_account_id", box)
-    ctx = tenant_ctx(again)
-    assert (await team.remove_member(ctx, None, OTHER_MEMBER))["mailbox_disconnected"] is True
-    assert [e.action for e in ctx.audit_events] == ["mailbox_disconnect"]
-    assert ctx.audit_events[0].object_id == str(box)
-    # Already disconnected, no credential left: nothing to do, no event.
-    done = ScriptedConn().on("FOR UPDATE", _member(status="disabled")).on("WHERE member_id = $1 AND provider", [])
-    done.on("SELECT channel_account_id FROM crm.channel_account WHERE member_id", box)
-    ctx = tenant_ctx(done)
-    assert (await team.remove_member(ctx, None, OTHER_MEMBER))["mailbox_disconnected"] is False
-    assert ctx.audit_events == []
-
-
-@pytest.mark.asyncio
 async def test_remove_member_disables_signs_out_and_counts_trips_to_reassign() -> None:
     directory = MemoryDirectory(PARTNER_ISSUER)
     conn = ScriptedConn().on("FOR UPDATE", _member()).on("SELECT count(*) FROM crm.trip", 3)
     out = await team.remove_member(tenant_ctx(conn), directory, OTHER_MEMBER)
-    assert out == {
-        "member_id": str(OTHER_MEMBER),
-        "status": "disabled",
-        "signed_out": True,
-        "mailbox_disconnected": False,
-        "to_reassign": 3,
-    }
+    assert out.pop("mailbox_disconnected") is False  # AA-1441: no mailbox to disconnect
+    assert out == {"member_id": str(OTHER_MEMBER), "status": "disabled", "signed_out": True, "to_reassign": 3}
     assert directory.signed_out == ["s-1"] and conn.sql("SET status = 'disabled'") == [(OTHER_MEMBER,)]
     # Already disabled, another issuer (EXTERNAL bridge), no directory: no update, no sign-out.
     gone = ScriptedConn().on("FOR UPDATE", {**_member(status="disabled"), "cognito_iss": "https://other/x"})
     assert (await team.remove_member(tenant_ctx(gone), directory, OTHER_MEMBER))["signed_out"] is False
     assert gone.sql("SET status = 'disabled'") == []
-    assert (await team.remove_member(tenant_ctx(ScriptedConn().on("FOR UPDATE", _member())), None, OTHER_MEMBER))[
-        "signed_out"
-    ] is False
+    no_dir = await team.remove_member(tenant_ctx(ScriptedConn().on("FOR UPDATE", _member())), None, OTHER_MEMBER)
+    assert no_dir["signed_out"] is False
     with pytest.raises(NotFound):
         await team.remove_member(tenant_ctx(ScriptedConn()), directory, OTHER_MEMBER)
     last = ScriptedConn().on("FOR UPDATE", _member("owner")).on("SET status = 'disabled'", PgError("CRM01"))

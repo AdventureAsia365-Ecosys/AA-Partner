@@ -186,14 +186,7 @@ VALUES ($1, $2, 'out', 'queued', 'agency_mailbox', $3, $4, $5, 'compose', now())
 """
 TOUCH_CONVERSATION_SQL = "UPDATE crm.conversation SET last_message_at = now() WHERE conversation_id = $1"
 # AA-954: the agency contact of the offline itinerary is the mailbox the portal mails come from (MAILBOX_SQL's order).
-CONTACT_SQL = """
-SELECT channel_account_id, address_enc FROM crm.channel_account
- WHERE deleted_at IS NULL AND status <> 'disconnected' AND (member_id = $1 OR member_id IS NULL)
-   AND (member_id IS NULL OR EXISTS (SELECT 1 FROM crm.member m WHERE m.member_id = channel_account.member_id
-                                    AND m.status = 'active' AND m.deleted_at IS NULL))
- ORDER BY member_id NULLS LAST
- LIMIT 1
-"""
+CONTACT_SQL = MAILBOX_SQL.replace("SELECT channel_account_id FROM", "SELECT channel_account_id, address_enc FROM")
 OFFLINE_REF_PREFIX = b"aa-crm-portal-offline-ref:"
 STAGE3_SQL = """
 UPDATE crm.traveler_access SET stage3_submitted_at = now() WHERE access_id = $1
