@@ -29,6 +29,23 @@ const field: React.CSSProperties = {
   boxSizing: "border-box",
 };
 
+/** AA-1437: the CRM add-on level and its seats (never "the plan"), with the link to the one Plan and billing page. */
+function PlanPanel({ plan, lang, planHref }: { plan: TeamPage["plan"]; lang: Lang; planHref?: string | null }) {
+  return (
+    <Panel title={t(lang, "team.plan")} testId="team-plan">
+      <p style={{ margin: 0, fontSize: 13.5, color: K.ink }}>
+        {t(lang, `team.plan.${plan.plan}` as MessageKey)} ·{" "}
+        {t(lang, "team.seats").replace("{used}", String(plan.seats_used)).replace("{limit}", String(plan.member_limit))}
+      </p>
+      {planHref && (
+        <p style={{ margin: 0, marginTop: space(2), fontSize: TYPE.small }}>
+          <a href={planHref} data-testid="team-plan-page-link">{t(lang, "plan.page")}</a>
+        </p>
+      )}
+    </Panel>
+  );
+}
+
 /** AA-1437: `planHref` is the one Plan and billing page (lib/plan.ts planPageHref); the panel names the CRM add-on
  *  level, never "the plan", and links there. */
 export function TeamAdmin({ page, queue, lang, locale, planHref }: {
@@ -203,17 +220,7 @@ export function TeamAdmin({ page, queue, lang, locale, planHref }: {
 
   return (
     <div style={{ display: "grid", gap: 14 }} data-testid="team-admin" data-hydrated={hydrated ? "true" : undefined}>
-      <Panel title={t(lang, "team.plan")} testId="team-plan">
-        <p style={{ margin: 0, fontSize: 13.5, color: K.ink }}>
-          {t(lang, `team.plan.${page.plan.plan}` as MessageKey)} ·{" "}
-          {t(lang, "team.seats").replace("{used}", String(page.plan.seats_used)).replace("{limit}", String(page.plan.member_limit))}
-        </p>
-        {planHref && (
-          <p style={{ margin: 0, marginTop: space(2), fontSize: TYPE.small }}>
-            <a href={planHref} data-testid="team-plan-page-link">{t(lang, "plan.page")}</a>
-          </p>
-        )}
-      </Panel>
+      <PlanPanel plan={page.plan} lang={lang} planHref={planHref} />
 
       <Panel title={t(lang, "team.invite")} testId="team-invite">
         <form
