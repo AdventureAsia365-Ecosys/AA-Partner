@@ -136,15 +136,17 @@
   administrator) always sees every tab and sets the tabs of the agent and the assistant on Settings > Team > Tabs by
   role (`GET` / `PUT /crm/v1/settings/role-tabs`, `team_manage`, owner only, one `update` audit event naming the field
   `role_tabs`; a list replaces a role's tabs, `null` puts it back on its standard tabs; 422 for an unknown role or tab,
-  a fixed tab, a repeat, or a tab over the matrix ceiling). NULL or a role not stored = the standard tabs: the agent
-  (travel advisor) Pipeline, Clients, Inbox, Tasks, Calendar, AA prices (eight menu entries with Home and Settings,
-  plus Help); the assistant Pipeline, Clients, Inbox, Tasks, Travelling now, Calendar. Home, Settings and Help are
-  always shown. The ceiling (AA bookings, AA prices, Commissions, Marketing: owner and agent) is the matrix's answer;
-  the tab keys are the web's `lib/nav.ts` section keys (a unit test reads that file). `/me` carries `tabs`; the web
-  sidebar shows only those (`visibleSections(role, tabs)`), `components/team/TabGate.tsx` shows "This page is not in
-  your menu" for a hidden tab's page however it is reached (a client gate on the path: the shared layout does not
-  render again on an in-app navigation), the ⌘K palette drops results that open a hidden tab, and Home drops Today rows
-  that link to one. A menu, not a permission: every route still answers by the matrix.
+  a fixed tab, a repeat, or a tab over the ceiling). NULL or a role not stored = the standard tabs, the platform
+  setting `crm.role_tabs.standard` (CIS Platform > Settings, CRM tab; default: the agent (travel advisor) Pipeline,
+  Clients, Inbox, Tasks, Calendar, AA prices, eight menu entries with Home and Settings, plus Help; the assistant the
+  same plus Travelling now). Home, Settings and Help are always shown. The ceiling is the matrix's answer: AA bookings,
+  Commissions, Marketing owner and agent; AA prices owner and agent, and the assistant while the owner's "AA prices for
+  every member" switch is on (AA-1395, `aa_prices.crm_reads`). The tab keys are the web's `lib/nav.ts` section keys (a
+  unit test reads that file). `/me` carries `tabs`; the web sidebar shows only those (`visibleSections(role, tabs)`).
+  A hidden tab's list page is refused: the page returns nothing on the server before any read (`tabRefused`, one line
+  in each tab list page, a test checks them all) and `components/team/TabGate.tsx` shows "This page is not in your
+  menu"; a record under a hidden tab reached by a link (a trip's booking or payment) opens. The ⌘K palette drops
+  results that open a hidden tab, and Home drops Today rows that open a hidden tab's list page. A menu, not a permission: every route still answers by the matrix.
 - **Permission matrix** (`app/permissions.py`, design v3 §4.6): every agency action x owner / agent / assistant with
   rules ALLOW, DENY, OWN, ASSIGNED, THRESHOLD (refund threshold from `tenant_settings`); one table, pinned cell by cell
   in `tests/unit/test_permissions.py`. Doors: `tenant_tx(action=)` (role level) and `permissions.require()` (object
