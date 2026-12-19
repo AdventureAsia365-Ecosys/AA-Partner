@@ -92,10 +92,11 @@ test.describe("AA-1453 CRM-first studio session on Dev", () => {
       // A member with a studio seat: the chip settles on "ok", never "error" ("Content studio · did not answer").
       await expect(studio).not.toHaveAttribute("data-kit-needs-source", "loading", { timeout: 30_000 });
       await expect(studio).toHaveAttribute("data-kit-needs-source", "ok");
-      const me = await page.request.get(`${PARTNER}/api/tenant/me`);
+      // As the Home's own read: a studio BFF read of a CRM page (the BFF takes the CRM agency only from a CRM page).
+      const me = await page.request.get(`${PARTNER}/api/tenant/me`, { headers: { referer: `${PARTNER}/home` } });
       expect(me.status()).toBe(200);
     }
-    const apps = await page.request.get(`${PARTNER}/api/studio/apps`);
+    const apps = await page.request.get(`${PARTNER}/api/studio/apps`, { headers: { referer: `${PARTNER}/home` } });
     expect(apps.status()).toBe(200);
     expect(w.unauthorized).toEqual([]);
     expect(w.consoleErrors).toEqual([]);

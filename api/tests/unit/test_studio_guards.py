@@ -229,7 +229,7 @@ def test_only_partner_tokens_bound_to_the_live_sign_in_are_used() -> None:
     choice = _strip_comments(_read("web/lib/studio/studioChoice.ts"))
     assert "const deepLink = isStudioDeepLink(request.nextUrl.pathname);" in choice
     assert "const own = ownChoice(request, bound, deepLink);" in choice
-    assert "if (!bound || (deepLink && madeOnCrmPage(request))) return null;" in choice
+    assert "if (!bound || (notCrmMade && madeOnCrmPage(request))) return null;" in choice
     assert 'return request.cookies.get("cis_tenant_id")?.value ?? null;' in choice
     assert "if (own || deepLink) return own;" in choice
     assert "return readLastPlace(cfg, request.cookies, session)?.tenantId ?? session.tid ?? null;" in choice
@@ -248,10 +248,24 @@ def test_only_partner_tokens_bound_to_the_live_sign_in_are_used() -> None:
     assert "s.iss !== person.iss || s.sub !== person.sub" in last
     require = _strip_comments(_read("web/lib/studio/auth-server.ts"))
     require = require[require.index("export async function requireStudio") :]
-    assert "if (!token || !isPartnerToken(token) || !bound || needsRenewal(token))" in require
-    assert "studioCookies(result.session, ref, bffChoiceSource(request, bound))" in require
-    # AA-1453: the BFF asks CIS for the same agency as the page gate (a CRM-first sign-in has no bound choice yet).
-    assert "exchangeChosen(cfg.cisApiUrl, session.at, studioChoice(cfg, request, session, bound), fetchImpl)" in require
+    assert (
+        "if (!token || !isPartnerToken(token) || !bound || needsRenewal(token) || crmTokenOffPage(request))"
+    ) in require
+    assert "studioCookies(result.session, ref, plan.source)" in require
+    # AA-1453: a READ of a CRM page asks CIS for the same agency as the page gate (a CRM-first sign-in has no bound
+    # choice yet), with one exchange; review S316 (2): a studio page or a write asks as before AA-1453 (own choice,
+    # else none) and never uses a token a CRM page made, so a studio page never lands in another agency's studio.
+    assert "const plan = bffExchangePlan(cfg, request, session, bound);" in require
+    assert "await exchange(cfg.cisApiUrl, session.at, plan.chosen, fetchImpl)" in require
+    assert "exchangeChosen" not in require
+    assert 'if (request.method !== "GET" && request.method !== "HEAD") return false;' in choice
+    assert 'return page.host === request.headers.get("host") && areaOfPath(page.pathname) === "crm";' in choice
+    assert (
+        "if (crmPageRead(request)) return { chosen: studioChoice(cfg, request, session, bound),"
+        " source: bffChoiceSource(request, bound) };"
+    ) in choice
+    assert 'return { chosen: ownChoice(request, bound, true), source: "studio" };' in choice
+    assert "return madeOnCrmPage(request) && !crmPageRead(request);" in choice
     assert "studioCookies(result.session, ref)" in _read("web/app/api/auth/tenant-select/route.ts")
     assert '"cis_partner_ref"' in _read("web/lib/studioCookies.ts")
     # AA-1453 (review S316): the cookies the BFF makes for a CRM page are marked (cis_choice_src=crm) and never answer

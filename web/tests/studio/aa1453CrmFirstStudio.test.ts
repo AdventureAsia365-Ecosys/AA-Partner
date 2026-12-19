@@ -11,7 +11,7 @@ import { lastPlaceCookie } from "@/lib/lastPlace";
 import { openAgency } from "@/lib/openAgency";
 import { readSession, sessionCookie } from "@/lib/session";
 import { requireStudio } from "@/lib/studio/auth-server";
-import { exchangeChosen, studioChoice } from "@/lib/studio/studioChoice";
+import { crmPageRead, exchangeChosen, studioChoice } from "@/lib/studio/studioChoice";
 import { partnerRef } from "@/lib/studio/studioSession";
 import { studioChoice as proxyStudioChoice, studioGate } from "@/proxy";
 import { cookieHeader, fakeAccessToken, testConfig } from "../helpers";
@@ -40,8 +40,15 @@ function session(tid: string | null = AGENCY): string {
   return `${c.name}=${c.value}`;
 }
 
-function req(path: string, cookie: string) {
-  return new NextRequest(`${ORIGIN}${path}`, { headers: new Headers({ host: "partner.example.test", cookie }) });
+function req(path: string, cookie: string, init: { method?: string; referer?: string } = {}) {
+  const headers = new Headers({ host: "partner.example.test", cookie });
+  if (init.referer) headers.set("referer", init.referer);
+  return new NextRequest(`${ORIGIN}${path}`, { method: init.method ?? "GET", headers });
+}
+
+/** A studio BFF read made by a CRM page (the Home's Today card, the CRM shell's /api/studio/apps): Referer /home. */
+function crmReq(path: string, cookie: string) {
+  return req(path, cookie, { referer: `${ORIGIN}/home` });
 }
 
 /** A fake CIS for a person whose studios are `studios`: the exchange with no agency answers 409 choose_tenant when
@@ -81,7 +88,7 @@ describe("AA-1453 CRM-first studio session", () => {
     // The reported case: before the fix the BFF asked with no agency, CIS said choose_tenant and the BFF said 401.
     const cis = cisFor([AGENCY, SECOND]);
     vi.stubGlobal("fetch", cis.fn);
-    const res = await tenantMeGet(req("/api/tenant/me", session()));
+    const res = await tenantMeGet(crmReq("/api/tenant/me", session()));
     expect(res.status).toBe(200);
     expect((await res.json()).tenant_id).toBe(AGENCY);
     expect(cis.asked).toEqual([AGENCY]);
@@ -94,7 +101,7 @@ describe("AA-1453 CRM-first studio session", () => {
 
   it("the BFF and the studio page gate ask CIS for the same agency (one choice)", async () => {
     const viaBff = cisFor([AGENCY, SECOND]);
-    await requireStudio(req("/api/tenant/me", session()), viaBff.fn as unknown as typeof fetch);
+    await requireStudio(crmReq("/api/tenant/me", session()), viaBff.fn as unknown as typeof fetch);
     const viaGate = cisFor([AGENCY, SECOND]);
     await studioGate(req("/portal/dashboard", session()), viaGate.fn as unknown as typeof fetch);
     expect(viaBff.asked).toEqual(viaGate.asked);
@@ -104,7 +111,7 @@ describe("AA-1453 CRM-first studio session", () => {
   it("the remembered place comes before the CRM session's agency, as in the page gate", async () => {
     const remembered = lastPlaceCookie(cfg, { iss: "i", sub: "sub-9" }, { tenantId: SECOND, area: "crm" });
     const cis = cisFor([AGENCY, SECOND]);
-    const out = await requireStudio(req("/api/tenant/me", `${session()}; ${remembered.name}=${remembered.value}`), cis.fn as unknown as typeof fetch);
+    const out = await requireStudio(crmReq("/api/tenant/me", `${session()}; ${remembered.name}=${remembered.value}`), cis.fn as unknown as typeof fetch);
     expect(out.ok && out.tenantId).toBe(SECOND);
     expect(cis.asked).toEqual([SECOND]);
   });
@@ -113,7 +120,7 @@ describe("AA-1453 CRM-first studio session", () => {
     const ref = await partnerRef("i", "sub-9");
     const cis = cisFor([AGENCY, SECOND]);
     const out = await requireStudio(
-      req("/api/tenant/me", `${session()}; cis_tenant_id=${SECOND}; cis_partner_ref=${ref}`),
+      crmReq("/api/tenant/me", `${session()}; cis_tenant_id=${SECOND}; cis_partner_ref=${ref}`),
       cis.fn as unknown as typeof fetch,
     );
     expect(out.ok && out.tenantId).toBe(SECOND);
@@ -123,7 +130,7 @@ describe("AA-1453 CRM-first studio session", () => {
   it("another sign-in's agency choice is never sent (unbound cookies)", async () => {
     const cis = cisFor([AGENCY, SECOND]);
     const out = await requireStudio(
-      req("/api/tenant/me", `${session()}; cis_tenant_id=${SECOND}; cis_partner_ref=0000000000000000`),
+      crmReq("/api/tenant/me", `${session()}; cis_tenant_id=${SECOND}; cis_partner_ref=0000000000000000`),
       cis.fn as unknown as typeof fetch,
     );
     expect(out.ok && out.tenantId).toBe(AGENCY);
@@ -133,15 +140,15 @@ describe("AA-1453 CRM-first studio session", () => {
   it("a member without a studio seat gets no studio session: no studio cookie is set", async () => {
     const cis = cisFor([]);
     vi.stubGlobal("fetch", cis.fn);
-    const res = await tenantMeGet(req("/api/tenant/me", session()));
+    const res = await tenantMeGet(crmReq("/api/tenant/me", session()));
     expect(res.status).toBe(401);
     expect(cookieHeader(res)).toBe("");
-    expect(cis.asked).toEqual([AGENCY, null]); // tenant_not_member for the agency, then CIS: no studio at all
+    expect(cis.asked).toEqual([AGENCY]); // tenant_not_member for the agency; no second exchange on a CRM page
   });
 
   it("a session with no CRM agency and no place asks with no agency (CIS picks the only studio)", async () => {
     const cis = cisFor([SECOND]);
-    const out = await requireStudio(req("/api/tenant/me", session(null)), cis.fn as unknown as typeof fetch);
+    const out = await requireStudio(crmReq("/api/tenant/me", session(null)), cis.fn as unknown as typeof fetch);
     expect(out.ok && out.tenantId).toBe(SECOND);
     expect(cis.asked).toEqual([null]);
   });
@@ -149,7 +156,7 @@ describe("AA-1453 CRM-first studio session", () => {
   it("/api/studio/apps on a CRM-first session shows the real add-on states (Trip planner active)", async () => {
     const cis = cisFor([AGENCY, SECOND], [{ product: "tripplanner", state: "active" }]);
     vi.stubGlobal("fetch", cis.fn);
-    const res = await appsGet(req("/api/studio/apps", session()));
+    const res = await appsGet(crmReq("/api/studio/apps", session()));
     expect(res.status).toBe(200);
     const apps = (await res.json()).apps as { key: string; state: string }[];
     expect(apps.find((a) => a.key === "planner")?.state).toBe("active");
@@ -177,14 +184,14 @@ describe("AA-1453 CRM-first studio session", () => {
   it("cookies the BFF makes on a CRM page are marked as made there", async () => {
     const cis = cisFor([AGENCY, SECOND]);
     vi.stubGlobal("fetch", cis.fn);
-    const res = await tenantMeGet(req("/api/tenant/me", session()));
+    const res = await tenantMeGet(crmReq("/api/tenant/me", session()));
     expect(cookieHeader(res)).toContain("cis_choice_src=crm");
   });
 
   it("CRM-first BFF read, then a studio deep link: the gate asks CIS with no agency and sends the person to the chooser", async () => {
     const cis = cisFor([AGENCY, SECOND]);
     vi.stubGlobal("fetch", cis.fn);
-    const crmRead = await tenantMeGet(req("/api/tenant/me", session()));
+    const crmRead = await tenantMeGet(crmReq("/api/tenant/me", session()));
     expect(cis.asked).toEqual([AGENCY]);
     const res = await studioGate(req(DEEP, `${session()}; ${cookieHeader(crmRead)}`), cis.fn as unknown as typeof fetch);
     expect(cis.asked).toEqual([AGENCY, null]); // no pass with the CRM agency's token
@@ -195,7 +202,7 @@ describe("AA-1453 CRM-first studio session", () => {
   it("CRM-first BFF read, then a studio entry page: the token is used and becomes the studio's choice", async () => {
     const cis = cisFor([AGENCY, SECOND]);
     vi.stubGlobal("fetch", cis.fn);
-    const crmRead = await tenantMeGet(req("/api/tenant/me", session()));
+    const crmRead = await tenantMeGet(crmReq("/api/tenant/me", session()));
     const res = await studioGate(req("/portal/dashboard", `${session()}; ${cookieHeader(crmRead)}`), cis.fn as unknown as typeof fetch);
     expect(res.headers.get("x-middleware-next")).toBe("1");
     expect(cis.asked).toEqual([AGENCY]); // the fast path, no second exchange
@@ -205,7 +212,7 @@ describe("AA-1453 CRM-first studio session", () => {
   it("the chooser opens the same agency in the studio: the mark goes, and the deep link then opens in it", async () => {
     const cis = cisFor([AGENCY, SECOND]);
     vi.stubGlobal("fetch", cis.fn);
-    const crmRead = await tenantMeGet(req("/api/tenant/me", session()));
+    const crmRead = await tenantMeGet(crmReq("/api/tenant/me", session()));
     const jarReq = req("/auth/agency", `${session()}; ${cookieHeader(crmRead)}`);
     const entry = { tenantId: AGENCY, name: "Lantern Bay Travel", crmRole: null, crmStatus: null, studioRole: "owner" };
     const opened = await openAgency(cfg, jarReq.cookies, readSession(cfg, jarReq.cookies)!, entry, "studio", "always");
@@ -225,12 +232,12 @@ describe("AA-1453 CRM-first studio session", () => {
     const ref = await partnerRef("i", "sub-9");
     const cis = cisFor([AGENCY, SECOND]);
     const fromCrm = await requireStudio(
-      req("/api/tenant/me", `${session()}; cis_tenant_id=${AGENCY}; cis_partner_ref=${ref}; cis_choice_src=crm`),
+      crmReq("/api/tenant/me", `${session()}; cis_tenant_id=${AGENCY}; cis_partner_ref=${ref}; cis_choice_src=crm`),
       cis.fn as unknown as typeof fetch,
     );
     expect(fromCrm.ok && fromCrm.renewed.find((c) => c.name === "cis_choice_src")).toEqual({ name: "cis_choice_src", value: "crm", maxAge: 900 });
     const fromStudio = await requireStudio(
-      req("/api/tenant/me", `${session()}; cis_tenant_id=${SECOND}; cis_partner_ref=${ref}`),
+      crmReq("/api/tenant/me", `${session()}; cis_tenant_id=${SECOND}; cis_partner_ref=${ref}`),
       cis.fn as unknown as typeof fetch,
     );
     expect(fromStudio.ok && fromStudio.renewed.find((c) => c.name === "cis_choice_src")).toEqual({ name: "cis_choice_src", value: "", maxAge: 0 });
@@ -244,5 +251,68 @@ describe("AA-1453 CRM-first studio session", () => {
     expect(studioChoice(cfg, r, readSession(cfg, r.cookies)!, true)).toBe(SECOND);
     const marked = req(DEEP, `${cookies}; cis_choice_src=crm`);
     expect(studioChoice(cfg, marked, readSession(cfg, marked.cookies)!, true)).toBeNull();
+  });
+
+  // Review S316 (2): only a read of a CRM page asks for the CRM side's agency. A studio page or a write keeps the BFF
+  // as before AA-1453, so a studio page of one agency never reads or writes another agency's studio.
+  it("a write with no studio choice of this sign-in asks CIS with no agency: 401, no cookie, never the remembered place", async () => {
+    const remembered = lastPlaceCookie(cfg, { iss: "i", sub: "sub-9" }, { tenantId: SECOND, area: "crm" });
+    const cookies = `${session()}; ${remembered.name}=${remembered.value}`;
+    for (const referer of [`${ORIGIN}/portal/content`, `${ORIGIN}/home`]) {
+      const cis = cisFor([AGENCY, SECOND]);
+      const out = await requireStudio(req("/api/tenant/v1/content-writing/pieces", cookies, { method: "POST", referer }), cis.fn as unknown as typeof fetch);
+      expect(out.ok).toBe(false);
+      expect(!out.ok && out.response.status).toBe(401);
+      expect(!out.ok && out.response.headers.getSetCookie()).toEqual([]);
+      expect(cis.asked).toEqual([null]);
+    }
+  });
+
+  it("a studio page's read with no studio choice asks CIS with no agency, as before AA-1453", async () => {
+    const remembered = lastPlaceCookie(cfg, { iss: "i", sub: "sub-9" }, { tenantId: SECOND, area: "crm" });
+    const cis = cisFor([AGENCY, SECOND]);
+    const out = await requireStudio(
+      req("/api/tenant/me", `${session()}; ${remembered.name}=${remembered.value}`, { referer: `${ORIGIN}/portal/dashboard` }),
+      cis.fn as unknown as typeof fetch,
+    );
+    expect(out.ok).toBe(false);
+    expect(cis.asked).toEqual([null]);
+  });
+
+  it("another tab's CRM read made studio cookies of agency B: a studio page never uses them, a CRM page does", async () => {
+    const cis = cisFor([AGENCY, SECOND]);
+    vi.stubGlobal("fetch", cis.fn);
+    const crmRead = await tenantMeGet(crmReq("/api/tenant/me", session()));
+    expect(cookieHeader(crmRead)).toContain("cis_choice_src=crm");
+    const jar = `${session()}; ${cookieHeader(crmRead)}`;
+    const studioWrite = await requireStudio(req("/api/tenant/v1/content-writing/pieces", jar, { method: "PATCH", referer: `${ORIGIN}/portal/content` }), cis.fn as unknown as typeof fetch);
+    expect(studioWrite.ok).toBe(false);
+    const studioRead = await requireStudio(req("/api/tenant/me", jar, { referer: `${ORIGIN}/portal/content` }), cis.fn as unknown as typeof fetch);
+    expect(studioRead.ok).toBe(false);
+    expect(cis.asked).toEqual([AGENCY, null, null]); // the studio asks with no agency: choose_tenant, 401, page gate
+    const crmAgain = await requireStudio(crmReq("/api/tenant/me", jar), cis.fn as unknown as typeof fetch);
+    expect(crmAgain.ok && crmAgain.tenantId).toBe(AGENCY);
+    expect(cis.asked).toEqual([AGENCY, null, null]); // the CRM page reuses its token, no exchange
+  });
+
+  it("a CRM page read for an agency without a studio seat: one exchange, no other agency's cookies", async () => {
+    const cis = cisFor([SECOND]);
+    vi.stubGlobal("fetch", cis.fn);
+    const res = await tenantMeGet(crmReq("/api/tenant/me", session()));
+    expect(res.status).toBe(401);
+    expect(cookieHeader(res)).toBe("");
+    expect(cis.asked).toEqual([AGENCY]);
+  });
+
+  it("crmPageRead: a GET or HEAD whose Referer is a CRM page of this host, nothing else", () => {
+    const host = (path: string, init: { method?: string; referer?: string }) => crmPageRead(req(path, "", init));
+    expect(host("/api/tenant/me", { referer: `${ORIGIN}/home` })).toBe(true);
+    expect(host("/api/tenant/me", { method: "HEAD", referer: `${ORIGIN}/clients/c-1` })).toBe(true);
+    expect(host("/api/tenant/me", {})).toBe(false);
+    expect(host("/api/tenant/me", { referer: `${ORIGIN}/portal/dashboard` })).toBe(false);
+    expect(host("/api/tenant/me", { referer: `${ORIGIN}/select-agency` })).toBe(false);
+    expect(host("/api/tenant/me", { referer: "https://elsewhere.example.test/home" })).toBe(false);
+    expect(host("/api/tenant/me", { referer: "not a url" })).toBe(false);
+    for (const method of ["POST", "PATCH", "PUT", "DELETE"]) expect(host("/api/tenant/x", { method, referer: `${ORIGIN}/home` })).toBe(false);
   });
 });

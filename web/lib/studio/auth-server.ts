@@ -12,6 +12,7 @@ import { accessValid, readSession } from "../session";
 import {
   boundTo,
   cookieOptions,
+  exchange,
   isPartnerToken,
   needsRenewal,
   PARTNER_REF_COOKIE,
@@ -20,7 +21,7 @@ import {
   studioCookies,
   type CookieSpec,
 } from "./tenantSession";
-import { bffChoiceSource, exchangeChosen, studioChoice } from "./studioChoice";
+import { bffExchangePlan, crmTokenOffPage } from "./studioChoice";
 
 // Same TTL as the admin app had for tenants (S241: the tenant cache keeps 20 s). Every entry is also capped at the
 // token's own `exp`, so an expired JWT is never served from cache.
@@ -136,9 +137,11 @@ export type RequireStudioResult =
  * it is exchanged again here (the caller sets `renewed` on its response). Then the token is verified at CIS.
  * AA-1025 (S264): a token made for ANOTHER partner sign-in than the live session (cookie cis_partner_ref) is never
  * used: it is exchanged again for the live person, without the old agency choice; a failed exchange answers 401.
- * AA-1453: without a choice of this sign-in it asks for the remembered place, else the CRM session's agency (as the
- * page gate does), so a CRM-first sign-in of a person with several studios is not refused with choose_tenant. The
- * cookies it makes then are marked as made on a CRM page, so a later studio deep link still asks which agency once.
+ * AA-1453: a READ of a CRM page without a choice of this sign-in asks for the remembered place, else the CRM
+ * session's agency (as the page gate does), so a CRM-first sign-in of a person with several studios is not refused
+ * with choose_tenant. The cookies it makes are marked as made on a CRM page: a later studio deep link still asks which
+ * agency once, and a studio page or a write never uses them (it exchanges as before AA-1453, so a studio page of
+ * another agency gets 401 and re-enters through the page gate). lib/studio/studioChoice.ts bffExchangePlan.
  */
 export async function requireStudio(request: NextRequest, fetchImpl: typeof fetch = fetch): Promise<RequireStudioResult> {
   const cfg = requestConfig(request);
@@ -148,15 +151,15 @@ export async function requireStudio(request: NextRequest, fetchImpl: typeof fetc
   const bound = boundTo(request.cookies.get(PARTNER_REF_COOKIE)?.value, ref);
   let token = request.cookies.get(TENANT_TOKEN_COOKIE)?.value;
   let renewed: CookieSpec[] = [];
-  if (!token || !isPartnerToken(token) || !bound || needsRenewal(token)) {
+  if (!token || !isPartnerToken(token) || !bound || needsRenewal(token) || crmTokenOffPage(request)) {
     if (!accessValid(session) || !cfg.cisApiUrl) return { ok: false, response: unauthorizedStudio() };
-    // AA-1453: the same agency choice and exchange as the studio page gate (proxy.ts studioGate), so a CRM-first
-    // sign-in gets the studio session of the agency it works in on its first studio read, not a 401 choose_tenant.
-    const result = await exchangeChosen(cfg.cisApiUrl, session.at, studioChoice(cfg, request, session, bound), fetchImpl);
+    // AA-1453: a CRM page read asks for the agency the page gate would (studioChoice.ts); a CRM page's read never
+    // becomes the studio's choice (AA-1261): such cookies are marked "crm".
+    const plan = bffExchangePlan(cfg, request, session, bound);
+    const result = await exchange(cfg.cisApiUrl, session.at, plan.chosen, fetchImpl);
     if (!result.ok) return { ok: false, response: unauthorizedStudio() };
     token = result.session.token;
-    // A CRM page's read never becomes the studio's choice (AA-1261): such cookies are marked "crm" (studioChoice.ts).
-    renewed = studioCookies(result.session, ref, bffChoiceSource(request, bound));
+    renewed = studioCookies(result.session, ref, plan.source);
   }
   const verified = await verifyTenantToken(cfg.cisApiUrl, token, fetchImpl);
   if (!verified.ok) return { ok: false, response: unauthorizedStudio() };

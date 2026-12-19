@@ -14,10 +14,16 @@
 // A CRM page never makes the studio's choice (AA-1261, lib/openAgency.ts): the BFF marks the cookies it made without a
 // studio choice of this sign-in (lib/studioCookies.ts STUDIO_CHOICE_SRC_COOKIE = "crm"), and a studio deep link (a
 // review link of another agency) ignores marked cookies, so a person with several studios is still asked once.
+//
+// Review S316 (2): only a READ of a CRM page (GET/HEAD whose Referer is a CRM page of this host, crmPageRead) asks the
+// BFF for the CRM side's agency. A studio page, a write or a page we cannot tell keeps the BFF as it was before AA-1453
+// (the studio's own choice, else none, never a second exchange) and never uses cookies a CRM page made: a studio page
+// of agency A left open while another tab opens agency B in the CRM then gets 401 and re-enters through the page gate,
+// instead of reading or writing B's studio under A's page.
 
 import type { NextRequest } from "next/server";
 import type { WebConfig } from "../config";
-import { isStudioDeepLink } from "../landing";
+import { areaOfPath, isStudioDeepLink } from "../landing";
 import { readLastPlace } from "../lastPlace";
 import type { Session } from "../session";
 import { STUDIO_CHOICE_SRC_COOKIE } from "../studioCookies";
@@ -27,7 +33,7 @@ import { exchange, type ExchangeResult } from "./studioSession";
  *  the one entry set it too, only when they open the studio area, lib/openAgency.ts); without one, the remembered
  *  place, else the CRM session's agency. A studio page of one agency (a review link) with no choice asks CIS with
  *  none, so a person with several studios picks the agency once (lib/landing.ts isStudioDeepLink). A BFF path is never
- *  a studio deep link, so the BFF asks for the place the person works in now (a CRM page remembers its agency). */
+ *  a studio deep link; the BFF uses this only for a read of a CRM page (bffExchangePlan). */
 export function studioChoice(
   cfg: Pick<WebConfig, "secureCookies" | "sessionSecret">,
   request: Pick<NextRequest, "cookies" | "nextUrl">,
@@ -41,9 +47,9 @@ export function studioChoice(
 }
 
 /** The studio's choice of this sign-in (bound cookies). AA-1453: cookies a CRM page made are not the studio's choice
- *  on a studio deep link, which then asks with none. */
-function ownChoice(request: Pick<NextRequest, "cookies">, bound: boolean, deepLink: boolean): string | null {
-  if (!bound || (deepLink && madeOnCrmPage(request))) return null;
+ *  where `notCrmMade` (a studio deep link, or a BFF call that is not a CRM page read), which then asks with none. */
+function ownChoice(request: Pick<NextRequest, "cookies">, bound: boolean, notCrmMade: boolean): string | null {
+  if (!bound || (notCrmMade && madeOnCrmPage(request))) return null;
   return request.cookies.get("cis_tenant_id")?.value ?? null;
 }
 
@@ -59,7 +65,41 @@ export function bffChoiceSource(request: Pick<NextRequest, "cookies">, bound: bo
   return bound && request.cookies.get("cis_tenant_id")?.value && !madeOnCrmPage(request) ? "studio" : "crm";
 }
 
-/** The exchange for the chosen agency; when CIS says the person is not a member of it, once more with no choice (CIS
+/** AA-1453 (review S316 2): a read of a CRM page of this host: GET or HEAD whose Referer is a CRM page (lib/landing.ts
+ *  areaOfPath) on the same host. A write, a studio page, another host or no Referer is not one (fails toward the BFF
+ *  before AA-1453: no CRM-side agency). */
+export function crmPageRead(request: Pick<NextRequest, "method" | "headers">): boolean {
+  if (request.method !== "GET" && request.method !== "HEAD") return false;
+  const referer = request.headers.get("referer");
+  if (!referer) return false;
+  try {
+    const page = new URL(referer);
+    return page.host === request.headers.get("host") && areaOfPath(page.pathname) === "crm";
+  } catch {
+    return false;
+  }
+}
+
+/** AA-1453: what the studio BFF asks CIS for and how it marks the cookies it makes. A CRM page read asks for the
+ *  studio's choice, else the remembered place, else the CRM session's agency (studioChoice), with no second exchange
+ *  on a refusal: a person without a seat in that agency gets no studio session on its CRM pages, never another
+ *  agency's. Anything else asks as before AA-1453: the studio's own choice (bound, not made on a CRM page), else none. */
+export function bffExchangePlan(
+  cfg: Pick<WebConfig, "secureCookies" | "sessionSecret">,
+  request: Pick<NextRequest, "cookies" | "nextUrl" | "method" | "headers">,
+  session: Session,
+  bound: boolean,
+): { chosen: string | null; source: "studio" | "crm" } {
+  if (crmPageRead(request)) return { chosen: studioChoice(cfg, request, session, bound), source: bffChoiceSource(request, bound) };
+  return { chosen: ownChoice(request, bound, true), source: "studio" };
+}
+
+/** AA-1453: a studio token the BFF may use as it is: never one a CRM page made, unless a CRM page reads again. */
+export function crmTokenOffPage(request: Pick<NextRequest, "cookies" | "method" | "headers">): boolean {
+  return madeOnCrmPage(request) && !crmPageRead(request);
+}
+
+/** The page gate's exchange for the chosen agency; when CIS says the person is not a member of it, once more with no choice (CIS
  *  then picks the person's only studio, or answers choose_tenant / no_membership). */
 export async function exchangeChosen(
   cisApiUrl: string,
