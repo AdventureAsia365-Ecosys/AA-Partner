@@ -331,9 +331,12 @@ studio rules. Deploy Web Dev verifies the studio paths and runs the studio smoke
   CIS only (`GET /v1/account/add-ons` with the verified studio token). Studio: `GET /api/studio/apps` (always 200)
   feeds the sidebar's "Apps" group and says `crm_member` (the person holds a CRM role: `/crm/v1/me` answered 200);
   CRM: the former Content studio group is "Apps" (the studio link when CIS lists the agency for the person, and for
-  the agency **owner** the Trip planner entry to the CRM's own **Settings › Add-ons** (`/settings/add-ons`); the group
-  is hidden for a non-owner without studio access). Until S269 the entry led to the studio's Add-ons page, which a
-  CRM-only owner cannot open ("No Content studio access").
+  the agency **owner** the Trip planner entry to the CRM's own **Settings › Add-ons** (`/settings/add-ons`) in its real
+  add-on state from `GET /crm/v1/add-ons`, the CIS store the studio reads (AA-1450 S316: it was always "request"); when
+  CIS says the person cannot open the agency's studio, "Content studio: request add-on" to the same page, whose Content
+  studio card says who adds them; the group is hidden for a non-owner with neither). Built by `lib/apps.ts` `crmApps`
+  in the CRM layout. Until S269 the entry led to the studio's Add-ons page, which a CRM-only owner cannot open ("No
+  Content studio access").
 - **One agency shell** (AA-1450, AA-1437 part 2): the CRM (`CrmShell`) and the Content studio (`studio/PortalShell`)
   render the same sidebar and top bar, `web/app/_kit/local/AgencySidebar.tsx` and `AgencyTopbar.tsx`, inside the kit
   core `ShellFrame` (unchanged). One menu model, `web/lib/agencyMenu.ts` (pure, unit tested): CRM Home, studio
@@ -343,7 +346,8 @@ studio rules. Deploy Web Dev verifies the studio paths and runs the studio smoke
   learns the CRM role and tabs from `GET /api/studio/apps` (`crm_role`, `crm_tabs`: set only when the CRM opens for
   the person). The menu's CRM words are `web/lib/i18nNav.ts` (spread into `lib/i18n.ts`, read on their own by the
   sidebar). The account menu holds the plan line (studio) or the role (CRM), Settings, Plan and billing
-  (`lib/plan.ts` `planPageHref` on the CRM), Switch agency, sign out, language and the side's legal links; the bell is
+  (`lib/plan.ts` `planPageHref` on the CRM), Switch agency, sign out, language and the side's legal links (only the
+  four actions sit in `role="menu"`; the agency line, language and legal links are beside it, axe S316); the bell is
   a slot (CRM `BellMenu`, studio `NotificationsBell`), so are the crumb and the search trigger. The layout rules are
   `app/globals.css` (`data-agency` hooks, loaded on both route groups); `studio.css` keeps only the studio's main
   padding, search pill and phone bottom bar. The fold state is one scope, `aa_nav_groups:agency`.

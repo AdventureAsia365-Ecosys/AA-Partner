@@ -181,12 +181,15 @@ function AccountTrigger({ t, name, open, onToggle }: { t: T; name: string; open:
   );
 }
 
-/** The open menu: the agency and its line, Settings, Plan and billing, Switch agency, Sign out, language, legal. */
+/** The open panel: the agency and its line, the menu of actions (Settings, Plan and billing, Switch agency, Sign out),
+ *  then language and the legal links. AA-1450 (S316 live check, axe critical aria-required-children): only the actions
+ *  sit inside role="menu" (each a menuitem); the agency line, the language select and the legal links are siblings of
+ *  the menu in a plain panel, since a menu may hold menu items only. */
 function AccountPanel({ t, account, onClose }: { t: T; account: AgencyAccount; onClose: () => void }) {
   const { name, detail } = account;
   const pathname = usePathname() ?? "/";
   return (
-    <div role="menu" aria-label={t("account")} style={{
+    <div data-agency="account-panel" style={{
       position: "absolute", top: "100%", right: 0, marginTop: 6, width: 232, zIndex: 100,
       background: K.card, border: `1px solid ${K.line}`, borderRadius: 10,
       boxShadow: K.elev2, overflow: "hidden", // AA-1391: a menu, elevation level 2
@@ -195,26 +198,28 @@ function AccountPanel({ t, account, onClose }: { t: T; account: AgencyAccount; o
         <div style={{ fontSize: TYPE.small, fontWeight: 600, color: K.ink, fontFamily: serif, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</div>
         {detail && <div data-testid="agency-account-detail" style={{ fontSize: 11, color: K.muted }}>{detail}</div>}
       </div>
-      {account.settings && (
-        <MenuLink link={account.settings} icon={<Settings size={15} />} label={t("navSettings")} onClick={onClose} />
-      )}
-      {account.plan && (
-        <MenuLink link={account.plan} icon={<CreditCard size={15} />} label={t("navBilling")} testId="agency-plan-link" onClick={onClose} />
-      )}
-      {account.switchHref && (
-        // A plain <a>: the chooser is outside both shells (a full page load).
-        <a href={account.switchHref} role="menuitem" data-testid="portal-switch-agency" style={menuRow}>
-          <span style={{ color: K.muted2, display: "flex" }}><ArrowLeftRight size={15} /></span>
-          {t("switchAgency")}
-        </a>
-      )}
-      {/* AA-427 / AA-979: one sign-out for the studio, the CRM and Cognito (the studio cookies are httpOnly, the BFF
-          clears them, then the app's sign-out form). */}
-      <ListButton role="menuitem" testId="agency-sign-out" onClick={() => { void signOutEverywhere(); }}
-        style={{ gap: 10, padding: "9px 14px", color: K.ink3, fontSize: TYPE.small }}>
-        <span style={{ color: K.muted2, display: "flex" }}><LogOut size={15} /></span>
-        {t("signOut")}
-      </ListButton>
+      <div role="menu" aria-label={t("account")} data-testid="agency-account-actions">
+        {account.settings && (
+          <MenuLink link={account.settings} icon={<Settings size={15} />} label={t("navSettings")} onClick={onClose} />
+        )}
+        {account.plan && (
+          <MenuLink link={account.plan} icon={<CreditCard size={15} />} label={t("navBilling")} testId="agency-plan-link" onClick={onClose} />
+        )}
+        {account.switchHref && (
+          // A plain <a>: the chooser is outside both shells (a full page load).
+          <a href={account.switchHref} role="menuitem" data-testid="portal-switch-agency" style={menuRow}>
+            <span style={{ color: K.muted2, display: "flex" }}><ArrowLeftRight size={15} /></span>
+            {t("switchAgency")}
+          </a>
+        )}
+        {/* AA-427 / AA-979: one sign-out for the studio, the CRM and Cognito (the studio cookies are httpOnly, the BFF
+            clears them, then the app's sign-out form). */}
+        <ListButton role="menuitem" testId="agency-sign-out" onClick={() => { void signOutEverywhere(); }}
+          style={{ gap: 10, padding: "9px 14px", color: K.ink3, fontSize: TYPE.small }}>
+          <span style={{ color: K.muted2, display: "flex" }}><LogOut size={15} /></span>
+          {t("signOut")}
+        </ListButton>
+      </div>
       <div data-testid="portal-locale" style={{ padding: "8px 14px", borderTop: `1px solid ${K.line}` }}>
         <LocaleSwitch locale={account.locale} label={t("language")} next={pathname} compact example={t("dateExample")} />
       </div>

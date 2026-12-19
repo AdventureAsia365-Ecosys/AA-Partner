@@ -15,7 +15,7 @@ vi.mock("@/components/LocaleSwitch", () => ({ LocaleSwitch: () => null }));
 
 import { CrmShell, type ShellProps } from "@/app/_kit/local/CrmShell";
 import { dictionary } from "@/lib/i18n";
-import { plannerHref } from "@/lib/apps";
+import { crmApps, type AddOnState } from "@/lib/apps";
 import { CRM_ADD_ONS_PATH } from "@/lib/addOns";
 
 // The shell with `children` passed as the third createElement argument (react/no-children-prop).
@@ -37,7 +37,11 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-async function mount(contentStudioHref: string | null = "/studio", role: "owner" | "agent" = "owner") {
+async function mount(
+  contentStudioHref: string | null = "/studio",
+  role: "owner" | "agent" = "owner",
+  opts: { planner?: AddOnState; studioOffer?: boolean } = {},
+) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   await act(async () => {
@@ -52,7 +56,7 @@ async function mount(contentStudioHref: string | null = "/studio", role: "owner"
           agencyName: "Lantern Bay Travel",
           agencyCount: 1,
           contentStudioHref,
-          plannerHref: plannerHref(role),
+          apps: crmApps(contentStudioHref, role, opts),
           locale: "en-AU",
           syntheticBadge: false,
         },
@@ -130,6 +134,28 @@ describe("CRM app switcher", () => {
     expect(q("[data-testid=crm-studio-link]")).toBeNull();
     expect(q("[data-testid=crm-app-planner]")).toBeNull();
     expect(q("[data-testid=crm-nav-group-studio-toggle]")).toBeNull();
+  });
+
+  // AA-1450 (S316 live check): the Trip planner showed "request" although the studio said "on" for the same agency.
+  it("shows the Trip planner's real add-on state, as the studio does", async () => {
+    const on = await mount("/studio", "owner", { planner: "active" });
+    expect(on.q("[data-testid=crm-app-planner]")?.getAttribute("data-app-state")).toBe("active");
+    expect(on.q("[data-testid=crm-app-planner]")?.textContent).toContain("Trip planner: on");
+    document.body.innerHTML = "";
+    const asked = await mount("/studio", "owner", { planner: "requested" });
+    expect(asked.q("[data-testid=crm-app-planner]")?.getAttribute("data-app-state")).toBe("requested");
+    expect(asked.q("[data-testid=crm-app-planner]")?.getAttribute("href")).toBe(CRM_ADD_ONS_PATH);
+  });
+
+  // AA-1450 (S316 live check): the CRM offers the Content studio as the studio offers the CRM.
+  it("offers the Content studio to a member CIS says cannot open it", async () => {
+    const { q } = await mount(null, "agent", { studioOffer: true });
+    expect(q("[data-testid=crm-studio-link]")).toBeNull();
+    const offer = q("[data-testid=crm-app-content]");
+    expect(offer?.getAttribute("href")).toBe(CRM_ADD_ONS_PATH);
+    expect(offer?.getAttribute("data-app-state")).toBe("request");
+    expect(offer?.textContent).toContain("Content studio: request add-on");
+    expect(q("[data-testid=crm-nav-group-studio-toggle]")?.textContent).toContain("Apps");
   });
 
   it("an agent with the studio sees the studio link only", async () => {

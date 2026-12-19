@@ -21,7 +21,7 @@
 
 import { CRM_ADD_ONS_PATH } from "./addOns";
 import type { WebConfig } from "./config";
-import { fetchMe } from "./crmApi";
+import { crmCall, fetchMe } from "./crmApi";
 import { CONTENT_STUDIO_PATH, CRM_HOME_PATH, isRole, tabsOf, type Role } from "./nav";
 import type { Session } from "./session";
 
@@ -92,15 +92,41 @@ export function studioApps(crm: CrmAccess, addOns: AddOnStates = UNKNOWN_ADD_ONS
   ];
 }
 
-/** The switcher as the CRM shows it: Content when the person may open it (null = no studio link), the CRM itself, and
- *  for the agency owner the Trip planner through the CRM's own Settings > Add-ons page (plannerHref). */
-export function crmApps(contentHref: string | null, role?: string | null): AppEntry[] {
+/** AA-1450 (S316 live check): what the CRM knows of the add-ons beyond its own side. `planner`: the Trip planner's
+ *  add-on state (GET /crm/v1/add-ons, the owner's; unknown otherwise); `studioOffer`: CIS answered that the person
+ *  cannot open the agency's Content studio (lib/studioAccess.ts "no"), so the switcher offers it, as the studio offers
+ *  the CRM. */
+export interface CrmAppsOptions {
+  planner?: AddOnState;
+  studioOffer?: boolean;
+}
+
+/** The switcher as the CRM shows it: Content when the person may open it (null = no studio link; with `studioOffer`
+ *  the offer to ask for it on the CRM's Add-ons page), the CRM itself, and for the agency owner the Trip planner in its
+ *  real add-on state through the CRM's own Settings > Add-ons page (plannerHref; S269). */
+export function crmApps(contentHref: string | null, role?: string | null, opts: CrmAppsOptions = {}): AppEntry[] {
   const apps: AppEntry[] = [];
   if (contentHref) apps.push({ key: "content", label: APP_LABELS.content, state: "open", href: contentHref });
+  else if (opts.studioOffer) apps.push({ key: "content", label: APP_LABELS.content, state: "request", href: CRM_ADD_ONS_PATH });
   apps.push({ key: "crm", label: APP_LABELS.crm, state: "current", href: CRM_HOME_PATH });
   const planner = plannerHref(role);
-  if (planner) apps.push({ ...addOnEntry("planner", "unknown"), href: planner });
+  if (planner) apps.push({ ...addOnEntry("planner", opts.planner ?? "unknown"), href: planner });
   return apps;
+}
+
+/** AA-1450 (S316): the add-on states as the CRM reads them (GET /crm/v1/add-ons, which relays CIS tenant.addons.v1,
+ *  the same store the studio reads), for the agency owner only (the API refuses the others, so nobody else asks).
+ *  Never throws: no session or any failure is unknown, and the entry then offers the request as before. */
+export async function crmAddOns(
+  cfg: WebConfig, session: Session | null, role: string | null | undefined, fetchImpl?: typeof fetch,
+): Promise<AddOnStates> {
+  if (!session || !plannerHref(role)) return UNKNOWN_ADD_ONS;
+  try {
+    const res = await crmCall<unknown>(cfg, session, "GET", "add-ons", { fetchImpl });
+    return res.ok ? addOnStatesFrom(200, res.data) : UNKNOWN_ADD_ONS;
+  } catch {
+    return UNKNOWN_ADD_ONS;
+  }
 }
 
 /** The CRM's link to the Trip planner entry: the CRM's own Add-ons page (CRM_ADD_ONS_PATH), for the agency owner only
