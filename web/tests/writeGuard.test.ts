@@ -78,9 +78,10 @@ describe("sign-out behind the ALB", () => {
     const cleared = res.headers.getSetCookie().filter((c) => /Max-Age=0/i.test(c));
     // AA-979 P2b: + the Content studio's cis_* cookies (one sign-out for both apps on the agency host); AA-1025:
     // + cis_partner_ref. AA-1276: + the Your password step-up cookie (Path /auth/password); AA-1397: + its refresh cookie.
+    // AA-1453: + cis_choice_src (studio cookies made on a CRM page).
     expect(cleared.map((c) => c.split("=")[0]).sort()).toEqual([
       "__Host-aa_crm_s", "__Secure-aa_crm_pw", "__Secure-aa_crm_pwr", "__Secure-aa_crm_r", "__Secure-aa_crm_tx",
-      "cis_partner_ref", "cis_role", "cis_tenant_id", "cis_tenant_name", "cis_tenant_plan", "cis_tenant_token",
+      "cis_choice_src", "cis_partner_ref", "cis_role", "cis_tenant_id", "cis_tenant_name", "cis_tenant_plan", "cis_tenant_token",
     ]);
     expect(cleared.find((c) => c.startsWith("cis_tenant_token="))).toMatch(/Path=\/(;|$)/);
     expect(cleared.find((c) => c.startsWith("__Host-aa_crm_s="))).toMatch(/Path=\/(;|$)/);

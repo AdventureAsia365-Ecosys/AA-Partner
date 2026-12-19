@@ -12,7 +12,8 @@
 //     studio's exchange (proxy.ts studioGate) asks CIS for it, a studio deep link included, instead of asking which
 //     agency again. A CRM open writes no studio choice: the studio's entry pages still follow it through the
 //     remembered place, and a studio deep link (a review link of another agency) of someone with several studios
-//     still asks once
+//     still asks once. AA-1453: the studio cookies the studio BFF makes for a CRM page are marked as such
+//     (lib/studioCookies.ts STUDIO_CHOICE_SRC_COOKIE) for the same reason; opening the agency in the studio clears it
 //   - the remembered place is written, so the next sign-in comes back here
 
 import type { WebConfig } from "./config";
@@ -20,7 +21,7 @@ import { fetchMemberships, recordSignIn, type Membership } from "./crmApi";
 import { mergeAgencies, type AgencyEntry, type Area } from "./landing";
 import { lastPlaceCookie } from "./lastPlace";
 import { sessionCookie, type CookieReader, type CookieSpec, type Session } from "./session";
-import { STUDIO_CHOICE_COOKIES, studioChoiceCookies, studioCookiesCleared } from "./studioCookies";
+import { STUDIO_CHOICE_COOKIES, STUDIO_CHOICE_SRC_COOKIE, studioChoiceCookies, studioCookiesCleared } from "./studioCookies";
 import {
   boundTo,
   memberships as studioMemberships,
@@ -88,11 +89,25 @@ export async function openAgency(
  *  has this agency open for this person. The studio's choice is written only for an open in the studio (`area`). */
 async function studioFollows(cfg: WebConfig, jar: CookieReader, session: Session, entry: AgencyEntry, area: Area): Promise<CookieSpec[]> {
   const ref = await partnerRef(session.iss, session.sub);
-  if (jar.get("cis_tenant_id")?.value === entry.tenantId && boundTo(jar.get(PARTNER_REF_COOKIE)?.value, ref)) return [];
+  if (jar.get("cis_tenant_id")?.value === entry.tenantId && boundTo(jar.get(PARTNER_REF_COOKIE)?.value, ref)) {
+    return crmMarkCleared(cfg, jar, entry, area);
+  }
   if (area !== "studio" || !entry.studioRole) return everyStudioCookieCleared(cfg, jar);
   // Another agency's (or another person's) token, name and plan go; the choice names this agency for this person.
   const cleared = studioCookiesCleared(cfg).filter((c) => !STUDIO_CHOICE_COOKIES.has(c.name));
   return [...cleared, ...studioChoiceCookies(cfg, entry.tenantId, ref)];
+}
+
+/** AA-1453: this person's studio cookies of this agency stay. Cookies a CRM page made (lib/studioCookies.ts
+ *  STUDIO_CHOICE_SRC_COOKIE) become the studio's choice when the agency is opened in the studio (the chooser a studio
+ *  deep link sent the person to): the mark goes, else that deep link would ask again. */
+function crmMarkCleared(cfg: WebConfig, jar: CookieReader, entry: AgencyEntry, area: Area): CookieSpec[] {
+  return area === "studio" && entry.studioRole && jar.get(STUDIO_CHOICE_SRC_COOKIE)?.value ? [choiceSourceCleared(cfg)] : [];
+}
+
+/** AA-1453: the "made on a CRM page" mark cleared. */
+function choiceSourceCleared(cfg: WebConfig): CookieSpec {
+  return studioCookiesCleared(cfg).find((c) => c.name === STUDIO_CHOICE_SRC_COOKIE) as CookieSpec;
 }
 
 /** No studio choice is written (a CRM open, or no studio in this agency): every studio cookie present goes. */

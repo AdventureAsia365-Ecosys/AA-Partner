@@ -6,6 +6,8 @@
 // exchange is still a server-side call to CIS (/v1/* only accepts CIS tenant JWTs); the session it reads is this
 // app's own (lib/session.ts), so the studio's byte copies of session.ts and seal.ts are gone.
 
+import { STUDIO_CHOICE_SRC_COOKIE } from "../studioCookies";
+
 /** The host-only cookies of a studio session (AA-427 names; sign-out clears them). AA-1025 (S264): `cis_partner_ref`
  *  names the partner sign-in the studio token was exchanged for (see partnerRef). One list: lib/studioCookies.ts. */
 export { STUDIO_COOKIES } from "../studioCookies";
@@ -158,7 +160,7 @@ export function boundTo(cookieRef: string | undefined | null, ref: string): bool
 
 /** The studio cookies of an exchanged session (with the partner reference when given); they live exactly as long
  *  as the token. */
-export function studioCookies(s: StudioSession, ref?: string): CookieSpec[] {
+export function studioCookies(s: StudioSession, ref?: string, source: "studio" | "crm" = "studio"): CookieSpec[] {
   const maxAge = Math.max(0, Math.floor(s.expires_in));
   return [
     { name: "cis_role", value: "tenant", maxAge },
@@ -167,6 +169,8 @@ export function studioCookies(s: StudioSession, ref?: string): CookieSpec[] {
     { name: "cis_tenant_name", value: s.tenant_name ?? "", maxAge },
     { name: "cis_tenant_plan", value: s.plan_tier ?? "", maxAge },
     ...(ref ? [{ name: PARTNER_REF_COOKIE, value: ref, maxAge }] : []),
+    // AA-1453: made for a CRM page without a studio choice ("crm"), or a studio choice of this sign-in (cleared).
+    source === "crm" ? { name: STUDIO_CHOICE_SRC_COOKIE, value: "crm", maxAge } : { name: STUDIO_CHOICE_SRC_COOKIE, value: "", maxAge: 0 },
   ];
 }
 

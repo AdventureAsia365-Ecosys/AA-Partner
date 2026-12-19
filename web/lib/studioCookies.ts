@@ -4,13 +4,21 @@
 // AA-1025 (S264): + cis_partner_ref, the partner sign-in the studio cookies belong to.
 // AA-1036 (R3): the studio now lives in this app; lib/studio/studioSession.ts re-exports this list (the one source,
 // tests/studioAccess.test.ts checks the wiring).
+// AA-1453: + cis_choice_src, set when a studio token was made on a CRM page (STUDIO_CHOICE_SRC_COOKIE).
 
 import type { WebConfig } from "./config";
 import { SESSION_MAX_AGE, type CookieSpec } from "./session";
 
 export const STUDIO_COOKIES = [
-  "cis_role", "cis_tenant_token", "cis_tenant_id", "cis_tenant_name", "cis_tenant_plan", "cis_partner_ref",
+  "cis_role", "cis_tenant_token", "cis_tenant_id", "cis_tenant_name", "cis_tenant_plan", "cis_partner_ref", "cis_choice_src",
 ] as const;
+
+/** AA-1453: "crm" when the studio cookies were made by the studio BFF for a CRM page (the Today card's read) without a
+ *  studio choice of this sign-in: the agency came from the remembered place or the CRM session, so it is NOT the
+ *  studio's choice. A studio deep link (lib/landing.ts isStudioDeepLink) then ignores those cookies and asks which
+ *  agency once, as before the CRM page made them (AA-1261). Any studio exchange (the page gate, the studio chooser) and
+ *  an agency opened in the studio area clear it. Lives as long as the studio token. */
+export const STUDIO_CHOICE_SRC_COOKIE = "cis_choice_src";
 
 export function studioCookiesCleared(cfg: Pick<WebConfig, "secureCookies">): CookieSpec[] {
   return STUDIO_COOKIES.map((name) => ({

@@ -21,6 +21,7 @@ import {
   studioCookies,
   type CookieSpec,
 } from "./tenantSession";
+import { bffExchangePlan, crmTokenStale } from "./studioChoice";
 
 // Same TTL as the admin app had for tenants (S241: the tenant cache keeps 20 s). Every entry is also capped at the
 // token's own `exp`, so an expired JWT is never served from cache.
@@ -136,6 +137,12 @@ export type RequireStudioResult =
  * it is exchanged again here (the caller sets `renewed` on its response). Then the token is verified at CIS.
  * AA-1025 (S264): a token made for ANOTHER partner sign-in than the live session (cookie cis_partner_ref) is never
  * used: it is exchanged again for the live person, without the old agency choice; a failed exchange answers 401.
+ * AA-1453: a READ of a CRM page without a studio choice of this sign-in asks for the CRM page's agency (session.tid,
+ * else the remembered place), so a CRM-first sign-in of a person with several studios is not refused with
+ * choose_tenant. The cookies it makes are marked as made on a CRM page: a later studio deep link still asks which
+ * agency once, a studio page or a write never uses them (it exchanges as before AA-1453, so a studio page of another
+ * agency gets 401 and re-enters through the page gate), and a CRM page of another agency exchanges again
+ * (crmTokenStale). lib/studio/studioChoice.ts bffExchangePlan.
  */
 export async function requireStudio(request: NextRequest, fetchImpl: typeof fetch = fetch): Promise<RequireStudioResult> {
   const cfg = requestConfig(request);
@@ -145,13 +152,15 @@ export async function requireStudio(request: NextRequest, fetchImpl: typeof fetc
   const bound = boundTo(request.cookies.get(PARTNER_REF_COOKIE)?.value, ref);
   let token = request.cookies.get(TENANT_TOKEN_COOKIE)?.value;
   let renewed: CookieSpec[] = [];
-  if (!token || !isPartnerToken(token) || !bound || needsRenewal(token)) {
+  if (!token || !isPartnerToken(token) || !bound || needsRenewal(token) || crmTokenStale(cfg, request, session)) {
     if (!accessValid(session) || !cfg.cisApiUrl) return { ok: false, response: unauthorizedStudio() };
-    const chosen = bound ? (request.cookies.get("cis_tenant_id")?.value ?? null) : null;
-    const result = await exchange(cfg.cisApiUrl, session.at, chosen, fetchImpl);
+    // AA-1453: a CRM page read asks for the CRM page's agency (studioChoice.ts); a CRM page's read never becomes the
+    // studio's choice (AA-1261): such cookies are marked "crm".
+    const plan = bffExchangePlan(cfg, request, session, bound);
+    const result = await exchange(cfg.cisApiUrl, session.at, plan.chosen, fetchImpl);
     if (!result.ok) return { ok: false, response: unauthorizedStudio() };
     token = result.session.token;
-    renewed = studioCookies(result.session, ref);
+    renewed = studioCookies(result.session, ref, plan.source);
   }
   const verified = await verifyTenantToken(cfg.cisApiUrl, token, fetchImpl);
   if (!verified.ok) return { ok: false, response: unauthorizedStudio() };
