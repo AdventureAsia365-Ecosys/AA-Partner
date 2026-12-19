@@ -50,9 +50,10 @@ export const STUDIO_MESSAGES = defineMessages(
     navPrimaryMobile: "Primary (mobile)",
 
     // sidebar
-    sidebarAria: "Portal navigation",
-    brandHomeAria: "Adventure Asia Partner — go to Dashboard",
-    brandHomeTitle: "Adventure Asia — Dashboard",
+    // AA-1450: the one agency sidebar (app/_kit/local/AgencySidebar.tsx), on CRM and studio pages alike.
+    sidebarAria: "Agency navigation",
+    brandHomeAria: "Adventure Asia Partner — go to the home page",
+    brandHomeTitle: "Adventure Asia — Home",
     collapse: "Collapse",
     expandSidebar: "Expand sidebar",
     collapseSidebar: "Collapse sidebar",
@@ -71,6 +72,7 @@ export const STUDIO_MESSAGES = defineMessages(
 
     // top bar
     openMenu: "Open menu",
+    closeMenu: "Close menu",
     searchPill: "Search tours, content, pages…",
     search: "Search",
     themeLight: "Light",
@@ -160,9 +162,9 @@ export const STUDIO_MESSAGES = defineMessages(
     navPrimary: "Điều hướng chính",
     navPrimaryMobile: "Điều hướng chính (điện thoại)",
 
-    sidebarAria: "Điều hướng cổng đối tác",
-    brandHomeAria: "Adventure Asia Partner — về trang Tổng quan",
-    brandHomeTitle: "Adventure Asia — Tổng quan",
+    sidebarAria: "Điều hướng đại lý",
+    brandHomeAria: "Adventure Asia Partner — về trang chủ",
+    brandHomeTitle: "Adventure Asia — Trang chủ",
     collapse: "Thu gọn",
     expandSidebar: "Mở rộng thanh bên",
     collapseSidebar: "Thu gọn thanh bên",
@@ -180,6 +182,7 @@ export const STUDIO_MESSAGES = defineMessages(
     appContent: "Content studio",
 
     openMenu: "Mở menu",
+    closeMenu: "Đóng menu",
     searchPill: "Tìm tour, nội dung, trang…",
     search: "Tìm kiếm",
     themeLight: "Sáng",

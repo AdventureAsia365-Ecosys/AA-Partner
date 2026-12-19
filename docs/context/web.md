@@ -187,7 +187,8 @@
   sidebar (`portal/`, AA-979) links back ("Open CRM").
 - **UI kit** (AA-994 S2a, root ADR 0016): `web/app/_kit/core/` is a byte copy of AA-CIS-App `frontend/app/_kit/core/`
   (full profile), written only by the root `tools/kit/kit-sync.sh crm-web` and pinned by `web/kit.lock.json`; never
-  edit it here. `web/app/_kit/local/` holds the CRM's own parts (the theme binding, key `cis_theme`, and `CrmShell`);
+  edit it here. `web/app/_kit/local/` holds the app's own parts (the theme binding, key `cis_theme`, `CrmShell` and the
+  one agency sidebar and top bar, AA-1450);
   `web/app/_kit/index.ts` is the CRM's barrel, which pages import. The `--aa-*` palette is `core/tokens.css`, imported
   by `app/layout.tsx` before `globals.css`; no other CSS file may define an `--aa-*` variable. Web Build checks
   integrity (`core/check-kit-copy.mjs`, also `--css`) and provenance (`api/scripts/check_kit_provenance.py`: the copied
@@ -320,8 +321,8 @@ studio rules. Deploy Web Dev verifies the studio paths and runs the studio smoke
   with its studio agency, only when it changed. `GET /auth/agency` (the CRM's own pick) takes the remembered agency,
   then the studio's open agency, among several before asking. **Shared chooser** `/select-agency`: each agency once
   ("CRM · role", "Content studio · role", "Current"), narrowed by `next` to the agencies that have that page's area
-  (a studio deep link lists studios only); `/portal-access/select` redirects there. "Switch agency" shows in the CRM
-  sidebar and the studio's account menu (`GET /api/studio/apps` `switch_agency`) when the person can open more than
+  (a studio deep link lists studios only); `/portal-access/select` redirects there. "Switch agency" shows on the
+  agency card of the one sidebar and in the account menu of the one top bar (AA-1450) (`GET /api/studio/apps` `switch_agency`) when the person can open more than
   one agency (CRM agencies and studios together, `studioTenantIds` memoised like `studioAccess`).
 - **App switcher** (`lib/apps.ts`): Content, CRM, Trip planner. An add-on the tenant holds opens; any other leads to
   **Account › Add-ons** (`/portal/account/add-ons`, AA-1036 R3), labelled by its CIS state (request / requested / on).
@@ -333,6 +334,19 @@ studio rules. Deploy Web Dev verifies the studio paths and runs the studio smoke
   the agency **owner** the Trip planner entry to the CRM's own **Settings › Add-ons** (`/settings/add-ons`); the group
   is hidden for a non-owner without studio access). Until S269 the entry led to the studio's Add-ons page, which a
   CRM-only owner cannot open ("No Content studio access").
+- **One agency shell** (AA-1450, AA-1437 part 2): the CRM (`CrmShell`) and the Content studio (`studio/PortalShell`)
+  render the same sidebar and top bar, `web/app/_kit/local/AgencySidebar.tsx` and `AgencyTopbar.tsx`, inside the kit
+  core `ShellFrame` (unchanged). One menu model, `web/lib/agencyMenu.ts` (pure, unit tested): CRM Home, studio
+  Overview, the CRM groups the person's role may open (`visibleSections(role, tabs)`), the studio groups when the
+  person may open the agency's studio, Apps (the other app and the add-ons the agency lacks), CRM Settings and Help.
+  A group of the other route group links with a plain `<a>` (the two stylesheets), its own with next/link. The studio
+  learns the CRM role and tabs from `GET /api/studio/apps` (`crm_role`, `crm_tabs`: set only when the CRM opens for
+  the person). The menu's CRM words are `web/lib/i18nNav.ts` (spread into `lib/i18n.ts`, read on their own by the
+  sidebar). The account menu holds the plan line (studio) or the role (CRM), Settings, Plan and billing
+  (`lib/plan.ts` `planPageHref` on the CRM), Switch agency, sign out, language and the side's legal links; the bell is
+  a slot (CRM `BellMenu`, studio `NotificationsBell`), so are the crumb and the search trigger. The layout rules are
+  `app/globals.css` (`data-agency` hooks, loaded on both route groups); `studio.css` keeps only the studio's main
+  padding, search pill and phone bottom bar. The fold state is one scope, `aa_nav_groups:agency`.
 - **Add-on requests** (AA-1036 R3, root ADR 0019 d7): the Add-ons page shows each add-on's state, the pending request
   and the last decision (a decline with its reason), and lets the Content studio **owner** send a request with an
   optional note (`POST /api/tenant/v1/account/add-on-requests` → CIS; CIS refuses editors and viewers, and the page

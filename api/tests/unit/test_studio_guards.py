@@ -282,9 +282,11 @@ def test_legal_pages_stay_outside_the_gate_and_the_top_bar_links_them() -> None:
     assert '"/legal/partner-terms"' in public and '"/legal/privacy"' in public and '"/legal/terms"' not in public
     legal = _read("web/lib/studio/legal.ts")
     assert 'TERMS_PATH = "/legal/partner-terms"' in legal and 'PRIVACY_PATH = "/legal/privacy"' in legal
-    top = _read("web/app/_kit/local/studio/PortalTopbar.tsx")
-    assert "href={PRIVACY_PATH}" in top and "href={TERMS_PATH}" in top
+    # AA-1450: the studio shell hands its legal pages to the one agency top bar's account menu.
+    top = _read("web/app/_kit/local/studio/PortalShell.tsx")
+    assert "{ href: PRIVACY_PATH," in top and "{ href: TERMS_PATH," in top
     assert 'from "@/lib/studio/legal"' in top
+    assert "account.legal.map" in _read("web/app/_kit/local/AgencyTopbar.tsx")
 
 
 def _section(rel: str) -> str:
@@ -371,12 +373,18 @@ def test_sentry_sends_no_personal_data() -> None:
 
 
 def test_links_between_the_studio_and_the_crm_are_full_page_loads() -> None:
-    sidebar = _strip_comments(_read("web/app/_kit/local/studio/PortalSidebar.tsx"))
-    apps = sidebar[sidebar.index("function StudioApps") :]
-    apps = apps[: apps.index("\nfunction NavItem")]
+    # AA-1450: the one agency sidebar: the app switcher entries are plain <a>, and a menu group of the other route
+    # group links with a plain <a> too (lib/agencyMenu.ts link "app").
+    sidebar = _strip_comments(_read("web/app/_kit/local/AgencySidebar.tsx"))
+    apps = sidebar[sidebar.index("function AppItem") :]
+    apps = apps[: apps.index("\nexport function useRoleName")]
     assert "<a\n" in apps and "<Link" not in apps
-    shell = _strip_comments(_read("web/app/_kit/local/CrmShell.tsx"))
-    assert '<a href={contentStudioHref} data-crm="nav-item" data-testid="crm-studio-link">' in shell
+    link_to = sidebar[sidebar.index("function LinkTo") :]
+    link_to = link_to[: link_to.index("\nfunction MenuItem")]
+    assert 'if (kind === "page") return <Link' in link_to and "return <a href={href}" in link_to
+    menu = _read("web/lib/agencyMenu.ts")
+    assert 'const crmLink: MenuLinkKind = here === "crm" ? "page" : "app";' in menu
+    assert 'const studioLink: MenuLinkKind = here === "studio" ? "page" : "app";' in menu
     css = _read("web/app/(studio)/studio.css")
     assert '@import "tailwindcss" source(none);' in css
     assert "studio.css" in _read("web/app/(studio)/layout.tsx") and "studio.css" not in _read("web/app/layout.tsx")

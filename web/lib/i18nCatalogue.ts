@@ -4,7 +4,6 @@
 // (every key exists in both languages: tests/i18n.test.ts).
 
 export const catalogueEn = {
-  "nav.services": "Services",
   "services.title": "Services",
   "services.subtitle": "Your own extras (flights, visas, travel insurance, your service fee) with their prices, ready to add to a trip. Hotels, transfers and activities come from Adventure Asia.",
   "services.empty": "No service yet. Add the extras you sell most, then add them to a trip in one click.",
@@ -102,7 +101,6 @@ export const catalogueEn = {
 };
 
 export const catalogueVi: Record<keyof typeof catalogueEn, string> = {
-  "nav.services": "Dịch vụ",
   "services.title": "Dịch vụ",
   "services.subtitle": "Các dịch vụ thêm của đại lý (vé máy bay, visa, bảo hiểm du lịch, phí dịch vụ) kèm giá, sẵn sàng thêm vào chuyến đi. Khách sạn, xe đưa đón và hoạt động do Adventure Asia cung cấp.",
   "services.empty": "Chưa có dịch vụ nào. Thêm các dịch vụ bán nhiều nhất, rồi thêm vào chuyến đi chỉ với một lần bấm.",

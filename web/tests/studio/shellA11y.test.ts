@@ -12,18 +12,19 @@ const read = (p: string) => readFileSync(path.resolve(__dirname, "../..", p), "u
 
 describe("studio shell (AA-1131)", () => {
   it("scrolls the sidebar nav, not the whole aside, and keeps Collapse outside it", () => {
-    const src = read("app/_kit/local/studio/PortalSidebar.tsx");
-    const aside = src.slice(src.indexOf("<aside"), src.indexOf("{/* Brand"));
+    // AA-1450: the one agency sidebar (both shells).
+    const src = read("app/_kit/local/AgencySidebar.tsx");
+    const aside = src.slice(src.indexOf("<aside"), src.indexOf("<BrandRow"));
     expect(aside).toMatch(/overflow: "hidden"/);
     expect(aside).not.toMatch(/overflowY: "auto"/);
     const navStart = src.indexOf("<nav");
-    const nav = src.slice(navStart, src.indexOf(">\n", src.indexOf("gap: 16", navStart)));
+    const nav = src.slice(navStart, src.indexOf(">\n", src.indexOf("gap: 12", navStart)));
     expect(nav).toMatch(/minHeight: 0/);
     expect(nav).toMatch(/overflowY: "auto"/);
     const footer = src.indexOf("{/* Collapse (pinned");
-    expect(footer).toBeGreaterThan(src.indexOf("</nav>"));
+    expect(footer).toBeGreaterThan(src.indexOf("<MenuNav"));
     expect(src.slice(footer, footer + 200)).toMatch(/flex: "none"/);
-    expect(src.slice(footer)).toMatch(/data-pshell="collapse-btn"/);
+    expect(src.slice(footer)).toMatch(/data-agency="collapse-btn"/);
   });
 
   it("takes the PageHeader layout from the kit, not from a studio.css copy", () => {

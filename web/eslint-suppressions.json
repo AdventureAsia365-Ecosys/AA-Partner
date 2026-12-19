@@ -829,12 +829,28 @@
       "count": 8
     }
   },
-  "app/_kit/local/CrmShell.tsx": {
+  "app/_kit/local/AgencySidebar.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 5
+      "count": 3
     },
     "aa-kit/no-raw-spacing": {
-      "count": 10
+      "count": 8
+    }
+  },
+  "app/_kit/local/AgencyTopbar.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 3
+    },
+    "aa-kit/no-raw-spacing": {
+      "count": 12
+    }
+  },
+  "app/_kit/local/CrmShell.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 3
+    },
+    "aa-kit/no-raw-spacing": {
+      "count": 3
     }
   },
   "app/_kit/local/StaffShell.tsx": {
@@ -864,28 +880,20 @@
       "count": 13
     }
   },
-  "app/_kit/local/studio/PortalSidebar.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 4
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 12
-    }
-  },
-  "app/_kit/local/studio/PortalTopbar.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 10
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 15
-    }
-  },
   "app/_kit/local/studio/StudioCard.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 4
     },
     "aa-kit/no-raw-spacing": {
       "count": 4
+    }
+  },
+  "app/_kit/local/studio/StudioTopbarParts.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 3
+    },
+    "aa-kit/no-raw-spacing": {
+      "count": 3
     }
   },
   "app/academy/(learn)/certificates/page.tsx": {
