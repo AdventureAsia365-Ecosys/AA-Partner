@@ -228,10 +228,9 @@ def test_only_partner_tokens_bound_to_the_live_sign_in_are_used() -> None:
     # AA-1453: the choice and the exchange live in lib/studio/studioChoice.ts, one source for the page gate and the BFF.
     choice = _strip_comments(_read("web/lib/studio/studioChoice.ts"))
     assert "const deepLink = isStudioDeepLink(request.nextUrl.pathname);" in choice
-    assert (
-        "const own = bound && !(deepLink && madeOnCrmPage(request))"
-        ' ? (request.cookies.get("cis_tenant_id")?.value ?? null) : null;'
-    ) in choice
+    assert "const own = ownChoice(request, bound, deepLink);" in choice
+    assert "if (!bound || (deepLink && madeOnCrmPage(request))) return null;" in choice
+    assert 'return request.cookies.get("cis_tenant_id")?.value ?? null;' in choice
     assert "if (own || deepLink) return own;" in choice
     assert "return readLastPlace(cfg, request.cookies, session)?.tenantId ?? session.tid ?? null;" in choice
     assert "exchangeChosen(cfg.cisApiUrl, session.at, studioChoice(cfg, request, session, bound), fetchImpl)" in step

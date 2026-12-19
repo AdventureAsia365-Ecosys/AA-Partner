@@ -35,10 +35,16 @@ export function studioChoice(
   bound: boolean,
 ): string | null {
   const deepLink = isStudioDeepLink(request.nextUrl.pathname);
-  // AA-1453: cookies a CRM page made are not the studio's choice: a studio deep link asks with none.
-  const own = bound && !(deepLink && madeOnCrmPage(request)) ? (request.cookies.get("cis_tenant_id")?.value ?? null) : null;
+  const own = ownChoice(request, bound, deepLink);
   if (own || deepLink) return own;
   return readLastPlace(cfg, request.cookies, session)?.tenantId ?? session.tid ?? null;
+}
+
+/** The studio's choice of this sign-in (bound cookies). AA-1453: cookies a CRM page made are not the studio's choice
+ *  on a studio deep link, which then asks with none. */
+function ownChoice(request: Pick<NextRequest, "cookies">, bound: boolean, deepLink: boolean): string | null {
+  if (!bound || (deepLink && madeOnCrmPage(request))) return null;
+  return request.cookies.get("cis_tenant_id")?.value ?? null;
 }
 
 /** AA-1453: the studio cookies were made by the BFF for a CRM page, without a studio choice of this sign-in. */
