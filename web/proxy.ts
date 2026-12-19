@@ -68,15 +68,15 @@ import {
   type HostKind,
 } from "./lib/hosts";
 import { formKey, frameAncestors, loadForm, viewerKey } from "./lib/intakeForms";
-import { areaOfPath, isStudioDeepLink, START_PATH, type LastPlace } from "./lib/landing";
-import { readLastPlace, rememberPlace } from "./lib/lastPlace";
+import { areaOfPath, START_PATH, type LastPlace } from "./lib/landing";
+import { rememberPlace } from "./lib/lastPlace";
 import { accessValid, readSession, type Session } from "./lib/session";
 import { studioCookiesCleared } from "./lib/studioCookies";
 import { TENANT_TOKEN_COOKIE, verifyTenantToken } from "./lib/studio/auth-server";
+import { exchangeChosen, studioChoice } from "./lib/studio/studioChoice";
 import {
   boundTo,
   cookieOptions,
-  exchange,
   isPartnerToken,
   needsRenewal,
   PARTNER_REF_COOKIE,
@@ -350,23 +350,14 @@ export async function studioGate(request: NextRequest, fetchImpl: typeof fetch =
   // The agency choice of a stale session belongs to the previous person: never send it. AA-1261: one agency for the
   // CRM and the studio: without a studio choice of this sign-in, the place this person last worked in, else the CRM
   // session's agency (a CIS refusal of it falls back to no choice below).
-  const chosen = studioChoice(cfg, request, session, bound);
-  let result = await exchange(cfg.cisApiUrl, session.at, chosen, fetchImpl);
-  if (!result.ok && result.reason === "tenant_not_member" && chosen) result = await exchange(cfg.cisApiUrl, session.at, null, fetchImpl);
+  // AA-1453: the same choice and exchange as the studio BFF (lib/studio/studioChoice.ts).
+  const result = await exchangeChosen(cfg.cisApiUrl, session.at, studioChoice(cfg, request, session, bound), fetchImpl);
   if (result.ok) return passStudio(request, cfg, studioCookies(result.session, ref), session, result.session.tenant_id);
   return studioRefused(request, cfg, result.reason, !bound && Boolean(token), refresh);
 }
 
-/** AA-1261: the agency the studio exchange asks CIS for (see studioGate): the studio's choice of this sign-in (the
- *  shared chooser and the one entry set it too, only when they open the studio area, lib/openAgency.ts); without one,
- *  for the studio's entry pages only, the remembered place, else the CRM session's agency. A studio page of one agency
- *  (a review link) with no choice asks CIS with none, so a person with several studios picks the agency once
- *  (lib/landing.ts isStudioDeepLink). */
-export function studioChoice(cfg: WebConfig, request: NextRequest, session: Session, bound: boolean): string | null {
-  const own = bound ? (request.cookies.get("cis_tenant_id")?.value ?? null) : null;
-  if (own || isStudioDeepLink(request.nextUrl.pathname)) return own;
-  return readLastPlace(cfg, request.cookies, session)?.tenantId ?? session.tid ?? null;
-}
+/** AA-1261: the agency the studio exchange asks CIS for; one source with the studio BFF since AA-1453. */
+export { studioChoice };
 
 /** Where a refused studio exchange goes; `stale` clears studio cookies of another sign-in. */
 function studioRefused(

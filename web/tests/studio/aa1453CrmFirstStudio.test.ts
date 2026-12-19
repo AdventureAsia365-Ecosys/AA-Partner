@@ -1,0 +1,171 @@
+// AA-1453: after a CRM-first sign-in (the studio never opened in this browser) the studio BFF makes the same studio
+// session the studio page gate makes: it asks CIS for the agency the person works in (remembered place, else the CRM
+// session's agency), not for "no agency" (CIS 409 choose_tenant for a person with several studios -> 401 on
+// /api/tenant/me and "Content studio · did not answer" on the CRM Home). A person without a studio seat gets no
+// studio session. Fake names, ids and hosts only.
+import { NextRequest } from "next/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { GET as appsGet } from "@/app/api/studio/apps/route";
+import { GET as tenantMeGet } from "@/app/api/tenant/me/route";
+import { lastPlaceCookie } from "@/lib/lastPlace";
+import { sessionCookie } from "@/lib/session";
+import { requireStudio } from "@/lib/studio/auth-server";
+import { exchangeChosen, studioChoice } from "@/lib/studio/studioChoice";
+import { partnerRef } from "@/lib/studio/studioSession";
+import { studioChoice as proxyStudioChoice, studioGate } from "@/proxy";
+import { cookieHeader, fakeAccessToken, testConfig } from "../helpers";
+
+const ORIGIN = "https://partner.example.test";
+const CIS = "https://cis.example.test";
+const AGENCY = "7d2e9c3a-4f5b-4a8c-9d0e-3f4a5b6c7d8e"; // the CRM session's agency
+const SECOND = "8e3f0d4b-5a6c-4b9d-8e1f-4a5b6c7d8e9f"; // another studio of the same person
+
+let cfg = testConfig({ CIS_API_URL: CIS });
+beforeEach(() => {
+  cfg = testConfig({ CIS_API_URL: CIS });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+function studioToken(sub: string): string {
+  const b = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  return `${b({ alg: "HS256" })}.${b({ sub, amr: "partner", csr: "owner", exp: Math.floor(Date.now() / 1000) + 900 })}.sig`;
+}
+
+function session(tid: string | null = AGENCY): string {
+  const now = Math.floor(Date.now() / 1000);
+  const c = sessionCookie(cfg, { at: fakeAccessToken({ sub: "sub-9" }), atExp: now + 1200, iss: "i", sub: "sub-9", cid: "c", tid });
+  return `${c.name}=${c.value}`;
+}
+
+function req(path: string, cookie: string) {
+  return new NextRequest(`${ORIGIN}${path}`, { headers: new Headers({ host: "partner.example.test", cookie }) });
+}
+
+/** A fake CIS for a person whose studios are `studios`: the exchange with no agency answers 409 choose_tenant when
+ *  there are several (403 no_membership with none), with an agency 200 for a studio of theirs, else 403
+ *  tenant_not_member. Records every exchange's tenant_id. */
+function cisFor(studios: string[], addOns: { product: string; state: string }[] = []) {
+  const asked: (string | null)[] = [];
+  const tokens = new Map<string, string>();
+  const fn = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.endsWith("/auth/tenant-session")) {
+      const tid = (JSON.parse(String(init?.body)) as { tenant_id: string | null }).tenant_id;
+      asked.push(tid);
+      const pick = tid ?? (studios.length === 1 ? studios[0] : null);
+      if (tid === null && studios.length === 0) return Response.json({ detail: "no_membership" }, { status: 403 });
+      if (tid === null && studios.length > 1) return Response.json({ detail: "choose_tenant" }, { status: 409 });
+      if (!pick || !studios.includes(pick)) return Response.json({ detail: "tenant_not_member" }, { status: 403 });
+      const token = studioToken(`member-of-${pick}`);
+      tokens.set(token, pick);
+      return Response.json({ token, tenant_id: pick, tenant_name: "Lantern Bay Travel", plan_tier: "growth", content_studio_role: "owner", expires_in: 900 });
+    }
+    if (url.endsWith("/auth/verify-tenant")) {
+      const token = (JSON.parse(String(init?.body)) as { token: string }).token;
+      const tid = tokens.get(token);
+      return tid ? Response.json({ tenant_id: tid, name: "Lantern Bay Travel", plan_tier: "growth" }) : Response.json({}, { status: 401 });
+    }
+    if (url.endsWith("/v1/account/add-ons")) return Response.json({ in_service: true, add_ons: addOns });
+    if (url.endsWith("/auth/tenant-memberships")) return Response.json({ memberships: studios.map((tenant_id) => ({ tenant_id })) });
+    if (url.includes("/crm/v1/me")) return Response.json({ crm_entitled: true, member_role: "owner", tabs: ["home"] });
+    if (url.includes("/crm/v1/memberships")) return Response.json([{ tenant_id: AGENCY, tenant_status: "active" }]);
+    return Response.json({});
+  });
+  return { fn, asked };
+}
+
+describe("AA-1453 CRM-first studio session", () => {
+  it("a person with several studios: /api/tenant/me on a CRM-first session answers 200 for the CRM agency", async () => {
+    // The reported case: before the fix the BFF asked with no agency, CIS said choose_tenant and the BFF said 401.
+    const cis = cisFor([AGENCY, SECOND]);
+    vi.stubGlobal("fetch", cis.fn);
+    const res = await tenantMeGet(req("/api/tenant/me", session()));
+    expect(res.status).toBe(200);
+    expect((await res.json()).tenant_id).toBe(AGENCY);
+    expect(cis.asked).toEqual([AGENCY]);
+    // The same studio cookies the page gate sets, bound to this sign-in, so the next read reuses them.
+    const set = cookieHeader(res);
+    expect(set).toContain("cis_tenant_token=");
+    expect(set).toContain(`cis_tenant_id=${AGENCY}`);
+    expect(set).toContain(`cis_partner_ref=${await partnerRef("i", "sub-9")}`);
+  });
+
+  it("the BFF and the studio page gate ask CIS for the same agency (one choice)", async () => {
+    const viaBff = cisFor([AGENCY, SECOND]);
+    await requireStudio(req("/api/tenant/me", session()), viaBff.fn as unknown as typeof fetch);
+    const viaGate = cisFor([AGENCY, SECOND]);
+    await studioGate(req("/portal/dashboard", session()), viaGate.fn as unknown as typeof fetch);
+    expect(viaBff.asked).toEqual(viaGate.asked);
+    expect(proxyStudioChoice).toBe(studioChoice);
+  });
+
+  it("the remembered place comes before the CRM session's agency, as in the page gate", async () => {
+    const remembered = lastPlaceCookie(cfg, { iss: "i", sub: "sub-9" }, { tenantId: SECOND, area: "crm" });
+    const cis = cisFor([AGENCY, SECOND]);
+    const out = await requireStudio(req("/api/tenant/me", `${session()}; ${remembered.name}=${remembered.value}`), cis.fn as unknown as typeof fetch);
+    expect(out.ok && out.tenantId).toBe(SECOND);
+    expect(cis.asked).toEqual([SECOND]);
+  });
+
+  it("a choice of this sign-in (bound cookies) still wins over the CRM agency", async () => {
+    const ref = await partnerRef("i", "sub-9");
+    const cis = cisFor([AGENCY, SECOND]);
+    const out = await requireStudio(
+      req("/api/tenant/me", `${session()}; cis_tenant_id=${SECOND}; cis_partner_ref=${ref}`),
+      cis.fn as unknown as typeof fetch,
+    );
+    expect(out.ok && out.tenantId).toBe(SECOND);
+    expect(cis.asked).toEqual([SECOND]);
+  });
+
+  it("another sign-in's agency choice is never sent (unbound cookies)", async () => {
+    const cis = cisFor([AGENCY, SECOND]);
+    const out = await requireStudio(
+      req("/api/tenant/me", `${session()}; cis_tenant_id=${SECOND}; cis_partner_ref=0000000000000000`),
+      cis.fn as unknown as typeof fetch,
+    );
+    expect(out.ok && out.tenantId).toBe(AGENCY);
+    expect(cis.asked).toEqual([AGENCY]);
+  });
+
+  it("a member without a studio seat gets no studio session: no studio cookie is set", async () => {
+    const cis = cisFor([]);
+    vi.stubGlobal("fetch", cis.fn);
+    const res = await tenantMeGet(req("/api/tenant/me", session()));
+    expect(res.status).toBe(401);
+    expect(cookieHeader(res)).toBe("");
+    expect(cis.asked).toEqual([AGENCY, null]); // tenant_not_member for the agency, then CIS: no studio at all
+  });
+
+  it("a session with no CRM agency and no place asks with no agency (CIS picks the only studio)", async () => {
+    const cis = cisFor([SECOND]);
+    const out = await requireStudio(req("/api/tenant/me", session(null)), cis.fn as unknown as typeof fetch);
+    expect(out.ok && out.tenantId).toBe(SECOND);
+    expect(cis.asked).toEqual([null]);
+  });
+
+  it("/api/studio/apps on a CRM-first session shows the real add-on states (Trip planner active)", async () => {
+    const cis = cisFor([AGENCY, SECOND], [{ product: "tripplanner", state: "active" }]);
+    vi.stubGlobal("fetch", cis.fn);
+    const res = await appsGet(req("/api/studio/apps", session()));
+    expect(res.status).toBe(200);
+    const apps = (await res.json()).apps as { key: string; state: string }[];
+    expect(apps.find((a) => a.key === "planner")?.state).toBe("active");
+    expect(cookieHeader(res)).toContain(`cis_tenant_id=${AGENCY}`);
+  });
+
+  it("exchangeChosen: falls back to no choice only on tenant_not_member, never on other refusals", async () => {
+    const one = cisFor([SECOND]);
+    const got = await exchangeChosen(CIS, "at", AGENCY, one.fn as unknown as typeof fetch);
+    expect(got.ok && got.session.tenant_id).toBe(SECOND);
+    expect(one.asked).toEqual([AGENCY, null]);
+    const down = vi.fn(async () => Response.json({}, { status: 503 }));
+    const refused = await exchangeChosen(CIS, "at", AGENCY, down as unknown as typeof fetch);
+    expect(refused).toEqual({ ok: false, reason: "unavailable" });
+    expect(down).toHaveBeenCalledTimes(1);
+    const none = cisFor([AGENCY]);
+    await exchangeChosen(CIS, "at", null, none.fn as unknown as typeof fetch);
+    expect(none.asked).toEqual([null]);
+  });
+});
