@@ -20,7 +20,9 @@
 // AA-1386: the installable-app head tags for an agency on preview (components/pwa/AgencyAppHead.tsx).
 // AA-1433: the sidebar shows only the member's tabs (/me `tabs`), and a page of a tab the member does not see (a link,
 // a bookmark, a typed address) shows "This page is not in your menu" instead of the page (components/team/TabGate.tsx).
-// AA-1450: the shell's account menu links the one Plan and billing page (lib/plan.ts planPageHref).
+// AA-1450: the shell's account menu links the one Plan and billing page (lib/plan.ts planPageHref). S316 live check: the
+// Apps entries (lib/apps.ts crmApps) carry the owner's real Trip planner add-on state (GET /crm/v1/add-ons, as the studio
+// reads CIS) and offer the Content studio when CIS says the person cannot open it.
 import { EnabledCurrenciesProvider, ErrorState, PageFrame } from "@/app/_kit";
 import { MailboxBanner } from "@/components/mail/MailboxBanner";
 import { SupportBanner } from "@/components/support/SupportBanner";
@@ -40,7 +42,7 @@ import { bannerState, type SupportAccess } from "@/lib/supportAccess";
 import type { Recovery } from "@/lib/team";
 import { CrmShell } from "@/app/_kit/local/CrmShell";
 import { StudioLang as AppLang } from "@/app/_kit/local/studio/StudioLang";
-import { plannerHref } from "@/lib/apps";
+import { crmAddOns, crmApps, UNKNOWN_ADD_ONS } from "@/lib/apps";
 import { planPageHref } from "@/lib/plan";
 import { AiPausedBanner } from "@/components/ai/AiPausedBanner";
 import { PlanGraceBanner } from "@/components/plan/PlanGraceBanner";
@@ -83,7 +85,11 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
   const studioHref = contentStudioHref(ctx.cfg.contentStudioUrl, ctx.cfg.publicOrigin);
   const studio = studioHref && session ? await studioAccess(ctx.cfg.cisApiUrl, session) : "unknown";
   const contentHref = studioLink(studioHref, studio);
-  const agencies = await switchCount(ctx.cfg, session, ctx.memberships);
+  const [agencies, addOns] = await Promise.all([
+    switchCount(ctx.cfg, session, ctx.memberships),
+    session ? crmAddOns(ctx.cfg, session, ctx.role) : UNKNOWN_ADD_ONS,
+  ]);
+  const apps = crmApps(contentHref, ctx.role, { planner: addOns.planner, studioOffer: studio === "no" });
   const search = await shellSearch(ctx.cfg, session, { tenantId: ctx.me.tenant_id, lang: ctx.lang, studio });
   const currencies = await enabledOf(ctx.cfg, session);
   const tabs = tabsOf(ctx.me);
@@ -96,7 +102,7 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
         agencyName={ctx.me.display_name ?? ctx.me.tenant_id}
         agencyCount={agencies}
         contentStudioHref={contentHref}
-        plannerHref={plannerHref(ctx.role)}
+        apps={apps}
         planHref={planPageHref(ctx.cfg.contentStudioUrl, ctx.cfg.publicOrigin, studio)}
         locale={ctx.locale}
         syntheticBadge={ctx.cfg.environment !== "prod"}

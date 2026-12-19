@@ -40,6 +40,11 @@ export const addOnsEn = {
   "addons.err.noAccount":
     "Your agency has no Adventure Asia account for add-ons yet. Contact your Adventure Asia account manager.",
   "addons.notInService": "Your account is not in service, so add-ons cannot be requested now. Contact Adventure Asia.",
+  "addons.content": "Content studio",
+  "addons.contentAbout": "Your agency's tours, brand pages and content, written with AI and published to your site.",
+  "addons.contentNoAccess":
+    "Your sign-in does not open your agency's Content studio. Ask your Content studio owner or your Adventure Asia account manager to add you.",
+  "addons.contentState": "Not open for you",
 } as const;
 
 export const addOnsVi: Record<keyof typeof addOnsEn, string> = {
@@ -79,4 +84,9 @@ export const addOnsVi: Record<keyof typeof addOnsEn, string> = {
   "addons.err.noAccount":
     "Đại lý của bạn chưa có tài khoản Adventure Asia cho tiện ích bổ sung. Hãy liên hệ người phụ trách tài khoản tại Adventure Asia.",
   "addons.notInService": "Tài khoản của bạn hiện không hoạt động nên chưa yêu cầu được tiện ích. Hãy liên hệ Adventure Asia.",
+  "addons.content": "Content studio",
+  "addons.contentAbout": "Tour, trang thương hiệu và nội dung của đại lý, viết cùng AI và đăng lên website của bạn.",
+  "addons.contentNoAccess":
+    "Tài khoản đăng nhập của bạn chưa mở được Content studio của đại lý. Hãy nhờ chủ Content studio hoặc người quản lý tài khoản Adventure Asia thêm bạn vào.",
+  "addons.contentState": "Bạn chưa mở được",
 };

@@ -127,6 +127,26 @@ function AddOnCard({ addOn, inService, lang, locale }: { addOn: AddOn; inService
   );
 }
 
+/** AA-1450 (S316 live check): the Content studio card for a person CIS says cannot open the agency's studio (the CRM's
+ *  Apps switcher offers it and links here, as the studio offers the CRM). Content is the base product, not a CIS
+ *  add-on: there is nothing to request, so the card says who adds the person. Shown to every member (the page's add-on
+ *  list stays the owner's). */
+export function StudioOfferCard({ lang }: { lang: Lang }) {
+  return (
+    <Section
+      title={t(lang, "addons.content")}
+      description={t(lang, "addons.contentAbout")}
+      actions={
+        <span data-testid="addon-state-content" data-state="no_access">
+          <Badge tone="neutral">{t(lang, "addons.contentState")}</Badge>
+        </span>
+      }
+    >
+      <p data-testid="addon-content" style={small}>{t(lang, "addons.contentNoAccess")}</p>
+    </Section>
+  );
+}
+
 export function AddOnsView({ list, lang, locale }: { list: AddOnList; lang: Lang; locale: DateLocale }) {
   return (
     <div style={{ display: "grid", gap: 12 }}>

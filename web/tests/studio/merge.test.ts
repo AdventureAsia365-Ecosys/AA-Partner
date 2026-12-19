@@ -12,7 +12,7 @@ import { GET as tenantMeGet } from "@/app/api/tenant/me/route";
 import { GET as tenantProxyGet } from "@/app/api/tenant/[...path]/route";
 import { CRM_ADD_ONS_PATH } from "@/lib/addOns";
 import {
-  ADD_ONS_PATH, addOnStatesFrom, cisAddOns, crmAccess, crmAccessFrom, crmApps, crmMember, crmMenuSideFrom, plannerHref, studioApps,
+  ADD_ONS_PATH, addOnStatesFrom, cisAddOns, crmAccess, crmAccessFrom, crmAddOns, crmApps, crmMember, crmMenuSideFrom, plannerHref, studioApps,
   UNKNOWN_ADD_ONS,
 } from "@/lib/apps";
 import { loadConfig } from "@/lib/config";
@@ -442,6 +442,13 @@ describe("app switcher (root ADR 0019 d7)", () => {
   it("the CRM side lists the studio when allowed, itself, and the planner through the CRM's Add-ons page (owner)", () => {
     expect(crmApps("/portal/dashboard", "owner").map((a) => [a.key, a.state])).toEqual([["content", "open"], ["crm", "current"], ["planner", "request"]]);
     expect(crmApps(null, "owner").map((a) => a.key)).toEqual(["crm", "planner"]); // S269: a CRM-only owner can ask
+    // AA-1450 (S316 live check): the planner's real state, and the studio offer when CIS says the person cannot open it.
+    expect(crmApps("/portal/dashboard", "owner", { planner: "active" }).find((a) => a.key === "planner")?.state).toBe("active");
+    expect(crmApps("/portal/dashboard", "owner", { planner: "requested" }).find((a) => a.key === "planner")?.state).toBe("requested");
+    expect(crmApps("/portal/dashboard", "owner", { planner: "available" }).find((a) => a.key === "planner")?.state).toBe("request");
+    expect(crmApps(null, "agent", { studioOffer: true }).map((a) => [a.key, a.state, a.href]))
+      .toEqual([["content", "request", CRM_ADD_ONS_PATH], ["crm", "current", CRM_HOME_PATH]]);
+    expect(crmApps("/portal/dashboard", "agent", { studioOffer: true })[0].state).toBe("open"); // a link wins
     expect(crmApps("/portal/dashboard", "agent").map((a) => a.key)).toEqual(["content", "crm"]);
     expect(crmApps(null).map((a) => a.key)).toEqual(["crm"]);
     expect(plannerHref("owner")).toBe(CRM_ADD_ONS_PATH);
@@ -460,6 +467,25 @@ describe("app switcher (root ADR 0019 d7)", () => {
     expect(crmMember("not_entitled")).toBe(true);
     expect(crmMember("not_member")).toBe(false);
     expect(crmMember("unknown")).toBe(false);
+  });
+
+  it("crmAddOns reads GET /crm/v1/add-ons for the owner only and never throws (AA-1450, S316)", async () => {
+    const seen: string[] = [];
+    const ok = vi.fn(async (url: string) => {
+      seen.push(new URL(url).pathname);
+      return Response.json({ in_service: true, add_ons: [{ product: "tripplanner", state: "active" }, { product: "crm", state: "active" }] });
+    });
+    const s = { v: 1 as const, at: "at", atExp: 0, iss: "i", sub: "s", cid: "c", tid: TENANT, exp: 0 };
+    expect(await crmAddOns(cfg, s, "owner", ok as unknown as typeof fetch)).toEqual({ crm: "active", planner: "active" });
+    expect(seen).toEqual(["/crm/v1/add-ons"]);
+    expect(await crmAddOns(cfg, s, "agent", ok as unknown as typeof fetch)).toEqual(UNKNOWN_ADD_ONS);
+    expect(seen).toHaveLength(1); // nobody but the owner asks
+    const refused = (async () => Response.json({ detail: "owner_only" }, { status: 403 })) as unknown as typeof fetch;
+    expect(await crmAddOns(cfg, s, "owner", refused)).toEqual(UNKNOWN_ADD_ONS);
+    const boom = vi.fn(async () => {
+      throw new Error("down");
+    });
+    expect(await crmAddOns(cfg, s, "owner", boom as unknown as typeof fetch)).toEqual(UNKNOWN_ADD_ONS);
   });
 
   it("crmAccess asks /crm/v1/me for the studio's tenant and never throws", async () => {

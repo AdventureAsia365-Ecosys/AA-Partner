@@ -23,6 +23,9 @@
 // AgencyTopbar.tsx), the same as on a Content studio page: one menu (lib/agencyMenu.ts: the CRM tabs, the studio
 // groups when the person may open the agency's studio, the Apps switcher), and one account menu (plan and billing,
 // Switch agency, language, legal links, sign out). The CRM adds its crumb, its search box and its bell.
+// AA-1450 (S316 live check): the Apps entries come from the layout (lib/apps.ts crmApps): the Trip planner shows its real
+// add-on state (GET /crm/v1/add-ons, as the studio shows the CIS one), and a person who cannot open the agency's
+// Content studio gets the offer, as the studio offers the CRM.
 
 import { Search } from "lucide-react";
 import Link from "next/link";
@@ -33,7 +36,7 @@ import { CRM_TERMS_PATH } from "@/lib/legal";
 import type { MessageKey } from "@/lib/i18n";
 import { agencyMenu, studioOriginOf } from "@/lib/agencyMenu";
 import { CRM_ADD_ONS_PATH } from "@/lib/addOns";
-import { APP_LABELS, type AppEntry } from "@/lib/apps";
+import type { AppEntry } from "@/lib/apps";
 import { CONTENT_STUDIO_PATH, GROUP_LABEL, activeSection, hrefVisible, type Role } from "@/lib/nav";
 import { BellMenu } from "@/components/BellMenu";
 import { SearchPalette } from "@/components/search/SearchPalette";
@@ -53,9 +56,10 @@ export interface ShellProps {
   agencyName: string;
   agencyCount: number;
   contentStudioHref: string | null;
-  /** AA-1036: the Trip planner entry, the CRM's own Settings > Add-ons page (lib/apps.ts plannerHref, S269: a CRM-only
-   *  owner has no studio); null = no entry (not the owner, who alone may ask). */
-  plannerHref: string | null;
+  /** The app switcher (lib/apps.ts crmApps, built by the layout): the Content studio (open, or the offer when the person
+   *  cannot open it), and for the owner the Trip planner in its real add-on state through the CRM's own Settings >
+   *  Add-ons page (AA-1036, S269: a CRM-only owner has no studio; AA-1450 S316: no hard-coded "request"). */
+  apps: readonly AppEntry[];
   /** AA-1450: the one Plan and billing page (lib/plan.ts planPageHref); absent = no entry in the account menu. */
   planHref?: string | null;
   locale: DateLocale;
@@ -75,15 +79,6 @@ export interface ShellSearch {
 }
 
 const SWITCH_AGENCY_HREF = "/select-agency?manual=1";
-
-/** The CRM's app switcher: the Content studio when the person may open it, and the Trip planner add-on for the owner
- *  (the CRM's own Settings > Add-ons page, S269). */
-function crmSwitcher(contentStudioHref: string | null, plannerHref: string | null): AppEntry[] {
-  const apps: AppEntry[] = [];
-  if (contentStudioHref) apps.push({ key: "content", label: APP_LABELS.content, state: "open", href: contentStudioHref });
-  if (plannerHref) apps.push({ key: "planner", label: APP_LABELS.planner, state: "request", href: plannerHref });
-  return apps;
-}
 
 /** The CRM page's crumb: the tab's group and the tab (nothing outside the tabs). */
 function CrmCrumb({ dict, pathname }: { dict: Dict; pathname: string }) {
@@ -136,12 +131,12 @@ export function SearchBox({ dict, onOpen }: { dict: Dict; onOpen: (() => void) |
 
 export function CrmShell({ children, locale, search, ...props }: ShellProps) {
   const pathname = usePathname() ?? "/";
-  const { dict, role, tabs, agencyName, agencyCount, contentStudioHref, plannerHref, planHref, syntheticBadge } = props;
+  const { dict, role, tabs, agencyName, agencyCount, contentStudioHref, apps, planHref, syntheticBadge } = props;
   const menu = agencyMenu({
     here: "crm",
     crm: { role, tabs: tabs ?? null },
     studio: contentStudioHref ? { groups: NAV_GROUPS, origin: studioOriginOf(contentStudioHref, CONTENT_STUDIO_PATH) ?? "" } : null,
-    apps: crmSwitcher(contentStudioHref, plannerHref),
+    apps,
   });
   const detail = `${dict[`role.${role}` as MessageKey]}${syntheticBadge ? ` · ${dict["shell.synthetic"]}` : ""}`;
   const switchHref = agencyCount > 1 ? SWITCH_AGENCY_HREF : null;

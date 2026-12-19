@@ -121,6 +121,20 @@ async function growToContent(page: Page) {
   return vp;
 }
 
+/** AA-1450: the pages whose agency account menu is opened for axe (one CRM page, one studio page: one shared top bar). */
+const ACCOUNT_MENU_SLUGS = new Set(["home", "portal-dashboard"]);
+
+async function recordAccountMenuAxe(page: Page, pagePath: string, variant: string): Promise<void> {
+  const trigger = page.getByTestId("agency-account-menu");
+  if (!(await trigger.isVisible().catch(() => false))) return;
+  await trigger.click();
+  const menu = page.getByTestId("agency-account-actions");
+  if (await menu.waitFor({ state: "visible", timeout: 5_000 }).then(() => true, () => false)) {
+    await recordAxe(page, pagePath, `${variant} account-menu`);
+  }
+  await page.keyboard.press("Escape");
+}
+
 for (const p of selectPages(PAGES, { auth: AUTH, slugs: SLUGS, gallery: GALLERY, selftest: SELFTEST })) {
   for (const theme of THEMES) {
     test(`${p.slug} ${theme}`, async ({ page, baseURL }, info) => {
@@ -191,6 +205,9 @@ for (const p of selectPages(PAGES, { auth: AUTH, slugs: SLUGS, gallery: GALLERY,
       // AA-1201: axe on every page that opened as asked (not a redirected signed-in page, not a self-test plant), before
       // the viewport grows for the PNG.
       if (!redirectedTo && !p.selftest) await recordAxe(page, p.path, `${viewport} ${theme}`);
+      // AA-1450 (S316 live check): the agency account menu open (axe critical aria-required-children was only visible
+      // with it open). On the two shell pages, when the trigger shows: open, record under "<variant> account-menu", close.
+      if (!redirectedTo && ACCOUNT_MENU_SLUGS.has(p.slug)) await recordAccountMenuAxe(page, p.path, `${viewport} ${theme}`);
 
       const name = `${p.slug}__${viewport}__${theme}`;
       if (!redirectedTo) {
