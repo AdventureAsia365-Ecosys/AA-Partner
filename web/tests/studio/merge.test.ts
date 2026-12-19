@@ -480,6 +480,7 @@ describe("app switcher (root ADR 0019 d7)", () => {
     expect(seen).toEqual(["/crm/v1/add-ons"]);
     expect(await crmAddOns(cfg, s, "agent", ok as unknown as typeof fetch)).toEqual(UNKNOWN_ADD_ONS);
     expect(seen).toHaveLength(1); // nobody but the owner asks
+    expect(await crmAddOns(cfg, null, "owner", ok as unknown as typeof fetch)).toEqual(UNKNOWN_ADD_ONS);
     const refused = (async () => Response.json({ detail: "owner_only" }, { status: 403 })) as unknown as typeof fetch;
     expect(await crmAddOns(cfg, s, "owner", refused)).toEqual(UNKNOWN_ADD_ONS);
     const boom = vi.fn(async () => {

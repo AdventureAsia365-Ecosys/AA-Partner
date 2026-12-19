@@ -116,11 +116,11 @@ export function crmApps(contentHref: string | null, role?: string | null, opts: 
 
 /** AA-1450 (S316): the add-on states as the CRM reads them (GET /crm/v1/add-ons, which relays CIS tenant.addons.v1,
  *  the same store the studio reads), for the agency owner only (the API refuses the others, so nobody else asks).
- *  Never throws: any failure is unknown, and the entry then offers the request as before. */
+ *  Never throws: no session or any failure is unknown, and the entry then offers the request as before. */
 export async function crmAddOns(
-  cfg: WebConfig, session: Session, role: string | null | undefined, fetchImpl?: typeof fetch,
+  cfg: WebConfig, session: Session | null, role: string | null | undefined, fetchImpl?: typeof fetch,
 ): Promise<AddOnStates> {
-  if (!plannerHref(role)) return UNKNOWN_ADD_ONS;
+  if (!session || !plannerHref(role)) return UNKNOWN_ADD_ONS;
   try {
     const res = await crmCall<unknown>(cfg, session, "GET", "add-ons", { fetchImpl });
     return res.ok ? addOnStatesFrom(200, res.data) : UNKNOWN_ADD_ONS;

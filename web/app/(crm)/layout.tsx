@@ -42,7 +42,7 @@ import { bannerState, type SupportAccess } from "@/lib/supportAccess";
 import type { Recovery } from "@/lib/team";
 import { CrmShell } from "@/app/_kit/local/CrmShell";
 import { StudioLang as AppLang } from "@/app/_kit/local/studio/StudioLang";
-import { crmAddOns, crmApps, UNKNOWN_ADD_ONS } from "@/lib/apps";
+import { crmAddOns, crmApps } from "@/lib/apps";
 import { planPageHref } from "@/lib/plan";
 import { AiPausedBanner } from "@/components/ai/AiPausedBanner";
 import { PlanGraceBanner } from "@/components/plan/PlanGraceBanner";
@@ -87,7 +87,7 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
   const contentHref = studioLink(studioHref, studio);
   const [agencies, addOns] = await Promise.all([
     switchCount(ctx.cfg, session, ctx.memberships),
-    session ? crmAddOns(ctx.cfg, session, ctx.role) : UNKNOWN_ADD_ONS,
+    crmAddOns(ctx.cfg, session, ctx.role),
   ]);
   const apps = crmApps(contentHref, ctx.role, { planner: addOns.planner, studioOffer: studio === "no" });
   const search = await shellSearch(ctx.cfg, session, { tenantId: ctx.me.tenant_id, lang: ctx.lang, studio });
