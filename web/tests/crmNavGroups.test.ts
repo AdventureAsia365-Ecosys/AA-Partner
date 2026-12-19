@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-// S264 — the CRM sidebar groups fold (kit core NavGroup + useNavGroups, scope "crm-web"). On /payments the Money group
+// S264 — the CRM sidebar groups fold (kit core NavGroup + useNavGroups; AA-1450: the one agency scope "agency"). On /payments the Money group
 // (current page) is open and CRM / Grow are folded; Home and Settings have no header and stay open; unfolding a group
-// stores the choice in localStorage `aa_nav_groups:crm-web`; folding the active group hides its links on this page.
+// stores the choice in localStorage `aa_nav_groups:agency`; folding the active group hides its links on this page.
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -91,18 +91,18 @@ describe("CRM sidebar groups", () => {
     await act(async () => toggle(q, "grow")!.click());
     expect(toggle(q, "grow")?.getAttribute("aria-expanded")).toBe("true");
     expect(region(q, "grow")?.hidden).toBe(false);
-    expect(window.localStorage.getItem("aa_nav_groups:crm-web")).toBe("grow=open");
+    expect(window.localStorage.getItem("aa_nav_groups:agency")).toBe("grow=open");
   });
 
   it("restores a stored open group and lets the user fold the active one", async () => {
-    window.localStorage.setItem("aa_nav_groups:crm-web", "crm=open");
+    window.localStorage.setItem("aa_nav_groups:agency", "crm=open");
     const { q } = await mount();
     expect(toggle(q, "crm")?.getAttribute("aria-expanded")).toBe("true");
     await act(async () => toggle(q, "money")!.click());
     expect(toggle(q, "money")?.getAttribute("aria-expanded")).toBe("false");
     expect(region(q, "money")?.hidden).toBe(true);
     expect(toggle(q, "money")?.getAttribute("data-active")).toBe("true");
-    expect(window.localStorage.getItem("aa_nav_groups:crm-web")).toBe("crm=open,money=closed");
+    expect(window.localStorage.getItem("aa_nav_groups:agency")).toBe("crm=open,money=closed");
   });
 });
 
@@ -136,5 +136,24 @@ describe("CRM app switcher", () => {
     const { q } = await mount("/studio", "agent");
     expect(q("[data-testid=crm-studio-link]")?.getAttribute("href")).toBe("/studio");
     expect(q("[data-testid=crm-app-planner]")).toBeNull();
+  });
+});
+
+// AA-1450: one menu for the agency: a CRM page also lists the studio groups when the person may open the studio.
+describe("one agency menu on a CRM page", () => {
+  it("lists the studio groups as plain links for a person with the studio", async () => {
+    const { q } = await mount("/portal/dashboard", "agent");
+    expect(q("[data-testid=portal-nav-group-tours]")).not.toBeNull();
+    const overview = q("[data-testid=portal-nav-group-overview] a[href='/portal/dashboard']");
+    expect(overview).not.toBeNull();
+    expect(q("[data-testid=crm-sidebar]")?.getAttribute("data-crm")).toBe("sidebar");
+  });
+
+  it("lists no studio group for a CRM-only member", async () => {
+    const { q } = await mount(null, "agent");
+    expect(q("[data-testid=portal-nav-group-overview]")).toBeNull();
+    expect(q("[data-testid=portal-nav-group-tours]")).toBeNull();
+    expect(q("[data-testid=crm-nav-group-crm]")).not.toBeNull();
+    expect(q("[data-testid=crm-agency]")?.textContent).toContain("Lantern Bay Travel");
   });
 });

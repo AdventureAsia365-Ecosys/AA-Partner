@@ -12,7 +12,7 @@ import { GET as tenantMeGet } from "@/app/api/tenant/me/route";
 import { GET as tenantProxyGet } from "@/app/api/tenant/[...path]/route";
 import { CRM_ADD_ONS_PATH } from "@/lib/addOns";
 import {
-  ADD_ONS_PATH, addOnStatesFrom, cisAddOns, crmAccess, crmAccessFrom, crmApps, crmMember, plannerHref, studioApps,
+  ADD_ONS_PATH, addOnStatesFrom, cisAddOns, crmAccess, crmAccessFrom, crmApps, crmMember, crmMenuSideFrom, plannerHref, studioApps,
   UNKNOWN_ADD_ONS,
 } from "@/lib/apps";
 import { loadConfig } from "@/lib/config";
@@ -515,11 +515,28 @@ describe("app switcher (root ADR 0019 d7)", () => {
     const signedBody = await signed.json();
     expect(signedBody.apps.map((a: { key: string; state: string }) => a.state)).toEqual(["current", "open", "request"]);
     expect(signedBody.crm_member).toBe(true); // /crm/v1/me answered 200: the Add-ons page may show "Open CRM"
+    expect(signedBody.crm_role).toBeNull(); // an answer without member_role: no CRM tabs in the studio menu
     const anon = await appsGet(req("/api/studio/apps"));
     expect(anon.status).toBe(200);
     const anonBody = await anon.json();
     expect(anonBody.apps[1].state).toBe("open"); // unknown keeps the link (the CRM says what is wrong)
     expect(anonBody.crm_member).toBe(false);
+    expect([anonBody.crm_role, anonBody.crm_tabs]).toEqual([null, null]);
+  });
+
+  it("AA-1450: GET /api/studio/apps carries the person's CRM role and tabs for the one agency menu", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ crm_entitled: true, member_role: "agent", tabs: ["home", "clients"] })));
+    const res = await appsGet(req("/api/studio/apps", { cookie: `${session()}; cis_tenant_id=${TENANT}` }));
+    const body = await res.json();
+    expect([body.crm_role, body.crm_tabs]).toEqual(["agent", ["home", "clients"]]);
+  });
+
+  it("AA-1450: the CRM side gives a role only when the CRM opens for the person", () => {
+    expect(crmMenuSideFrom(200, { member_role: "owner", tabs: ["home"] })).toEqual({ access: "entitled", role: "owner", tabs: ["home"] });
+    expect(crmMenuSideFrom(200, { member_role: "owner" })).toEqual({ access: "entitled", role: "owner", tabs: null });
+    expect(crmMenuSideFrom(200, { crm_entitled: false, member_role: "owner" })).toEqual({ access: "not_entitled", role: null, tabs: null });
+    expect(crmMenuSideFrom(200, { member_role: "boss" })).toEqual({ access: "entitled", role: null, tabs: null });
+    expect(crmMenuSideFrom(403, null)).toEqual({ access: "not_member", role: null, tabs: null });
   });
 });
 

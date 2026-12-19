@@ -7,8 +7,10 @@
 // holds a CRM membership in the agency (GET /crm/v1/me answered 200); the Add-ons page shows "Open CRM" only then.
 // AA-1261: switch_agency: the person can open more than one agency (active CRM agencies and Content studios together,
 // each once), so the account menu shows "Switch agency" to the shared chooser (/select-agency).
+// AA-1450: crm_role and crm_tabs: the person's CRM role and tabs in the agency when the CRM opens for them (/me
+// member_role and tabs; null otherwise), so the one agency menu lists the same CRM tabs on a studio page as on a CRM page.
 import type { NextRequest } from "next/server";
-import { cisAddOns, crmAccess, crmMember, studioApps, UNKNOWN_ADD_ONS, type AddOnStates, type CrmAccess } from "@/lib/apps";
+import { cisAddOns, crmMember, crmMenuSide, studioApps, UNKNOWN_ADD_ONS, type AddOnStates, type CrmMenuSide } from "@/lib/apps";
 import { requestConfig, type WebConfig } from "@/lib/config";
 import { fetchMemberships } from "@/lib/crmApi";
 import { agencyCount, studioTenantIds } from "@/lib/studioAccess";
@@ -22,13 +24,18 @@ export async function GET(request: NextRequest) {
   const cfg = requestConfig(request);
   const session = cfg.authConfigured ? readSession(cfg, request.cookies) : null;
   const tenantId = request.cookies.get("cis_tenant_id")?.value ?? null;
-  let crm: CrmAccess = "unknown";
   let addOns: AddOnStates = UNKNOWN_ADD_ONS;
-  if (!accessValid(session)) return json({ apps: studioApps(crm, addOns), crm_member: false, switch_agency: false });
-  const [access, studio, many] = await Promise.all([crmAccess(cfg, session, tenantId), requireStudio(request), canSwitch(cfg, session)]);
-  crm = access;
+  if (!accessValid(session)) {
+    return json({ apps: studioApps("unknown", addOns), crm_member: false, switch_agency: false, crm_role: null, crm_tabs: null });
+  }
+  const [side, studio, many]: [CrmMenuSide, Awaited<ReturnType<typeof requireStudio>>, boolean] = await Promise.all([
+    crmMenuSide(cfg, session, tenantId), requireStudio(request), canSwitch(cfg, session),
+  ]);
   if (studio.ok) addOns = await cisAddOns(studio.cfg.cisApiUrl, studio.token);
-  const res = json({ apps: studioApps(crm, addOns), crm_member: crmMember(crm), switch_agency: many });
+  const res = json({
+    apps: studioApps(side.access, addOns), crm_member: crmMember(side.access), switch_agency: many,
+    crm_role: side.role, crm_tabs: side.tabs,
+  });
   return studio.ok ? withRenewed(res, studio.renewed, studio.cfg) : res;
 }
 

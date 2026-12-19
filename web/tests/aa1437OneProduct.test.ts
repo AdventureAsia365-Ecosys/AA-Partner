@@ -41,12 +41,15 @@ describe("one product name", () => {
     expect(text).not.toContain("Cổng đối tác");
   });
 
-  it("both sidebars draw the one brand block and both frames carry the one name", () => {
+  it("one sidebar draws the one brand block for both shells, and both frames carry the one name", () => {
     const html = renderToString(createElement(ProductBrand));
     expect(html).toContain(PRODUCT_BRAND);
     expect(html).toContain(PRODUCT_LINE);
-    for (const shell of ["app/_kit/local/CrmShell.tsx", "app/_kit/local/studio/PortalSidebar.tsx"]) {
-      expect(read(shell), shell).toContain("<ProductBrand");
+    // AA-1450: one AgencySidebar, rendered by both shells.
+    expect(read("app/_kit/local/AgencySidebar.tsx")).toContain("<ProductBrand");
+    for (const shell of ["app/_kit/local/CrmShell.tsx", "app/_kit/local/studio/PortalShell.tsx"]) {
+      expect(read(shell), shell).toContain("<AgencySidebar");
+      expect(read(shell), shell).toContain("<AgencyTopbar");
     }
     for (const shell of ["app/_kit/local/CrmShell.tsx", "app/_kit/local/studio/PortalShell.tsx"]) {
       expect(read(shell), shell).toContain("appName={PRODUCT_NAME}");
@@ -65,7 +68,7 @@ describe("one plan name", () => {
   });
 
   it("every studio page that names the plan uses planName", () => {
-    expect(read("app/_kit/local/studio/PortalTopbar.tsx")).toContain('t("plan", planName(planTier))');
+    expect(read("app/_kit/local/studio/PortalShell.tsx")).toContain('t("plan", planName(planTier))');
     expect(read("app/(studio)/portal/_components/DashboardTab.tsx")).toContain("formatPlanName(planName)");
     expect(read("app/(studio)/portal/_components/PlaceholderTabs.tsx")).toContain("const titleCase = planName;");
   });

@@ -4,8 +4,6 @@
 // tiles. Spread into lib/i18n.ts (every key exists in both languages: tests/i18n.test.ts).
 
 export const financeEn = {
-  "nav.aaBookings": "Bookings with AA",
-  "nav.aaTariff": "AA prices",
   "finance.money.title": "Money",
   "finance.money.subtitle": "Profit of this trip in {currency}, from issued invoices and booked costs.",
   "finance.money.subtitle.expected": "Expected profit of this trip in {currency}: the agreed price minus the costs, before everything is invoiced.",
@@ -194,8 +192,6 @@ export const financeEn = {
 } as const;
 
 export const financeVi: Record<keyof typeof financeEn, string> = {
-  "nav.aaBookings": "Đặt chỗ với AA",
-  "nav.aaTariff": "Giá AA",
   "finance.money.title": "Tiền",
   "finance.money.subtitle": "Lợi nhuận của chuyến này bằng {currency}, từ hoá đơn đã phát hành và chi phí đã đặt.",
   "finance.money.subtitle.expected": "Lợi nhuận dự kiến của chuyến này bằng {currency}: giá đã chốt trừ chi phí, khi chưa phát hành đủ hoá đơn.",

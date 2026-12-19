@@ -19,75 +19,31 @@
 // a search icon replaces the box on a phone. Off: the box stays a hint ("not switched on yet").
 // AA-1433: the sidebar shows only the member's tabs (/me `tabs`, lib/nav.ts visibleSections) and the palette drops
 // results that open a hidden tab's page.
+// AA-1450 (AA-1437 part 2): the sidebar and the top bar are the agency's one sidebar and top bar (AgencySidebar.tsx,
+// AgencyTopbar.tsx), the same as on a Content studio page: one menu (lib/agencyMenu.ts: the CRM tabs, the studio
+// groups when the person may open the agency's studio, the Apps switcher), and one account menu (plan and billing,
+// Switch agency, language, legal links, sign out). The CRM adds its crumb, its search box and its bell.
 
-import {
-  BookOpen,
-  CalendarDays,
-  ChartColumn,
-  CircleCheck,
-  CircleHelp,
-  ExternalLink,
-  House,
-  Inbox,
-  Kanban,
-  LogOut,
-  Map as MapIcon,
-  Megaphone,
-  Menu,
-  Moon,
-  Palette,
-  Percent,
-  Plane,
-  Plus,
-  Search,
-  Settings,
-  Sun,
-  SunMoon,
-  Ticket,
-  Truck,
-  Users,
-  Wallet,
-  X,
-  Zap,
-} from "lucide-react";
+import { Search } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  IconButton, K, KitLinkProvider, ListButton, space, NavGroup, ShellFrame, ToastProvider, useNavGroups, useThemeChoice, type ThemeChoice,
-} from "@/app/_kit";
+import { Breadcrumb, IconButton, K, KitLinkProvider, ListButton, ShellFrame, ToastProvider } from "@/app/_kit";
 import type { DateLocale } from "@/lib/dates";
 import { CRM_TERMS_PATH } from "@/lib/legal";
 import type { MessageKey } from "@/lib/i18n";
-import { GROUP_LABEL, GROUP_ORDER, hrefVisible, visibleSections, type IconName, type Role, type Section } from "@/lib/nav";
+import { agencyMenu, studioOriginOf } from "@/lib/agencyMenu";
+import { CRM_ADD_ONS_PATH } from "@/lib/addOns";
+import { APP_LABELS, type AppEntry } from "@/lib/apps";
+import { CONTENT_STUDIO_PATH, GROUP_LABEL, activeSection, hrefVisible, type Role } from "@/lib/nav";
 import { BellMenu } from "@/components/BellMenu";
-import { LocaleSwitch } from "@/components/LocaleSwitch";
 import { SearchPalette } from "@/components/search/SearchPalette";
 import { PRODUCT_NAME } from "@/lib/product";
-import { ProductBrand } from "./ProductBrand";
+import { AgencySidebar } from "./AgencySidebar";
+import { AgencyTopbar, type AgencyAccount } from "./AgencyTopbar";
+import { NAV_GROUPS } from "./studio/portalNav";
 import type { SearchConfig } from "@/lib/search";
 
 type Dict = Record<MessageKey, string>;
-
-const ICONS: Record<IconName, React.ComponentType<{ size?: number; "aria-hidden"?: boolean }>> = {
-  home: House,
-  kanban: Kanban,
-  users: Users,
-  inbox: Inbox,
-  check: CircleCheck,
-  plane: Plane,
-  calendar: CalendarDays,
-  wallet: Wallet,
-  ticket: Ticket,
-  percent: Percent,
-  chart: ChartColumn,
-  megaphone: Megaphone,
-  truck: Truck,
-  book: BookOpen,
-  zap: Zap,
-  studio: Palette,
-  settings: Settings,
-  help: CircleHelp,
-};
 
 export interface ShellProps {
   dict: Dict;
@@ -100,6 +56,8 @@ export interface ShellProps {
   /** AA-1036: the Trip planner entry, the CRM's own Settings > Add-ons page (lib/apps.ts plannerHref, S269: a CRM-only
    *  owner has no studio); null = no entry (not the owner, who alone may ask). */
   plannerHref: string | null;
+  /** AA-1450: the one Plan and billing page (lib/plan.ts planPageHref); absent = no entry in the account menu. */
+  planHref?: string | null;
   locale: DateLocale;
   /** Dev / test: every agency is synthetic (ADR 0010 decision 3), so the agency card says so. */
   syntheticBadge: boolean;
@@ -116,151 +74,23 @@ export interface ShellSearch {
   lang: "en" | "vi";
 }
 
-function isActive(section: Section, pathname: string): boolean {
-  // AA-1036: the CRM home is /home ("/" is the one entry /start since AA-1261, which lands CRM roles on /home).
-  if (section.key === "home") return pathname === "/" || pathname === section.path;
-  return pathname === section.path || pathname.startsWith(`${section.path}/`);
+const SWITCH_AGENCY_HREF = "/select-agency?manual=1";
+
+/** The CRM's app switcher: the Content studio when the person may open it, and the Trip planner add-on for the owner
+ *  (the CRM's own Settings > Add-ons page, S269). */
+function crmSwitcher(contentStudioHref: string | null, plannerHref: string | null): AppEntry[] {
+  const apps: AppEntry[] = [];
+  if (contentStudioHref) apps.push({ key: "content", label: APP_LABELS.content, state: "open", href: contentStudioHref });
+  if (plannerHref) apps.push({ key: "planner", label: APP_LABELS.planner, state: "request", href: plannerHref });
+  return apps;
 }
 
-function NavLink({ section, dict, pathname, onNavigate }: { section: Section; dict: Dict; pathname: string; onNavigate: () => void }) {
-  const Icon = ICONS[section.icon];
-  return (
-    <Link
-      href={section.path}
-      data-crm="nav-item"
-      aria-current={isActive(section, pathname) ? "page" : undefined}
-      onClick={onNavigate}
-    >
-      <Icon size={16} aria-hidden />
-      <span>{dict[section.label]}</span>
-    </Link>
-  );
-}
-
-// The kit NavGroupHeader look, aligned with the CRM nav items (20 px inset, 14 px above the title).
-// AA-1199 (S300 audit Q4): the kit's 12 px group title (side-text2), only the CRM's padding here.
-const groupHeaderStyle: React.CSSProperties = { padding: "14px 20px 4px" };
-
-const THEME_NEXT: Record<ThemeChoice, ThemeChoice> = { system: "light", light: "dark", dark: "system" };
-
-function ThemeButton({ label }: { label: string }) {
-  const [choice, setChoice] = useThemeChoice();
-  const Icon = choice === "light" ? Sun : choice === "dark" ? Moon : SunMoon;
-  return (
-    <IconButton label={`${label}: ${choice}`} onClick={() => setChoice(THEME_NEXT[choice])}>
-      <Icon size={16} />
-    </IconButton>
-  );
-}
-
-function CrmSidebar({
-  dict,
-  role,
-  tabs,
-  agencyName,
-  agencyCount,
-  contentStudioHref,
-  plannerHref,
-  syntheticBadge,
-  pathname,
-  onClose,
-}: Omit<ShellProps, "children" | "locale"> & { pathname: string; onClose: () => void }) {
-  const sections = visibleSections(role, tabs);
-  const activeGroup = sections.find((s) => isActive(s, pathname))?.group ?? null;
-  const navGroups = useNavGroups("crm-web", activeGroup, pathname);
-  return (
-    <nav data-crm="sidebar" aria-label={dict["app.name"]}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "16px 18px 6px" }}>
-        {/* AA-1437: the one brand block of both agency sidebars (lib/product.ts), as in the Content studio. */}
-        <span style={{ display: "flex", alignItems: "center", gap: space(3) }}>
-          <ProductBrand />
-        </span>
-        <span data-crm="menu-button">
-          <IconButton label={dict["shell.closeMenu"]} variant="plain" onClick={onClose} style={{ color: K.sideText }}>
-            <X size={18} />
-          </IconButton>
-        </span>
-      </div>
-      <div
-        data-testid="crm-agency"
-        style={{
-          margin: "8px 12px 6px",
-          padding: "9px 12px",
-          borderRadius: 8,
-          background: K.sidePanel,
-          color: K.sideTitle,
-          display: "grid",
-          gap: 2,
-        }}
-      >
-        <span style={{ fontWeight: 600, fontSize: 13, overflowWrap: "anywhere" }}>{agencyName}</span>
-        <span style={{ fontSize: 11, color: K.sideText2 }}>
-          {dict[`role.${role}` as MessageKey]}
-          {syntheticBadge ? ` · ${dict["shell.synthetic"]}` : ""}
-        </span>
-        {agencyCount > 1 && (
-          <Link href="/select-agency?manual=1" style={{ fontSize: 11, color: K.accent, textDecoration: "none" }}>
-            {dict["shell.switchAgency"]}
-          </Link>
-        )}
-      </div>
-
-      {GROUP_ORDER.map((group) => {
-        if (group === "studio") {
-          if (!contentStudioHref && !plannerHref) return null; // AA-1036 (R3): no studio access and not the owner
-          return (
-            <NavGroup
-              key={group}
-              id={group}
-              label={dict["nav.group.studio"]}
-              open={navGroups.isOpen(group)}
-              onToggle={() => navGroups.toggle(group)}
-              testId={`crm-nav-group-${group}`}
-              style={{ borderTop: `1px solid ${K.sidePanel}`, marginTop: 8 }}
-              headerStyle={groupHeaderStyle}
-              itemsStyle={{ gap: 0 }}
-            >
-              {contentStudioHref && (
-                <a href={contentStudioHref} data-crm="nav-item" data-testid="crm-studio-link">
-                  <Palette size={16} aria-hidden />
-                  <span>{dict["nav.studio"]}</span>
-                  <ExternalLink size={12} aria-hidden style={{ marginLeft: "auto", opacity: 0.7 }} />
-                </a>
-              )}
-              {plannerHref && (
-                <a href={plannerHref} data-crm="nav-item" data-testid="crm-app-planner" data-app-state="request">
-                  <MapIcon size={16} aria-hidden />
-                  <span>{dict["nav.planner.request"]}</span>
-                  <Plus size={12} aria-hidden style={{ marginLeft: "auto", opacity: 0.7 }} />
-                </a>
-              )}
-            </NavGroup>
-          );
-        }
-        const items = sections.filter((s) => s.group === group);
-        if (items.length === 0) return null;
-        const title = GROUP_LABEL[group];
-        return (
-          <NavGroup
-            key={group}
-            id={group}
-            label={title ? dict[title] : null}
-            open={navGroups.isOpen(group)}
-            onToggle={() => navGroups.toggle(group)}
-            active={group === activeGroup}
-            testId={`crm-nav-group-${group}`}
-            style={group === "settings" ? { marginTop: "auto", paddingBottom: 12 } : undefined}
-            headerStyle={groupHeaderStyle}
-            itemsStyle={{ gap: 0 }}
-          >
-            {items.map((s) => (
-              <NavLink key={s.key} section={s} dict={dict} pathname={pathname} onNavigate={onClose} />
-            ))}
-          </NavGroup>
-        );
-      })}
-    </nav>
-  );
+/** The CRM page's crumb: the tab's group and the tab (nothing outside the tabs). */
+function CrmCrumb({ dict, pathname }: { dict: Dict; pathname: string }) {
+  const section = activeSection(pathname);
+  if (!section) return null;
+  const group = GROUP_LABEL[section.group];
+  return <Breadcrumb root={group ? dict[group] : ""} title={dict[section.label]} fontSize={12.5} />;
 }
 
 export function SearchBox({ dict, onOpen }: { dict: Dict; onOpen: (() => void) | null }) {
@@ -268,7 +98,7 @@ export function SearchBox({ dict, onOpen }: { dict: Dict; onOpen: (() => void) |
     alignItems: "center",
     gap: 8,
     padding: "7px 12px",
-    borderRadius: 8,
+    borderRadius: 999, // AA-1450: the one search pill of the agency top bar
     border: `1px solid ${K.line}`,
     background: K.bg,
     color: K.muted2,
@@ -306,7 +136,22 @@ export function SearchBox({ dict, onOpen }: { dict: Dict; onOpen: (() => void) |
 
 export function CrmShell({ children, locale, search, ...props }: ShellProps) {
   const pathname = usePathname() ?? "/";
-  const { dict } = props;
+  const { dict, role, tabs, agencyName, agencyCount, contentStudioHref, plannerHref, planHref, syntheticBadge } = props;
+  const menu = agencyMenu({
+    here: "crm",
+    crm: { role, tabs: tabs ?? null },
+    studio: contentStudioHref ? { groups: NAV_GROUPS, origin: studioOriginOf(contentStudioHref, CONTENT_STUDIO_PATH) ?? "" } : null,
+    apps: crmSwitcher(contentStudioHref, plannerHref),
+  });
+  const detail = `${dict[`role.${role}` as MessageKey]}${syntheticBadge ? ` · ${dict["shell.synthetic"]}` : ""}`;
+  const switchHref = agencyCount > 1 ? SWITCH_AGENCY_HREF : null;
+  const account: AgencyAccount = {
+    name: agencyName, detail, locale, switchHref,
+    settings: { href: "/settings", kind: "page" },
+    // The studio's Plan and billing page is the other route group (a full page load); the CRM's Add-ons page is ours.
+    plan: planHref ? { href: planHref, kind: planHref === CRM_ADD_ONS_PATH ? "page" : "app" } : null,
+    legal: [{ href: CRM_TERMS_PATH, label: dict["terms.link"] }],
+  };
   return (
     <ToastProvider>
       <ShellFrame
@@ -317,7 +162,17 @@ export function CrmShell({ children, locale, search, ...props }: ShellProps) {
         mainId="main"
         frameProps={{ "data-crm": "frame" }}
         mainProps={{ "data-crm": "main" }}
-        sidebar={(c) => <CrmSidebar {...props} pathname={pathname} onClose={c.closeDrawer} />}
+        sidebar={(c) => (
+          <AgencySidebar
+            here="crm"
+            menu={menu}
+            card={{ name: agencyName, detail, switchHref, switchLabel: dict["shell.switchAgency"] }}
+            homeHref="/home"
+            drawerOpen={c.drawerOpen}
+            onNavigate={c.closeDrawer}
+            onClose={c.closeDrawer}
+          />
+        )}
         palette={
           search
             ? (c) => (
@@ -329,36 +184,22 @@ export function CrmShell({ children, locale, search, ...props }: ShellProps) {
                   contentEnabled={search.contentEnabled}
                   tenantId={search.tenantId}
                   lang={search.lang}
-                  visible={(href) => hrefVisible(href, props.role, props.tabs)}
+                  visible={(href) => hrefVisible(href, role, tabs)}
                 />
               )
             : undefined
         }
         topbar={(c) => (
-          <header data-crm="topbar">
-            <span data-crm="menu-button">
-              <IconButton
-                label={dict["shell.menu"]}
-                onClick={c.openDrawer}
-                aria-controls={c.sidebarId}
-                aria-expanded={c.drawerOpen}
-              >
-                <Menu size={18} />
-              </IconButton>
-            </span>
-            <SearchBox dict={dict} onOpen={search ? c.openPalette : null} />
-            <span style={{ flex: 1 }} />
-            <div data-crm="hide-phone">
-              <LocaleSwitch locale={locale} label={dict["shell.language"]} next={pathname} compact />
-            </div>
-            <BellMenu dict={dict} />
-            <ThemeButton label={dict["shell.theme"]} />
-            <form action="/auth/sign-out" method="post">
-              <IconButton type="submit" label={dict["shell.signOut"]} title={dict["shell.signOut"]}>
-                <LogOut size={16} />
-              </IconButton>
-            </form>
-          </header>
+          <AgencyTopbar
+            lead={<CrmCrumb dict={dict} pathname={pathname} />}
+            search={<SearchBox dict={dict} onOpen={search ? c.openPalette : null} />}
+            bell={<BellMenu dict={dict} />}
+            account={account}
+            onOpenMenu={c.openDrawer}
+            menuControls={c.sidebarId}
+            menuExpanded={c.drawerOpen}
+            menuButtonProps={{ "data-crm": "menu-button" }}
+          />
         )}
         footer={
           // AA-1033: the terms of use (its AI section) from every agency page; /legal/terms, never /terms (lib/legal.ts).

@@ -22,7 +22,7 @@
 import { CRM_ADD_ONS_PATH } from "./addOns";
 import type { WebConfig } from "./config";
 import { fetchMe } from "./crmApi";
-import { CONTENT_STUDIO_PATH, CRM_HOME_PATH } from "./nav";
+import { CONTENT_STUDIO_PATH, CRM_HOME_PATH, isRole, tabsOf, type Role } from "./nav";
 import type { Session } from "./session";
 
 export type AppKey = "content" | "crm" | "planner";
@@ -110,15 +110,37 @@ export function plannerHref(role: string | null | undefined): string | null {
   return role === "owner" ? CRM_ADD_ONS_PATH : null;
 }
 
-/** The CRM entry for one tenant (the studio's): GET /crm/v1/me with that tenant as the agency. Never throws. */
-export async function crmAccess(cfg: WebConfig, session: Session, tenantId: string | null, fetchImpl?: typeof fetch): Promise<CrmAccess> {
-  if (!tenantId || !cfg.crmApiOrigin) return "unknown";
+/** AA-1450: the CRM side of the one agency menu as the studio learns it: the CRM entry's state and, when the CRM opens
+ *  for the person (entitled), their CRM role and tabs (/me `member_role`, `tabs`), so the studio sidebar lists the same
+ *  CRM tabs as the CRM's. role null: no CRM tabs (not a member, the add-on is off, or the CRM did not answer). */
+export interface CrmMenuSide {
+  access: CrmAccess;
+  role: Role | null;
+  tabs: string[] | null;
+}
+
+/** The CRM side from the CRM API's answer to GET /crm/v1/me (status + body). */
+export function crmMenuSideFrom(status: number, body: { crm_entitled?: unknown; member_role?: unknown; tabs?: unknown } | null): CrmMenuSide {
+  const access = crmAccessFrom(status, body);
+  if (access !== "entitled" || !body || !isRole(body.member_role)) return { access, role: null, tabs: null };
+  return { access, role: body.member_role, tabs: tabsOf(body) };
+}
+
+/** The CRM side for one tenant (the studio's): GET /crm/v1/me with that tenant as the agency. Never throws. */
+export async function crmMenuSide(cfg: WebConfig, session: Session, tenantId: string | null, fetchImpl?: typeof fetch): Promise<CrmMenuSide> {
+  const unknown: CrmMenuSide = { access: "unknown", role: null, tabs: null };
+  if (!tenantId || !cfg.crmApiOrigin) return unknown;
   try {
     const me = await fetchMe(cfg, { ...session, tid: tenantId }, fetchImpl);
-    return me.ok ? crmAccessFrom(200, me.data) : crmAccessFrom(me.status, null);
+    return me.ok ? crmMenuSideFrom(200, me.data) : crmMenuSideFrom(me.status, null);
   } catch {
-    return "unknown";
+    return unknown;
   }
+}
+
+/** The CRM entry for one tenant (the studio's): GET /crm/v1/me with that tenant as the agency. Never throws. */
+export async function crmAccess(cfg: WebConfig, session: Session, tenantId: string | null, fetchImpl?: typeof fetch): Promise<CrmAccess> {
+  return (await crmMenuSide(cfg, session, tenantId, fetchImpl)).access;
 }
 
 /** The add-on states of the studio's tenant: CIS GET /v1/account/add-ons with the verified studio token. Never throws. */

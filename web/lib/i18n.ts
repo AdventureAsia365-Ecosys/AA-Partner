@@ -29,6 +29,7 @@ import { pluralsEn, pluralsVi } from "./i18nPlurals";
 import { plannerPricesEn, plannerPricesVi } from "./i18nPlannerPrices";
 import { agencyTodayEn, agencyTodayVi } from "./i18nAgencyToday";
 import { roleTabsEn, roleTabsVi } from "./i18nRoleTabs";
+import { navEn, navVi } from "./i18nNav";
 import { tripClosedEn, tripClosedVi } from "./i18nTripClosed";
 import { tripCodesEn, tripCodesVi } from "./i18nTripCodes";
 import { workflowsEn, workflowsVi } from "./i18nWorkflows";
@@ -95,6 +96,7 @@ const en = {
   ...offlineEn, // AA-954: the installable, offline traveller page (lib/i18nOffline.ts)
   ...commissionEn, // AA-957: A-12 Commissions, commission follow-up, the cancel dialog (lib/i18nCommission.ts)
   ...agencyTodayEn, // AA-1395: the agency Today on Home and the AA prices switch (lib/i18nAgencyToday.ts)
+  ...navEn, // AA-1450: the agency menu words, read on their own by the one agency sidebar (lib/i18nNav.ts)
   ...roleTabsEn, // AA-1433: Tabs by role (Settings > Team) and the page of a tab not in the menu (lib/i18nRoleTabs.ts)
   ...plannerPricesEn, // AA-1152: the AA add-on drawer tab and Settings > Payments planner prices (lib/i18nPlannerPrices.ts)
   ...tripClosedEn, // AA-957 round 3: a cancelled trip on every card, lead sources (lib/i18nTripClosed.ts)
@@ -130,27 +132,6 @@ const en = {
   ...newTripEn, // AA-1262: the "New trip" drawer (lib/i18nNewTrip.ts)
   "app.name": "Adventure Asia Partner",
   "app.short": "AA Partner",
-  "nav.home": "Home",
-  "nav.group.crm": "CRM",
-  "nav.group.money": "Money",
-  "nav.group.grow": "Grow",
-  "nav.group.studio": "Apps",
-  "nav.pipeline": "Pipeline",
-  "nav.clients": "Clients",
-  "nav.inbox": "Inbox",
-  "nav.tasks": "Tasks",
-  "nav.payments": "Payments",
-  "nav.bookings": "Bookings",
-  "nav.commissions": "Commissions",
-  "nav.reports": "Reports",
-  "nav.marketing": "Marketing",
-  "nav.suppliers": "Suppliers",
-  "nav.library": "Library",
-  "nav.automations": "Automations",
-  "nav.studio": "Open Content studio",
-  "nav.planner.request": "Trip planner: request add-on",
-  "nav.settings": "Settings",
-  "nav.help": "Help & what's new",
   "shell.menu": "Menu",
   "shell.closeMenu": "Close menu",
   "shell.switchAgency": "Switch agency",
@@ -161,9 +142,6 @@ const en = {
   "shell.language": "Language and dates",
   "shell.dateExample": "dates like",
   "shell.synthetic": "Test agency",
-  "role.owner": "Owner",
-  "role.agent": "Agent",
-  "role.assistant": "Assistant",
   "home.title": "Welcome",
   "home.subtitle": "Your agency's day: what needs you, money due and trips leaving soon.",
   "home.checklist": "Getting started",
@@ -2895,8 +2873,6 @@ const en = {
   "methods.error.required": "Enter a name and the instructions.",
   "proposal.error.invoice_issued_for_row": "This payment has an issued invoice. Record the payment on the invoice, or void the invoice first.",
   // AA-961 (CRM-30): Travelling now, the reach list and bulk reveal, AA incident flags, the calendar and ICS feed.
-  "nav.travelling": "Travelling now",
-  "nav.calendar": "Calendar",
   "duty.title": "Travelling now",
   "duty.subtitle": "Who is away or leaving soon, and where. Names stay hidden until you open them; every opened name is logged.",
   "duty.window": "Show",
@@ -3039,6 +3015,7 @@ const vi: Record<MessageKey, string> = {
   ...offlineVi,
   ...commissionVi,
   ...agencyTodayVi,
+  ...navVi,
   ...roleTabsVi,
   ...plannerPricesVi,
   ...tripClosedVi,
@@ -3074,27 +3051,6 @@ const vi: Record<MessageKey, string> = {
   ...newTripVi,
   "app.name": "Adventure Asia Partner",
   "app.short": "AA Partner",
-  "nav.home": "Trang chủ",
-  "nav.group.crm": "CRM",
-  "nav.group.money": "Tài chính",
-  "nav.group.grow": "Phát triển",
-  "nav.group.studio": "Ứng dụng",
-  "nav.pipeline": "Quy trình bán",
-  "nav.clients": "Khách hàng",
-  "nav.inbox": "Hộp thư",
-  "nav.tasks": "Công việc",
-  "nav.payments": "Thanh toán",
-  "nav.bookings": "Đặt chỗ",
-  "nav.commissions": "Hoa hồng",
-  "nav.reports": "Báo cáo",
-  "nav.marketing": "Tiếp thị",
-  "nav.suppliers": "Nhà cung cấp",
-  "nav.library": "Thư viện",
-  "nav.automations": "Tự động hoá",
-  "nav.studio": "Mở Content studio",
-  "nav.planner.request": "Trip planner: yêu cầu thêm",
-  "nav.settings": "Cài đặt",
-  "nav.help": "Trợ giúp và tính năng mới",
   "shell.menu": "Menu",
   "shell.closeMenu": "Đóng menu",
   "shell.switchAgency": "Đổi đại lý",
@@ -3105,9 +3061,6 @@ const vi: Record<MessageKey, string> = {
   "shell.language": "Ngôn ngữ và ngày tháng",
   "shell.dateExample": "ngày dạng",
   "shell.synthetic": "Đại lý thử nghiệm",
-  "role.owner": "Chủ đại lý",
-  "role.agent": "Nhân viên tư vấn",
-  "role.assistant": "Trợ lý",
   "home.title": "Xin chào",
   "home.subtitle": "Một ngày của đại lý: việc cần bạn, khoản tiền đến hạn và chuyến sắp khởi hành.",
   "home.checklist": "Bắt đầu",
@@ -5835,8 +5788,6 @@ const vi: Record<MessageKey, string> = {
   "methods.error.required": "Nhập tên và hướng dẫn.",
   "proposal.error.invoice_issued_for_row": "Khoản này đã có hoá đơn phát hành. Hãy ghi nhận thanh toán trên hoá đơn, hoặc huỷ hoá đơn trước.",
 
-  "nav.travelling": "Đang đi",
-  "nav.calendar": "Lịch",
   "duty.title": "Đang đi",
   "duty.subtitle": "Ai đang đi hoặc sắp khởi hành, và đang ở đâu. Tên được ẩn cho đến khi bạn mở; mỗi lần mở đều được ghi lại.",
   "duty.window": "Xem",

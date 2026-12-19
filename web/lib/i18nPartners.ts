@@ -4,7 +4,6 @@
 // client host (/c/r intake, /c/a view). Spread into lib/i18n.ts (every key exists in both languages: tests/i18n.test.ts).
 
 export const partnersEn = {
-  "nav.partners": "Partners",
   "partners.title": "Partners",
   "partners.subtitle": "Sub-agents, referrers and online agencies who bring you clients, and the commission you pay them.",
   "partners.add": "Add partner",
@@ -164,7 +163,6 @@ export const partnersEn = {
 } as const;
 
 export const partnersVi: Record<keyof typeof partnersEn, string> = {
-  "nav.partners": "Đối tác",
   "partners.title": "Đối tác",
   "partners.subtitle": "Đại lý con, người giới thiệu và đại lý trực tuyến mang khách đến cho bạn, và hoa hồng bạn trả cho họ.",
   "partners.add": "Thêm đối tác",

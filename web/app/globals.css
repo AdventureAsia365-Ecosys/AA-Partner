@@ -34,45 +34,68 @@ a { color: inherit; }
    scrolling document and the <main> are the kit core ShellFrame's (its own style element, data-kit-shell hooks).
    The rules here are the CRM's look inside it, keyed on the data-crm hooks of its slots. */
 [data-crm="frame"] { color: var(--aa-body); }
-[data-crm="sidebar"] {
-  width: 240px; flex: none; background: var(--aa-side-bg); color: var(--aa-side-text);
-  display: flex; flex-direction: column; height: 100vh; overflow-y: auto;
-}
-[data-crm="topbar"] {
-  display: flex; align-items: center; gap: 10px; padding: 10px 20px; background: var(--aa-card);
-  border-bottom: 1px solid var(--aa-line); position: sticky; top: 0; z-index: 5;
-}
 [data-crm="main"] { padding: 22px 24px 40px; }
 /* AA-1033: one quiet line under every agency page (the terms of use). */
 [data-crm="footer"] { padding: 0 24px 18px; font-size: 12px; color: var(--aa-muted); }
 [data-crm="footer"] a { color: var(--aa-muted); }
-[data-crm="menu-button"] { display: none; }
-[data-crm="nav-item"] {
-  position: relative; display: flex; align-items: center; gap: 10px; padding: 7px 12px; margin: 1px 8px;
-  border-radius: 6px; color: var(--aa-side-text); text-decoration: none; font-size: 13px;
-}
-[data-crm="nav-item"]:hover { background: color-mix(in srgb, var(--aa-side-text) 8%, transparent); }
-[data-crm="nav-item"][aria-current="page"] {
-  background: color-mix(in srgb, var(--aa-accent) 14%, transparent); color: var(--aa-side-title); font-weight: 500;
-}
-[data-crm="nav-item"][aria-current="page"]::before {
-  content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 2px; border-radius: 0 2px 2px 0;
-  background: var(--aa-accent);
-}
-[data-crm="search"] { display: flex; flex: 1; min-width: 0; max-width: 440px; white-space: nowrap; overflow: hidden; }
+[data-crm="search"] { display: flex; flex: 1; min-width: 0; max-width: 380px; white-space: nowrap; overflow: hidden; }
 [data-crm="search"] span { overflow: hidden; text-overflow: ellipsis; }
 [data-crm="search-icon"] { display: none; } /* AA-963: the phone's search entry (the box is hidden there) */
 
 @media (max-width: 899px) {
-  [data-crm="menu-button"] { display: inline-flex; }
   [data-crm="main"] { padding: 16px 16px 32px; }
   [data-crm="footer"] { padding: 0 16px 16px; }
-  [data-crm="topbar"] { padding: 8px 12px; }
 }
 @media (max-width: 599px) {
   [data-crm="search"] { display: none; }
   [data-crm="search-icon"] { display: inline-flex; }
   [data-crm="hide-phone"] { display: none; }
+}
+
+/* ── The one agency sidebar and top bar (AA-1450: app/_kit/local/AgencySidebar.tsx, AgencyTopbar.tsx) ─────────────
+   Rendered by both the CRM shell and the Content studio shell, so their rules live here (this file loads on both
+   route groups; studio.css only on the studio's). Hooks are data-agency attributes (no className: the kit ESLint
+   rule) plus the <html data-sidebar> attribute the root layout restores before paint.
+     >= 900 px  sidebar in the row, 236 px, or a 68 px icon rail when collapsed
+     <  900 px  sidebar = the kit ShellFrame's off-canvas drawer (☰ in the top bar), 264 px
+     <  768 px  the account name is hidden (the avatar stays) and the crumb root is dropped */
+[data-agency="sidebar"] {
+  width: 236px; height: 100vh; padding: 18px 14px 20px; box-sizing: border-box; transition: width .18s ease;
+}
+[data-agency="nav-item"] { color: var(--aa-side-text); }
+[data-agency="nav-item"]:hover { background: color-mix(in srgb, var(--aa-side-text) 8%, transparent); }
+[data-agency="nav-item"][aria-current="page"] { background: color-mix(in srgb, var(--aa-accent) 12%, transparent); }
+/* AA-1036 — the app switcher: an add-on to request reads quieter than an app that opens. */
+[data-agency="nav-item"][data-app-state="request"] { color: var(--aa-side-text2); }
+[data-agency="topbar"] { padding: 0 24px; gap: 14px; }
+/* AA-1230: the account menu's avatar initials are generated content (AgencyTopbar), so the trigger's visible text is
+   the agency name alone and its name ("<agency>, account menu") starts with it. */
+[data-agency="avatar"]::before { content: attr(data-initials); }
+[data-agency="menu-btn"],
+[data-agency="drawer-close"],
+[data-agency-dot] { display: none; }
+@media (min-width: 900px) {
+  html[data-sidebar="collapsed"] [data-agency="sidebar"] { width: 68px; padding: 18px 10px 20px; }
+  html[data-sidebar="collapsed"] [data-agency="sidebar"] [data-agency-label] { display: none; }
+  html[data-sidebar="collapsed"] [data-agency="sidebar"] [data-agency-dot] { display: block; }
+  html[data-sidebar="collapsed"] [data-agency="sidebar"] [data-agency-row] { justify-content: center; }
+}
+@media (max-width: 899px) {
+  [data-agency="sidebar"] { height: 100dvh; width: 264px; }
+  [data-agency="collapse-btn"] { display: none !important; }
+  [data-agency="menu-btn"],
+  [data-agency="drawer-close"] { display: inline-flex; }
+  [data-agency="topbar"] { padding: 0 12px; gap: 8px; }
+}
+@media (max-width: 767px) {
+  [data-agency="topbar"] { padding: 0 8px; gap: 4px; }
+  [data-agency="account-name"] { display: none !important; }
+  /* The crumb root ("Tours /") is dropped on a phone; the page title keeps the room. */
+  [data-agency="topbar"] [data-testid="topbar-breadcrumb"] > span:nth-child(-n+2) { display: none; }
+}
+@media (max-width: 599px) {
+  /* The crumb leaves the phone top bar to the search, the bell and the account (no sideways scroll at 390 px). */
+  [data-agency="topbar"] [data-testid="topbar-breadcrumb"] { display: none; }
 }
 
 /* The stage-engine dialog frame (S262: title and footer in view, only the body scrolls, the whole box under 480 px of
@@ -88,7 +111,7 @@ a { color: inherit; }
 /* AA-1030: Print of a page (AA prices): only the page itself; the shell, its bars and the page's own controls
    (data-print="hide") are left out, and a table prints whole (no clipped scroll area). */
 @media print {
-  [data-crm="sidebar"], [data-crm="topbar"], [data-crm="footer"], [data-kit-shell="sidebar"],
+  [data-agency="sidebar"], [data-agency="topbar"], [data-crm="footer"], [data-kit-shell="sidebar"],
   [data-kit-shell="backdrop"], [data-print="hide"] { display: none !important; }
   [data-print="sheet"] * { overflow: visible !important; max-height: none !important; }
   [data-print="sheet"] div:has(> input) { display: none !important; }

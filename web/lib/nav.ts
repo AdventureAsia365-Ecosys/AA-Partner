@@ -18,6 +18,7 @@
 // nothing. The keys are the API's tab keys (api/tests/unit/test_aa1433_role_tabs.py reads this file).
 
 import type { MessageKey } from "./i18n";
+import type { NavKey } from "./i18nNav";
 
 export type Role = "owner" | "agent" | "assistant";
 export type Group = "home" | "crm" | "money" | "grow" | "studio" | "settings";
@@ -45,7 +46,8 @@ export interface Section {
   key: string;
   path: string;
   group: Group;
-  label: MessageKey;
+  /** AA-1450: a word of the agency menu (lib/i18nNav.ts), so the studio side can show it without the CRM dictionary. */
+  label: NavKey;
   icon: IconName;
   roles: readonly Role[];
   empty?: { title: MessageKey; body: MessageKey };
@@ -79,7 +81,7 @@ export const SECTIONS: readonly Section[] = [
   { key: "help", path: "/help", group: "settings", label: "nav.help", icon: "help", roles: ALL, empty: { title: "section.help.title", body: "section.help.body" } }, // AA-970
 ];
 
-export const GROUP_LABEL: Partial<Record<Group, MessageKey>> = {
+export const GROUP_LABEL: Partial<Record<Group, NavKey>> = {
   crm: "nav.group.crm",
   money: "nav.group.money",
   grow: "nav.group.grow",

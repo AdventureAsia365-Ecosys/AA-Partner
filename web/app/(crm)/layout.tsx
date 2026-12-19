@@ -20,6 +20,7 @@
 // AA-1386: the installable-app head tags for an agency on preview (components/pwa/AgencyAppHead.tsx).
 // AA-1433: the sidebar shows only the member's tabs (/me `tabs`), and a page of a tab the member does not see (a link,
 // a bookmark, a typed address) shows "This page is not in your menu" instead of the page (components/team/TabGate.tsx).
+// AA-1450: the shell's account menu links the one Plan and billing page (lib/plan.ts planPageHref).
 import { EnabledCurrenciesProvider, ErrorState, PageFrame } from "@/app/_kit";
 import { MailboxBanner } from "@/components/mail/MailboxBanner";
 import { SupportBanner } from "@/components/support/SupportBanner";
@@ -40,6 +41,7 @@ import type { Recovery } from "@/lib/team";
 import { CrmShell } from "@/app/_kit/local/CrmShell";
 import { StudioLang as AppLang } from "@/app/_kit/local/studio/StudioLang";
 import { plannerHref } from "@/lib/apps";
+import { planPageHref } from "@/lib/plan";
 import { AiPausedBanner } from "@/components/ai/AiPausedBanner";
 import { PlanGraceBanner } from "@/components/plan/PlanGraceBanner";
 import { shellSearch } from "@/lib/searchServer";
@@ -95,6 +97,7 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
         agencyCount={agencies}
         contentStudioHref={contentHref}
         plannerHref={plannerHref(ctx.role)}
+        planHref={planPageHref(ctx.cfg.contentStudioUrl, ctx.cfg.publicOrigin, studio)}
         locale={ctx.locale}
         syntheticBadge={ctx.cfg.environment !== "prod"}
         search={search}
