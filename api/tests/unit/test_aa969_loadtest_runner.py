@@ -153,6 +153,20 @@ def test_token_lifetime_is_read_without_trusting_it() -> None:
         lt.token_seconds_left("not-a-jwt", NOW)
 
 
+def test_web_client_secret_comes_from_the_crm_web_secret() -> None:
+    """Cognito stopped returning ClientSecret on DescribeUserPoolClient (17/12/2026), so the helper must not ask it."""
+    asked: list[str] = []
+
+    class FakeSecrets:
+        def get_secret_value(self, SecretId: str) -> dict[str, str]:
+            asked.append(SecretId)
+            return {"SecretString": json.dumps({"cognito_client_secret": "fake-value", "other": "x"})}
+
+    assert tok.web_client_secret(FakeSecrets(), "dev") == "fake-value"
+    assert asked == ["crm/dev/web"]
+    assert '"ClientSecret"' not in (LOADTEST / "get_token.py").read_text()
+
+
 def test_token_file_must_be_private(tmp_path: Path) -> None:
     path = tmp_path / "t"
     path.write_text("x")
