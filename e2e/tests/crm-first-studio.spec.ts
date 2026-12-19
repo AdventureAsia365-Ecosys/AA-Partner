@@ -3,11 +3,18 @@
 // Today card (GET /api/tenant/me) answered 401 with a console error and the card said "Content studio · did not
 // answer" until /portal/dashboard was opened once (the studio BFF asked CIS for no agency, CIS said choose_tenant for a
 // person with several studios). Now the first studio read makes the studio session for the agency the person works in.
-//   1. The owner (with a Content studio seat): no 401 on any /api/* call, no console error, the studio chip of the
-//      Today card is there and "ok" (never "error" = "did not answer"), /api/tenant/me answers 200 and
-//      /api/studio/apps lists the Trip planner as active (its add-on is on for the E2E owner's agency).
+//   1. A studio-seated owner (E2ECRMSTUDIOOWNER*: the pilot rehearsal owner, whose agency has the Content studio and
+//      the Trip planner add-on): the top bar shows that agency, no 401 on any /api/* call, no console error, the studio
+//      chip of the Today card is there and "ok" (never "error" = "did not answer"), /api/tenant/me answers 200 and
+//      /api/studio/apps lists the Trip planner as active. The shared owner E2ECRMEMAIL (Sen Vang) has NO studio seat,
+//      and neither has the invite run's Harbour Lights owner (probed S316: /api/tenant/me 401, no chip, planner
+//      "request"), so neither can stand in: without E2ECRMSTUDIOOWNER* this test fails with that reason (never a skip).
 //   2. The assistant (optional identity, no studio seat): no 401, no console error, no studio chip at all.
-// Screenshots at 1440 and 390 wide (synthetic agencies only). Environment: as agency-today.spec.ts.
+//   3. The shared owner E2ECRMEMAIL (no studio seat): no 401, no console error, no studio chip at all.
+// Which test expects a seat is fixed by the identity, never read from /api/tenant/me or /api/studio/apps (deciding
+// from them would hide the regression). Screenshots at 1440 and 390 wide (synthetic agencies only).
+// Environment: as agency-today.spec.ts, plus E2ECRMSTUDIOOWNEREMAIL / E2ECRMSTUDIOOWNERPASSWORD / E2ECRMSTUDIOOWNERTOTP
+// (secrets) and optional E2ECRMSTUDIOAGENCY (variable: the seated owner's agency name, default the rehearsal agency).
 import { expect, test, type Page } from "@playwright/test";
 import fs from "node:fs";
 import { signIn, skipPasskeyOffer, type Credentials } from "../helpers/signin";
@@ -19,6 +26,18 @@ const OWNER: Credentials = {
   password: (process.env.E2ECRMPASSWORD ?? "").trim() || undefined,
   totpSecret: (process.env.E2ECRMTOTP ?? "").trim() || undefined,
 };
+/** The owner with a Content studio seat (test 1); the shared owner E2ECRMEMAIL has none. */
+const STUDIO_OWNER: Credentials = {
+  email: env("E2ECRMSTUDIOOWNEREMAIL"),
+  password: (process.env.E2ECRMSTUDIOOWNERPASSWORD ?? "").trim() || undefined,
+  totpSecret: (process.env.E2ECRMSTUDIOOWNERTOTP ?? "").trim() || undefined,
+};
+/** The seated owner's agency (the synthetic pilot rehearsal agency of the seed, api/app/seed/catalogue.py). */
+const STUDIO_AGENCY = (process.env.E2ECRMSTUDIOAGENCY ?? "").trim() || "E2E Pilot Rehearsal Travel";
+const STUDIO_OWNER_MISSING =
+  "test 1 needs a studio-seated owner (E2ECRMSTUDIOOWNER*): set the e2e environment secrets E2ECRMSTUDIOOWNEREMAIL, " +
+  "E2ECRMSTUDIOOWNERPASSWORD and E2ECRMSTUDIOOWNERTOTP (the pilot rehearsal owner); the shared owner E2ECRMEMAIL and the " +
+  "invite owner have no Content studio seat";
 const ASSISTANT: Credentials = {
   email: env("E2ECRMASSISTANTEMAIL"),
   password: (process.env.E2ECRMASSISTANTPASSWORD ?? "").trim() || undefined,
@@ -50,15 +69,20 @@ function watch(page: Page): Watch {
   return w;
 }
 
-/** Sign in from the bare host and open /home, never a studio page on the way (the CRM-first order). */
-async function crmFirstHome(page: Page, who: Credentials): Promise<Watch> {
+/**
+ * Sign in from the bare host and open /home, never a studio page on the way (the CRM-first order). `agency`: the agency
+ * to pick when the account is a member of several (else the first one listed).
+ */
+async function crmFirstHome(page: Page, who: Credentials, agency?: string): Promise<Watch> {
   const w = watch(page);
   await page.goto(`${PARTNER}/`);
   await signIn(page, who);
   await skipPasskeyOffer(page);
   await page.waitForURL((u) => u.origin === PARTNER && !u.pathname.startsWith("/auth/") && u.pathname !== "/start", { timeout: 60_000 });
   if (new URL(page.url()).pathname === "/select-agency") {
-    await page.getByTestId("agency-option").filter({ has: page.getByRole("button") }).first().getByRole("button").click();
+    const options = page.getByTestId("agency-option").filter({ has: page.getByRole("button") });
+    const pick = agency ? options.filter({ hasText: agency }) : options;
+    await pick.first().getByRole("button").click();
     await page.waitForURL((u) => u.pathname !== "/select-agency", { timeout: 60_000 });
   }
   await page.goto(`${PARTNER}/home`);
@@ -86,8 +110,11 @@ test.describe("AA-1453 CRM-first studio session on Dev", () => {
     if (!PARTNER.startsWith("https://")) throw new Error("origins must be https");
   });
 
-  test("the owner opens /home first: the studio answers, no 401, no console error", async ({ page }) => {
-    const w = await crmFirstHome(page, OWNER);
+  test("a studio-seated owner opens /home first: the studio answers, no 401, no console error", async ({ page }) => {
+    if (!STUDIO_OWNER.email || !STUDIO_OWNER.password || !STUDIO_OWNER.totpSecret) throw new Error(STUDIO_OWNER_MISSING);
+    const w = await crmFirstHome(page, STUDIO_OWNER, STUDIO_AGENCY);
+    // The right agency: the seat and the add-ons below belong to it (the sidebar agency card of the one header).
+    await expect(page.getByTestId("crm-agency").locator("span").first()).toHaveText(STUDIO_AGENCY);
     // The owner holds a Content studio seat, so the chip must be there (a regression of the seat check that hides it
     // must not pass) and settle on "ok", never "error" ("Content studio · did not answer").
     const studio = page.getByTestId("kit-needs-source-studio");
@@ -99,8 +126,8 @@ test.describe("AA-1453 CRM-first studio session on Dev", () => {
     expect(me.status()).toBe(200);
     const apps = await page.request.get(`${PARTNER}/api/studio/apps`, { headers: { referer: `${PARTNER}/home` } });
     expect(apps.status()).toBe(200);
-    // The reported symptom: the Trip planner showed "request" until the studio was opened once. The E2E owner's agency
-    // has the Trip planner add-on on, so a CRM-first session must show it active.
+    // The reported symptom: the Trip planner showed "request" until the studio was opened once. The rehearsal agency
+    // has the Trip planner add-on on (AA-CIS-App e2e_fixtures rehearsal-tenant), so a CRM-first session shows it active.
     const listed = ((await apps.json()) as { apps: { key: string; state: string }[] }).apps;
     expect(listed.find((a) => a.key === "planner")?.state, JSON.stringify(listed)).toBe("active");
     expect(w.unauthorized).toEqual([]);
@@ -112,9 +139,22 @@ test.describe("AA-1453 CRM-first studio session on Dev", () => {
     test.skip(!ASSISTANT.email, "no assistant identity (E2ECRMASSISTANTEMAIL) on this run");
     const w = await crmFirstHome(page, ASSISTANT);
     await expect(page.getByTestId("agency-today")).toBeVisible();
+    await page.waitForLoadState("networkidle"); // every read of the Home has answered: a late chip or 401 shows up
     await expect(page.getByTestId("kit-needs-source-studio")).toHaveCount(0);
     expect(w.unauthorized).toEqual([]);
     expect(w.consoleErrors).toEqual([]);
     await screenshots(page, "no-seat");
+  });
+
+  test("the shared owner without a studio seat opens /home: no studio read, no 401, no console error", async ({ page }) => {
+    // E2ECRMEMAIL (the Sen Vang owner) has no Content studio seat: the Home must not show the studio chip, must not
+    // call the studio (a 401 from /api/tenant/me) and must log no console error.
+    const w = await crmFirstHome(page, OWNER);
+    await expect(page.getByTestId("agency-today")).toBeVisible();
+    await page.waitForLoadState("networkidle"); // every read of the Home has answered: a late chip or 401 shows up
+    await expect(page.getByTestId("kit-needs-source-studio")).toHaveCount(0);
+    expect(w.unauthorized).toEqual([]);
+    expect(w.consoleErrors).toEqual([]);
+    await screenshots(page, "owner-no-seat");
   });
 });

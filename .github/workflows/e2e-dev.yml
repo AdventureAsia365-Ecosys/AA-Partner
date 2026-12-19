@@ -56,6 +56,11 @@ name: E2E Dev
 # AA-1395: e2e/tests/agency-today.spec.ts checks the role strip of each member's Home. Optional: variable
 # E2ECRMAGENTEMAIL with secrets E2ECRMAGENTPASSWORD / E2ECRMAGENTTOTP (an agent: the consultant strip); without them
 # that test skips.
+# AA-1453: e2e/tests/crm-first-studio.spec.ts signs in through the CRM first and opens /home. Its studio test needs an
+# owner WITH a Content studio seat, environment secrets E2ECRMSTUDIOOWNEREMAIL / E2ECRMSTUDIOOWNERPASSWORD /
+# E2ECRMSTUDIOOWNERTOTP (the pilot rehearsal owner, crm/dev/e2e-test-crm/pilot-rehearsal-01-owner; optional variable
+# E2ECRMSTUDIOAGENCY = its agency name). The shared owner E2ECRMEMAIL and the invite owner have no seat. Without the
+# secrets that test fails with the reason (a missing identity must not pass as green).
 on:
   workflow_dispatch:
     inputs:
@@ -113,6 +118,7 @@ jobs:
       E2ECRMAATOUR: ${{ vars.E2ECRMAATOUR }}
       E2ECRMASSISTANTEMAIL: ${{ vars.E2ECRMASSISTANTEMAIL }}
       E2ECRMAGENTEMAIL: ${{ vars.E2ECRMAGENTEMAIL }}
+      E2ECRMSTUDIOAGENCY: ${{ vars.E2ECRMSTUDIOAGENCY }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -157,7 +163,7 @@ jobs:
           python3 -B .github/scripts/quarantine.py check --suite e2e --summary "$GITHUB_STEP_SUMMARY"
           --github-output "$GITHUB_OUTPUT"
       - name: Run
-        # The partner-pool credentials (owner; optional agent and assistant; the inviting owner on an invite run) reach this step only (never the install steps above).
+        # The partner-pool credentials (owner; studio owner; optional agent and assistant; the inviting owner on an invite run) reach this step only (never the install steps above).
         # S302 (run 46862351182): a merge during the run deploys a new build under the tests. After a red result, when a
         # Dev deploy of main was in flight at any moment since the tests started, wait for it and run the failed tests
         # once more on the settled build; that second result is the run's result. A red run with no deploy in flight
@@ -169,6 +175,10 @@ jobs:
           E2ECRMASSISTANTTOTP: ${{ secrets.E2ECRMASSISTANTTOTP }}
           E2ECRMAGENTPASSWORD: ${{ secrets.E2ECRMAGENTPASSWORD }}
           E2ECRMAGENTTOTP: ${{ secrets.E2ECRMAGENTTOTP }}
+          # AA-1453: the studio-seated owner of crm-first-studio.spec.ts (all three are secrets).
+          E2ECRMSTUDIOOWNEREMAIL: ${{ secrets.E2ECRMSTUDIOOWNEREMAIL }}
+          E2ECRMSTUDIOOWNERPASSWORD: ${{ secrets.E2ECRMSTUDIOOWNERPASSWORD }}
+          E2ECRMSTUDIOOWNERTOTP: ${{ secrets.E2ECRMSTUDIOOWNERTOTP }}
           # AA-1276 (S312): the inviting owner, only on an invite run.
           E2ECRMINVITEOWNERPASSWORD: ${{ inputs.invite && secrets.E2ECRMINVITEOWNERPASSWORD || '' }}
           E2ECRMINVITEOWNERTOTP: ${{ inputs.invite && secrets.E2ECRMINVITEOWNERTOTP || '' }}
