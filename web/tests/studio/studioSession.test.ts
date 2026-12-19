@@ -41,7 +41,10 @@ test("the studio cookies live as long as the token and carry the partner referen
   };
   const cookies = studioCookies(session, "0123456789abcdef");
   assert.deepEqual(cookies.map((c) => c.name), [...STUDIO_COOKIES]);
-  assert.ok(cookies.every((c) => c.maxAge === 840));
+  // AA-1453: the "made on a CRM page" mark is cleared by a studio exchange, and lives as long as the token when set
+  assert.ok(cookies.filter((c) => c.name !== "cis_choice_src").every((c) => c.maxAge === 840));
+  assert.deepEqual(cookies.find((c) => c.name === "cis_choice_src"), { name: "cis_choice_src", value: "", maxAge: 0 });
+  assert.deepEqual(studioCookies(session, "0123456789abcdef", "crm").at(-1), { name: "cis_choice_src", value: "crm", maxAge: 840 });
   assert.equal(cookies.find((c) => c.name === "cis_tenant_token")?.value, "tok");
   assert.equal(cookies.find((c) => c.name === PARTNER_REF_COOKIE)?.value, "0123456789abcdef");
   // without a reference (no partner session) the reference cookie is not written

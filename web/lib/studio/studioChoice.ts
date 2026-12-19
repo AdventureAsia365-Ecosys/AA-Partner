@@ -10,12 +10,17 @@
 // that reads the studio makes the same short studio session the studio would make: same exchange (the partner access
 // token at CIS POST /auth/tenant-session), same cookies, no second sign-in, no new secret. A person without a studio
 // seat in that agency gets no studio session (CIS refuses; the caller says so).
+//
+// A CRM page never makes the studio's choice (AA-1261, lib/openAgency.ts): the BFF marks the cookies it made without a
+// studio choice of this sign-in (lib/studioCookies.ts STUDIO_CHOICE_SRC_COOKIE = "crm"), and a studio deep link (a
+// review link of another agency) ignores marked cookies, so a person with several studios is still asked once.
 
 import type { NextRequest } from "next/server";
 import type { WebConfig } from "../config";
 import { isStudioDeepLink } from "../landing";
 import { readLastPlace } from "../lastPlace";
 import type { Session } from "../session";
+import { STUDIO_CHOICE_SRC_COOKIE } from "../studioCookies";
 import { exchange, type ExchangeResult } from "./studioSession";
 
 /** AA-1261: the agency the studio exchange asks CIS for: the studio's choice of this sign-in (the shared chooser and
@@ -29,9 +34,23 @@ export function studioChoice(
   session: Session,
   bound: boolean,
 ): string | null {
-  const own = bound ? (request.cookies.get("cis_tenant_id")?.value ?? null) : null;
-  if (own || isStudioDeepLink(request.nextUrl.pathname)) return own;
+  const deepLink = isStudioDeepLink(request.nextUrl.pathname);
+  // AA-1453: cookies a CRM page made are not the studio's choice: a studio deep link asks with none.
+  const own = bound && !(deepLink && madeOnCrmPage(request)) ? (request.cookies.get("cis_tenant_id")?.value ?? null) : null;
+  if (own || deepLink) return own;
   return readLastPlace(cfg, request.cookies, session)?.tenantId ?? session.tid ?? null;
+}
+
+/** AA-1453: the studio cookies were made by the BFF for a CRM page, without a studio choice of this sign-in. */
+export function madeOnCrmPage(request: Pick<NextRequest, "cookies">): boolean {
+  return request.cookies.get(STUDIO_CHOICE_SRC_COOKIE)?.value === "crm";
+}
+
+/** AA-1453: how the BFF marks the studio cookies it makes: "studio" only when it renews a studio choice of this sign-in
+ *  (bound cookies naming an agency, not made on a CRM page); otherwise the agency came from the remembered place or the
+ *  CRM session, so the cookies are marked "crm" and never answer a studio deep link. */
+export function bffChoiceSource(request: Pick<NextRequest, "cookies">, bound: boolean): "studio" | "crm" {
+  return bound && request.cookies.get("cis_tenant_id")?.value && !madeOnCrmPage(request) ? "studio" : "crm";
 }
 
 /** The exchange for the chosen agency; when CIS says the person is not a member of it, once more with no choice (CIS

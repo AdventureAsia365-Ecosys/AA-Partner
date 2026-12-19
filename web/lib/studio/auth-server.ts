@@ -20,7 +20,7 @@ import {
   studioCookies,
   type CookieSpec,
 } from "./tenantSession";
-import { exchangeChosen, studioChoice } from "./studioChoice";
+import { bffChoiceSource, exchangeChosen, studioChoice } from "./studioChoice";
 
 // Same TTL as the admin app had for tenants (S241: the tenant cache keeps 20 s). Every entry is also capped at the
 // token's own `exp`, so an expired JWT is never served from cache.
@@ -137,7 +137,8 @@ export type RequireStudioResult =
  * AA-1025 (S264): a token made for ANOTHER partner sign-in than the live session (cookie cis_partner_ref) is never
  * used: it is exchanged again for the live person, without the old agency choice; a failed exchange answers 401.
  * AA-1453: without a choice of this sign-in it asks for the remembered place, else the CRM session's agency (as the
- * page gate does), so a CRM-first sign-in of a person with several studios is not refused with choose_tenant.
+ * page gate does), so a CRM-first sign-in of a person with several studios is not refused with choose_tenant. The
+ * cookies it makes then are marked as made on a CRM page, so a later studio deep link still asks which agency once.
  */
 export async function requireStudio(request: NextRequest, fetchImpl: typeof fetch = fetch): Promise<RequireStudioResult> {
   const cfg = requestConfig(request);
@@ -154,7 +155,8 @@ export async function requireStudio(request: NextRequest, fetchImpl: typeof fetc
     const result = await exchangeChosen(cfg.cisApiUrl, session.at, studioChoice(cfg, request, session, bound), fetchImpl);
     if (!result.ok) return { ok: false, response: unauthorizedStudio() };
     token = result.session.token;
-    renewed = studioCookies(result.session, ref);
+    // A CRM page's read never becomes the studio's choice (AA-1261): such cookies are marked "crm" (studioChoice.ts).
+    renewed = studioCookies(result.session, ref, bffChoiceSource(request, bound));
   }
   const verified = await verifyTenantToken(cfg.cisApiUrl, token, fetchImpl);
   if (!verified.ok) return { ok: false, response: unauthorizedStudio() };

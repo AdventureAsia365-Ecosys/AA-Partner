@@ -8,7 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as appsGet } from "@/app/api/studio/apps/route";
 import { GET as tenantMeGet } from "@/app/api/tenant/me/route";
 import { lastPlaceCookie } from "@/lib/lastPlace";
-import { sessionCookie } from "@/lib/session";
+import { openAgency } from "@/lib/openAgency";
+import { readSession, sessionCookie } from "@/lib/session";
 import { requireStudio } from "@/lib/studio/auth-server";
 import { exchangeChosen, studioChoice } from "@/lib/studio/studioChoice";
 import { partnerRef } from "@/lib/studio/studioSession";
@@ -167,5 +168,81 @@ describe("AA-1453 CRM-first studio session", () => {
     const none = cisFor([AGENCY]);
     await exchangeChosen(CIS, "at", null, none.fn as unknown as typeof fetch);
     expect(none.asked).toEqual([null]);
+  });
+
+  // Review S316: a CRM page's read must not become the studio's choice (AA-1261): a later studio deep link of a person
+  // with several studios still asks which agency once.
+  const DEEP = "/portal/content?piece=p-1";
+
+  it("cookies the BFF makes on a CRM page are marked as made there", async () => {
+    const cis = cisFor([AGENCY, SECOND]);
+    vi.stubGlobal("fetch", cis.fn);
+    const res = await tenantMeGet(req("/api/tenant/me", session()));
+    expect(cookieHeader(res)).toContain("cis_choice_src=crm");
+  });
+
+  it("CRM-first BFF read, then a studio deep link: the gate asks CIS with no agency and sends the person to the chooser", async () => {
+    const cis = cisFor([AGENCY, SECOND]);
+    vi.stubGlobal("fetch", cis.fn);
+    const crmRead = await tenantMeGet(req("/api/tenant/me", session()));
+    expect(cis.asked).toEqual([AGENCY]);
+    const res = await studioGate(req(DEEP, `${session()}; ${cookieHeader(crmRead)}`), cis.fn as unknown as typeof fetch);
+    expect(cis.asked).toEqual([AGENCY, null]); // no pass with the CRM agency's token
+    expect(res.headers.get("location")).toBe(`${ORIGIN}/select-agency?next=%2Fportal%2Fcontent%3Fpiece%3Dp-1&manual=1`);
+    expect(studioChoice(cfg, req(DEEP, `${session()}; ${cookieHeader(crmRead)}`), readSession(cfg, req(DEEP, session()).cookies)!, true)).toBeNull();
+  });
+
+  it("CRM-first BFF read, then a studio entry page: the token is used and becomes the studio's choice", async () => {
+    const cis = cisFor([AGENCY, SECOND]);
+    vi.stubGlobal("fetch", cis.fn);
+    const crmRead = await tenantMeGet(req("/api/tenant/me", session()));
+    const res = await studioGate(req("/portal/dashboard", `${session()}; ${cookieHeader(crmRead)}`), cis.fn as unknown as typeof fetch);
+    expect(res.headers.get("x-middleware-next")).toBe("1");
+    expect(cis.asked).toEqual([AGENCY]); // the fast path, no second exchange
+    expect(res.headers.getSetCookie().some((c) => c.startsWith("cis_choice_src=") && /Max-Age=0/i.test(c))).toBe(true);
+  });
+
+  it("the chooser opens the same agency in the studio: the mark goes, and the deep link then opens in it", async () => {
+    const cis = cisFor([AGENCY, SECOND]);
+    vi.stubGlobal("fetch", cis.fn);
+    const crmRead = await tenantMeGet(req("/api/tenant/me", session()));
+    const jarReq = req("/auth/agency", `${session()}; ${cookieHeader(crmRead)}`);
+    const entry = { tenantId: AGENCY, name: "Lantern Bay Travel", crmRole: null, crmStatus: null, studioRole: "owner" };
+    const opened = await openAgency(cfg, jarReq.cookies, readSession(cfg, jarReq.cookies)!, entry, "studio", "always");
+    const mark = opened.cookies.filter((c) => c.name === "cis_choice_src");
+    expect(mark.map((c) => c.maxAge)).toEqual([0]);
+    // the browser drops the mark; the deep link now passes with the studio's choice
+    const kept = cookieHeader(crmRead).split("; ").filter((c) => !c.startsWith("cis_choice_src=")).join("; ");
+    const res = await studioGate(req(DEEP, `${session()}; ${kept}`), cis.fn as unknown as typeof fetch);
+    expect(res.headers.get("x-middleware-next")).toBe("1");
+    expect(cis.asked).toEqual([AGENCY]);
+    // a CRM open of the same agency leaves the mark alone
+    const crmOpen = await openAgency(cfg, jarReq.cookies, readSession(cfg, jarReq.cookies)!, entry, "crm", "always");
+    expect(crmOpen.cookies.some((c) => c.name === "cis_choice_src")).toBe(false);
+  });
+
+  it("a BFF renewal keeps the mark of CRM-made cookies; a studio choice of this sign-in stays unmarked", async () => {
+    const ref = await partnerRef("i", "sub-9");
+    const cis = cisFor([AGENCY, SECOND]);
+    const fromCrm = await requireStudio(
+      req("/api/tenant/me", `${session()}; cis_tenant_id=${AGENCY}; cis_partner_ref=${ref}; cis_choice_src=crm`),
+      cis.fn as unknown as typeof fetch,
+    );
+    expect(fromCrm.ok && fromCrm.renewed.find((c) => c.name === "cis_choice_src")).toEqual({ name: "cis_choice_src", value: "crm", maxAge: 900 });
+    const fromStudio = await requireStudio(
+      req("/api/tenant/me", `${session()}; cis_tenant_id=${SECOND}; cis_partner_ref=${ref}`),
+      cis.fn as unknown as typeof fetch,
+    );
+    expect(fromStudio.ok && fromStudio.renewed.find((c) => c.name === "cis_choice_src")).toEqual({ name: "cis_choice_src", value: "", maxAge: 0 });
+    expect(cis.asked).toEqual([AGENCY, SECOND]);
+  });
+
+  it("a studio choice of this sign-in (no mark) still answers a studio deep link, as AA-1261 wants", async () => {
+    const ref = await partnerRef("i", "sub-9");
+    const cookies = `${session()}; cis_tenant_id=${SECOND}; cis_partner_ref=${ref}`;
+    const r = req(DEEP, cookies);
+    expect(studioChoice(cfg, r, readSession(cfg, r.cookies)!, true)).toBe(SECOND);
+    const marked = req(DEEP, `${cookies}; cis_choice_src=crm`);
+    expect(studioChoice(cfg, marked, readSession(cfg, marked.cookies)!, true)).toBeNull();
   });
 });

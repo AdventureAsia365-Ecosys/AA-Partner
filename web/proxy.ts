@@ -68,12 +68,12 @@ import {
   type HostKind,
 } from "./lib/hosts";
 import { formKey, frameAncestors, loadForm, viewerKey } from "./lib/intakeForms";
-import { areaOfPath, START_PATH, type LastPlace } from "./lib/landing";
+import { areaOfPath, isStudioDeepLink, START_PATH, type LastPlace } from "./lib/landing";
 import { rememberPlace } from "./lib/lastPlace";
 import { accessValid, readSession, type Session } from "./lib/session";
-import { studioCookiesCleared } from "./lib/studioCookies";
+import { STUDIO_CHOICE_SRC_COOKIE, studioCookiesCleared } from "./lib/studioCookies";
 import { TENANT_TOKEN_COOKIE, verifyTenantToken } from "./lib/studio/auth-server";
-import { exchangeChosen, studioChoice } from "./lib/studio/studioChoice";
+import { exchangeChosen, madeOnCrmPage, studioChoice } from "./lib/studio/studioChoice";
 import {
   boundTo,
   cookieOptions,
@@ -297,7 +297,10 @@ function passStudio(request: NextRequest, cfg: WebConfig, renewed: StudioCookie[
   const h = forwardHeaders(request, "partner");
   if (renewed.length > 0) {
     const jar = new Map(request.cookies.getAll().map((c) => [c.name, c.value]));
-    for (const c of renewed) jar.set(c.name, c.value);
+    for (const c of renewed) {
+      if (c.maxAge === 0) jar.delete(c.name);
+      else jar.set(c.name, c.value);
+    }
     h.set("cookie", [...jar].map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("; "));
   }
   const res = NextResponse.next({ request: { headers: h } });
@@ -343,9 +346,13 @@ export async function studioGate(request: NextRequest, fetchImpl: typeof fetch =
   // AA-1025 (S264): studio cookies made for another partner sign-in (or before the reference existed) are stale.
   const bound = boundTo(request.cookies.get(PARTNER_REF_COOKIE)?.value, ref);
   const token = request.cookies.get(TENANT_TOKEN_COOKIE)?.value;
-  if (bound && token && isPartnerToken(token) && !needsRenewal(token)) {
+  // AA-1453: cookies the BFF made on a CRM page are not the studio's choice: a studio deep link does not take them
+  // (it asks which agency below); a studio entry page does, and from then on they are the studio's (marker cleared).
+  const crmMade = madeOnCrmPage(request);
+  const deepLink = isStudioDeepLink(request.nextUrl.pathname);
+  if (bound && token && isPartnerToken(token) && !needsRenewal(token) && !(crmMade && deepLink)) {
     const verified = await verifyTenantToken(cfg.cisApiUrl, token, fetchImpl);
-    if (verified.ok) return passStudio(request, cfg, [], session, request.cookies.get("cis_tenant_id")?.value);
+    if (verified.ok) return passStudio(request, cfg, crmMade ? [choiceSourceCleared()] : [], session, request.cookies.get("cis_tenant_id")?.value);
   }
   // The agency choice of a stale session belongs to the previous person: never send it. AA-1261: one agency for the
   // CRM and the studio: without a studio choice of this sign-in, the place this person last worked in, else the CRM
@@ -358,6 +365,11 @@ export async function studioGate(request: NextRequest, fetchImpl: typeof fetch =
 
 /** AA-1261: the agency the studio exchange asks CIS for; one source with the studio BFF since AA-1453. */
 export { studioChoice };
+
+/** AA-1453: the studio was opened on its own page: the cookies a CRM page made become the studio's choice. */
+function choiceSourceCleared(): StudioCookie {
+  return { name: STUDIO_CHOICE_SRC_COOKIE, value: "", maxAge: 0 };
+}
 
 /** Where a refused studio exchange goes; `stale` clears studio cookies of another sign-in. */
 function studioRefused(

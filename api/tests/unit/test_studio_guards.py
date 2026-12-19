@@ -221,14 +221,18 @@ def test_only_partner_tokens_bound_to_the_live_sign_in_are_used() -> None:
     gate = _strip_comments(_read("web/proxy.ts"))
     step = gate[gate.index("export async function studioGate") :]
     assert "const ref = await partnerRef(session.iss, session.sub);" in step
-    assert "if (bound && token && isPartnerToken(token) && !needsRenewal(token))" in step
+    assert "if (bound && token && isPartnerToken(token) && !needsRenewal(token) && !(crmMade && deepLink))" in step
     # The studio choice of another sign-in is never sent. AA-1261: without one of this sign-in, on the studio's entry
     # pages only, the place this person last worked in (sealed, bound to iss + sub by lib/lastPlace.ts) or the live
     # session's own CRM agency; a studio page of one agency asks CIS with no choice.
     # AA-1453: the choice and the exchange live in lib/studio/studioChoice.ts, one source for the page gate and the BFF.
     choice = _strip_comments(_read("web/lib/studio/studioChoice.ts"))
-    assert 'const own = bound ? (request.cookies.get("cis_tenant_id")?.value ?? null) : null;' in choice
-    assert "if (own || isStudioDeepLink(request.nextUrl.pathname)) return own;" in choice
+    assert "const deepLink = isStudioDeepLink(request.nextUrl.pathname);" in choice
+    assert (
+        "const own = bound && !(deepLink && madeOnCrmPage(request))"
+        ' ? (request.cookies.get("cis_tenant_id")?.value ?? null) : null;'
+    ) in choice
+    assert "if (own || deepLink) return own;" in choice
     assert "return readLastPlace(cfg, request.cookies, session)?.tenantId ?? session.tid ?? null;" in choice
     assert "exchangeChosen(cfg.cisApiUrl, session.at, studioChoice(cfg, request, session, bound), fetchImpl)" in step
     # AA-1261: opening an agency IN THE STUDIO writes the studio choice for THIS person (partnerRef of the live session)
@@ -246,11 +250,25 @@ def test_only_partner_tokens_bound_to_the_live_sign_in_are_used() -> None:
     require = _strip_comments(_read("web/lib/studio/auth-server.ts"))
     require = require[require.index("export async function requireStudio") :]
     assert "if (!token || !isPartnerToken(token) || !bound || needsRenewal(token))" in require
-    assert "studioCookies(result.session, ref)" in require
+    assert "studioCookies(result.session, ref, bffChoiceSource(request, bound))" in require
     # AA-1453: the BFF asks CIS for the same agency as the page gate (a CRM-first sign-in has no bound choice yet).
     assert "exchangeChosen(cfg.cisApiUrl, session.at, studioChoice(cfg, request, session, bound), fetchImpl)" in require
     assert "studioCookies(result.session, ref)" in _read("web/app/api/auth/tenant-select/route.ts")
     assert '"cis_partner_ref"' in _read("web/lib/studioCookies.ts")
+    # AA-1453 (review S316): the cookies the BFF makes for a CRM page are marked (cis_choice_src=crm) and never answer
+    # a studio deep link (AA-1261: a CRM open writes no studio choice); a studio exchange and a studio open clear it.
+    assert '"cis_choice_src"' in _read("web/lib/studioCookies.ts")
+    assert 'return request.cookies.get(STUDIO_CHOICE_SRC_COOKIE)?.value === "crm";' in choice
+    assert (
+        'return bound && request.cookies.get("cis_tenant_id")?.value && !madeOnCrmPage(request) ? "studio" : "crm";'
+    ) in choice
+    session_ts = _strip_comments(_read("web/lib/studio/studioSession.ts"))
+    assert 'source: "studio" | "crm" = "studio"' in session_ts
+    assert "crmMade ? [choiceSourceCleared()] : []" in step
+    assert (
+        'area === "studio" && entry.studioRole && jar.get(STUDIO_CHOICE_SRC_COOKIE)?.value'
+        " ? [choiceSourceCleared(cfg)] : []"
+    ) in opened
 
 
 def test_old_slugs_and_legal_paths_redirect_with_308_to_real_pages() -> None:
