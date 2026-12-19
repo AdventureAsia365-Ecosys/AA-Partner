@@ -28,6 +28,7 @@ import { tripPlannerEn, tripPlannerVi } from "./i18nTripPlanner";
 import { pluralsEn, pluralsVi } from "./i18nPlurals";
 import { plannerPricesEn, plannerPricesVi } from "./i18nPlannerPrices";
 import { agencyTodayEn, agencyTodayVi } from "./i18nAgencyToday";
+import { roleTabsEn, roleTabsVi } from "./i18nRoleTabs";
 import { tripClosedEn, tripClosedVi } from "./i18nTripClosed";
 import { tripCodesEn, tripCodesVi } from "./i18nTripCodes";
 import { workflowsEn, workflowsVi } from "./i18nWorkflows";
@@ -94,6 +95,7 @@ const en = {
   ...offlineEn, // AA-954: the installable, offline traveller page (lib/i18nOffline.ts)
   ...commissionEn, // AA-957: A-12 Commissions, commission follow-up, the cancel dialog (lib/i18nCommission.ts)
   ...agencyTodayEn, // AA-1395: the agency Today on Home and the AA prices switch (lib/i18nAgencyToday.ts)
+  ...roleTabsEn, // AA-1433: Tabs by role (Settings > Team) and the page of a tab not in the menu (lib/i18nRoleTabs.ts)
   ...plannerPricesEn, // AA-1152: the AA add-on drawer tab and Settings > Payments planner prices (lib/i18nPlannerPrices.ts)
   ...tripClosedEn, // AA-957 round 3: a cancelled trip on every card, lead sources (lib/i18nTripClosed.ts)
   ...pluralsEn, // AA-957 round 3: the singular of counted messages, read by plural() (lib/i18nPlurals.ts)
@@ -943,10 +945,12 @@ const en = {
   "recovery.cancel": "Cancel recovery",
   "team.title": "Team & roles",
   "team.subtitle": "Invite people, set their role and move their trips when they leave. Your agency owns its clients.",
-  "team.plan": "Plan",
-  "team.plan.free": "Plan: Free",
-  "team.plan.core": "Plan: Core",
-  "team.plan.pro": "Plan: Pro",
+  "team.plan": "CRM add-on",
+  "team.plan.free": "CRM Free",
+  "team.plan.core": "CRM Core",
+  "team.plan.pro": "CRM Pro",
+  "plan.page": "Plan and billing",
+  "plan.pageHint": "Your agency's plan, add-ons and monthly bill, in one place.",
   "team.seats": "{used} of {limit} seats used",
   "team.invite": "Invite someone",
   "team.email": "E-mail",
@@ -1656,7 +1660,6 @@ const en = {
   "tariff.incl.board.FB": "Full board (breakfast, lunch and dinner)",
   "tariff.incl.board.AI": "All inclusive",
   "tariff.incl.close": "Close",
-  "studioPrices.title": "AA prices for your agency",
   "studioPrices.subtitle": "Your agency's own Adventure Asia price per tour, season and number of travellers, read live from Adventure Asia.",
   "studioPrices.notLinked.title": "AA prices are not available for your agency yet",
   "studioPrices.notLinked.body": "Adventure Asia shows your agency's prices here once it has activated your agency for B2B booking. Contact your Adventure Asia account manager.",
@@ -3036,6 +3039,7 @@ const vi: Record<MessageKey, string> = {
   ...offlineVi,
   ...commissionVi,
   ...agencyTodayVi,
+  ...roleTabsVi,
   ...plannerPricesVi,
   ...tripClosedVi,
   ...pluralsVi,
@@ -3883,10 +3887,12 @@ const vi: Record<MessageKey, string> = {
   "recovery.cancel": "Huỷ yêu cầu",
   "team.title": "Nhóm và vai trò",
   "team.subtitle": "Mời người vào nhóm, đặt vai trò và chuyển chuyến đi của họ khi họ nghỉ. Khách hàng thuộc về đại lý.",
-  "team.plan": "Gói dịch vụ",
-  "team.plan.free": "Gói: Miễn phí",
-  "team.plan.core": "Gói: Core",
-  "team.plan.pro": "Gói: Pro",
+  "team.plan": "Tiện ích CRM",
+  "team.plan.free": "CRM Miễn phí",
+  "team.plan.core": "CRM Core",
+  "team.plan.pro": "CRM Pro",
+  "plan.page": "Gói và thanh toán",
+  "plan.pageHint": "Gói, tiện ích và hoá đơn hằng tháng của đại lý, ở cùng một nơi.",
   "team.seats": "Đã dùng {used}/{limit} chỗ",
   "team.invite": "Mời thành viên",
   "team.email": "E-mail",
@@ -4591,7 +4597,6 @@ const vi: Record<MessageKey, string> = {
   "tariff.incl.board.FB": "Trọn gói (bữa sáng, trưa và tối)",
   "tariff.incl.board.AI": "Bao trọn",
   "tariff.incl.close": "Đóng",
-  "studioPrices.title": "Giá AA cho đại lý của bạn",
   "studioPrices.subtitle": "Giá Adventure Asia dành riêng cho đại lý của bạn theo tour, mùa và số khách, đọc trực tiếp từ Adventure Asia.",
   "studioPrices.notLinked.title": "Giá AA chưa có cho đại lý của bạn",
   "studioPrices.notLinked.body": "Adventure Asia sẽ hiện giá của đại lý bạn ở đây sau khi kích hoạt đại lý cho đặt tour B2B. Hãy liên hệ người phụ trách tài khoản ở Adventure Asia.",

@@ -6,11 +6,12 @@
 // AA-1070 crm-35: Proposal lines (the inclusion library) under Payments. AA-1276: Your password (every role).
 // AA-1240: an owner-only entry is a kit RoleGate need="see": the owner gets the link, every other role the one lock note.
 // AA-1011 (S310): Your calendar (every role: the member's own Google / Microsoft 365 calendar).
+// AA-1437: Plan and billing (owner): the one plan page of the agency app (lib/plan.ts; the studio's, else Add-ons).
 import Link from "next/link";
 import { DateInput } from "@/components/DateInput";
 import { LocaleSwitch } from "@/components/LocaleSwitch";
 import { Panel, PageTitle } from "@/components/PageTitle";
-import { K, RoleGate, TYPE } from "@/app/_kit";
+import { K, RoleGate, space, TYPE } from "@/app/_kit";
 import { AA_TARIFF_PATH, seesAaTariff } from "@/lib/aaTariff";
 import { CRM_ADD_ONS_PATH } from "@/lib/addOns";
 import { CRM_CALENDAR_RETURN } from "@/lib/calendarSync";
@@ -19,6 +20,8 @@ import { INCLUSIONS_SETTINGS_PATH } from "@/lib/inclusions";
 import { crmContext } from "@/lib/crmContext";
 import { type Lang, t, type MessageKey } from "@/lib/i18n";
 import type { Role } from "@/lib/nav";
+import { agencyPlanHref } from "@/lib/planServer";
+import { serverContext } from "@/lib/serverContext";
 
 /** AA-1139: the Trip planner module (owner and agents see it; the owner changes it). */
 function TripPlannerLink({ role, lang }: { role: Role; lang: Lang }) {
@@ -46,6 +49,8 @@ export default async function SettingsPage() {
   if (ctx.apiDown) return null;
   const { lang, locale } = ctx;
   const owner = ctx.role === "owner";
+  const { session } = await serverContext();
+  const planHref = owner ? await agencyPlanHref(ctx.cfg, session) : null;
   return (
     <div style={{ display: "grid", gap: 16, maxWidth: 820 }} data-testid="crm-settings">
       <PageTitle title={t(lang, "settings.title")} subtitle={t(lang, "settings.more")} />
@@ -76,6 +81,16 @@ export default async function SettingsPage() {
               {t(lang, "onb.settings.import")}
             </Link>
           </p>
+        </OwnerOnly>
+      </Panel>
+      <Panel title={t(lang, "plan.page")} testId="settings-plan">
+        <OwnerOnly owner={owner} lang={lang} testId="settings-plan-locked">
+          <p style={{ margin: 0, marginBottom: space(1), fontSize: TYPE.small, color: K.muted }}>{t(lang, "plan.pageHint")}</p>
+          {planHref && (
+            <a href={planHref} style={{ fontSize: TYPE.small }} data-testid="settings-plan-link">
+              {t(lang, "plan.page")}
+            </a>
+          )}
         </OwnerOnly>
       </Panel>
       <Panel title={t(lang, "team.title")} testId="settings-team">

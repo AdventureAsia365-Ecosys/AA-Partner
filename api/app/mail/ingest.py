@@ -88,8 +88,11 @@ SEEN_SQL = "SELECT 1 FROM crm.message WHERE rfc_message_id_hash = $1"
 TOUCH_CONVERSATION_SQL = """
 UPDATE crm.conversation SET last_message_at = greatest(last_message_at, $2) WHERE conversation_id = $1
 """
+# AA-1441: a member who left the agency no longer counts as one of its mailboxes (their copies are inbound mail).
 OWN_MAILBOX_SQL = """
 SELECT channel_account_id FROM crm.channel_account WHERE address_bidx = $1 AND deleted_at IS NULL
+   AND (member_id IS NULL OR EXISTS (SELECT 1 FROM crm.member m WHERE m.member_id = channel_account.member_id
+                                    AND m.status = 'active' AND m.deleted_at IS NULL))
  ORDER BY updated_at DESC LIMIT 1
 """
 INSERT_DOCUMENT_SQL = """

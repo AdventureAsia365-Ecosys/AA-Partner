@@ -15,14 +15,14 @@ import type { DateLocale } from "./dates";
 import { hasRefreshMarker, withRefreshMarker } from "./hosts";
 import { refreshPath, SESSION_REVOKED } from "./reauth";
 import type { Lang } from "./i18n";
-import { isRole, type Role } from "./nav";
+import { isRole, tabRefused, type Role } from "./nav";
 import { PLAN_ENDED_PATH, planEnded } from "./planLapse";
 import { serverContext } from "./serverContext";
 import { accessValid } from "./session";
 import type { WebConfig } from "./config";
 
 export type CrmContext =
-  | { apiDown: true; reason: "down" | "refused"; lang: Lang; locale: DateLocale; cfg: WebConfig }
+  | { apiDown: true; reason: "down" | "refused" | "hidden"; lang: Lang; locale: DateLocale; cfg: WebConfig }
   | {
       apiDown: false;
       cfg: WebConfig;
@@ -80,3 +80,15 @@ export const crmContext = cache(async (): Promise<CrmContext> => {
     path,
   };
 });
+
+/**
+ * AA-1433: crmContext() for the list page of tab `key`. A tab hidden from this member (lib/nav.ts tabRefused: the agency
+ * owner's tabs by role) reads as `apiDown` with `reason: "hidden"`, so the page returns before any API read and sends
+ * nothing, on a full load and on an in-app navigation (the shared layout is not rendered again then);
+ * components/team/TabGate.tsx shows "This page is not in your menu" in its place.
+ */
+export async function tabContext(key: string): Promise<CrmContext> {
+  const ctx = await crmContext();
+  if (ctx.apiDown || !tabRefused(ctx, key)) return ctx;
+  return { apiDown: true, reason: "hidden", cfg: ctx.cfg, lang: ctx.lang, locale: ctx.locale };
+}

@@ -6,7 +6,7 @@ import { PageTitle } from "@/components/PageTitle";
 import { ServicesView } from "@/components/catalogue/ServicesView";
 import type { CatalogueView } from "@/lib/catalogue";
 import { crmCall } from "@/lib/crmApi";
-import { crmContext } from "@/lib/crmContext";
+import { tabContext } from "@/lib/crmContext";
 import { t } from "@/lib/i18n";
 import type { SuppliersView } from "@/lib/ledger";
 import { serverContext } from "@/lib/serverContext";
@@ -14,7 +14,7 @@ import { serverContext } from "@/lib/serverContext";
 export const dynamic = "force-dynamic";
 
 export default async function ServicesPage() {
-  const ctx = await crmContext();
+  const ctx = await tabContext("services"); // AA-1433: a hidden tab stops here
   if (ctx.apiDown) return null;
   const { session } = await serverContext();
   if (!session) return null;

@@ -21,11 +21,13 @@ const state: { answers: Record<string, Answer>; role: "owner" | "agent" | "assis
 const DOWN: Answer = { ok: false, status: 503, detail: "down" };
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }), redirect: () => {} }));
-vi.mock("@/lib/crmContext", () => ({
-  crmContext: async () => ({
+// AA-1433: the tab list pages read their context through tabContext (the same answer here).
+vi.mock("@/lib/crmContext", () => {
+  const crmContext = async () => ({
     apiDown: false, lang: "en", locale: "en-AU", role: state.role, cfg: {}, me: { tenant_id: "t-1" },
-  }),
-}));
+  });
+  return { crmContext, tabContext: crmContext };
+});
 vi.mock("@/lib/serverContext", () => ({ serverContext: async () => ({ session: { at: "x", tid: "t" } }) }));
 vi.mock("@/lib/crmApi", () => ({
   crmCall: async (_cfg: unknown, _s: unknown, _m: string, p: string, opts?: { query?: URLSearchParams }) => {

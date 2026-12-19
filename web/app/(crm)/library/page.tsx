@@ -5,7 +5,7 @@
 import Link from "next/link";
 import { Section } from "@/app/_kit";
 import { PageTitle } from "@/components/PageTitle";
-import { crmContext } from "@/lib/crmContext";
+import { tabContext } from "@/lib/crmContext";
 import { t, type MessageKey } from "@/lib/i18n";
 import { contentStudioHref } from "@/lib/nav";
 import { libraryEntries } from "@/lib/search";
@@ -15,7 +15,7 @@ import { studioAccess, studioLink } from "@/lib/studioAccess";
 export const dynamic = "force-dynamic";
 
 export default async function LibraryPage() {
-  const ctx = await crmContext();
+  const ctx = await tabContext("library"); // AA-1433: a hidden tab stops here
   if (ctx.apiDown) return null;
   const { session } = await serverContext();
   const studioHref = contentStudioHref(ctx.cfg.contentStudioUrl, ctx.cfg.publicOrigin);

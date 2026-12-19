@@ -62,6 +62,7 @@ def _mailbox(**over: Any) -> dict[str, Any]:
         "address_enc": enc("channel_account", "address_enc", "hello@sunshine.example"),
         "credential_id": CREDENTIAL,
         "secret_enc": secret_blob(refresh_token="rt", address="hello@sunshine.example"),
+        "owner_ok": True,
     } | over
 
 
@@ -100,6 +101,19 @@ def fake_vault(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(sender_module, "Vault", lambda keys, ctx: MailVault())
     monkeypatch.setattr(health_module, "Vault", lambda keys, ctx: MailVault())
+
+
+@pytest.mark.asyncio
+async def test_mailbox_of_a_member_who_left_never_sends() -> None:
+    """AA-1441: a member's own mailbox whose member is no longer active fails the message; nothing is sent."""
+    provider = FakeProvider()
+    runtime, mailer, _ = _runtime(provider)
+    conn = _conn(mailbox=_mailbox(owner_ok=False))
+    assert await MailSender(runtime).send(system_ctx(conn), DISPATCH, "email", MESSAGE) == "send_failed"
+    assert provider.sent == [] and mailer.sent == []
+    (failed,) = conn.sql("SET status = 'failed'")
+    assert failed == (MESSAGE, "member_inactive")
+    assert conn.sql("held_reconnect") == []
 
 
 @pytest.mark.asyncio

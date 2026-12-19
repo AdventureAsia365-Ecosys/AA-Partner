@@ -739,6 +739,7 @@ export const auditLogEn = {
   "why.saved": "saved",
   // AA-1395: the owner's "AA prices for every member" switch (crm-105) and the reads it allows or refuses
   "field.aa_prices_all_members": "AA prices for every member",
+  "field.role_tabs": "tabs by role",
   "why.all_members": "AA prices for every member",
   "why.aa_prices_off": "AA prices turned off by the owner",
   "why.studio_view": "from the Content studio",

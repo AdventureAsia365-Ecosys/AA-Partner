@@ -6,7 +6,7 @@ import { EmptyState, ErrorState, Tabs } from "@/app/_kit";
 import { PageTitle } from "@/components/PageTitle";
 import { ReportTable } from "@/components/reports/ReportTable";
 import { crmCall } from "@/lib/crmApi";
-import { crmContext } from "@/lib/crmContext";
+import { tabContext } from "@/lib/crmContext";
 import { formatDate } from "@/lib/dates";
 import { t, type MessageKey } from "@/lib/i18n";
 import { serverContext } from "@/lib/serverContext";
@@ -18,7 +18,7 @@ const SCOPES = ["upcoming", "past", "all"] as const;
 type Scope = (typeof SCOPES)[number];
 
 export default async function DeparturesPage({ searchParams }: { searchParams: Promise<{ scope?: string }> }) {
-  const ctx = await crmContext();
+  const ctx = await tabContext("departures"); // AA-1433: a hidden tab stops here
   if (ctx.apiDown) return null;
   const tr = (key: string) => t(ctx.lang, key as MessageKey);
   const { session } = await serverContext();

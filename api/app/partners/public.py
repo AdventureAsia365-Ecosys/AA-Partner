@@ -112,9 +112,12 @@ SELECT otp_id FROM crm.sales_partner_otp
 END_SESSION_SQL = """
 UPDATE crm.sales_partner_otp SET status = 'expired' WHERE link_id = $1 AND session_hash = $2 AND status = 'verified'
 """
+# AA-1441: never a mailbox of a member who left the agency.
 MAILBOX_SQL = """
 SELECT channel_account_id FROM crm.channel_account
  WHERE deleted_at IS NULL AND status <> 'disconnected'
+   AND (member_id IS NULL OR EXISTS (SELECT 1 FROM crm.member m WHERE m.member_id = channel_account.member_id
+                                    AND m.status = 'active' AND m.deleted_at IS NULL))
  ORDER BY member_id NULLS FIRST, created_at, channel_account_id
  LIMIT 1
 """

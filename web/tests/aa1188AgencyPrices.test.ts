@@ -37,16 +37,18 @@ const state: {
 };
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }), usePathname: () => "/aa-tariff", redirect: () => {}, notFound: () => {} }));
-vi.mock("@/lib/crmContext", () => ({
-  crmContext: async () => ({
+// AA-1433: the tab list pages read their context through tabContext (the same answer here).
+vi.mock("@/lib/crmContext", () => {
+  const crmContext = async () => ({
     apiDown: false,
     lang: "en",
     locale: "en-AU",
     role: "owner",
     cfg: {},
     me: { member_role: "owner", permissions: { aa_tariff_view: true }, display_name: "Invented Lotus Travel", tenant_id: "t" },
-  }),
-}));
+  });
+  return { crmContext, tabContext: crmContext };
+});
 vi.mock("@/lib/serverContext", () => ({ serverContext: async () => ({ session: { at: "x", tid: "t" } }) }));
 vi.mock("@/lib/crmApi", () => ({
   crmCall: async (_cfg: unknown, _s: unknown, _m: string, path: string) => {
@@ -146,7 +148,7 @@ describe("AA prices page", () => {
     expect(html.match(/data-testid="tariff-price"/g)).toHaveLength(1);
     expect(html).toContain('data-testid="tariff-departure-adjusted"');
     expect(body).toContain("High season");
-    expect(html).toContain('data-testid="tariff-coverage"');
+    expect(html).toContain('data-testid="aa-price-coverage"');
     expect(body).toContain("Priced tours: 2 of 844");
     // AA-1356 (PR-33 R1, AA tours are private, FIT): no group-size note, even when an older AA still answers 9.
     expect(body).not.toMatch(/Groups of \d+ or more/);
@@ -182,7 +184,7 @@ describe("AA prices page", () => {
   it("reads an older AA answer (no 1.12 fields) as before", async () => {
     state.answer = { ok: true, status: 200, data: tariffView() };
     const html = await page();
-    expect(html).not.toContain("tariff-coverage");
+    expect(html).not.toContain("aa-price-coverage");
     expect(html).not.toContain("tariff-on-request");
     expect(html.match(/data-testid="tariff-price"/g)).toHaveLength(3);
   });

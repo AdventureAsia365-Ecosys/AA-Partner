@@ -13,11 +13,10 @@
 // on (/me permissions.aa_tariff_view); the API answers its prices as agency_* (mapped back by toTariffView) and the
 // CSV download is owner and agent only (permissions.aa_tariff_download).
 import { EmptyState, ErrorState, K } from "@/app/_kit";
-import { AaTariffTable, AaTariffToolbar } from "@/components/aaTariff/AaTariffView";
+import { AaPriceMeta, AaTariffTable, AaTariffToolbar } from "@/components/aaTariff/AaTariffView";
 import { AaTermsPanel } from "@/components/aaTariff/AaTermsPanel";
 import { PageTitle } from "@/components/PageTitle";
 import {
-  coverageText,
   offeredCurrencies,
   downloadsAaTariff,
   pickCurrency,
@@ -31,29 +30,21 @@ import {
 } from "@/lib/aaTariff";
 import { AA_TERMS_PATH, type AaTerms } from "@/lib/aaTerms";
 import { crmCall } from "@/lib/crmApi";
-import { crmContext } from "@/lib/crmContext";
-import { formatDate, type DateLocale } from "@/lib/dates";
+import { tabContext } from "@/lib/crmContext";
+import type { DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { serverContext } from "@/lib/serverContext";
 import { toTariffView } from "@/lib/studio/aaPrices";
 
 export const dynamic = "force-dynamic";
 
-function tierLabel(code: string): string {
-  return code ? code.charAt(0).toUpperCase() + code.slice(1).replace(/_/g, " ") : "";
-}
-
 /** The prices once AA answered (AA-1188: the coverage line and the notes under the table). */
 function TariffBody({ view, lang, locale }: { view: TariffView; lang: Lang; locale: DateLocale }) {
   const tr = (key: string) => t(lang, key as MessageKey);
-  const coverage = coverageText(view, lang);
   return (
     <>
-      <p style={{ margin: 0, fontSize: 12.5, color: K.muted }} data-testid="tariff-meta">
-        {fmt(tr("tariff.pricedOn"), { date: formatDate(view.priced_on, locale) })}
-        {view.tier_code ? ` · ${fmt(tr("tariff.tier"), { tier: tierLabel(view.tier_code) })}` : ""}
-        {coverage ? <span data-testid="tariff-coverage">{` · ${coverage}`}</span> : null}
-      </p>
+      {/* AA-1437: the one AA price line of both pages (AaPriceMeta). */}
+      <AaPriceMeta view={view} lang={lang} locale={locale} testId="tariff-meta" />
       {view.truncated && (
         <p role="status" style={{ margin: 0, fontSize: 12.5, color: K.amberDeep }} data-testid="tariff-truncated">
           {tr("tariff.truncated")}
@@ -78,7 +69,7 @@ function tariffShown(read: { ok: true; data: unknown } | { ok: false; detail: st
 }
 
 export default async function AaTariffPage({ searchParams }: { searchParams: Promise<{ currency?: string | string[] }> }) {
-  const ctx = await crmContext();
+  const ctx = await tabContext("aa-tariff"); // AA-1433: a hidden tab stops here
   if (ctx.apiDown) return null;
   const tr = (key: string) => t(ctx.lang, key as MessageKey);
   if (!seesAaTariff(ctx.me)) {

@@ -326,6 +326,9 @@ export const BFF_ROUTES: readonly BffRoute[] = [
   // AA-1395 (root ADR 0025 d8): the owner saves the "AA prices for every member" switch (Settings > Team; the API:
   // team_manage, owner only). The page reads it on the server (SERVER_ONLY_ROUTES).
   { method: "PUT", pattern: /^settings\/aa-prices$/, tenant: true, card: "AA-1395" },
+  // AA-1433: the owner saves the tabs each role sees (Settings > Team; the API: team_manage, owner only). The page reads
+  // them on the server (SERVER_ONLY_ROUTES).
+  { method: "PUT", pattern: /^settings\/role-tabs$/, tenant: true, card: "AA-1433" },
   // AA-1066: Settings > Pricing (owner only, API Action.PAYMENT_SETTINGS): age bands, discount limit, price rules.
   { method: "GET", pattern: /^settings\/pricing$/, tenant: true, card: "AA-1066" },
   { method: "PUT", pattern: /^settings\/pricing$/, tenant: true, card: "AA-1066" },
@@ -507,6 +510,8 @@ export const SERVER_ONLY_ROUTES: readonly BffRoute[] = [
   // prices for every member" switch shown on Settings > Team, both read by the page on the server.
   { method: "GET", pattern: /^today$/, tenant: true, card: "AA-1395" },
   { method: "GET", pattern: /^settings\/aa-prices$/, tenant: true, card: "AA-1395" },
+  // AA-1433: the tabs by role shown on Settings > Team (owner only), read by the page on the server.
+  { method: "GET", pattern: /^settings\/role-tabs$/, tenant: true, card: "AA-1433" },
   // AA-1191: the platform's enabled currencies (USD only by default), read by the trip page on the server for the
   // proposal currency pickers; the API checks the membership (Action.TRIP_VIEW). The browser never asks for it.
   { method: "GET", pattern: /^currencies$/, tenant: true, card: "AA-1191" },

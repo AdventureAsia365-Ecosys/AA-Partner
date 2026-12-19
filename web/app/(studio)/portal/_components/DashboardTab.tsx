@@ -25,6 +25,7 @@ import UsageSparkline, { type DailyPoint } from "./UsageSparkline";
 import { DashboardSkeleton } from "./Skeleton";
 import { billOf, billingAmount, monthMoney, type BillingPlanPrice, type BillingQuote } from "@/lib/studio/billingMoney";
 import { DashboardBill, planFeeKey, planFeeSubKey, spendBadgeKey } from "./QuoteCard";
+import { planName as formatPlanName } from "@/lib/plan";
 
 interface BillingData {
   tenant_name: string | null; plan_tier: string | null; tours_quota_monthly: number | null;
@@ -94,7 +95,7 @@ export default function DashboardTab({ onNavigate }: { onNavigate: (href: string
   // AA-1129 (S283 row 18): the bill behind the amount due (products, discount), so it adds up next to the plan fee.
   const bill       = billOf(b);
   const planName   = b?.plan_tier ?? "";
-  const planLabel  = noPlan || !planName ? t("noPlan") : planName.charAt(0).toUpperCase() + planName.slice(1);
+  const planLabel  = noPlan || !planName ? t("noPlan") : formatPlanName(planName); // AA-1437: one plan name (lib/plan.ts)
   const fmtTotal   = (v: number | null) => (v == null ? "—" : n(v));
   const month      = fmtBillingMonth(b?.billing_month, lang);
   const overage    = b?.overage_usd ?? 0;

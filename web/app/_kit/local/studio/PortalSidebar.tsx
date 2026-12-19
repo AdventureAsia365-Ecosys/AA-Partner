@@ -24,10 +24,10 @@ import { useQuery } from "@tanstack/react-query";
 import { Check, ChevronsLeft, ChevronsRight, Clock, ExternalLink, Map as MapIcon, Plus, Users } from "lucide-react";
 import type { AppEntry } from "@/lib/apps";
 import {
-  K, NavGroup, Pressable, alpha, navGroupId, sans, serif, useHydrated, useMediaQuery, useNavGroups, useSidebarCollapsed,
+  K, NavGroup, Pressable, alpha, navGroupId, sans, useHydrated, useMediaQuery, useNavGroups, useSidebarCollapsed,
   useT, type Translator,
 } from "@/app/_kit";
-import { LOGO_SRC } from "../../core/brand";
+import { ProductBrand } from "../ProductBrand";
 import { NAV_GROUPS, ROUTES, navActive, type NavEntry } from "./portalNav";
 import { STUDIO_MESSAGES } from "./studio.messages";
 import { STUDIO_APPS_KEY, fetchStudioApps } from "./studioApps";
@@ -97,20 +97,8 @@ export function PortalSidebar({ drawerOpen, poolCount, catalogCount, onNavigate 
           title={t("brandHomeTitle")}
           style={{ display: "flex", alignItems: "center", gap: 10, textDecoration: "none" }}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={LOGO_SRC} alt="" width={38} height={24}
-            style={{ width: 38, height: "auto", flexShrink: 0, display: "block" }} />
-          <span data-pshell-label="true" style={{ minWidth: 0 }}>
-            <span style={{ display: "block", fontFamily: serif, fontSize: 14, fontWeight: 500, color: K.sideTitle, letterSpacing: "-0.01em", lineHeight: 1.2 }}>
-              {t("brandName")}
-            </span>
-            {/* AA-1230 (label in name): a space between the two lines, so the visible text reads "Adventure Asia Partner
-                Portal", the start of the link's name (was "Adventure AsiaPartner Portal"). */}
-            {" "}
-            <span style={{ display: "block", fontSize: 9.5, textTransform: "uppercase", letterSpacing: "0.18em", color: K.accent, fontWeight: 600, marginTop: 1 }}>
-              {t("brandProduct")}
-            </span>
-          </span>
+          {/* AA-1437: the one brand block of both agency sidebars (lib/product.ts). */}
+          <ProductBrand labelProps={{ "data-pshell-label": "true" }} />
         </Link>
       </div>
 

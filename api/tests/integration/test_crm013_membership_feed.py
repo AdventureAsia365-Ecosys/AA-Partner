@@ -35,12 +35,14 @@ from app.cis.membership_feed import FeedConfig, MembershipFeed
 from app.errors import Conflict, Forbidden
 from app.jobs.payload_guard import check_payload
 from app.jobs.queue import Job
+from app.mail import mailbox
 from app.members import recovery
 from app.members.directory import MemoryDirectory
 from app.ops import console
 from app.permissions import Action
 from app.tenancy import tenant_tx
-from tests.integration.test_crm005_intake import ISS, _agency, _owner_fetch
+from app.vault import Vault
+from tests.integration.test_crm005_intake import ISS, _agency, _keys, _owner_fetch
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
@@ -234,9 +236,17 @@ async def test_removing_a_non_owner_refuses_only_that_member(
     app_pool: asyncpg.Pool, admin: asyncpg.Connection, cis: Cis
 ) -> None:
     tenant_id, [(owner, _), (agent, agent_id)] = await _agency(app_pool, "owner", "agent")
+    async with tenant_tx(app_pool, agent, tenant_id, action=Action.OWN_MAILBOX_CONNECT) as ctx:
+        secret = {"refresh_token": "rt", "address": "tam.agent@lanternbay.example"}
+        await mailbox.connect(ctx, Vault(_keys(), ctx), scope="own", provider="google", secret=secret)
     cis.publish(_removed(tenant_id, agent.sub))
     assert (await _run(app_pool, cis))["applied_count"] == 1
     assert await _member_status(admin, tenant_id, agent_id) == ("agent", "disabled")
+    # AA-1441: the member's own mailbox is disconnected and their mail credential deleted in the same transaction.
+    sql = "SELECT status, credential_id FROM crm.channel_account WHERE member_id = $1"
+    assert [tuple(r) for r in await _owner_fetch(admin, tenant_id, sql, agent_id)] == [("disconnected", None)]
+    sql = "SELECT count(*) AS n FROM crm.integration_credential WHERE member_id = $1"
+    assert (await _owner_fetch(admin, tenant_id, sql, agent_id))[0]["n"] == 0
     assert await _refused(app_pool, agent, tenant_id) == "not_a_member"
     assert await _refused(app_pool, owner, tenant_id) is None
     assert await _tenant(admin, tenant_id) == ("active", None)

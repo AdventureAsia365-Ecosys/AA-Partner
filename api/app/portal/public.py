@@ -170,9 +170,12 @@ REBIND_SQL = "UPDATE crm.otp_challenge SET access_id = $2, traveler_id = $3 WHER
 # The session's proof: the blind index of the address the code went to (crm-029; app.portal.person.delivery_bidx).
 SENT_TO_SQL = "UPDATE crm.otp_challenge SET sent_to_bidx = $2 WHERE otp_id = $1"
 EMAIL_SQL = "SELECT email_enc FROM crm.traveler WHERE traveler_id = $1 AND deleted_at IS NULL"
+# AA-1441: a member who left the agency has no mailbox here; the agency mailbox sends instead.
 MAILBOX_SQL = """
 SELECT channel_account_id FROM crm.channel_account
  WHERE deleted_at IS NULL AND status <> 'disconnected' AND (member_id = $1 OR member_id IS NULL)
+   AND (member_id IS NULL OR EXISTS (SELECT 1 FROM crm.member m WHERE m.member_id = channel_account.member_id
+                                    AND m.status = 'active' AND m.deleted_at IS NULL))
  ORDER BY member_id NULLS LAST
  LIMIT 1
 """
@@ -183,12 +186,7 @@ VALUES ($1, $2, 'out', 'queued', 'agency_mailbox', $3, $4, $5, 'compose', now())
 """
 TOUCH_CONVERSATION_SQL = "UPDATE crm.conversation SET last_message_at = now() WHERE conversation_id = $1"
 # AA-954: the agency contact of the offline itinerary is the mailbox the portal mails come from (MAILBOX_SQL's order).
-CONTACT_SQL = """
-SELECT channel_account_id, address_enc FROM crm.channel_account
- WHERE deleted_at IS NULL AND status <> 'disconnected' AND (member_id = $1 OR member_id IS NULL)
- ORDER BY member_id NULLS LAST
- LIMIT 1
-"""
+CONTACT_SQL = MAILBOX_SQL.replace("SELECT channel_account_id FROM", "SELECT channel_account_id, address_enc FROM")
 OFFLINE_REF_PREFIX = b"aa-crm-portal-offline-ref:"
 STAGE3_SQL = """
 UPDATE crm.traveler_access SET stage3_submitted_at = now() WHERE access_id = $1

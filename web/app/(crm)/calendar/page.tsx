@@ -24,7 +24,7 @@ import {
 } from "@/lib/calendar";
 import { CRM_CALENDAR_RETURN } from "@/lib/calendarSync";
 import { crmCall } from "@/lib/crmApi";
-import { crmContext } from "@/lib/crmContext";
+import { tabContext } from "@/lib/crmContext";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { memberLabel, type Member } from "@/lib/pipeline";
@@ -61,7 +61,7 @@ export default async function CalendarPage({
 }: {
   searchParams: Promise<{ month?: string; scope?: string; kinds?: string }>;
 }) {
-  const ctx = await crmContext();
+  const ctx = await tabContext("calendar"); // AA-1433: a hidden tab stops here
   if (ctx.apiDown) return null;
   const { session } = await serverContext();
   if (!session) return null;

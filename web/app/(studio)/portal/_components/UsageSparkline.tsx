@@ -26,13 +26,14 @@ export default function UsageSparkline({ data, metric, label }: {
   const last = vals.length - 1;
   const fmtDay = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString(loc, { day: "numeric", month: "short", timeZone: "UTC" });
 
+  const aria = t("sparkAria", label, total.toLocaleString(loc));
   return (
-    <figure style={{ margin: 0 }} aria-label={t("sparkAria", label, total.toLocaleString(loc))}>
+    <figure style={{ margin: 0 }} aria-label={aria}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 6 }}>
         <figcaption style={{ fontSize: 11, color: K.muted }}>{t("sparkPerDay", label)}</figcaption>
         <span style={{ fontSize: 11, color: K.muted2, fontVariantNumeric: "tabular-nums" }}>{t("sparkPeak", max.toLocaleString(loc))}</span>
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} preserveAspectRatio="none" role="img" style={{ display: "block", overflow: "visible" }}>
+      <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} preserveAspectRatio="none" role="img" aria-label={aria} style={{ display: "block", overflow: "visible" }}>
         <defs>
           <linearGradient id={`g${gid}`} x1="0" x2="0" y1="0" y2="1">
             <stop offset="0%" stopColor={K.accent} stopOpacity="0.28" />
