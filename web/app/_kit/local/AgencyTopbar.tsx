@@ -118,13 +118,8 @@ function ThemeToggle({ t }: { t: T }) {
 
 // ── Account menu ─────────────────────────────────────────────────────────────
 function AccountMenu({ t, account }: { t: T; account: AgencyAccount }) {
-  const { name, detail } = account;
   const [open, setOpen] = useState(false);
-  const pathname = usePathname() ?? "/";
   const ref = useRef<HTMLDivElement>(null);
-  // Initials from the words that start with a letter or digit ("Atlas & Hearth" → "AH", not "A&").
-  const initials = name.split(/\s+/).filter((w) => /^[\p{L}\p{N}]/u.test(w)).map((w) => w[0])
-    .join("").slice(0, 2).toUpperCase() || "P";
 
   useEffect(() => {
     if (!open) return;
@@ -137,80 +132,97 @@ function AccountMenu({ t, account }: { t: T; account: AgencyAccount }) {
 
   return (
     <div ref={ref} style={{ position: "relative" }}>
-      <Pressable
-        display="inline"
-        testId="agency-account-menu"
-        onClick={() => setOpen((v) => !v)}
-        aria-label={name ? t("accountMenuFor", name) : t("accountMenu")}
-        aria-expanded={open}
-        aria-haspopup="menu"
-        style={{
-          gap: 8, padding: "3px 8px 3px 3px", borderRadius: 999,
-          border: `1px solid ${K.line}`, background: K.card, fontFamily: sans,
-        }}
-      >
-        {name ? (
-          <>
-            {/* AA-1230 (S310 axe, label-content-name-mismatch): the initials are drawn by globals.css from
-                data-initials (generated content), not a text node: axe counts even an aria-hidden text node as visible
-                text, so "AH Atlas & Hearth" did not match the name "Atlas & Hearth, account menu". */}
-            <span aria-hidden data-agency="avatar" data-initials={initials} style={{
-              width: 28, height: 28, borderRadius: "50%", background: K.accent, display: "grid", placeItems: "center",
-              color: K.onAccent, fontWeight: 700, fontSize: 11.5,
-            }} />
-            <span data-agency="account-name" style={{ fontSize: TYPE.small, fontWeight: 500, color: K.ink, maxWidth: 140, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              {name}
-            </span>
-          </>
-        ) : (
-          <>
-            <SkeletonStyle />
-            <SkeletonBar w={28} h={28} r={14} />
-            <span data-agency="account-name"><SkeletonBar w={84} h={12} /></span>
-          </>
-        )}
-        <ChevronDown size={14} style={{ color: K.muted2 }} />
-      </Pressable>
-      {open && (
-        <div role="menu" aria-label={t("account")} style={{
-          position: "absolute", top: "100%", right: 0, marginTop: 6, width: 232, zIndex: 100,
-          background: K.card, border: `1px solid ${K.line}`, borderRadius: 10,
-          boxShadow: K.elev2, overflow: "hidden", // AA-1391: a menu, elevation level 2
-        }}>
-          <div style={{ padding: "10px 14px", borderBottom: `1px solid ${K.line}` }}>
-            <div style={{ fontSize: TYPE.small, fontWeight: 600, color: K.ink, fontFamily: serif, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</div>
-            {detail && <div data-testid="agency-account-detail" style={{ fontSize: 11, color: K.muted }}>{detail}</div>}
-          </div>
-          {account.settings && (
-            <MenuLink link={account.settings} icon={<Settings size={15} />} label={t("navSettings")} onClick={() => setOpen(false)} />
-          )}
-          {account.plan && (
-            <MenuLink link={account.plan} icon={<CreditCard size={15} />} label={t("navBilling")} testId="agency-plan-link" onClick={() => setOpen(false)} />
-          )}
-          {account.switchHref && (
-            // A plain <a>: the chooser is outside both shells (a full page load).
-            <a href={account.switchHref} role="menuitem" data-testid="portal-switch-agency" style={menuRow}>
-              <span style={{ color: K.muted2, display: "flex" }}><ArrowLeftRight size={15} /></span>
-              {t("switchAgency")}
-            </a>
-          )}
-          {/* AA-427 / AA-979: one sign-out for the studio, the CRM and Cognito (the studio cookies are httpOnly, the BFF
-              clears them, then the app's sign-out form). */}
-          <ListButton role="menuitem" testId="agency-sign-out" onClick={() => { void signOutEverywhere(); }}
-            style={{ gap: 10, padding: "9px 14px", color: K.ink3, fontSize: TYPE.small }}>
-            <span style={{ color: K.muted2, display: "flex" }}><LogOut size={15} /></span>
-            {t("signOut")}
-          </ListButton>
-          <div data-testid="portal-locale" style={{ padding: "8px 14px", borderTop: `1px solid ${K.line}` }}>
-            <LocaleSwitch locale={account.locale} label={t("language")} next={pathname} compact example={t("dateExample")} />
-          </div>
-          {account.legal.length > 0 && (
-            <div data-testid="portal-legal-links" style={{ display: "flex", gap: 14, padding: "8px 14px 10px", borderTop: `1px solid ${K.line}`, fontSize: 11 }}>
-              {account.legal.map((l) => (
-                <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" style={{ color: K.muted, textDecoration: "none" }}>{l.label}</a>
-              ))}
-            </div>
-          )}
+      <AccountTrigger t={t} name={account.name} open={open} onToggle={() => setOpen((v) => !v)} />
+      {open && <AccountPanel t={t} account={account} onClose={() => setOpen(false)} />}
+    </div>
+  );
+}
+
+/** The trigger: the avatar and the agency's name (a skeleton while it loads, AA-760). */
+function AccountTrigger({ t, name, open, onToggle }: { t: T; name: string; open: boolean; onToggle: () => void }) {
+  // Initials from the words that start with a letter or digit ("Atlas & Hearth" → "AH", not "A&").
+  const initials = name.split(/\s+/).filter((w) => /^[\p{L}\p{N}]/u.test(w)).map((w) => w[0])
+    .join("").slice(0, 2).toUpperCase() || "P";
+  return (
+    <Pressable
+      display="inline"
+      testId="agency-account-menu"
+      onClick={onToggle}
+      aria-label={name ? t("accountMenuFor", name) : t("accountMenu")}
+      aria-expanded={open}
+      aria-haspopup="menu"
+      style={{
+        gap: 8, padding: "3px 8px 3px 3px", borderRadius: 999,
+        border: `1px solid ${K.line}`, background: K.card, fontFamily: sans,
+      }}
+    >
+      {name ? (
+        <>
+          {/* AA-1230 (S310 axe, label-content-name-mismatch): the initials are drawn by globals.css from
+              data-initials (generated content), not a text node: axe counts even an aria-hidden text node as visible
+              text, so "AH Atlas & Hearth" did not match the name "Atlas & Hearth, account menu". */}
+          <span aria-hidden data-agency="avatar" data-initials={initials} style={{
+            width: 28, height: 28, borderRadius: "50%", background: K.accent, display: "grid", placeItems: "center",
+            color: K.onAccent, fontWeight: 700, fontSize: 11.5,
+          }} />
+          <span data-agency="account-name" style={{ fontSize: TYPE.small, fontWeight: 500, color: K.ink, maxWidth: 140, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {name}
+          </span>
+        </>
+      ) : (
+        <>
+          <SkeletonStyle />
+          <SkeletonBar w={28} h={28} r={14} />
+          <span data-agency="account-name"><SkeletonBar w={84} h={12} /></span>
+        </>
+      )}
+      <ChevronDown size={14} style={{ color: K.muted2 }} />
+    </Pressable>
+  );
+}
+
+/** The open menu: the agency and its line, Settings, Plan and billing, Switch agency, Sign out, language, legal. */
+function AccountPanel({ t, account, onClose }: { t: T; account: AgencyAccount; onClose: () => void }) {
+  const { name, detail } = account;
+  const pathname = usePathname() ?? "/";
+  return (
+    <div role="menu" aria-label={t("account")} style={{
+      position: "absolute", top: "100%", right: 0, marginTop: 6, width: 232, zIndex: 100,
+      background: K.card, border: `1px solid ${K.line}`, borderRadius: 10,
+      boxShadow: K.elev2, overflow: "hidden", // AA-1391: a menu, elevation level 2
+    }}>
+      <div style={{ padding: "10px 14px", borderBottom: `1px solid ${K.line}` }}>
+        <div style={{ fontSize: TYPE.small, fontWeight: 600, color: K.ink, fontFamily: serif, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</div>
+        {detail && <div data-testid="agency-account-detail" style={{ fontSize: 11, color: K.muted }}>{detail}</div>}
+      </div>
+      {account.settings && (
+        <MenuLink link={account.settings} icon={<Settings size={15} />} label={t("navSettings")} onClick={onClose} />
+      )}
+      {account.plan && (
+        <MenuLink link={account.plan} icon={<CreditCard size={15} />} label={t("navBilling")} testId="agency-plan-link" onClick={onClose} />
+      )}
+      {account.switchHref && (
+        // A plain <a>: the chooser is outside both shells (a full page load).
+        <a href={account.switchHref} role="menuitem" data-testid="portal-switch-agency" style={menuRow}>
+          <span style={{ color: K.muted2, display: "flex" }}><ArrowLeftRight size={15} /></span>
+          {t("switchAgency")}
+        </a>
+      )}
+      {/* AA-427 / AA-979: one sign-out for the studio, the CRM and Cognito (the studio cookies are httpOnly, the BFF
+          clears them, then the app's sign-out form). */}
+      <ListButton role="menuitem" testId="agency-sign-out" onClick={() => { void signOutEverywhere(); }}
+        style={{ gap: 10, padding: "9px 14px", color: K.ink3, fontSize: TYPE.small }}>
+        <span style={{ color: K.muted2, display: "flex" }}><LogOut size={15} /></span>
+        {t("signOut")}
+      </ListButton>
+      <div data-testid="portal-locale" style={{ padding: "8px 14px", borderTop: `1px solid ${K.line}` }}>
+        <LocaleSwitch locale={account.locale} label={t("language")} next={pathname} compact example={t("dateExample")} />
+      </div>
+      {account.legal.length > 0 && (
+        <div data-testid="portal-legal-links" style={{ display: "flex", gap: 14, padding: "8px 14px 10px", borderTop: `1px solid ${K.line}`, fontSize: 11 }}>
+          {account.legal.map((l) => (
+            <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" style={{ color: K.muted, textDecoration: "none" }}>{l.label}</a>
+          ))}
         </div>
       )}
     </div>

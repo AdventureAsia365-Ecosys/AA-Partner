@@ -170,8 +170,6 @@
   "web/app/(studio)/portal/account/integrations/page.tsx::T11PublishConnectionPage": 23,
   "web/app/(studio)/portal/content/publish/page.tsx::T11PublishPage": 14,
   "web/app/_kit/local/studio/PortalCommandPalette.tsx::Palette.useMemo()": 14,
-  "web/app/_kit/local/studio/PortalSidebar.tsx::NavItem": 13,
-  "web/app/_kit/local/studio/PortalSidebar.tsx::PortalSidebar.useEffect().onKey": 11,
   "web/app/_kit/local/studio/api.ts::parseOrThrow": 12,
   "web/app/api/auth/tenant-select/route.ts::POST": 12,
   "web/app/bff/[...path]/route.ts::handle": 24,

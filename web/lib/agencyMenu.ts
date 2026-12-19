@@ -90,45 +90,49 @@ export function studioGroupId(id: string): string {
   return id.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "group";
 }
 
+function crmGroup(group: Group, sections: Section[], link: MenuLinkKind, origin: string): CrmMenuGroup | null {
+  const items = sections.filter((s) => s.group === group);
+  if (items.length === 0) return null;
+  return {
+    kind: "crm", id: group, testId: `crm-nav-group-${group}`, titled: group !== "home" && group !== "settings",
+    group, sections: items, link, origin: link === "app" ? origin : "", bottom: group === "settings",
+  };
+}
+
+function studioGroup<G extends StudioGroupLike>(g: G, index: number, link: MenuLinkKind, origin: string): StudioMenuGroup<G> | null {
+  if (g.items.length === 0) return null;
+  return {
+    kind: "studio", id: studioGroupId(g.id), testId: `portal-nav-group-${g.id.toLowerCase()}`, titled: index > 0,
+    group: g, link, origin: link === "app" ? origin : "",
+  };
+}
+
+function appsGroup(here: AgencyHere, apps: readonly AppEntry[]): AppsMenuGroup | null {
+  const entries = apps.filter((a) => a.state !== "current");
+  if (entries.length === 0) return null;
+  return { kind: "apps", id: "apps", titled: true, entries, testId: here === "crm" ? "crm-nav-group-studio" : "portal-nav-group-apps" };
+}
+
+/** The CRM groups between Home and Settings (CRM, Money, Grow). */
+const CRM_MIDDLE: readonly Group[] = GROUP_ORDER.filter((g) => g !== "home" && g !== "studio" && g !== "settings");
+
 export function agencyMenu<G extends StudioGroupLike>(input: AgencyMenuInput<G>): AgencyMenuGroup<G>[] {
-  const { here, crm, studio, apps } = input;
+  const { here, crm, studio } = input;
   const crmLink: MenuLinkKind = here === "crm" ? "page" : "app";
   const studioLink: MenuLinkKind = here === "studio" ? "page" : "app";
   const sections = crm ? visibleSections(crm.role, crm.tabs) : [];
-
-  const crmGroup = (group: Group): CrmMenuGroup | null => {
-    const items = sections.filter((s) => s.group === group);
-    if (items.length === 0) return null;
-    return {
-      kind: "crm", id: group, testId: `crm-nav-group-${group}`, titled: group !== "home" && group !== "settings",
-      group, sections: items, link: crmLink, origin: crmLink === "app" ? input.crmOrigin ?? "" : "",
-      bottom: group === "settings",
-    };
-  };
-  const studioGroup = (g: G, index: number): StudioMenuGroup<G> => ({
-    kind: "studio", id: studioGroupId(g.id), testId: `portal-nav-group-${g.id.toLowerCase()}`, titled: index > 0,
-    group: g, link: studioLink, origin: studioLink === "app" ? studio?.origin ?? "" : "",
-  });
-
-  const out: AgencyMenuGroup<G>[] = [];
-  const push = (g: AgencyMenuGroup<G> | null) => { if (g && (g.kind !== "studio" || g.group.items.length > 0)) out.push(g); };
-  const studioGroups = studio ? studio.groups : [];
-
-  push(crmGroup("home"));
-  if (studioGroups.length > 0) push(studioGroup(studioGroups[0], 0));
-  for (const group of GROUP_ORDER) {
-    if (group !== "home" && group !== "studio" && group !== "settings") push(crmGroup(group));
-  }
-  studioGroups.slice(1).forEach((g, i) => push(studioGroup(g, i + 1)));
-  const entries = apps.filter((a) => a.state !== "current");
-  if (entries.length > 0) {
-    push({
-      kind: "apps", id: "apps", titled: true, entries,
-      testId: here === "crm" ? "crm-nav-group-studio" : "portal-nav-group-apps",
-    });
-  }
-  push(crmGroup("settings"));
-  return out;
+  const crmOrigin = input.crmOrigin ?? "";
+  const studioOrigin = studio?.origin ?? "";
+  const [overview, ...studioRest] = studio ? studio.groups : [];
+  const groups: (AgencyMenuGroup<G> | null)[] = [
+    crmGroup("home", sections, crmLink, crmOrigin),
+    overview ? studioGroup(overview, 0, studioLink, studioOrigin) : null,
+    ...CRM_MIDDLE.map((g) => crmGroup(g, sections, crmLink, crmOrigin)),
+    ...studioRest.map((g, i) => studioGroup(g, i + 1, studioLink, studioOrigin)),
+    appsGroup(here, input.apps),
+    crmGroup("settings", sections, crmLink, crmOrigin),
+  ];
+  return groups.filter((g): g is AgencyMenuGroup<G> => g !== null);
 }
 
 /** The test id of an app switcher entry: the ids the E2E specs read for the app that opens, else by host and app. */

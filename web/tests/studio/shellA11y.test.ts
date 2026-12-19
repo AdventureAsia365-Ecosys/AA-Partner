@@ -14,7 +14,7 @@ describe("studio shell (AA-1131)", () => {
   it("scrolls the sidebar nav, not the whole aside, and keeps Collapse outside it", () => {
     // AA-1450: the one agency sidebar (both shells).
     const src = read("app/_kit/local/AgencySidebar.tsx");
-    const aside = src.slice(src.indexOf("<aside"), src.indexOf("{/* Brand"));
+    const aside = src.slice(src.indexOf("<aside"), src.indexOf("<BrandRow"));
     expect(aside).toMatch(/overflow: "hidden"/);
     expect(aside).not.toMatch(/overflowY: "auto"/);
     const navStart = src.indexOf("<nav");
@@ -22,7 +22,7 @@ describe("studio shell (AA-1131)", () => {
     expect(nav).toMatch(/minHeight: 0/);
     expect(nav).toMatch(/overflowY: "auto"/);
     const footer = src.indexOf("{/* Collapse (pinned");
-    expect(footer).toBeGreaterThan(src.indexOf("</nav>"));
+    expect(footer).toBeGreaterThan(src.indexOf("<MenuNav"));
     expect(src.slice(footer, footer + 200)).toMatch(/flex: "none"/);
     expect(src.slice(footer)).toMatch(/data-agency="collapse-btn"/);
   });

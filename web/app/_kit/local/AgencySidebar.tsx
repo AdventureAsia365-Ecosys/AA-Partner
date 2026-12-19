@@ -22,7 +22,7 @@ import {
   Wallet, X, Zap,
 } from "lucide-react";
 import {
-  IconButton, K, NavGroup, Pressable, TYPE, alpha, sans, useHydrated, useMediaQuery, useNavGroups, useSidebarCollapsed, useT,
+  IconButton, K, NavGroup, Pressable, TYPE, alpha, sans, space, useHydrated, useMediaQuery, useNavGroups, useSidebarCollapsed, useT,
   type Translator,
 } from "@/app/_kit";
 import {
@@ -83,24 +83,31 @@ function crmActive(section: Section, pathname: string): boolean {
   return pathname === section.path || pathname.startsWith(`${section.path}/`);
 }
 
+/** `[` toggles the rail, ignored with a modifier or while typing (input / textarea / select / contenteditable). */
+function isRailKey(e: KeyboardEvent): boolean {
+  if (e.key !== "[" || e.metaKey || e.ctrlKey || e.altKey) return false;
+  const el = e.target as HTMLElement | null;
+  return !(el && (TYPING_TAGS.has(el.tagName) || el.isContentEditable));
+}
+const TYPING_TAGS = new Set(["INPUT", "TEXTAREA", "SELECT"]);
+
+/** The hooks of the sidebar's root: the side's test id, and the CRM's data-crm="sidebar" (the phone flows read it). */
+function rootHooks(here: AgencyHere): Record<string, string> {
+  return here === "crm" ? { "data-crm": "sidebar", "data-testid": "crm-sidebar" } : { "data-testid": "portal-sidebar" };
+}
+
 export function AgencySidebar({ here, menu, card, homeHref, counts, drawerOpen, onNavigate, onClose }: AgencySidebarProps) {
   const t = useT(STUDIO_MESSAGES);
-  const nt = useT(NAV_MESSAGES);
   const pathname = usePathname() ?? "/";
   const [collapsed, setCollapsed] = useSidebarCollapsed();
   const hydrated = useHydrated();
   // The 68 px rail is a desktop state only (globals.css: >= 900 px); below that the sidebar is the full drawer.
   const desktop = useMediaQuery("(min-width: 900px)");
   const rail = collapsed && desktop;
-  const navGroups = useNavGroups(AGENCY_NAV_SCOPE, activeGroupId(menu, pathname), pathname);
 
-  // `[` toggles the rail, ignored while typing (input / textarea / select / contenteditable).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "[" || e.metaKey || e.ctrlKey || e.altKey) return;
-      const el = e.target as HTMLElement | null;
-      const tag = el?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el?.isContentEditable) return;
+      if (!isRailKey(e)) return;
       e.preventDefault();
       setCollapsed(!collapsed);
     };
@@ -111,102 +118,21 @@ export function AgencySidebar({ here, menu, card, homeHref, counts, drawerOpen, 
   return (
     <aside
       data-agency="sidebar"
-      {...(here === "crm" ? { "data-crm": "sidebar" } : {})}
-      data-testid={here === "crm" ? "crm-sidebar" : "portal-sidebar"}
+      {...rootHooks(here)}
       data-open={drawerOpen ? "true" : "false"}
       data-hydrated={hydrated ? "true" : undefined}
       aria-label={t("sidebarAria")}
       style={{
         flexShrink: 0, background: K.sideBg, color: K.sideText,
-        display: "flex", flexDirection: "column", gap: 14, overflow: "hidden", fontFamily: sans,
+        display: "flex", flexDirection: "column", gap: space(3), overflow: "hidden", fontFamily: sans,
       }}
     >
-      {/* Brand → the home of this side */}
-      <div style={{ display: "flex", alignItems: "center", gap: 8, paddingBottom: 14, borderBottom: `1px solid ${alpha(K.sideText, 10)}` }}>
-        <LinkTo
-          kind="page"
-          href={homeHref}
-          onClick={onNavigate}
-          data-agency-row="true"
-          aria-label={t("brandHomeAria")}
-          title={t("brandHomeTitle")}
-          style={{ display: "flex", alignItems: "center", gap: 10, textDecoration: "none", flex: 1, minWidth: 0 }}
-        >
-          {/* AA-1437: the one brand block of the agency app (lib/product.ts). */}
-          <ProductBrand labelProps={{ "data-agency-label": "true" }} />
-        </LinkTo>
-        <span data-agency="drawer-close">
-          <IconButton label={t("closeMenu")} variant="plain" onClick={onClose} style={{ color: K.sideText }}>
-            <X size={18} />
-          </IconButton>
-        </span>
-      </div>
-
-      {card && (
-        <div
-          data-testid="crm-agency"
-          data-agency-label="true"
-          style={{ padding: "9px 12px", borderRadius: 8, background: K.sidePanel, color: K.sideTitle, display: "grid", gap: 2, flex: "none" }}
-        >
-          <span style={{ fontWeight: 600, fontSize: TYPE.small, overflowWrap: "anywhere" }}>{card.name}</span>
-          {card.detail && <span style={{ fontSize: 11, color: K.sideText2 }}>{card.detail}</span>}
-          {card.switchHref && (
-            // A plain <a>: the chooser is outside both shells (a full page load).
-            <a href={card.switchHref} data-testid="agency-switch" style={{ fontSize: 11, color: K.accent, textDecoration: "none" }}>
-              {card.switchLabel}
-            </a>
-          )}
-        </div>
-      )}
-
-      <nav
-        aria-label={t("navPrimary")}
-        data-testid="agency-sidebar-nav"
-        style={{
-          flex: "1 1 auto", minHeight: 0, overflowY: "auto", overflowX: "hidden",
-          // A thin, dark-surface scrollbar (the page's light track would be a white strip on the ink panel).
-          scrollbarWidth: "thin", scrollbarColor: `${alpha(K.sideText, 18)} transparent`,
-          display: "flex", flexDirection: "column", gap: 12,
-        }}
-      >
-        {menu.map((g) => {
-          const label = !g.titled ? null
-            : g.kind === "crm" ? nt(GROUP_LABEL[g.group] ?? "nav.group.crm")
-              : g.kind === "studio" ? t(g.group.label) : t("groupApps");
-          const active = g.id === activeGroupId(menu, pathname);
-          return (
-            <NavGroup
-              key={g.id}
-              id={g.id}
-              label={label}
-              open={navGroups.isOpen(g.id)}
-              onToggle={() => navGroups.toggle(g.id)}
-              rail={rail}
-              active={g.kind === "apps" ? undefined : active}
-              testId={g.testId}
-              style={g.kind === "crm" && g.bottom ? { marginTop: "auto", paddingTop: 8, borderTop: `1px solid ${alpha(K.sideText, 10)}` } : undefined}
-              headerStyle={GROUP_TITLE_STYLE}
-              headerProps={LABEL_HOOK}
-            >
-              {g.kind === "crm" && g.sections.map((s) => {
-                const Icon = ICONS[s.icon];
-                return (
-                  <MenuItem key={s.key} kind={g.link} href={`${g.origin}${s.path}`} label={nt(s.label)} icon={<Icon size={16} />}
-                    active={g.link === "page" && crmActive(s, pathname)} onClick={onNavigate} />
-                );
-              })}
-              {g.kind === "studio" && g.group.items.map((e) => (
-                <StudioItem key={e.href} entry={e} kind={g.link} origin={g.origin} pathname={pathname} counts={counts}
-                  onClick={onNavigate} t={t} />
-              ))}
-              {g.kind === "apps" && g.entries.map((app) => <AppItem key={app.key} here={here} app={app} t={t} />)}
-            </NavGroup>
-          );
-        })}
-      </nav>
+      <BrandRow t={t} homeHref={homeHref} onNavigate={onNavigate} onClose={onClose} />
+      {card && <AgencyCardBlock card={card} />}
+      <MenuNav here={here} menu={menu} pathname={pathname} rail={rail} counts={counts} onNavigate={onNavigate} t={t} />
 
       {/* Collapse (pinned: outside the scrolling nav) */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 8, flex: "none" }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: space(2), flex: "none" }}>
         {/* A sidebar row (the kit Pressable: no look of its own, the kit focus ring); globals.css hides it below 900 px. */}
         <Pressable
           data-agency="collapse-btn"
@@ -228,6 +154,120 @@ export function AgencySidebar({ here, menu, card, homeHref, counts, drawerOpen, 
   );
 }
 
+/** Brand → the home of this side, and the drawer's close button (below 900 px). */
+function BrandRow({ t, homeHref, onNavigate, onClose }: { t: StudioT; homeHref: string; onNavigate: () => void; onClose: () => void }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: space(2), paddingBottom: space(3), borderBottom: `1px solid ${alpha(K.sideText, 10)}` }}>
+      <LinkTo
+        kind="page"
+        href={homeHref}
+        onClick={onNavigate}
+        data-agency-row="true"
+        aria-label={t("brandHomeAria")}
+        title={t("brandHomeTitle")}
+        style={{ display: "flex", alignItems: "center", gap: 10, textDecoration: "none", flex: 1, minWidth: 0 }}
+      >
+        {/* AA-1437: the one brand block of the agency app (lib/product.ts). */}
+        <ProductBrand labelProps={{ "data-agency-label": "true" }} />
+      </LinkTo>
+      <span data-agency="drawer-close">
+        <IconButton label={t("closeMenu")} variant="plain" onClick={onClose} style={{ color: K.sideText }}>
+          <X size={18} />
+        </IconButton>
+      </span>
+    </div>
+  );
+}
+
+/** The agency card: the agency, the role or plan line, and the shared chooser (a plain <a>: outside both shells). */
+function AgencyCardBlock({ card }: { card: AgencyCard }) {
+  return (
+    <div
+      data-testid="crm-agency"
+      data-agency-label="true"
+      style={{ padding: "9px 12px", borderRadius: 8, background: K.sidePanel, color: K.sideTitle, display: "grid", gap: space(0.5), flex: "none" }}
+    >
+      <span style={{ fontWeight: 600, fontSize: TYPE.small, overflowWrap: "anywhere" }}>{card.name}</span>
+      {card.detail && <span style={{ fontSize: 11, color: K.sideText2 }}>{card.detail}</span>}
+      {card.switchHref && (
+        <a href={card.switchHref} data-testid="agency-switch" style={{ fontSize: 11, color: K.accent, textDecoration: "none" }}>
+          {card.switchLabel}
+        </a>
+      )}
+    </div>
+  );
+}
+
+/** A group's title in the UI language, or null for an untitled group (Home, Overview, Settings). */
+function groupLabel(g: AgencyMenuGroup<StudioGroup>, t: StudioT, nt: NavT): string | null {
+  if (!g.titled) return null;
+  if (g.kind === "crm") return nt(GROUP_LABEL[g.group] ?? "nav.group.crm");
+  return g.kind === "studio" ? t(g.group.label) : t("groupApps");
+}
+
+const BOTTOM_GROUP_STYLE: React.CSSProperties = {
+  marginTop: "auto", paddingTop: space(2), borderTop: `1px solid ${alpha(K.sideText, 10)}`,
+};
+
+/** The scrolling menu: every group of the one agency menu, folding through the kit NavGroup (one scope). */
+function MenuNav({ here, menu, pathname, rail, counts, onNavigate, t }: {
+  here: AgencyHere; menu: AgencyMenuGroup<StudioGroup>[]; pathname: string; rail: boolean;
+  counts?: AgencySidebarProps["counts"]; onNavigate: () => void; t: StudioT;
+}) {
+  const nt = useT(NAV_MESSAGES);
+  const activeId = activeGroupId(menu, pathname);
+  const navGroups = useNavGroups(AGENCY_NAV_SCOPE, activeId, pathname);
+  return (
+    <nav
+      aria-label={t("navPrimary")}
+      data-testid="agency-sidebar-nav"
+      style={{
+        flex: "1 1 auto", minHeight: 0, overflowY: "auto", overflowX: "hidden",
+        // A thin, dark-surface scrollbar (the page's light track would be a white strip on the ink panel).
+        scrollbarWidth: "thin", scrollbarColor: `${alpha(K.sideText, 18)} transparent`,
+        display: "flex", flexDirection: "column", gap: 12,
+      }}
+    >
+      {menu.map((g) => (
+        <NavGroup
+          key={g.id}
+          id={g.id}
+          label={groupLabel(g, t, nt)}
+          open={navGroups.isOpen(g.id)}
+          onToggle={() => navGroups.toggle(g.id)}
+          rail={rail}
+          active={g.kind === "apps" ? undefined : g.id === activeId}
+          testId={g.testId}
+          style={g.kind === "crm" && g.bottom ? BOTTOM_GROUP_STYLE : undefined}
+          headerStyle={GROUP_TITLE_STYLE}
+          headerProps={LABEL_HOOK}
+        >
+          <GroupItems here={here} g={g} pathname={pathname} counts={counts} onNavigate={onNavigate} t={t} nt={nt} />
+        </NavGroup>
+      ))}
+    </nav>
+  );
+}
+
+function GroupItems({ here, g, pathname, counts, onNavigate, t, nt }: {
+  here: AgencyHere; g: AgencyMenuGroup<StudioGroup>; pathname: string; counts?: AgencySidebarProps["counts"];
+  onNavigate: () => void; t: StudioT; nt: NavT;
+}) {
+  if (g.kind === "apps") return <>{g.entries.map((app) => <AppItem key={app.key} here={here} app={app} t={t} />)}</>;
+  if (g.kind === "studio") {
+    return <>{g.group.items.map((e) => (
+      <StudioItem key={e.href} entry={e} kind={g.link} origin={g.origin} pathname={pathname} counts={counts} onClick={onNavigate} t={t} />
+    ))}</>;
+  }
+  return <>{g.sections.map((s) => {
+    const Icon = ICONS[s.icon];
+    return (
+      <MenuItem key={s.key} kind={g.link} href={`${g.origin}${s.path}`} label={nt(s.label)} icon={<Icon size={16} />}
+        active={g.link === "page" && crmActive(s, pathname)} onClick={onNavigate} />
+    );
+  })}</>;
+}
+
 // The kit NavGroupHeader look with the sidebar's tighter 6 px under the title. The header carries data-agency-label so
 // the collapsed-rail CSS hides it before hydration too.
 const GROUP_TITLE_STYLE: React.CSSProperties = { padding: "0 10px 6px" };
@@ -241,12 +281,23 @@ function LinkTo({ kind, href, children, ...rest }: {
   return <a href={href} {...rest}>{children}</a>;
 }
 
+/** A count as the sidebar shows it ("1,234", "999+"), or "" for none. */
+function countText(count: number | undefined): string {
+  if (count == null || count <= 0) return "";
+  return count > 999 ? "999+" : count.toLocaleString();
+}
+
+const ITEM_STYLE: React.CSSProperties = {
+  display: "flex", alignItems: "center", gap: 10, width: "100%", boxSizing: "border-box",
+  padding: "7px 10px", borderRadius: 7, textDecoration: "none",
+  fontSize: TYPE.small, fontWeight: 500, fontFamily: sans, position: "relative",
+};
+
 function MenuItem({ kind, href, label, icon, active, count, countLabel, onClick }: {
   kind: MenuLinkKind; href: string; label: string; icon: React.ReactNode; active: boolean;
   count?: number; countLabel?: string; onClick: () => void;
 }) {
-  const showCount = count != null && count > 0;
-  const shown = showCount ? (count > 999 ? "999+" : count.toLocaleString()) : "";
+  const shown = countText(count);
   return (
     <LinkTo
       kind={kind}
@@ -256,30 +307,18 @@ function MenuItem({ kind, href, label, icon, active, count, countLabel, onClick 
       data-agency-row="true"
       aria-current={active ? "page" : undefined}
       title={label}
-      style={{
-        display: "flex", alignItems: "center", gap: 10, width: "100%", boxSizing: "border-box",
-        padding: "7px 10px", borderRadius: 7, textDecoration: "none",
-        background: active ? alpha(K.accent, 12) : undefined,
-        color: active ? K.onSolid : K.sideText,
-        fontSize: TYPE.small, fontWeight: 500, fontFamily: sans, position: "relative",
-      }}
+      style={{ ...ITEM_STYLE, ...(active ? ACTIVE_ITEM : IDLE_ITEM) }}
     >
-      {active && (
-        <span aria-hidden style={{ position: "absolute", left: 0, top: 8, bottom: 8, width: 2, background: K.accent, borderRadius: "0 2px 2px 0" }} />
-      )}
+      {active && <span aria-hidden style={ACTIVE_RULE} />}
       <span aria-hidden style={{ flexShrink: 0, opacity: active ? 1 : 0.75, position: "relative", display: "flex" }}>
         {icon}
-        {showCount && (
-          <span data-agency-dot="true" style={{ position: "absolute", top: -4, right: -6, width: 7, height: 7, borderRadius: 999, background: K.accent }} />
-        )}
+        {shown && <span data-agency-dot="true" style={COUNT_DOT} />}
       </span>
-      <span data-agency-label="true" style={{ flex: 1, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-        {label}
-      </span>
+      <span data-agency-label="true" style={LABEL_STYLE}>{label}</span>
       {kind === "app" && (
         <span data-agency-label="true" aria-hidden style={{ display: "flex", opacity: 0.5 }}><ExternalLink size={11} /></span>
       )}
-      {showCount && (
+      {shown && (
         <span data-agency-label="true" aria-label={countLabel}
           style={{ fontSize: 11, color: active ? K.accent : K.sideText2, fontVariantNumeric: "tabular-nums", flexShrink: 0 }}>
           {shown}
@@ -288,6 +327,16 @@ function MenuItem({ kind, href, label, icon, active, count, countLabel, onClick 
     </LinkTo>
   );
 }
+
+const ACTIVE_ITEM: React.CSSProperties = { background: alpha(K.accent, 12), color: K.onSolid };
+const IDLE_ITEM: React.CSSProperties = { color: K.sideText };
+const ACTIVE_RULE: React.CSSProperties = {
+  position: "absolute", left: 0, top: 8, bottom: 8, width: 2, background: K.accent, borderRadius: "0 2px 2px 0",
+};
+const COUNT_DOT: React.CSSProperties = {
+  position: "absolute", top: -4, right: -6, width: 7, height: 7, borderRadius: 999, background: K.accent,
+};
+const LABEL_STYLE: React.CSSProperties = { flex: 1, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
 
 function StudioItem({ entry, kind, origin, pathname, counts, onClick, t }: {
   entry: NavEntry; kind: MenuLinkKind; origin: string; pathname: string;
@@ -334,15 +383,10 @@ function AppItem({ here, app, t }: { here: AgencyHere; app: AppEntry; t: StudioT
       data-testid={appEntryTestId(here, app)}
       data-app-state={app.state}
       title={app.state === "request" ? t("appRequestTitle", name) : label}
-      style={{
-        display: "flex", alignItems: "center", gap: 10, width: "100%", boxSizing: "border-box",
-        padding: "7px 10px", borderRadius: 7, textDecoration: "none", fontSize: TYPE.small, fontWeight: 500, fontFamily: sans,
-      }}
+      style={ITEM_STYLE}
     >
       <span aria-hidden style={{ flexShrink: 0, opacity: 0.75, display: "flex" }}>{APP_ICON[app.key]}</span>
-      <span data-agency-label="true" style={{ flex: 1, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-        {label}
-      </span>
+      <span data-agency-label="true" style={LABEL_STYLE}>{label}</span>
       <span data-agency-label="true" aria-hidden style={{ display: "flex", opacity: 0.6 }}>
         {opens ? <ExternalLink size={12} /> : app.state === "request" ? <Plus size={12} />
           : app.state === "requested" ? <Clock size={12} /> : <Check size={12} />}
