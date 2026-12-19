@@ -4,7 +4,8 @@
 // answer" until /portal/dashboard was opened once (the studio BFF asked CIS for no agency, CIS said choose_tenant for a
 // person with several studios). Now the first studio read makes the studio session for the agency the person works in.
 //   1. The owner (with a Content studio seat): no 401 on any /api/* call, no console error, the studio chip of the
-//      Today card is "ok" (never "error" = "did not answer"), and /api/tenant/me names the CRM agency's studio.
+//      Today card is there and "ok" (never "error" = "did not answer"), /api/tenant/me answers 200 and
+//      /api/studio/apps lists the Trip planner as active (its add-on is on for the E2E owner's agency).
 //   2. The assistant (optional identity, no studio seat): no 401, no console error, no studio chip at all.
 // Screenshots at 1440 and 390 wide (synthetic agencies only). Environment: as agency-today.spec.ts.
 import { expect, test, type Page } from "@playwright/test";
@@ -87,17 +88,21 @@ test.describe("AA-1453 CRM-first studio session on Dev", () => {
 
   test("the owner opens /home first: the studio answers, no 401, no console error", async ({ page }) => {
     const w = await crmFirstHome(page, OWNER);
+    // The owner holds a Content studio seat, so the chip must be there (a regression of the seat check that hides it
+    // must not pass) and settle on "ok", never "error" ("Content studio · did not answer").
     const studio = page.getByTestId("kit-needs-source-studio");
-    if ((await studio.count()) > 0) {
-      // A member with a studio seat: the chip settles on "ok", never "error" ("Content studio · did not answer").
-      await expect(studio).not.toHaveAttribute("data-kit-needs-source", "loading", { timeout: 30_000 });
-      await expect(studio).toHaveAttribute("data-kit-needs-source", "ok");
-      // As the Home's own read: a studio BFF read of a CRM page (the BFF takes the CRM agency only from a CRM page).
-      const me = await page.request.get(`${PARTNER}/api/tenant/me`, { headers: { referer: `${PARTNER}/home` } });
-      expect(me.status()).toBe(200);
-    }
+    await expect(studio).toHaveCount(1, { timeout: 30_000 });
+    await expect(studio).not.toHaveAttribute("data-kit-needs-source", "loading", { timeout: 30_000 });
+    await expect(studio).toHaveAttribute("data-kit-needs-source", "ok");
+    // As the Home's own reads: studio BFF reads of a CRM page (the BFF takes the CRM agency only from a CRM page).
+    const me = await page.request.get(`${PARTNER}/api/tenant/me`, { headers: { referer: `${PARTNER}/home` } });
+    expect(me.status()).toBe(200);
     const apps = await page.request.get(`${PARTNER}/api/studio/apps`, { headers: { referer: `${PARTNER}/home` } });
     expect(apps.status()).toBe(200);
+    // The reported symptom: the Trip planner showed "request" until the studio was opened once. The E2E owner's agency
+    // has the Trip planner add-on on, so a CRM-first session must show it active.
+    const listed = ((await apps.json()) as { apps: { key: string; state: string }[] }).apps;
+    expect(listed.find((a) => a.key === "planner")?.state, JSON.stringify(listed)).toBe("active");
     expect(w.unauthorized).toEqual([]);
     expect(w.consoleErrors).toEqual([]);
     await screenshots(page, "owner");

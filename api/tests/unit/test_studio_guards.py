@@ -249,7 +249,7 @@ def test_only_partner_tokens_bound_to_the_live_sign_in_are_used() -> None:
     require = _strip_comments(_read("web/lib/studio/auth-server.ts"))
     require = require[require.index("export async function requireStudio") :]
     assert (
-        "if (!token || !isPartnerToken(token) || !bound || needsRenewal(token) || crmTokenOffPage(request))"
+        "if (!token || !isPartnerToken(token) || !bound || needsRenewal(token) || crmTokenStale(cfg, request, session))"
     ) in require
     assert "studioCookies(result.session, ref, plan.source)" in require
     # AA-1453: a READ of a CRM page asks CIS for the same agency as the page gate (a CRM-first sign-in has no bound
@@ -260,21 +260,20 @@ def test_only_partner_tokens_bound_to_the_live_sign_in_are_used() -> None:
     assert "exchangeChosen" not in require
     assert 'if (request.method !== "GET" && request.method !== "HEAD") return false;' in choice
     assert 'return page.host === request.headers.get("host") && areaOfPath(page.pathname) === "crm";' in choice
-    assert (
-        "if (crmPageRead(request)) return { chosen: studioChoice(cfg, request, session, bound),"
-        " source: bffChoiceSource(request, bound) };"
-    ) in choice
-    assert 'return { chosen: ownChoice(request, bound, true), source: "studio" };' in choice
-    assert "return madeOnCrmPage(request) && !crmPageRead(request);" in choice
+    assert "const own = ownChoice(request, bound, true);" in choice
+    assert 'if (own || !crmPageRead(request)) return { chosen: own, source: "studio" };' in choice
+    assert 'return { chosen: crmPageAgency(cfg, request, session), source: "crm" };' in choice
+    # Review S316 (3): the CRM page's agency is session.tid (the remembered place only without one), and a token a CRM
+    # page made for another agency is stale there (a join or a confirm moved the CRM session).
+    assert "return session.tid ?? readLastPlace(cfg, request.cookies, session)?.tenantId ?? null;" in choice
+    assert "if (!crmPageRead(request)) return true;" in choice
+    assert 'return agency !== null && request.cookies.get("cis_tenant_id")?.value !== agency;' in choice
     assert "studioCookies(result.session, ref)" in _read("web/app/api/auth/tenant-select/route.ts")
     assert '"cis_partner_ref"' in _read("web/lib/studioCookies.ts")
     # AA-1453 (review S316): the cookies the BFF makes for a CRM page are marked (cis_choice_src=crm) and never answer
     # a studio deep link (AA-1261: a CRM open writes no studio choice); a studio exchange and a studio open clear it.
     assert '"cis_choice_src"' in _read("web/lib/studioCookies.ts")
     assert 'return request.cookies.get(STUDIO_CHOICE_SRC_COOKIE)?.value === "crm";' in choice
-    assert (
-        'return bound && request.cookies.get("cis_tenant_id")?.value && !madeOnCrmPage(request) ? "studio" : "crm";'
-    ) in choice
     session_ts = _strip_comments(_read("web/lib/studio/studioSession.ts"))
     assert 'source: "studio" | "crm" = "studio"' in session_ts
     assert "crmMade ? [choiceSourceCleared()] : []" in step

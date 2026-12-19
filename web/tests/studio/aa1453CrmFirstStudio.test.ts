@@ -99,7 +99,7 @@ describe("AA-1453 CRM-first studio session", () => {
     expect(set).toContain(`cis_partner_ref=${await partnerRef("i", "sub-9")}`);
   });
 
-  it("the BFF and the studio page gate ask CIS for the same agency (one choice)", async () => {
+  it("with no remembered place the BFF and the studio page gate ask CIS for the same agency", async () => {
     const viaBff = cisFor([AGENCY, SECOND]);
     await requireStudio(crmReq("/api/tenant/me", session()), viaBff.fn as unknown as typeof fetch);
     const viaGate = cisFor([AGENCY, SECOND]);
@@ -108,12 +108,48 @@ describe("AA-1453 CRM-first studio session", () => {
     expect(proxyStudioChoice).toBe(studioChoice);
   });
 
-  it("the remembered place comes before the CRM session's agency, as in the page gate", async () => {
-    const remembered = lastPlaceCookie(cfg, { iss: "i", sub: "sub-9" }, { tenantId: SECOND, area: "crm" });
+  // Review S316 (3): the CRM page's agency is session.tid; the remembered place may name another studio of the person.
+  it("a CRM read asks for the CRM session's agency, even when the remembered place is another studio", async () => {
+    const remembered = lastPlaceCookie(cfg, { iss: "i", sub: "sub-9" }, { tenantId: SECOND, area: "studio" });
     const cis = cisFor([AGENCY, SECOND]);
     const out = await requireStudio(crmReq("/api/tenant/me", `${session()}; ${remembered.name}=${remembered.value}`), cis.fn as unknown as typeof fetch);
+    expect(out.ok && out.tenantId).toBe(AGENCY);
+    expect(cis.asked).toEqual([AGENCY]);
+    // the studio page gate keeps the remembered place first (the last studio the person opened)
+    const page = req("/portal/dashboard", `${session()}; ${remembered.name}=${remembered.value}`);
+    expect(studioChoice(cfg, page, readSession(cfg, page.cookies)!, false)).toBe(SECOND);
+  });
+
+  it("a CRM read of a session with no CRM agency yet asks for the remembered place", async () => {
+    const remembered = lastPlaceCookie(cfg, { iss: "i", sub: "sub-9" }, { tenantId: SECOND, area: "crm" });
+    const cis = cisFor([AGENCY, SECOND]);
+    const out = await requireStudio(crmReq("/api/tenant/me", `${session(null)}; ${remembered.name}=${remembered.value}`), cis.fn as unknown as typeof fetch);
     expect(out.ok && out.tenantId).toBe(SECOND);
     expect(cis.asked).toEqual([SECOND]);
+  });
+
+  it("a join or a confirm moves the CRM session to agency C while CRM-made cookies of B are live: C's CRM read gets C", async () => {
+    const cis = cisFor([AGENCY, SECOND]);
+    vi.stubGlobal("fetch", cis.fn);
+    const onB = await tenantMeGet(crmReq("/api/tenant/me", session(SECOND)));
+    expect(cookieHeader(onB)).toContain(`cis_tenant_id=${SECOND}`);
+    expect(cookieHeader(onB)).toContain("cis_choice_src=crm");
+    const res = await tenantMeGet(crmReq("/api/tenant/me", `${session(AGENCY)}; ${cookieHeader(onB)}`));
+    expect(res.status).toBe(200);
+    expect((await res.json()).tenant_id).toBe(AGENCY);
+    expect(cis.asked).toEqual([SECOND, AGENCY]);
+    expect(cookieHeader(res)).toContain(`cis_tenant_id=${AGENCY}`);
+    expect(cookieHeader(res)).toContain("cis_choice_src=crm");
+  });
+
+  it("CRM-made cookies of B and a CRM session moved to C without a studio seat: 401, never B's studio", async () => {
+    const cis = cisFor([SECOND]);
+    vi.stubGlobal("fetch", cis.fn);
+    const onB = await tenantMeGet(crmReq("/api/tenant/me", session(SECOND)));
+    const res = await tenantMeGet(crmReq("/api/tenant/me", `${session(AGENCY)}; ${cookieHeader(onB)}`));
+    expect(res.status).toBe(401);
+    expect(cis.asked).toEqual([SECOND, AGENCY]); // one exchange for C, no fallback to B
+    expect(cookieHeader(res)).toBe("");
   });
 
   it("a choice of this sign-in (bound cookies) still wins over the CRM agency", async () => {
