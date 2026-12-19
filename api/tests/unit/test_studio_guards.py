@@ -225,9 +225,12 @@ def test_only_partner_tokens_bound_to_the_live_sign_in_are_used() -> None:
     # The studio choice of another sign-in is never sent. AA-1261: without one of this sign-in, on the studio's entry
     # pages only, the place this person last worked in (sealed, bound to iss + sub by lib/lastPlace.ts) or the live
     # session's own CRM agency; a studio page of one agency asks CIS with no choice.
-    assert 'const own = bound ? (request.cookies.get("cis_tenant_id")?.value ?? null) : null;' in step
-    assert "if (own || isStudioDeepLink(request.nextUrl.pathname)) return own;" in step
-    assert "return readLastPlace(cfg, request.cookies, session)?.tenantId ?? session.tid ?? null;" in step
+    # AA-1453: the choice and the exchange live in lib/studio/studioChoice.ts, one source for the page gate and the BFF.
+    choice = _strip_comments(_read("web/lib/studio/studioChoice.ts"))
+    assert 'const own = bound ? (request.cookies.get("cis_tenant_id")?.value ?? null) : null;' in choice
+    assert "if (own || isStudioDeepLink(request.nextUrl.pathname)) return own;" in choice
+    assert "return readLastPlace(cfg, request.cookies, session)?.tenantId ?? session.tid ?? null;" in choice
+    assert "exchangeChosen(cfg.cisApiUrl, session.at, studioChoice(cfg, request, session, bound), fetchImpl)" in step
     # AA-1261: opening an agency IN THE STUDIO writes the studio choice for THIS person (partnerRef of the live session)
     # and never keeps another person's token under it; a CRM open writes none (a choice left by a CRM landing would
     # answer a later studio deep link of another agency with the wrong agency instead of asking once).
@@ -244,6 +247,8 @@ def test_only_partner_tokens_bound_to_the_live_sign_in_are_used() -> None:
     require = require[require.index("export async function requireStudio") :]
     assert "if (!token || !isPartnerToken(token) || !bound || needsRenewal(token))" in require
     assert "studioCookies(result.session, ref)" in require
+    # AA-1453: the BFF asks CIS for the same agency as the page gate (a CRM-first sign-in has no bound choice yet).
+    assert "exchangeChosen(cfg.cisApiUrl, session.at, studioChoice(cfg, request, session, bound), fetchImpl)" in require
     assert "studioCookies(result.session, ref)" in _read("web/app/api/auth/tenant-select/route.ts")
     assert '"cis_partner_ref"' in _read("web/lib/studioCookies.ts")
 
