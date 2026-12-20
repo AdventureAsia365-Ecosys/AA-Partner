@@ -240,6 +240,10 @@ jobs:
   # <reason>' or make it a setting; the baseline only shrinks) and on a registry key with no reader. The file also runs
   # inside "Unit Tests"; this job only gives the rule its own check name. Gated like Unit Tests (skipped on a docs-only
   # pull request, which counts as passed for a required check). No DB.
+  # AA-1449 (S317): the same check runs the inline-literal rule (inside the settings-lint file), the frontend lint
+  # (a policy-named number in web/ needs '// technical-constant: <why>' or the settings API value) and the migration
+  # lint (a CHECK bound on a day / hour / amount column needs '-- technical-bound: <why>' and stays outside its
+  # setting), each with a shrink-only baseline.
   settings-lint:
     name: Settings Lint
     needs: lint
@@ -267,7 +271,9 @@ jobs:
       - name: settings-lint (hard-coded thresholds, dead settings)
         env:
           ENVIRONMENT: test
-        run: pytest tests/unit/test_aa1096_settings_lint.py -v --tb=short -p no:cacheprovider
+        run: >-
+          pytest tests/unit/test_aa1096_settings_lint.py tests/unit/test_aa1449_frontend_constants_lint.py
+          tests/unit/test_aa1449_migration_bounds_lint.py -v --tb=short -p no:cacheprovider
 
   # Applies api/migrations/*.sql in order to a real PostgreSQL 15 (the RDS major) as AA-CIS-Infra DB Migrate does:
   # logged in as aa_cis_admin (NOT superuser, the RDS master shape), each file as crm_owner (SET ROLE), after a role
