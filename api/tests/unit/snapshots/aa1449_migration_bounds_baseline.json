@@ -27,18 +27,18 @@
   "049_crm_cancellation_policy.sql:days_before <= 3650": 1,
   "049_crm_cancellation_policy.sql:days_before >= -3650": 1,
   "049_crm_cancellation_policy.sql:days_before_min <= 730": 1,
-  "049_crm_cancellation_policy.sql:min_charge_amount <= 99999999.99": 1,
-  "051_crm_trip_finance.sql:amount <= 100000000000": 3,
-  "051_crm_trip_finance.sql:balance_amount <= 100000000000": 1,
+  "049_crm_cancellation_policy.sql:min_charge_amount <= 1e+08": 1,
+  "051_crm_trip_finance.sql:amount <= 1e+11": 3,
+  "051_crm_trip_finance.sql:balance_amount <= 1e+11": 1,
   "051_crm_trip_finance.sql:overdue_days <= 36500": 1,
   "051_crm_trip_finance.sql:stale_days <= 366": 3,
-  "051_crm_trip_finance.sql:total_amount <= 100000000000": 1,
+  "051_crm_trip_finance.sql:total_amount <= 1e+11": 1,
   "054_crm_travel_ops.sql:processing_days <= 365": 1,
   "055_crm_travel_ops_settings.sql:passport_valid_months <= 24": 1,
   "056_crm_sales_partners.sql:payout_due_days <= 365": 1,
   "062_crm_book_now_price_ceiling.sql:public_price_per_minute <= 600": 1,
   "062_crm_book_now_price_ceiling.sql:public_price_per_minute >= 10": 1,
   "076_crm_plan_ai_budget_and_spend_rules.sql:ai_budget_usd <= 10000": 1,
-  "079_crm_llm_connection_share.sql:share_usd <= 1000000": 1
+  "079_crm_llm_connection_share.sql:share_usd <= 1e+06": 1
  }
 }
