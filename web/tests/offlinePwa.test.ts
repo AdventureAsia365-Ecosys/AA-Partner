@@ -410,12 +410,16 @@ describe("the portal page offline (card E)", () => {
   beforeEach(() => {
     cs = new MemStorage();
     vi.stubGlobal("caches", cs);
+    // The fixture link expires on 2026-12-20; pin the clock (Date only, timers stay real) so the card never ages out.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
   });
   afterEach(() => {
     if (root) act(() => root!.unmount());
     root = null;
     document.body.innerHTML = "";
     vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
   async function mount(): Promise<HTMLElement> {
