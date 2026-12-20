@@ -60,13 +60,26 @@ SELECT t.stage, coalesce(t.lost_reason_code, t.cancel_reason_code) AS reason, co
  GROUP BY 1, 2
 """
 
+# The trips whose first (not undone) move to booked is in the window, with that moment (AA-1460, C4.3 W52): the window
+# comes first. One pass over the booked moves (the undo anti-join hashed once), then the earliest booked move of only
+# the trips with a booked move in the window. A trip booked before the window and again inside it is dropped by the
+# outer in_window on its first move. Before, a LATERAL per trip of the agency re-ran the undo anti-join over the whole
+# history table for every trip (~29,000 buffers a call), so the cost grew with the agency's trip count.
+_FIRST_BOOKED_CTE = f"""
+WITH booked AS MATERIALIZED (
+    SELECT h.trip_id, h.at FROM crm.trip_stage_history h WHERE h.to_stage = 'booked' AND {_NOT_UNDONE}
+), first_booked AS (
+    SELECT k.trip_id, min(k.at) AS at FROM booked k
+     WHERE k.trip_id IN (SELECT w.trip_id FROM booked w WHERE {in_window("w.at")})
+     GROUP BY k.trip_id
+)"""
+
 # Cycle time: trips whose first (not undone) move to booked is in the window, days from creation.
-CYCLE_SQL = f"""
+CYCLE_SQL = f"""{_FIRST_BOOKED_CTE}
 SELECT count(*)::int AS n,
        percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM b.at - t.created_at) / 86400.0) AS median_days
-  FROM crm.trip t
-  JOIN LATERAL (SELECT min(h.at) AS at FROM crm.trip_stage_history h
-                 WHERE h.trip_id = t.trip_id AND h.to_stage = 'booked' AND {_NOT_UNDONE}) b ON b.at IS NOT NULL
+  FROM first_booked b
+  JOIN crm.trip t ON t.trip_id = b.trip_id
  WHERE t.deleted_at IS NULL AND {in_window("b.at")} AND {OWNER}
 """
 
@@ -241,11 +254,10 @@ SELECT NOT coalesce((SELECT e.insights_opt_out FROM crm.tenant_entitlement e WHE
 """
 
 # Module 3: messages per trip that first reached booked in the window (median; the spec's "about 8 to 2-3").
-MESSAGES_PER_BOOKED_SQL = f"""
+MESSAGES_PER_BOOKED_SQL = f"""{_FIRST_BOOKED_CTE}
 SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY coalesce(x.n, 0)) AS median, count(*)::int AS trips
-  FROM crm.trip t
-  JOIN LATERAL (SELECT min(h.at) AS at FROM crm.trip_stage_history h
-                 WHERE h.trip_id = t.trip_id AND h.to_stage = 'booked' AND {_NOT_UNDONE}) b ON b.at IS NOT NULL
+  FROM first_booked b
+  JOIN crm.trip t ON t.trip_id = b.trip_id
   LEFT JOIN LATERAL (SELECT count(*) AS n FROM crm.message g JOIN crm.conversation c
                        ON c.conversation_id = g.conversation_id
                       WHERE c.trip_id = t.trip_id AND g.deleted_at IS NULL AND NOT g.imported
