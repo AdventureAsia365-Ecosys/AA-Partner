@@ -127,6 +127,24 @@ describe("AA price options", () => {
     expect(hotel.ok && "price_option_ref" in hotel.body).toBe(false);
   });
 
+  it("sends no ref when the agency did not really choose: one option, or AA's default picked", () => {
+    const two = [{ price_option_ref: DEFAULT, default: true }, { price_option_ref: SECOND, default: false }];
+    const one = [{ price_option_ref: SECOND, default: true }];
+    const bodyFor = (options: typeof two, picked: string) =>
+      aaLineBody({ ...form, priceOptionRef: pickedPriceOption(options, picked) });
+    const single = bodyFor(one, defaultPriceOption(one));
+    expect(single.ok && "price_option_ref" in single.body).toBe(false);
+    const atDefault = bodyFor(two, defaultPriceOption(two));
+    expect(atDefault.ok && "price_option_ref" in atDefault.body).toBe(false);
+    const chosen = bodyFor(two, SECOND);
+    expect(chosen.ok && chosen.body.price_option_ref).toBe(SECOND);
+    // no default flag in the list: the first option is AA's default, so picking it sends nothing either
+    const unflagged = [{ price_option_ref: SECOND, default: false }, { price_option_ref: DEFAULT, default: false }];
+    expect(pickedPriceOption(unflagged, SECOND)).toBe("");
+    expect(pickedPriceOption(unflagged, DEFAULT)).toBe(DEFAULT);
+    expect(pickedPriceOption(two, "")).toBe("");
+  });
+
   it("offers the choice on the whole-tour part only, and refuses a tour AA prices for nobody", () => {
     const options = [{ price_option_ref: DEFAULT, default: true }, { price_option_ref: SECOND, default: false }];
     const product = { price_options: options };

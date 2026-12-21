@@ -157,9 +157,12 @@ export function partPriceOptions(
   return product.price_options ?? null;
 }
 
-/** AA-1456: the ref the form sends: the picked option when the part has a choice, else "" (AA's default). */
+/** AA-1456: the ref the form sends: the picked option only when the agency really chose (more than one option and
+ * not AA's default), else "" = AA's default. A line sent with "" follows AA's default on every re-quote, so a change
+ * of the tour's operator never leaves it on a ref Booking no longer offers. */
 export function pickedPriceOption(options: readonly AaPriceOption[] | null, picked: string): string {
-  return options && options.length > 0 ? picked : "";
+  if (!options || options.length < 2 || !picked) return "";
+  return picked === defaultPriceOption(options) ? "" : picked;
 }
 
 /** The add form can be sent: hydrated, idle, a product and a part chosen, and (AA-1456) the tour priced for the agency. */
