@@ -10,6 +10,7 @@ import { formatDate, type DateLocale } from "@/lib/dates";
 import { t, type Lang, type MessageKey } from "@/lib/i18n";
 import { fxReading, type Line } from "@/lib/ledger";
 import { moneyLang } from "@/lib/money";
+import { tripHref } from "@/lib/tripTabs";
 
 const TONE = { planning: "neutral", requested: "info", confirmed: "success", cancelled: "danger" } as const;
 
@@ -29,7 +30,7 @@ export function BookingLinesTable({ lines, lang, locale }: { lines: Line[]; lang
       id: "trip",
       header: tr("ledger.col.trip"),
       accessorFn: (l) => l.trip_title ?? "",
-      cell: ({ row }) => <Link href={`/pipeline/${row.original.trip_id}`}>{row.original.trip_title}</Link>,
+      cell: ({ row }) => <Link href={tripHref(row.original.trip_id, "bookings")}>{row.original.trip_title}</Link>,
     },
     { id: "item", header: tr("ledger.col.item"), accessorFn: (l) => l.title },
     { id: "supplier", header: tr("ledger.col.supplier"), accessorFn: (l) => l.supplier_name },

@@ -50,6 +50,7 @@ import { seesMargin } from "@/lib/ledger";
 import { termsChoiceLabel, termsChoices, termsStaleNote, type Agreement } from "@/lib/proposals";
 import { priceLines } from "@/lib/retailPricing";
 import { moneyLang } from "@/lib/money";
+import { tripHref } from "@/lib/tripTabs";
 
 const field: React.CSSProperties = {
   font: "inherit",
@@ -66,7 +67,6 @@ const field: React.CSSProperties = {
 const label: React.CSSProperties = { display: "grid", gap: 2, fontSize: 12 };
 const AVAIL_TONE = { instant: "success", on_request: "info", sold_out: "danger", agency: "neutral" } as const;
 const STATUS_TONE = { draft: "neutral", published: "info", sent: "info", accepted: "success", superseded: "neutral", withdrawn: "danger" } as const;
-
 type Method = "POST" | "PATCH" | "PUT" | "DELETE";
 
 export function BuilderPage({
@@ -370,7 +370,7 @@ export function BuilderPage({
     <div style={{ display: "grid", gap: 16, minWidth: 0 }} data-testid="builder" data-hydrated={hydrated ? "true" : undefined} data-status={view.status} data-seq={view.edit_seq}>
       <Panel testId="builder-header">
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          <Link href={`/pipeline/${view.trip_id}`} style={{ fontSize: 12.5, color: K.accent }}>
+          <Link href={tripHref(view.trip_id, "quote")} style={{ fontSize: 12.5, color: K.accent }}>
             {tr("builder.backToTrip")}
           </Link>
           <strong style={{ fontSize: 15, color: K.ink }}>{fmt(tr(draft ? "builder.workingCopy" : "builder.versionN"), { n: view.version })}</strong>

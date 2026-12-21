@@ -15,10 +15,17 @@
 // AA-957 S262 round 3 (C12 §2.7): the cancel run marks every card of the page closed at once (TripClosed); a closed
 // trip offers no date change and no delete while AA has not confirmed the cancellation (the API answers 409 too).
 // AA-1089: under the title, the AA tour and departure the trip came from (TripSourceLine).
-import Link from "next/link";
+// AA-1329 (S300 UI audit 7.4): the page in five tabs (Overview, Quote, Bookings, Money, Travellers & documents) on the
+// kit Tabs (?tab= in the URL). The header is the kit PageHeader with the stage stepper and ONE primary action, the
+// nearest forward move (lib/tripTabs primaryMove); the other moves, Mark as lost, Cancel trip and Delete trip sit under
+// More (TripMoreMenu). The page passes each tab's server-read cards in `slots`; every tab stays mounted (`hidden`), so
+// a draft or an open form keeps its state when the user switches tabs.
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
-import { Badge, Button, DateField, K, serif, TYPE, useHydrated } from "@/app/_kit";
+import { useState, useTransition, type ReactNode } from "react";
+import { Badge, Button, DateField, K, PageHeader, SPACE, Tabs, TYPE, useHydrated } from "@/app/_kit";
+import { StageStepper } from "@/components/pipeline/StageStepper";
+import { TripHeaderActions } from "@/components/pipeline/TripHeaderActions";
+import { TRIP_TAB_PARAM, TRIP_TABS, tripTabFrom, type TripTab } from "@/lib/tripTabs";
 import { DocumentsPanel } from "@/components/clients/DocumentsPanel";
 import { AaCancelCard } from "@/components/pipeline/AaCancelCard";
 import { TourRetiredCard } from "@/components/pipeline/TourRetiredCard";
@@ -149,6 +156,8 @@ export function TripPanel({
   timeZone = "UTC",
   partners = null,
   serviceLines,
+  slots = {},
+  initialTab = "overview",
 }: {
   view: TripView;
   members: Member[];
@@ -167,6 +176,10 @@ export function TripPanel({
   timeZone?: string;
   /** AA-1071: the agency's sales partners for the picker (read by the page on the server; null = not read). */
   partners?: { id: string; name: string; active: boolean }[] | null;
+  /** AA-1329: each tab's cards read by the page on the server (shown after the panel's own cards of that tab). */
+  slots?: Partial<Record<TripTab, ReactNode>>;
+  /** AA-1329: the tab the address asked for (?tab=), so the server render opens on it. */
+  initialTab?: TripTab;
 }) {
   const router = useRouter();
   const { trip } = view;
@@ -185,6 +198,7 @@ export function TripPanel({
   const [cancelReason, setCancelReason] = useState<string | undefined>(undefined);
   const [fillOpen, setFillOpen] = useState(false);
   const [toastState, setToast] = useState<ToastState | null>(null);
+  const [tab, setTab] = useState<TripTab>(initialTab);
   // S262 (AA-957 live): the cancel's answer is shown at once (stage, "Cancellation pending", moves frozen) while the
   // page reloads its server data; the server's view wins as soon as it has the cancellation (one per trip, never
   // removed) or the cancelled stage.
@@ -252,16 +266,41 @@ export function TripPanel({
 
   const owner = members.find((m) => m.member_id === trip.owner_member_id);
   const canTake = !trip.owner_member_id && role !== "owner" && me;
+  // AA-1329: the header's actions (one primary, the rest under More: TripHeaderActions).
+  const canCancel = Boolean(view.can_cancel) && role !== "assistant" && stageShown !== "cancelled";
+  const canDelete = role !== "assistant" && !frozen;
   return (
-    <div data-testid="crm-trip" data-hydrated={hydrated ? "true" : undefined} style={{ display: "grid", gap: 14, maxWidth: 1080, minWidth: 0 }}>
-      <Link href="/pipeline" style={{ fontSize: 13, color: K.accentDeep }}>
-        ← {t(lang, "trip.back")}
-      </Link>
-      <header style={{ display: "grid", gap: 8 }}>
-        <h1 style={{ margin: 0, fontFamily: serif, fontSize: 24, fontWeight: 500, color: K.ink, overflowWrap: "anywhere" }} data-testid="trip-title">
-          {trip.title}
-        </h1>
+    <div data-testid="crm-trip" data-hydrated={hydrated ? "true" : undefined} style={{ display: "grid", gap: SPACE.md, minWidth: 0 }}>
+      <header data-testid="trip-header" style={{ display: "grid", gap: SPACE.sm }}>
+        <PageHeader
+          back={{ href: "/pipeline", label: t(lang, "nav.pipeline") }}
+          title={<span data-testid="trip-title" style={{ overflowWrap: "anywhere" }}>{trip.title}</span>}
+          documentTitle={trip.title}
+          section={t(lang, "nav.pipeline")}
+          actions={
+            <TripHeaderActions
+              stage={trip.stage}
+              allowed={frozen ? [] : view.allowed_moves}
+              lang={lang}
+              disabled={busy || !hydrated}
+              busy={busy}
+              canLose={!frozen && view.allowed_moves.includes("lost") && !lostOpen}
+              cancel={canCancel ? { pending: cancelPending, disabled: busy || !hydrated || refreshing, open: () => setCancelOpen(true) } : null}
+              onMove={(s) => void move(s)}
+              onLose={() => {
+                if (lostHint && LOST_REASONS.includes(lostHint as (typeof LOST_REASONS)[number])) setLostReason(lostHint);
+                setLostOpen(true);
+              }}
+              deleteControl={
+                canDelete ? (
+                  <TripDeleteControl trip={trip} lang={lang} busy={busy} blockedNote={blockedNote} years={accountingYears(view)} confirm={confirm} setBusy={setBusy} setError={setError} />
+                ) : null
+              }
+            />
+          }
+        />
         <TripSourceLine source={view.aa_source} lang={lang} locale={locale} />
+        <StageStepper stage={stageShown} lang={lang} />
         <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", fontSize: 13 }}>
           <span data-testid="trip-stage" data-stage={stageShown} style={{ display: "contents" }}>
             <Badge tone="accent">{stageLabel(lang, stageShown)}</Badge>
@@ -323,72 +362,36 @@ export function TripPanel({
             </Button>
           )}
         </div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }} data-testid="trip-moves">
-          {(frozen ? [] : view.allowed_moves)
-            .filter((s) => s !== "lost")
-            .map((s: Stage) => (
-              // The kit Button is a vendored CIS copy without a test id: the wrapper carries it (display: contents).
-              <span key={s} data-testid={`trip-move-${s}`} style={{ display: "contents" }}>
-                <Button size="sm" variant="primary" disabled={busy || !hydrated} onClick={() => void move(s)}>
-                  {trip.stage === "lost" ? t(lang, "trip.reopen") : fmt(t(lang, "trip.moveTo"), { stage: stageLabel(lang, s) })}
-                </Button>
-              </span>
-            ))}
-          {!frozen && view.allowed_moves.includes("lost") && !lostOpen && (
+        {lostOpen && (
+          <span data-testid="trip-lost" style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+            <select aria-label={t(lang, "trip.lostReason")} value={lostReason} onChange={(e) => setLostReason(e.target.value)} style={field} data-testid="trip-lost-reason">
+              <option value="">{t(lang, "trip.lostReason")}</option>
+              {LOST_REASONS.map((r) => (
+                <option key={r} value={r}>
+                  {codeLabel(lang, "lost", r)}
+                </option>
+              ))}
+            </select>
             <Button
               size="sm"
-              variant="ghost"
-              disabled={busy}
-              onClick={() => {
-                if (lostHint && LOST_REASONS.includes(lostHint as (typeof LOST_REASONS)[number])) setLostReason(lostHint);
-                setLostOpen(true);
+              variant="danger"
+              disabled={busy || !lostReason}
+              onClick={async () => {
+                if (await move("lost", { lost_reason: lostReason })) setLostOpen(false);
               }}
             >
-              {t(lang, "trip.markLost")}
+              {t(lang, "trip.confirmLost")}
             </Button>
-          )}
-          {view.can_cancel && role !== "assistant" && stageShown !== "cancelled" && (
-            // While AA has not confirmed it, the button only opens the cancellation's state ("Ask AA again").
-            <span data-testid="trip-cancel" data-pending={cancelPending ? "true" : undefined} style={{ display: "contents" }}>
-              <Button size="sm" variant={cancelPending ? "secondary" : "danger"} disabled={busy || !hydrated || refreshing} onClick={() => setCancelOpen(true)}>
-                {t(lang, cancelPending ? "cancelTrip.pendingOpen" : "cancelTrip.open")}
-              </Button>
-            </span>
-          )}
-          {role !== "assistant" && !frozen && (
-            <TripDeleteControl trip={trip} lang={lang} busy={busy} blockedNote={blockedNote} years={accountingYears(view)} confirm={confirm} setBusy={setBusy} setError={setError} />
-          )}
-          {lostOpen && (
-            <span style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-              <select aria-label={t(lang, "trip.lostReason")} value={lostReason} onChange={(e) => setLostReason(e.target.value)} style={field} data-testid="trip-lost-reason">
-                <option value="">{t(lang, "trip.lostReason")}</option>
-                {LOST_REASONS.map((r) => (
-                  <option key={r} value={r}>
-                    {codeLabel(lang, "lost", r)}
-                  </option>
-                ))}
-              </select>
-              <Button
-                size="sm"
-                variant="danger"
-                disabled={busy || !lostReason}
-                onClick={async () => {
-                  if (await move("lost", { lost_reason: lostReason })) setLostOpen(false);
-                }}
-              >
-                {t(lang, "trip.confirmLost")}
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => setLostOpen(false)}>
-                {t(lang, "trip.cancel")}
-              </Button>
-              {lostHint && lostReason === lostHint && (
-                <span style={{ fontSize: 12, color: K.muted }} data-testid="trip-lost-hint">
-                  {t(lang, "aa.lostHint")}
-                </span>
-              )}
-            </span>
-          )}
-        </div>
+            <Button size="sm" variant="ghost" onClick={() => setLostOpen(false)}>
+              {t(lang, "trip.cancel")}
+            </Button>
+            {lostHint && lostReason === lostHint && (
+              <span style={{ fontSize: 12, color: K.muted }} data-testid="trip-lost-hint">
+                {t(lang, "aa.lostHint")}
+              </span>
+            )}
+          </span>
+        )}
         {cancelPending && (
           // Only while AA has not confirmed: a run that finished at once (no AA booking, or Booking answered) reads as
           // cancelled (the stage, the closed dates note), never as a pending cancellation.
@@ -423,215 +426,241 @@ export function TripPanel({
         <TourRetiredCard tours={view.aa_tour_retired} lang={lang} locale={locale} timeZone={timeZone} />
       )}
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(300px, 100%), 1fr))", gap: 14, alignItems: "start" }}>
-        {stage2 !== undefined && (
-          <TravellerInfoPanel
-            view={view}
-            stage2={stage2}
-            clientOrigin={clientOrigin}
-            lang={lang}
-            locale={locale}
-            fillOpen={fillOpen}
-            setFillOpen={setFillOpen}
-            notify={setToast}
-            closed={closed}
-          />
-        )}
-        <Panel title={t(lang, "trip.details")} testId="trip-details">
-          <dl style={{ display: "grid", gridTemplateColumns: "max-content 1fr", gap: "6px 14px", margin: 0, fontSize: 13.5 }}>
-            <dt style={{ color: K.muted }}>{t(lang, "trip.destinations")}</dt>
-            <dd style={{ margin: 0 }}>{trip.destinations.map((d) => codeLabel(lang, "dest", d)).join(", ") || "—"}</dd>
-            <dt style={{ color: K.muted }}>{t(lang, "trip.when")}</dt>
-            <dd style={{ margin: 0 }}>
-              {[whenLabel(trip, locale), trip.nights ? plural(lang, "trip.nights", trip.nights) : null, trip.date_flex_days ? plural(lang, "trip.flex", trip.date_flex_days) : null]
-                .filter(Boolean)
-                .join(" · ") || "—"}
-            </dd>
-            <dt style={{ color: K.muted }}>{t(lang, "trip.party")}</dt>
-            <dd style={{ margin: 0 }}>
-              {partySummary(lang, trip.party_adults, trip.party_child_ages)}
-              {trip.party_type ? ` · ${codeLabel(lang, "party", trip.party_type)}` : ""}
-            </dd>
-            <dt style={{ color: K.muted }}>{t(lang, "trip.budget")}</dt>
-            <dd style={{ margin: 0 }}>{codeLabel(lang, "budget", trip.budget_band)}</dd>
-            <dt style={{ color: K.muted }}>{t(lang, "trip.style")}</dt>
-            <dd style={{ margin: 0 }}>{codeLabel(lang, "style", trip.trip_style)}</dd>
-            <dt style={{ color: K.muted }}>{t(lang, "trip.source")}</dt>
-            <dd style={{ margin: 0 }} data-testid="trip-source">{leadSourceLabel(lang, trip.lead_source)}</dd>
-          </dl>
-          {partners && <TripPartnerPicker tripId={trip.trip_id} partnerId={trip.sales_partner_id ?? null} partners={partners} closed={closed} lang={lang} />}
-          {closed ? (
-            <p data-testid="trip-dates-closed" style={{ margin: "12px 0 0", fontSize: 12.5, color: K.muted }}>
-              {t(lang, "trip.closedPlanning")}
-            </p>
-          ) : (
-          <form
-            data-testid="trip-dates"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void run(`trips/${trip.trip_id}`, "PATCH", { start_date: dates.start || null, end_date: dates.end || null });
-            }}
-            style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 12, alignItems: "end" }}
-          >
-            <label style={{ display: "grid", gap: 3, fontSize: 12, color: K.muted }}>
-              {t(lang, "trip.startDate")}
-              <DateField size="sm" value={dates.start} onChange={(v) => setDates((d) => ({ ...d, start: v }))} />
-            </label>
-            <label style={{ display: "grid", gap: 3, fontSize: 12, color: K.muted }}>
-              {t(lang, "trip.endDate")}
-              <DateField size="sm" value={dates.end} onChange={(v) => setDates((d) => ({ ...d, end: v }))} />
-            </label>
-            <Button size="sm" type="submit" variant="secondary" disabled={busy || !hydrated || (dates.start === (trip.start_date ?? "") && dates.end === (trip.end_date ?? ""))}>
-              {t(lang, "trip.saveDates")}
-            </Button>
-          </form>
-          )}
-        </Panel>
-
-        <Panel title={t(lang, "trip.travellers")} testId="trip-party">
-          <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 10 }}>
-            {view.party.map((p) => (
-              <li key={p.traveler_id} style={{ display: "grid", gap: 4 }}>
-                <span style={{ fontSize: 13.5, color: K.ink, overflowWrap: "anywhere" }}>
-                  <a href={`/clients/${p.traveler_id}`} title={t(lang, "trip.openClient")} style={{ color: K.ink }}>
-                    {p.display_name}
-                  </a>{" "}
-                  <span style={{ color: K.muted, fontSize: 12 }}>· {t(lang, p.role === "lead" ? "trip.lead" : "trip.companion")}</span>
-                  {p.passport && p.passport !== "no_trip_end" && (
-                    <span data-testid="trip-party-passport" data-status={p.passport} style={{ marginLeft: 6 }}>
-                      <Badge tone={passportTone(p.passport)}>{t(lang, `travel.passport.status.${p.passport}` as MessageKey)}</Badge>
-                    </span>
-                  )}
-                </span>
-                {p.preferred_channel && <span style={{ fontSize: 12, color: K.muted }}>{fmt(t(lang, "trip.prefers"), { channel: codeLabel(lang, "channel", p.preferred_channel) })}</span>}
-                <span style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
-                  {p.has_email && <RevealField travelerId={p.traveler_id} field="email" filled lang={lang} label={t(lang, "field.email")} />}
-                  {p.has_phone && <RevealField travelerId={p.traveler_id} field="phone" filled lang={lang} label={t(lang, "field.phone")} />}
-                </span>
-                {p.role === "companion" && (
-                  <span>
-                    <Button size="sm" variant="ghost" disabled={busy || !hydrated} onClick={() => void run(`trips/${trip.trip_id}/travelers/${p.traveler_id}`, "DELETE")}>
-                      {t(lang, "trip.removeTraveller")}
-                    </Button>
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-          <form
-            data-testid="trip-add-companion"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (companion.trim() && (await run(`trips/${trip.trip_id}/travelers`, "POST", { new: { display_name: companion } }))) setCompanion("");
-            }}
-            style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 10, alignItems: "center" }}
-          >
-            <input aria-label={t(lang, "trip.companionName")} placeholder={t(lang, "trip.companionName")} value={companion} onChange={(e) => setCompanion(e.target.value)} maxLength={120} style={{ ...field, flex: "1 1 160px" }} />
-            <Button size="sm" type="submit" variant="secondary" disabled={busy || !hydrated || !companion.trim()}>
-              {t(lang, "trip.add")}
-            </Button>
-            <span style={{ width: "100%", fontSize: 11.5, color: K.muted }}>{t(lang, "trip.companionHelp")}</span>
-          </form>
-          <p style={{ margin: "10px 0 0", fontSize: 11.5, color: K.muted }}>{t(lang, "trip.revealNote")}</p>
-        </Panel>
-
-        <Panel title={t(lang, "trip.tasks")} testId="trip-tasks">
-          <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 8 }}>
-            {view.tasks.map((task) => (
-              <li key={task.task_id} data-testid="trip-task" data-kind={task.kind} data-status={task.status} style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
-                <span style={{ fontSize: 13.5, textDecoration: task.status === "open" ? "none" : "line-through", color: task.status === "open" ? K.ink : K.muted }}>
-                  {task.priority === "urgent" && task.status === "open" && <Badge tone="danger">{t(lang, "trip.urgent")}</Badge>} {task.title ?? codeLabel(lang, "task", task.kind)}
-                  {task.due_at && task.status === "open" ? ` · ${fmt(t(lang, "trip.due"), { when: formatInstant(task.due_at, locale, timeZone) })}` : ""}
-                </span>
-                {task.checklist && task.checklist.length > 0 && (
-                  <ul data-testid="trip-task-checklist" style={{ width: "100%", margin: 0, paddingLeft: 18, fontSize: 12.5, color: K.ink, display: "grid", gap: 2 }}>
-                    {task.checklist.map((item) => (
-                      <li key={item.agency_supplier_id}>{supplierChecklistLine(item)}</li>
-                    ))}
-                  </ul>
-                )}
-                <Button
-                  size="sm"
-                  variant={task.status === "open" ? "secondary" : "ghost"}
-                  disabled={busy}
-                  onClick={() => void run(`tasks/${task.task_id}/status`, "POST", { status: task.status === "open" ? "done" : "open" })}
-                >
-                  {task.status === "open" ? t(lang, "trip.done") : t(lang, "trip.reopenTask")}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </Panel>
-
-        <Panel title={t(lang, "trip.notes")} testId="trip-notes">
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (note.trim() && (await run(`trips/${trip.trip_id}/notes`, "POST", { body: note }))) setNote("");
-            }}
-            style={{ display: "grid", gap: 6, marginBottom: 10 }}
-          >
-            <textarea aria-label={t(lang, "trip.addNote")} placeholder={t(lang, "trip.addNote")} value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={4000} style={{ ...field, width: "100%", boxSizing: "border-box" }} />
-            <div>
-              <Button size="sm" type="submit" variant="secondary" disabled={busy || !note.trim()}>
-                {t(lang, "trip.save")}
+      <Tabs
+        variant="underline"
+        tabs={TRIP_TABS.map((k) => ({ key: k, label: <span data-testid={`trip-tab-${k}`}>{t(lang, `tripTabs.${k}` as MessageKey)}</span> }))}
+        active={tab}
+        onChange={(k) => setTab(tripTabFrom(k))}
+        urlParam={TRIP_TAB_PARAM}
+        ariaLabel={t(lang, "tripTabs.label")}
+        testId="trip-tabs"
+      />
+      <TabPanel tab="overview" open={tab} lang={lang}>
+        <div style={GRID}>
+          <Panel title={t(lang, "trip.details")} testId="trip-details">
+            <dl style={{ display: "grid", gridTemplateColumns: "max-content 1fr", gap: "6px 14px", margin: 0, fontSize: 13.5 }}>
+              <dt style={{ color: K.muted }}>{t(lang, "trip.destinations")}</dt>
+              <dd style={{ margin: 0 }}>{trip.destinations.map((d) => codeLabel(lang, "dest", d)).join(", ") || "—"}</dd>
+              <dt style={{ color: K.muted }}>{t(lang, "trip.when")}</dt>
+              <dd style={{ margin: 0 }}>
+                {[whenLabel(trip, locale), trip.nights ? plural(lang, "trip.nights", trip.nights) : null, trip.date_flex_days ? plural(lang, "trip.flex", trip.date_flex_days) : null]
+                  .filter(Boolean)
+                  .join(" · ") || "—"}
+              </dd>
+              <dt style={{ color: K.muted }}>{t(lang, "trip.party")}</dt>
+              <dd style={{ margin: 0 }}>
+                {partySummary(lang, trip.party_adults, trip.party_child_ages)}
+                {trip.party_type ? ` · ${codeLabel(lang, "party", trip.party_type)}` : ""}
+              </dd>
+              <dt style={{ color: K.muted }}>{t(lang, "trip.budget")}</dt>
+              <dd style={{ margin: 0 }}>{codeLabel(lang, "budget", trip.budget_band)}</dd>
+              <dt style={{ color: K.muted }}>{t(lang, "trip.style")}</dt>
+              <dd style={{ margin: 0 }}>{codeLabel(lang, "style", trip.trip_style)}</dd>
+              <dt style={{ color: K.muted }}>{t(lang, "trip.source")}</dt>
+              <dd style={{ margin: 0 }} data-testid="trip-source">{leadSourceLabel(lang, trip.lead_source)}</dd>
+            </dl>
+            {partners && <TripPartnerPicker tripId={trip.trip_id} partnerId={trip.sales_partner_id ?? null} partners={partners} closed={closed} lang={lang} />}
+            {closed ? (
+              <p data-testid="trip-dates-closed" style={{ margin: "12px 0 0", fontSize: 12.5, color: K.muted }}>
+                {t(lang, "trip.closedPlanning")}
+              </p>
+            ) : (
+            <form
+              data-testid="trip-dates"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void run(`trips/${trip.trip_id}`, "PATCH", { start_date: dates.start || null, end_date: dates.end || null });
+              }}
+              style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 12, alignItems: "end" }}
+            >
+              <label style={{ display: "grid", gap: 3, fontSize: 12, color: K.muted }}>
+                {t(lang, "trip.startDate")}
+                <DateField size="sm" value={dates.start} onChange={(v) => setDates((d) => ({ ...d, start: v }))} />
+              </label>
+              <label style={{ display: "grid", gap: 3, fontSize: 12, color: K.muted }}>
+                {t(lang, "trip.endDate")}
+                <DateField size="sm" value={dates.end} onChange={(v) => setDates((d) => ({ ...d, end: v }))} />
+              </label>
+              <Button size="sm" type="submit" variant="secondary" disabled={busy || !hydrated || (dates.start === (trip.start_date ?? "") && dates.end === (trip.end_date ?? ""))}>
+                {t(lang, "trip.saveDates")}
               </Button>
-            </div>
-          </form>
-          {view.notes.length === 0 ? (
-            <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{t(lang, "trip.noNotes")}</p>
-          ) : (
-            <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 10 }}>
-              {view.notes.map((n) => (
-                <li key={n.note_id} style={{ display: "grid", gap: 2 }}>
-                  <span style={{ fontSize: 11.5, color: K.muted }}>
-                    {codeLabel(lang, "note", n.kind)} · {formatDate(n.created_at, locale)}
+            </form>
+            )}
+          </Panel>
+
+          <Panel title={t(lang, "trip.tasks")} testId="trip-tasks">
+            <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 8 }}>
+              {view.tasks.map((task) => (
+                <li key={task.task_id} data-testid="trip-task" data-kind={task.kind} data-status={task.status} style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
+                  <span style={{ fontSize: 13.5, textDecoration: task.status === "open" ? "none" : "line-through", color: task.status === "open" ? K.ink : K.muted }}>
+                    {task.priority === "urgent" && task.status === "open" && <Badge tone="danger">{t(lang, "trip.urgent")}</Badge>} {task.title ?? codeLabel(lang, "task", task.kind)}
+                    {task.due_at && task.status === "open" ? ` · ${fmt(t(lang, "trip.due"), { when: formatInstant(task.due_at, locale, timeZone) })}` : ""}
                   </span>
-                  <span style={{ fontSize: 13.5, color: K.body, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{n.body}</span>
+                  {task.checklist && task.checklist.length > 0 && (
+                    <ul data-testid="trip-task-checklist" style={{ width: "100%", margin: 0, paddingLeft: 18, fontSize: 12.5, color: K.ink, display: "grid", gap: 2 }}>
+                      {task.checklist.map((item) => (
+                        <li key={item.agency_supplier_id}>{supplierChecklistLine(item)}</li>
+                      ))}
+                    </ul>
+                  )}
+                  <Button
+                    size="sm"
+                    variant={task.status === "open" ? "secondary" : "ghost"}
+                    disabled={busy}
+                    onClick={() => void run(`tasks/${task.task_id}/status`, "POST", { status: task.status === "open" ? "done" : "open" })}
+                  >
+                    {task.status === "open" ? t(lang, "trip.done") : t(lang, "trip.reopenTask")}
+                  </Button>
                 </li>
               ))}
             </ul>
-          )}
-        </Panel>
+          </Panel>
 
-        <Panel title={t(lang, "trip.answers")} testId="trip-answers">
-          <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 10 }}>
-            {view.submissions.map((s) => (
-              <li key={s.submission_id} style={{ fontSize: 13, color: K.body, display: "grid", gap: 2 }}>
-                <span style={{ fontSize: 11.5, color: K.muted }}>
-                  {formatDate(s.created_at, locale)}
-                  {s.outcome === "attached" ? ` · ${t(lang, "trip.attached")}` : ""}
-                </span>
-                {s.answers && (
-                  <span>
-                    {[
-                      Array.isArray(s.answers.destinations) ? (s.answers.destinations as string[]).map((d) => codeLabel(lang, "dest", d)).join(", ") : null,
-                      typeof s.answers.nights === "number" ? plural(lang, "trip.nights", s.answers.nights) : null,
-                      typeof s.answers.budget_band === "string" ? codeLabel(lang, "budget", s.answers.budget_band) : null,
-                      typeof s.answers.heard_from === "string" ? codeLabel(lang, "heard", s.answers.heard_from) : null,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
+          <Panel title={t(lang, "trip.notes")} testId="trip-notes">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (note.trim() && (await run(`trips/${trip.trip_id}/notes`, "POST", { body: note }))) setNote("");
+              }}
+              style={{ display: "grid", gap: 6, marginBottom: 10 }}
+            >
+              <textarea aria-label={t(lang, "trip.addNote")} placeholder={t(lang, "trip.addNote")} value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={4000} style={{ ...field, width: "100%", boxSizing: "border-box" }} />
+              <div>
+                <Button size="sm" type="submit" variant="secondary" disabled={busy || !note.trim()}>
+                  {t(lang, "trip.save")}
+                </Button>
+              </div>
+            </form>
+            {view.notes.length === 0 ? (
+              <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{t(lang, "trip.noNotes")}</p>
+            ) : (
+              <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 10 }}>
+                {view.notes.map((n) => (
+                  <li key={n.note_id} style={{ display: "grid", gap: 2 }}>
+                    <span style={{ fontSize: 11.5, color: K.muted }}>
+                      {codeLabel(lang, "note", n.kind)} · {formatDate(n.created_at, locale)}
+                    </span>
+                    <span style={{ fontSize: 13.5, color: K.body, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{n.body}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+
+          <Panel title={t(lang, "trip.answers")} testId="trip-answers">
+            <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 10 }}>
+              {view.submissions.map((s) => (
+                <li key={s.submission_id} style={{ fontSize: 13, color: K.body, display: "grid", gap: 2 }}>
+                  <span style={{ fontSize: 11.5, color: K.muted }}>
+                    {formatDate(s.created_at, locale)}
+                    {s.outcome === "attached" ? ` · ${t(lang, "trip.attached")}` : ""}
                   </span>
-                )}
-              </li>
-            ))}
-          </ul>
-        </Panel>
+                  {s.answers && (
+                    <span>
+                      {[
+                        Array.isArray(s.answers.destinations) ? (s.answers.destinations as string[]).map((d) => codeLabel(lang, "dest", d)).join(", ") : null,
+                        typeof s.answers.nights === "number" ? plural(lang, "trip.nights", s.answers.nights) : null,
+                        typeof s.answers.budget_band === "string" ? codeLabel(lang, "budget", s.answers.budget_band) : null,
+                        typeof s.answers.heard_from === "string" ? codeLabel(lang, "heard", s.answers.heard_from) : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </Panel>
 
-        <DocumentsPanel documents={documents} tripId={trip.trip_id} role={role} lang={lang} locale={locale} closed={closed} lines={serviceLines} />
+          <Panel title={t(lang, "trip.history")} testId="trip-history">
+            <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 6 }}>
+              {view.history.map((h, i) => (
+                <li key={h.history_id ?? i} data-reason={h.reason_code} style={{ fontSize: 12.5, color: K.body }}>
+                  {formatDate(h.at, locale)} · {historyLabel(lang, h)} → {stageLabel(lang, h.to_stage)}
+                  {h.override_reason_code ? ` · ${fmt(t(lang, "history.override"), { reason: codeLabel(lang, "override", h.override_reason_code) })}` : ""}
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        </div>
+        {slots.overview}
+      </TabPanel>
+      <TabPanel tab="quote" open={tab} lang={lang}>
+        {slots.quote}
+      </TabPanel>
+      <TabPanel tab="bookings" open={tab} lang={lang}>
+        {slots.bookings}
+      </TabPanel>
+      <TabPanel tab="money" open={tab} lang={lang}>
+        {slots.money}
+      </TabPanel>
+      <TabPanel tab="travellers" open={tab} lang={lang}>
+        <div style={GRID}>
+          {stage2 !== undefined && (
+            <TravellerInfoPanel
+              view={view}
+              stage2={stage2}
+              clientOrigin={clientOrigin}
+              lang={lang}
+              locale={locale}
+              fillOpen={fillOpen}
+              setFillOpen={setFillOpen}
+              notify={setToast}
+              closed={closed}
+            />
+          )}
+          <Panel title={t(lang, "trip.travellers")} testId="trip-party">
+            <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 10 }}>
+              {view.party.map((p) => (
+                <li key={p.traveler_id} style={{ display: "grid", gap: 4 }}>
+                  <span style={{ fontSize: 13.5, color: K.ink, overflowWrap: "anywhere" }}>
+                    <a href={`/clients/${p.traveler_id}`} title={t(lang, "trip.openClient")} style={{ color: K.ink }}>
+                      {p.display_name}
+                    </a>{" "}
+                    <span style={{ color: K.muted, fontSize: 12 }}>· {t(lang, p.role === "lead" ? "trip.lead" : "trip.companion")}</span>
+                    {p.passport && p.passport !== "no_trip_end" && (
+                      <span data-testid="trip-party-passport" data-status={p.passport} style={{ marginLeft: 6 }}>
+                        <Badge tone={passportTone(p.passport)}>{t(lang, `travel.passport.status.${p.passport}` as MessageKey)}</Badge>
+                      </span>
+                    )}
+                  </span>
+                  {p.preferred_channel && <span style={{ fontSize: 12, color: K.muted }}>{fmt(t(lang, "trip.prefers"), { channel: codeLabel(lang, "channel", p.preferred_channel) })}</span>}
+                  <span style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+                    {p.has_email && <RevealField travelerId={p.traveler_id} field="email" filled lang={lang} label={t(lang, "field.email")} />}
+                    {p.has_phone && <RevealField travelerId={p.traveler_id} field="phone" filled lang={lang} label={t(lang, "field.phone")} />}
+                  </span>
+                  {p.role === "companion" && (
+                    <span>
+                      <Button size="sm" variant="ghost" disabled={busy || !hydrated} onClick={() => void run(`trips/${trip.trip_id}/travelers/${p.traveler_id}`, "DELETE")}>
+                        {t(lang, "trip.removeTraveller")}
+                      </Button>
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <form
+              data-testid="trip-add-companion"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (companion.trim() && (await run(`trips/${trip.trip_id}/travelers`, "POST", { new: { display_name: companion } }))) setCompanion("");
+              }}
+              style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 10, alignItems: "center" }}
+            >
+              <input aria-label={t(lang, "trip.companionName")} placeholder={t(lang, "trip.companionName")} value={companion} onChange={(e) => setCompanion(e.target.value)} maxLength={120} style={{ ...field, flex: "1 1 160px" }} />
+              <Button size="sm" type="submit" variant="secondary" disabled={busy || !hydrated || !companion.trim()}>
+                {t(lang, "trip.add")}
+              </Button>
+              <span style={{ width: "100%", fontSize: 11.5, color: K.muted }}>{t(lang, "trip.companionHelp")}</span>
+            </form>
+            <p style={{ margin: "10px 0 0", fontSize: 11.5, color: K.muted }}>{t(lang, "trip.revealNote")}</p>
+          </Panel>
 
-        <Panel title={t(lang, "trip.history")} testId="trip-history">
-          <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 6 }}>
-            {view.history.map((h, i) => (
-              <li key={h.history_id ?? i} data-reason={h.reason_code} style={{ fontSize: 12.5, color: K.body }}>
-                {formatDate(h.at, locale)} · {historyLabel(lang, h)} → {stageLabel(lang, h.to_stage)}
-                {h.override_reason_code ? ` · ${fmt(t(lang, "history.override"), { reason: codeLabel(lang, "override", h.override_reason_code) })}` : ""}
-              </li>
-            ))}
-          </ul>
-        </Panel>
-      </div>
+          <DocumentsPanel documents={documents} tripId={trip.trip_id} role={role} lang={lang} locale={locale} closed={closed} lines={serviceLines} />
+
+        </div>
+        {slots.travellers}
+      </TabPanel>
       {gate && (
         <GateDialog
           refusal={gate.refusal}
@@ -641,6 +670,7 @@ export function TripPanel({
             stage2
               ? () => {
                   setGate(null);
+                  setTab("travellers"); // the fill dialog lives in the Traveller info card
                   setFillOpen(true);
                 }
               : undefined
@@ -677,6 +707,18 @@ export function TripPanel({
       )}
       <UndoToast state={toastState} lang={lang} onClose={() => setToast(null)} />
       {dialog}
+    </div>
+  );
+}
+
+/** The cards' grid of a tab (auto-fit columns of at least 300 px). */
+const GRID: React.CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(300px, 100%), 1fr))", gap: SPACE.md, alignItems: "start" };
+
+/** One tab's panel: always mounted, hidden while another tab is open (no display on this box: `hidden` must win). */
+function TabPanel({ tab, open, lang, children }: { tab: TripTab; open: TripTab; lang: Lang; children?: ReactNode }) {
+  return (
+    <div role="tabpanel" aria-label={t(lang, `tripTabs.${tab}` as MessageKey)} data-testid={`trip-panel-${tab}`} hidden={open !== tab}>
+      <div style={{ display: "grid", gap: SPACE.md, minWidth: 0 }}>{children}</div>
     </div>
   );
 }

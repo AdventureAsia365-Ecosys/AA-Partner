@@ -26,6 +26,7 @@ import { expect, test, type Page } from "@playwright/test";
 import fs from "node:fs";
 import { submitIntake } from "../helpers/intake";
 import { landOnPartner, signIn } from "../helpers/signin";
+import { openTripTab, tripMove, tripOpenCancel } from "../helpers/trip";
 
 const env = (name: string) => (process.env[name] ?? "").trim().replace(/\/+$/, "");
 const CLIENT = env("E2ECRMCLIENT");
@@ -38,6 +39,9 @@ const SHOTS = "results";
 const RUN = Date.now().toString(36);
 const PROSPECT = { name: `E2E ${RUN} Lifecycle`, email: `e2e.lifecycle.${RUN}@example.invalid` };
 const CARD_TOKEN = `E2E ${RUN} `;
+// A passport valid well past the trip, derived from today so the spec never ages out (GRD-31). real-clock-ok: the
+// clock names the run and sets this expiry; the one fixed date left is a date of birth, always in the past.
+const PASSPORT_EXPIRY = `${new Date().getUTCFullYear() + 5}-01-01`;
 
 async function shot(page: Page, name: string) {
   fs.mkdirSync(SHOTS, { recursive: true });
@@ -53,7 +57,7 @@ async function stageIs(page: Page, stage: string) {
 }
 
 async function moveTo(page: Page, stage: string) {
-  await page.getByTestId(`trip-move-${stage}`).getByRole("button").click();
+  await tripMove(page, stage); // AA-1329: the primary move, else the same move under More
 }
 
 async function publish(page: Page, kind: "booking_terms" | "waiver" | "insurance_declination", label: string, text: string) {
@@ -165,6 +169,7 @@ test.describe("CRM-18 thin full lifecycle on Dev", () => {
     await expect(fill).toHaveCount(0, { timeout: 10_000 });
     await page.goto(tripUrl);
     await hydrated(page, "crm-trip");
+    await openTripTab(page, "quote"); // AA-1329: proposals are on the Quote tab
     await moveTo(page, "proposal");
     await stageIs(page, "proposal");
 
@@ -193,6 +198,7 @@ test.describe("CRM-18 thin full lifecycle on Dev", () => {
     // 4. Before the deposit: the lead's portal, Stage 3 locked (card R).
     await page.goto(tripUrl);
     await hydrated(page, "crm-trip");
+    await openTripTab(page, "quote"); // AA-1329: proposals are on the Quote tab
     await expect(tab.getByTestId("proposal-current")).toHaveAttribute("data-status", "accepted", { timeout: 15_000 });
     await tab.getByTestId("portal-row").first().getByRole("button", { name: /portal link/i }).click();
     const earlyLink = await tab.getByTestId("proposal-copy-link").first().inputValue({ timeout: 15_000 });
@@ -215,6 +221,7 @@ test.describe("CRM-18 thin full lifecycle on Dev", () => {
     // 5. Mark the deposit paid: Booked, new portal links.
     await page.goto(tripUrl);
     await hydrated(page, "crm-trip");
+    await openTripTab(page, "quote"); // AA-1329: proposals are on the Quote tab
     const deposit = tab.locator('[data-testid="schedule-row"][data-kind="deposit"]');
     await deposit.getByRole("button", { name: /mark paid/i }).click();
     await tab.getByTestId("mark-paid-form").getByRole("button", { name: /record payment/i }).click();
@@ -237,7 +244,7 @@ test.describe("CRM-18 thin full lifecycle on Dev", () => {
       await client.getByTestId("portal-field-dob").fill("1984-03-02");
       await client.getByTestId("portal-field-nationality").fill("AU");
       await client.getByTestId("portal-field-passport_no").fill("PA1234567");
-      await client.getByTestId("portal-field-passport_expiry").fill("2031-01-01");
+      await client.getByTestId("portal-field-passport_expiry").fill(PASSPORT_EXPIRY);
       await client.getByTestId("portal-field-passport_country").fill("AU");
       await client.getByTestId("portal-field-emergency_contact").fill("Synthetic contact +61 400 000 000");
       await client.getByTestId("portal-stage3-save").click();
@@ -285,6 +292,7 @@ test.describe("CRM-18 thin full lifecycle on Dev", () => {
 
       await page.goto(tripUrl);
       await hydrated(page, "crm-trip");
+      await openTripTab(page, "quote"); // AA-1329: proposals are on the Quote tab
       await expect(tab.getByTestId("proposal-portal")).toHaveAttribute("data-s3", "100", { timeout: 15_000 });
       await moveTo(page, "pre_departure");
       await stageIs(page, "pre_departure");
@@ -293,7 +301,7 @@ test.describe("CRM-18 thin full lifecycle on Dev", () => {
     await client.close();
 
     // 7. Cancel the synthetic trip (it leaves the open board).
-    await page.getByTestId("trip-cancel").getByRole("button").click();
+    await tripOpenCancel(page); // AA-1329: More > Cancel trip
     await page.getByTestId("cancel-reason").selectOption("duplicate");
     await expect(page.getByTestId("cancel-effects")).toHaveAttribute("data-dry-run", "true", { timeout: 10_000 });
     await page.getByTestId("cancel-typed").fill("CANCEL");

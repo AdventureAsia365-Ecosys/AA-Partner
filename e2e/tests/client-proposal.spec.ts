@@ -34,6 +34,7 @@ import { expect, test, type Browser, type BrowserContext, type Page } from "@pla
 import fs from "node:fs";
 import { submitIntake } from "../helpers/intake";
 import { landOnPartner, signIn } from "../helpers/signin";
+import { openTripTab, tripMarkLost, tripMove } from "../helpers/trip";
 
 const env = (name: string) => (process.env[name] ?? "").trim().replace(/\/+$/, "");
 const CLIENT = env("E2ECRMCLIENT");
@@ -83,7 +84,7 @@ async function stageIs(page: Page, stage: string) {
 }
 
 async function moveTo(page: Page, stage: string) {
-  await page.getByTestId(`trip-move-${stage}`).getByRole("button").click();
+  await tripMove(page, stage); // AA-1329: the primary move, else the same move under More
 }
 
 /** A same-origin call of the CRM web's BFF from the signed-in page (the browser's own cookies and Origin). */
@@ -248,6 +249,7 @@ test.describe("CRM-21b client proposal on Dev", () => {
     // 3. Send to client from the Proposal tab: the link shown once.
     await page.goto(tripUrl);
     await hydrated(page, "crm-trip");
+    await openTripTab(page, "quote"); // AA-1329: proposals are on the Quote tab
     const tab = page.getByTestId("trip-proposal");
     await tab.getByTestId("builder-send").getByRole("button").click();
     const link = await tab.getByTestId("proposal-copy-link").first().inputValue({ timeout: 15_000 });
@@ -293,6 +295,7 @@ test.describe("CRM-21b client proposal on Dev", () => {
     // 6. The agent: viewed, the client's choices (R19), the bell.
     await page.goto(tripUrl);
     await hydrated(page, "crm-trip");
+    await openTripTab(page, "quote"); // AA-1329: proposals are on the Quote tab
     await expect(tab.getByTestId("builder-viewed")).toContainText(/viewed/i, { timeout: 15_000 });
     await tab.getByTestId("builder-activity").getByRole("button").click();
     await expect(tab.getByTestId("builder-choices")).toContainText(FLIGHT_UP, { timeout: 15_000 });
@@ -358,6 +361,7 @@ test.describe("CRM-21b client proposal on Dev", () => {
     if (accepted) {
       await page.goto(tripUrl);
       await hydrated(page, "crm-trip");
+      await openTripTab(page, "quote"); // AA-1329: proposals are on the Quote tab
       await expect(tab.getByTestId("builder-accepted-total")).toBeVisible({ timeout: 15_000 });
     }
 
@@ -386,9 +390,7 @@ test.describe("CRM-21b client proposal on Dev", () => {
       expect(blocked.body.alternative).toBe("cancel_trip");
       await page.goto(tripUrl);
       await hydrated(page, "crm-trip");
-      await page.getByTestId("trip-moves").getByRole("button", { name: /^mark as lost$/i }).click();
-      await page.getByTestId("trip-lost-reason").selectOption("price");
-      await page.getByTestId("trip-moves").getByRole("button", { name: /^mark lost$/i }).click();
+      await tripMarkLost(page, "price"); // AA-1329: More > Mark as lost
       await stageIs(page, "lost");
     } else {
       const deleted = await bff(page, "DELETE", `trips/${tripId}`);

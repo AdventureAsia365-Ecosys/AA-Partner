@@ -27,6 +27,7 @@ import {
   type TextPreview,
   type TextSent,
 } from "@/lib/textProposal";
+import { tripHref } from "@/lib/tripTabs";
 
 const field: React.CSSProperties = {
   font: "inherit",
@@ -139,7 +140,7 @@ export function TextProposalPage({
     <div style={{ display: "grid", gap: 16, minWidth: 0, maxWidth: 900 }} data-testid="text-proposal" data-hydrated={hydrated ? "true" : undefined}>
       <Panel testId="text-proposal-header">
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          <Link href={`/pipeline/${preview.trip_id}`} style={{ fontSize: 12.5, color: K.accent }}>
+          <Link href={tripHref(preview.trip_id, "quote")} style={{ fontSize: 12.5, color: K.accent }}>
             {tr("builder.backToTrip")}
           </Link>
           <strong style={{ fontSize: 15, color: K.ink }}>{fmt(tr("text.title"), { n: preview.version })}</strong>

@@ -27,6 +27,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import fs from "node:fs";
 import { submitIntake } from "../helpers/intake";
 import { landOnPartner, signIn } from "../helpers/signin";
+import { openTripTab } from "../helpers/trip";
 
 const env = (name: string) => (process.env[name] ?? "").trim().replace(/\/+$/, "");
 const CLIENT = env("E2ECRMCLIENT");
@@ -172,7 +173,8 @@ test.describe("CRM-21a proposal builder on Dev", () => {
     const tripId = page.url().split("/").pop()?.split("?")[0] ?? "";
     expect(tripId).toMatch(/^[0-9a-f-]{36}$/);
 
-    // 2. Start the builder from the Proposal tab.
+    // 2. Start the builder from the Proposal card (AA-1329: on the Quote tab).
+    await openTripTab(page, "quote");
     const section = page.getByTestId("proposal-builder");
     await expect(section).toBeVisible({ timeout: 15_000 });
     // AA-1191: the currency picker shows only when the platform enables more than USD (USD by default)

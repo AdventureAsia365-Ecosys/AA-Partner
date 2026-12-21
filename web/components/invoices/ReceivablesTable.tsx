@@ -11,6 +11,7 @@ import { formatDate, formatInstant, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { claimNote, STATUS_TONE, type InvoiceStatus, type Receivable } from "@/lib/invoices";
 import { moneyLang } from "@/lib/money";
+import { tripHref } from "@/lib/tripTabs";
 
 /** The filters of /payments: unpaid (issued, not paid: the default), draft, paid, void. */
 export const RECEIVABLE_FILTERS: readonly (InvoiceStatus | null)[] = [null, "draft", "paid", "void"];
@@ -59,7 +60,7 @@ export function ReceivablesTable({ invoices, lang, locale, timeZone }: { invoice
       header: tr("receivables.col.trip"),
       accessorFn: (inv) => inv.trip_title,
       cell: ({ row }) => (
-        <Link href={`/pipeline/${row.original.trip_id}`} style={{ overflowWrap: "break-word" }}>
+        <Link href={tripHref(row.original.trip_id, "money")} style={{ overflowWrap: "break-word" }}>
           {row.original.trip_title}
         </Link>
       ),

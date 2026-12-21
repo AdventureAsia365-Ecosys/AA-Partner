@@ -19,6 +19,7 @@ import { expect, test, type Page } from "@playwright/test";
 import fs from "node:fs";
 import { submitIntake } from "../helpers/intake";
 import { landOnPartner, signIn } from "../helpers/signin";
+import { openTripTab, tripMove, tripOpenCancel } from "../helpers/trip";
 
 const env = (name: string) => (process.env[name] ?? "").trim().replace(/\/+$/, "");
 const CLIENT = env("E2ECRMCLIENT");
@@ -46,7 +47,7 @@ async function stageIs(page: Page, stage: string) {
 }
 
 async function moveTo(page: Page, stage: string) {
-  await page.getByTestId(`trip-move-${stage}`).getByRole("button").click();
+  await tripMove(page, stage); // AA-1329: the primary move, else the same move under More
 }
 
 /** Settings > Forms: auto-send and the call windows (every day 08:00-20:00 when `on`, none when off). */
@@ -172,6 +173,7 @@ test.describe("CRM-15 modules 1 + 2 on Dev", () => {
       // 4. Again to Qualifying; Send again shows the link; the client page answers it.
       await moveTo(page, "qualifying");
       await stageIs(page, "qualifying");
+      await openTripTab(page, "travellers"); // AA-1329: traveller info is on Travellers & documents
       await page.getByTestId("info-send").getByRole("button").click();
       const linkUrl = await page.getByTestId("info-link-url").inputValue({ timeout: 10_000 });
       expect(linkUrl).toMatch(new RegExp(`^${CLIENT.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/c/s/[A-Za-z0-9_-]{43}$`));
@@ -200,6 +202,7 @@ test.describe("CRM-15 modules 1 + 2 on Dev", () => {
       // 5. Proposal below 80 % -> the gate; fill in from call; bulk preview; Proposal.
       await page.goto(tripUrl);
       await hydrated(page, "crm-trip");
+      await openTripTab(page, "travellers"); // AA-1329: traveller info is on Travellers & documents
       await expect(page.getByTestId("info-link")).toHaveAttribute("data-status", "submitted");
       await expect(page.getByTestId("info-answers").locator('[data-field="trek_experience"]')).toHaveCount(0);
       await moveTo(page, "proposal");
@@ -224,6 +227,7 @@ test.describe("CRM-15 modules 1 + 2 on Dev", () => {
       await fill.getByTestId("plan-next").getByRole("button").click();
       await fill.getByTestId("plan-submit").getByRole("button").click();
       await expect(fill).toHaveCount(0, { timeout: 10_000 });
+      await openTripTab(page, "travellers"); // AA-1329: traveller info is on Travellers & documents
       await expect(page.getByTestId("info-s2")).toHaveAttribute("data-percent", "100", { timeout: 15_000 });
       await expect(page.locator('[data-testid="trip-task"][data-kind="get_planning_info"][data-status="open"]')).toHaveCount(0);
       await shot(page, "08-filled-from-call");
@@ -247,7 +251,7 @@ test.describe("CRM-15 modules 1 + 2 on Dev", () => {
       await expect(page.getByTestId("gate-dialog-body")).toHaveAttribute("data-gate", "booking", { timeout: 10_000 });
       await page.getByTestId("gate-confirm").getByRole("button").click(); // manual_booking, the only reason
       await stageIs(page, "booked");
-      await page.getByTestId("trip-cancel").getByRole("button").click();
+      await tripOpenCancel(page); // AA-1329: More > Cancel trip
       await page.getByTestId("cancel-reason").selectOption("duplicate");
       const effects = page.getByTestId("cancel-effects");
       await expect(effects).toHaveAttribute("data-dry-run", "true", { timeout: 10_000 });
