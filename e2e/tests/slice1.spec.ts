@@ -23,6 +23,7 @@ import fs from "node:fs";
 import { copyPattern } from "../helpers/copy";
 import { submitIntake } from "../helpers/intake";
 import { landOnPartner, signIn } from "../helpers/signin";
+import { openTripTab, tripMove } from "../helpers/trip";
 
 const env = (name: string) => (process.env[name] ?? "").trim().replace(/\/+$/, "");
 const CLIENT = env("E2ECRMCLIENT");
@@ -99,6 +100,7 @@ test.describe("CRM-08 slice 1 on Dev", () => {
     await card.first().click(); // a plain link: a full server render of the trip page follows
     const trip = page.getByTestId("crm-trip");
     await expect(trip).toHaveAttribute("data-hydrated", "true", { timeout: 15_000 });
+    await openTripTab(page, "travellers"); // AA-1329: the party is on Travellers & documents
     await expect(page.getByTestId("trip-party")).toContainText(PROSPECT.name);
     await expect(page.getByTestId("revealed-email")).toHaveCount(0);
     // AA-937: Reveal asks why first, then Show posts one reveal with the reason (one audit event).
@@ -107,18 +109,20 @@ test.describe("CRM-08 slice 1 on Dev", () => {
     await email.getByTestId("reveal-reason-email").selectOption("contact_client");
     await email.getByTestId("reveal-show-email").getByRole("button").click();
     await expect(page.getByTestId("revealed-email")).toHaveText(PROSPECT.email, { timeout: 10_000 });
+    await openTripTab(page, "overview");
     await expect(page.locator('[data-testid="trip-task"][data-kind="reply_inquiry"][data-status="open"]')).toHaveCount(1);
     await expect(page.getByTestId("trip-tasks")).toContainText(copyPattern("task.reply_inquiry")); // English labels
     await shot(page, "04-trip");
 
     // A move and its reverse through the workspace buttons (the DB enforces the edges).
-    await page.getByTestId("trip-move-qualifying").getByRole("button").click();
+    await tripMove(page, "qualifying"); // the header's one primary move
     await expect(page.getByTestId("trip-stage")).toHaveAttribute("data-stage", "qualifying", { timeout: 10_000 });
-    await page.getByTestId("trip-move-inquiry").getByRole("button").click();
+    await tripMove(page, "inquiry"); // the move back sits under More
     await expect(page.getByTestId("trip-stage")).toHaveAttribute("data-stage", "inquiry", { timeout: 10_000 });
     await shot(page, "05-moved-back");
 
     // AA-937 (CRM-09): the lead's client profile shows the name, masked identity fields and the trip.
+    await openTripTab(page, "travellers");
     await page.getByTestId("trip-party").getByRole("link", { name: PROSPECT.name }).click();
     await expect(page.getByTestId("client-name")).toHaveText(PROSPECT.name);
     await expect(page.getByTestId("client-identity")).not.toContainText(PROSPECT.email);

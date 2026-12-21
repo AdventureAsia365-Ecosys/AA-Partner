@@ -30,6 +30,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import fs from "node:fs";
 import { submitIntake } from "../helpers/intake";
 import { landOnPartner, signIn } from "../helpers/signin";
+import { openTripTab, tripMarkLost } from "../helpers/trip";
 
 const env = (name: string) => (process.env[name] ?? "").trim().replace(/\/+$/, "");
 const CLIENT = env("E2ECRMCLIENT");
@@ -153,13 +154,12 @@ async function waitForAa(page: Page, tripId: string, lineId: string, expected: s
 async function openTrip(page: Page, url: string) {
   await page.goto(url);
   await hydrated(page, "crm-trip");
+  await openTripTab(page, "bookings"); // AA-1329: the lines are on the Bookings tab
   await expect(page.getByTestId("trip-bookings")).toBeVisible({ timeout: 15_000 });
 }
 
 async function markLost(page: Page) {
-  await page.getByTestId("trip-moves").getByRole("button", { name: /^mark as lost$/i }).click();
-  await page.getByTestId("trip-lost-reason").selectOption("price");
-  await page.getByTestId("trip-moves").getByRole("button", { name: /^mark lost$/i }).click();
+  await tripMarkLost(page, "price"); // AA-1329: More > Mark as lost
 }
 
 /** The agency's assistant asks AA to confirm the line: only owners and agents may (403 role_forbidden). */
@@ -255,6 +255,7 @@ test.describe("CRM-19 AA lines on Dev", () => {
     const baseCurrency = (await bff(page, "GET", `trips/${tripId}/lines`)).body.base_currency as string;
 
     // 2. Add AA item: the seed tour, the whole tour on our own date, 2 adults, USD, a sell below the "from" price.
+    await openTripTab(page, "bookings");
     const bookings = page.getByTestId("trip-bookings");
     await bookings.getByRole("button", { name: /^add aa item$/i }).click();
     const form = page.getByTestId("aa-add-form");
