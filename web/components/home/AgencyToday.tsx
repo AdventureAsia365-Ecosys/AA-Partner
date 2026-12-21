@@ -57,6 +57,12 @@ export function sourceClock(locale: DateLocale, zone: string): NonNullable<Needs
   return (iso, now) => formatClock(iso, locale, zone, now);
 }
 
+/** The chips' clock for this Today answer (its agency zone; see sourceClock). */
+function useSourceClock(view: TodayView | null, locale: DateLocale): NonNullable<NeedsYouNowProps["clock"]> {
+  const zone = useDisplayZone(view?.timezone);
+  return useMemo(() => sourceClock(locale, zone), [locale, zone]);
+}
+
 /** Where the rows came from: the CRM, and the Content studio for a member with a seat. */
 function sourcesOf(view: TodayView | null, studio: StudioRead | null, retry: () => void, lang: Lang): NeedsSource[] {
   const crm: NeedsSource = { id: "crm", label: t(lang, "today.source.crm"), state: view ? "ok" : "error", checkedAt: view?.generated_at ?? null };
@@ -67,8 +73,7 @@ function sourcesOf(view: TodayView | null, studio: StudioRead | null, retry: () 
 
 export function AgencyToday({ view, role, lang, locale, studioSeat, tenantId, builtAt }: AgencyTodayProps) {
   const { read: studio, retry } = useStudioRead(studioSeat, tenantId);
-  const zone = useDisplayZone(view?.timezone);
-  const clock = useMemo(() => sourceClock(locale, zone), [locale, zone]);
+  const clock = useSourceClock(view, locale);
   const strip = view?.strip ?? stripOf(role);
   const generated = view ? Date.parse(view.generated_at) : NaN;
   const got = studioSeat && studio.state === "ok" ? studio.read : null;
