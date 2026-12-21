@@ -22,6 +22,11 @@
 // whether its Draft action works).
 // AA-1068: the Money card (owner / agent only: GET /trips/{id}/pnl and the trip's supplier bills) under the invoices.
 // AA-1070: the Travel panel (passport check, rooming list, vouchers, visas, server PDFs) under AA ground operations.
+// AA-1329: five tabs (lib/tripTabs.ts). Overview: the trip panel's details, tasks, notes, answers and history, then
+// tags, the AI draft, automations and both message panels. Quote: the frame (tour, price) over the Proposal card.
+// Bookings: the lines, AI supplier confirmations and AA ground operations. Money: invoices and the Money card.
+// Travellers & documents: traveller info, the party, documents, the Travel panel and the signed documents. The AA
+// incident banner stays above the tabs. ?tab= opens a tab (server render on it; the kit Tabs keep the URL in step).
 import { notFound } from "next/navigation";
 import { ErrorState } from "@/app/_kit";
 import { TripIncidentBanner } from "@/components/duty/IncidentPanel";
@@ -34,6 +39,7 @@ import { TripAgreementsPanel } from "@/components/proposals/TripAgreementsPanel"
 import { OpsReleasePanel } from "@/components/pipeline/OpsReleasePanel";
 import { TripClosedProvider } from "@/components/pipeline/TripClosed";
 import { TripPanel } from "@/components/pipeline/TripPanel";
+import { TripQuoteFrame } from "@/components/pipeline/TripQuoteFrame";
 import { AiDraftPanel } from "@/components/pipeline/AiDraftPanel";
 import { TripAiSupplierCard } from "@/components/pipeline/TripAiSupplierCard";
 import { TagBar } from "@/components/tags/TagBar";
@@ -58,13 +64,21 @@ import type { Conversation, SavedReply } from "@/lib/mail";
 import { tripClosedForBilling, type Member, type Stage2View, type TripView } from "@/lib/pipeline";
 import type { Agreement, LifecycleView, TripAgreements } from "@/lib/proposals";
 import { serverContext } from "@/lib/serverContext";
+import { TRIP_TAB_PARAM, tripTabFrom } from "@/lib/tripTabs";
 
 export const dynamic = "force-dynamic";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-export default async function TripPage({ params }: { params: Promise<{ tripId: string }> }) {
+export default async function TripPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ tripId: string }>;
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { tripId } = await params;
+  const initialTab = tripTabFrom((await searchParams)?.[TRIP_TAB_PARAM]);
   if (!UUID.test(tripId)) notFound();
   const ctx = await crmContext();
   if (ctx.apiDown) return null;
@@ -115,7 +129,7 @@ export default async function TripPage({ params }: { params: Promise<{ tripId: s
   const closed = tripClosedForBilling(trip.data.trip.stage, trip.data.cancellation);
   return (
     <TripClosedProvider closed={closed}>
-    <div style={{ display: "grid", gap: 16 }}>
+    <div style={{ display: "grid", gap: 16, minWidth: 0 }}>
     {/* AA-1221 (S300 audit batch 2 X-1): a failed section read says so instead of removing the section. */}
     <ReadSection result={incidents} what={t(ctx.lang, "loadError.incidents")} testId="trip-incidents-error">
       {(d) => <TripIncidentBanner incidents={d.incidents} lang={ctx.lang} locale={ctx.locale} />}
@@ -133,99 +147,121 @@ export default async function TripPage({ params }: { params: Promise<{ tripId: s
       lostHint={lines.ok ? (lines.data.lost_reason_hint ?? null) : null}
       timeZone={agencyZone}
       partners={partners.ok ? partners.data.items.map((p) => ({ id: p.sales_partner_id, name: p.name, active: p.status === "active" })) : null}
+      initialTab={initialTab}
+      slots={{
+        overview: (
+          <>
+          <TagBar subject="trip" id={tripId} lang={ctx.lang} />
+          <AiDraftPanel tripId={tripId} settings={ai.ok ? ai.data : null} isOwner={ctx.role === "owner"} lang={ctx.lang} />
+          <TripWorkflows tripId={tripId} role={ctx.role} lang={ctx.lang} locale={ctx.locale} timeZone={agencyZone} />
+          {/* One read feeds both message panels: one error for both when it fails. */}
+          <ReadSection result={convs} what={t(ctx.lang, "loadError.messages")} testId="trip-messages-error">
+            {(d) => (
+            <>
+            <MessagesPanel
+              tripId={tripId}
+              conversations={d.conversations.filter((c) => !isTextChannel(c.channel))}
+              savedReplies={replies.ok ? replies.data.saved_replies : []}
+              lang={ctx.lang}
+              locale={ctx.locale}
+              closed={closed}
+            />
+            <TextMessagesPanel
+              tripId={tripId}
+              conversations={d.conversations.filter((c) => isTextChannel(c.channel))}
+              lang={ctx.lang}
+              locale={ctx.locale}
+              closed={closed}
+            />
+            </>
+            )}
+          </ReadSection>
+        </>
+        ),
+        quote: (
+          <TripQuoteFrame lang={ctx.lang} fromAaTour={Boolean(trip.data.aa_source)}>
+          <ReadSection result={lifecycle} what={t(ctx.lang, "loadError.proposal")} testId="trip-proposal-error">
+            {(d) => (
+            <ProposalPanel
+              view={d}
+              terms={agreements.ok ? agreements.data.agreements.filter((d) => d.kind === "booking_terms") : []}
+              party={trip.data.party}
+              role={ctx.role}
+              lang={ctx.lang}
+              locale={ctx.locale}
+              clientOrigin={clientHost ? `https://${clientHost}` : null}
+              timeZone={holdZone}
+              closed={closed}
+              currencies={enabledFrom(currencies)}
+            />
+            )}
+          </ReadSection>
+          </TripQuoteFrame>
+        ),
+        bookings: (
+          <>
+          <ReadSection result={lines} what={t(ctx.lang, "loadError.lines")} testId="trip-lines-error">
+            {(d) => (
+            <LinesPanel
+              tripId={tripId}
+              view={d}
+              suppliers={suppliers.ok ? suppliers.data.suppliers : []}
+              role={ctx.role}
+              lang={ctx.lang}
+              locale={ctx.locale}
+              timeZone={holdZone}
+              closed={closed}
+            />
+            )}
+          </ReadSection>
+          {/* AA-965 R10: AI reads a flight / insurance / visa / transfer / fee supplier's confirmation (never an AA line). */}
+          <TripAiSupplierCard tripId={tripId} ai={ai} lines={lines} suppliers={suppliers} lang={ctx.lang} closed={closed} />
+          <ReadSection result={ops} what={t(ctx.lang, "loadError.opsRelease")} testId="trip-ops-error">
+            {(d) => <OpsReleasePanel tripId={tripId} view={d} lang={ctx.lang} locale={ctx.locale} canOpenAccessLog={ctx.role === "owner"} />}
+          </ReadSection>
+        </>
+        ),
+        money: (
+          <>
+          <ReadSection result={invoices} what={t(ctx.lang, "loadError.invoices")} testId="trip-invoices-error">
+            {(d) => (
+            <InvoicesPanel
+              tripId={tripId}
+              invoices={d.invoices}
+              schedule={lifecycle.ok ? lifecycle.data.schedule : []}
+              role={ctx.role}
+              lang={ctx.lang}
+              locale={ctx.locale}
+              timeZone={d.timezone ?? "UTC"}
+              closed={closed}
+            />
+            )}
+          </ReadSection>
+          <ReadSection result={pnl} what={t(ctx.lang, "loadError.money")} testId="trip-money-error">
+            {(d) => (
+            <TripMoneyCard
+              tripId={tripId}
+              pnl={d}
+              bills={bills?.ok ? bills.data.bills : []}
+              lines={lines.ok ? lines.data.lines : []}
+              lang={ctx.lang}
+              locale={ctx.locale}
+              closed={closed}
+            />
+            )}
+          </ReadSection>
+        </>
+        ),
+        travellers: (
+          <>
+          <TripTravelPanel tripId={tripId} lang={ctx.lang} locale={ctx.locale} closed={closed} />
+          <ReadSection result={signed} what={t(ctx.lang, "loadError.signed")} testId="trip-signed-error">
+            {(d) => <TripAgreementsPanel view={d} party={trip.data.party} lang={ctx.lang} locale={ctx.locale} closed={closed} />}
+          </ReadSection>
+        </>
+        ),
+      }}
     />
-    <AiDraftPanel tripId={tripId} settings={ai.ok ? ai.data : null} isOwner={ctx.role === "owner"} lang={ctx.lang} />
-    <TagBar subject="trip" id={tripId} lang={ctx.lang} />
-    <TripWorkflows tripId={tripId} role={ctx.role} lang={ctx.lang} locale={ctx.locale} timeZone={agencyZone} />
-    <ReadSection result={lifecycle} what={t(ctx.lang, "loadError.proposal")} testId="trip-proposal-error">
-      {(d) => (
-      <ProposalPanel
-        view={d}
-        terms={agreements.ok ? agreements.data.agreements.filter((d) => d.kind === "booking_terms") : []}
-        party={trip.data.party}
-        role={ctx.role}
-        lang={ctx.lang}
-        locale={ctx.locale}
-        clientOrigin={clientHost ? `https://${clientHost}` : null}
-        timeZone={holdZone}
-        closed={closed}
-        currencies={enabledFrom(currencies)}
-      />
-      )}
-    </ReadSection>
-    <ReadSection result={invoices} what={t(ctx.lang, "loadError.invoices")} testId="trip-invoices-error">
-      {(d) => (
-      <InvoicesPanel
-        tripId={tripId}
-        invoices={d.invoices}
-        schedule={lifecycle.ok ? lifecycle.data.schedule : []}
-        role={ctx.role}
-        lang={ctx.lang}
-        locale={ctx.locale}
-        timeZone={d.timezone ?? "UTC"}
-        closed={closed}
-      />
-      )}
-    </ReadSection>
-    {/* The Money card's read is made only for a role that sees money (null: nothing, as before). */}
-    <ReadSection result={pnl} what={t(ctx.lang, "loadError.money")} testId="trip-money-error">
-      {(d) => (
-      <TripMoneyCard
-        tripId={tripId}
-        pnl={d}
-        bills={bills?.ok ? bills.data.bills : []}
-        lines={lines.ok ? lines.data.lines : []}
-        lang={ctx.lang}
-        locale={ctx.locale}
-        closed={closed}
-      />
-      )}
-    </ReadSection>
-    <ReadSection result={ops} what={t(ctx.lang, "loadError.opsRelease")} testId="trip-ops-error">
-      {(d) => <OpsReleasePanel tripId={tripId} view={d} lang={ctx.lang} locale={ctx.locale} canOpenAccessLog={ctx.role === "owner"} />}
-    </ReadSection>
-    <TripTravelPanel tripId={tripId} lang={ctx.lang} locale={ctx.locale} closed={closed} />
-    <ReadSection result={signed} what={t(ctx.lang, "loadError.signed")} testId="trip-signed-error">
-      {(d) => <TripAgreementsPanel view={d} party={trip.data.party} lang={ctx.lang} locale={ctx.locale} closed={closed} />}
-    </ReadSection>
-    <ReadSection result={lines} what={t(ctx.lang, "loadError.lines")} testId="trip-lines-error">
-      {(d) => (
-      <LinesPanel
-        tripId={tripId}
-        view={d}
-        suppliers={suppliers.ok ? suppliers.data.suppliers : []}
-        role={ctx.role}
-        lang={ctx.lang}
-        locale={ctx.locale}
-        timeZone={holdZone}
-        closed={closed}
-      />
-      )}
-    </ReadSection>
-    {/* AA-965 R10: AI reads a flight / insurance / visa / transfer / fee supplier's confirmation (never an AA line). */}
-    <TripAiSupplierCard tripId={tripId} ai={ai} lines={lines} suppliers={suppliers} lang={ctx.lang} closed={closed} />
-    {/* One read feeds both message panels: one error for both when it fails. */}
-    <ReadSection result={convs} what={t(ctx.lang, "loadError.messages")} testId="trip-messages-error">
-      {(d) => (
-      <>
-      <MessagesPanel
-        tripId={tripId}
-        conversations={d.conversations.filter((c) => !isTextChannel(c.channel))}
-        savedReplies={replies.ok ? replies.data.saved_replies : []}
-        lang={ctx.lang}
-        locale={ctx.locale}
-        closed={closed}
-      />
-      <TextMessagesPanel
-        tripId={tripId}
-        conversations={d.conversations.filter((c) => isTextChannel(c.channel))}
-        lang={ctx.lang}
-        locale={ctx.locale}
-        closed={closed}
-      />
-      </>
-      )}
-    </ReadSection>
     </div>
     </TripClosedProvider>
   );

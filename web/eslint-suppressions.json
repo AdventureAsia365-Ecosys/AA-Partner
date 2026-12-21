@@ -1858,13 +1858,13 @@
   },
   "components/pipeline/TripPanel.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 24
+      "count": 22
     },
     "aa-kit/no-raw-form-control": {
       "count": 5
     },
     "aa-kit/no-raw-spacing": {
-      "count": 33
+      "count": 29
     }
   },
   "components/pipeline/TripSourceLine.tsx": {
