@@ -10,6 +10,7 @@ import { RefundActions } from "@/components/invoices/RefundActions";
 import type { DateLocale } from "@/lib/dates";
 import { t, type Lang, type MessageKey } from "@/lib/i18n";
 import type { RefundRequest } from "@/lib/invoices";
+import { tripHref } from "@/lib/tripTabs";
 
 export function RefundsPanel({
   refunds,
@@ -40,7 +41,7 @@ export function RefundsPanel({
               {r.trip_id && (
                 <>
                   {" · "}
-                  <Link href={`/pipeline/${r.trip_id}`}>{r.trip_title}</Link>
+                  <Link href={tripHref(r.trip_id, "money")}>{r.trip_title}</Link>
                 </>
               )}
             </span>

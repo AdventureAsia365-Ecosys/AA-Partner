@@ -50,6 +50,7 @@ import { seesMargin } from "@/lib/ledger";
 import { termsChoiceLabel, termsChoices, termsStaleNote, type Agreement } from "@/lib/proposals";
 import { priceLines } from "@/lib/retailPricing";
 import { moneyLang } from "@/lib/money";
+import { tripHref } from "@/lib/tripTabs";
 
 const field: React.CSSProperties = {
   font: "inherit",
@@ -370,7 +371,7 @@ export function BuilderPage({
     <div style={{ display: "grid", gap: 16, minWidth: 0 }} data-testid="builder" data-hydrated={hydrated ? "true" : undefined} data-status={view.status} data-seq={view.edit_seq}>
       <Panel testId="builder-header">
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          <Link href={`/pipeline/${view.trip_id}`} style={{ fontSize: 12.5, color: K.accent }}>
+          <Link href={tripHref(view.trip_id, "quote")} style={{ fontSize: 12.5, color: K.accent }}>
             {tr("builder.backToTrip")}
           </Link>
           <strong style={{ fontSize: 15, color: K.ink }}>{fmt(tr(draft ? "builder.workingCopy" : "builder.versionN"), { n: view.version })}</strong>
