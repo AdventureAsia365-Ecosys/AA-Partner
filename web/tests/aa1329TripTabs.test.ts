@@ -161,6 +161,32 @@ describe("the trip panel in five tabs", () => {
     expect(c.querySelector("[data-testid=trip-panel-travellers] [data-testid=trip-party]")).not.toBeNull();
   });
 
+  it("lays Overview out in three column stacks with the side cards in them and only the messages full width", async () => {
+    // S318 live check: full-width rows for Tags, AI draft and Automations made the tab 1989 px tall at 1440 (target
+    // <= 1800). The cards now fill the columns under the short ones; the message panels stay full width below.
+    const card = (id: string) => createElement("section", { "data-testid": id }, id);
+    const c = await mount(
+      panel(view("qualifying", ["inquiry", "proposal", "lost"]), {
+        overviewCards: { aiDraft: card("ai-draft"), tags: card("trip-tags"), workflows: card("trip-workflows") },
+        slots: { overview: card("trip-messages") },
+      }),
+    );
+    const grid = c.querySelector("[data-testid=trip-overview-grid]") as HTMLElement;
+    expect(grid.style.gridTemplateColumns).toContain("auto-fit"); // one column at phone width, as before
+    const stacks = [...grid.children] as HTMLElement[];
+    expect(stacks.map((s) => s.dataset.testid)).toEqual(["trip-overview-col-trip", "trip-overview-col-tasks", "trip-overview-col-notes"]);
+    const ids = (s: HTMLElement) => [...s.children].map((el) => (el as HTMLElement).dataset.testid);
+    expect(ids(stacks[0])).toEqual(["trip-details", "ai-draft"]);
+    expect(ids(stacks[1])).toEqual(["trip-tasks", "trip-tags", "trip-answers"]);
+    expect(ids(stacks[2])).toEqual(["trip-notes", "trip-workflows", "trip-history"]);
+    for (const s of stacks) expect(s.style.alignContent).toBe("start");
+    // The messages are the only card outside the grid: a sibling after it, full width.
+    const messages = c.querySelector("[data-testid=trip-messages]")!;
+    expect(grid.contains(messages)).toBe(false);
+    expect(messages.parentElement).toBe(grid.parentElement);
+    expect(grid.compareDocumentPosition(messages) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("a tab click shows that panel and writes ?tab= into the URL", async () => {
     window.history.replaceState(null, "", `/pipeline/${TRIP}?x=1`);
     const c = await mount(panel(view("inquiry", ["qualifying", "lost"])));

@@ -20,6 +20,9 @@
 // nearest forward move (lib/tripTabs primaryMove); the other moves, Mark as lost, Cancel trip and Delete trip sit under
 // More (TripMoreMenu). The page passes each tab's server-read cards in `slots`; every tab stays mounted (`hidden`), so
 // a draft or an open form keeps its state when the user switches tabs.
+// AA-1329 S318 fit: the Overview cards sit in three column stacks (trip | tasks | notes) so no column is left empty
+// under a short card; the page's side cards (AI draft, Tags, Automations) join those stacks (`overviewCards`) and only
+// the message panels (`slots.overview`) stay full width below. At phone width the stacks fall into one column.
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type ReactNode } from "react";
 import { Badge, Button, DateField, K, PageHeader, SPACE, Tabs, TYPE, useHydrated } from "@/app/_kit";
@@ -157,6 +160,7 @@ export function TripPanel({
   partners = null,
   serviceLines,
   slots = {},
+  overviewCards = {},
   initialTab = "overview",
 }: {
   view: TripView;
@@ -178,6 +182,9 @@ export function TripPanel({
   partners?: { id: string; name: string; active: boolean }[] | null;
   /** AA-1329: each tab's cards read by the page on the server (shown after the panel's own cards of that tab). */
   slots?: Partial<Record<TripTab, ReactNode>>;
+  /** AA-1329 S318: the page's side cards of the Overview, placed in the column stacks (full-width rows made the tab
+   *  1989 px tall at 1440): AI draft under the trip details, Tags under the tasks, Automations under the notes. */
+  overviewCards?: { aiDraft?: ReactNode; tags?: ReactNode; workflows?: ReactNode };
   /** AA-1329: the tab the address asked for (?tab=), so the server render opens on it. */
   initialTab?: TripTab;
 }) {
@@ -436,7 +443,8 @@ export function TripPanel({
         testId="trip-tabs"
       />
       <TabPanel tab="overview" open={tab} lang={lang}>
-        <div style={GRID}>
+        <div style={GRID} data-testid="trip-overview-grid">
+          <div style={STACK} data-testid="trip-overview-col-trip">
           <Panel title={t(lang, "trip.details")} testId="trip-details">
             <dl style={{ display: "grid", gridTemplateColumns: "max-content 1fr", gap: "6px 14px", margin: 0, fontSize: 13.5 }}>
               <dt style={{ color: K.muted }}>{t(lang, "trip.destinations")}</dt>
@@ -487,7 +495,10 @@ export function TripPanel({
             </form>
             )}
           </Panel>
+          {overviewCards.aiDraft}
+          </div>
 
+          <div style={STACK} data-testid="trip-overview-col-tasks">
           <Panel title={t(lang, "trip.tasks")} testId="trip-tasks">
             <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 8 }}>
               {view.tasks.map((task) => (
@@ -515,7 +526,34 @@ export function TripPanel({
               ))}
             </ul>
           </Panel>
+          {overviewCards.tags}
+          <Panel title={t(lang, "trip.answers")} testId="trip-answers">
+            <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 10 }}>
+              {view.submissions.map((s) => (
+                <li key={s.submission_id} style={{ fontSize: 13, color: K.body, display: "grid", gap: 2 }}>
+                  <span style={{ fontSize: 11.5, color: K.muted }}>
+                    {formatDate(s.created_at, locale)}
+                    {s.outcome === "attached" ? ` · ${t(lang, "trip.attached")}` : ""}
+                  </span>
+                  {s.answers && (
+                    <span>
+                      {[
+                        Array.isArray(s.answers.destinations) ? (s.answers.destinations as string[]).map((d) => codeLabel(lang, "dest", d)).join(", ") : null,
+                        typeof s.answers.nights === "number" ? plural(lang, "trip.nights", s.answers.nights) : null,
+                        typeof s.answers.budget_band === "string" ? codeLabel(lang, "budget", s.answers.budget_band) : null,
+                        typeof s.answers.heard_from === "string" ? codeLabel(lang, "heard", s.answers.heard_from) : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </Panel>
+          </div>
 
+          <div style={STACK} data-testid="trip-overview-col-notes">
           <Panel title={t(lang, "trip.notes")} testId="trip-notes">
             <form
               onSubmit={async (e) => {
@@ -546,32 +584,7 @@ export function TripPanel({
               </ul>
             )}
           </Panel>
-
-          <Panel title={t(lang, "trip.answers")} testId="trip-answers">
-            <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 10 }}>
-              {view.submissions.map((s) => (
-                <li key={s.submission_id} style={{ fontSize: 13, color: K.body, display: "grid", gap: 2 }}>
-                  <span style={{ fontSize: 11.5, color: K.muted }}>
-                    {formatDate(s.created_at, locale)}
-                    {s.outcome === "attached" ? ` · ${t(lang, "trip.attached")}` : ""}
-                  </span>
-                  {s.answers && (
-                    <span>
-                      {[
-                        Array.isArray(s.answers.destinations) ? (s.answers.destinations as string[]).map((d) => codeLabel(lang, "dest", d)).join(", ") : null,
-                        typeof s.answers.nights === "number" ? plural(lang, "trip.nights", s.answers.nights) : null,
-                        typeof s.answers.budget_band === "string" ? codeLabel(lang, "budget", s.answers.budget_band) : null,
-                        typeof s.answers.heard_from === "string" ? codeLabel(lang, "heard", s.answers.heard_from) : null,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </Panel>
-
+          {overviewCards.workflows}
           <Panel title={t(lang, "trip.history")} testId="trip-history">
             <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 6 }}>
               {view.history.map((h, i) => (
@@ -582,6 +595,7 @@ export function TripPanel({
               ))}
             </ul>
           </Panel>
+          </div>
         </div>
         {slots.overview}
       </TabPanel>
@@ -713,6 +727,9 @@ export function TripPanel({
 
 /** The cards' grid of a tab (auto-fit columns of at least 300 px). */
 const GRID: React.CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(300px, 100%), 1fr))", gap: SPACE.md, alignItems: "start" };
+
+/** One column stack of the Overview grid: its cards one under the other, so a short card leaves no gap beside a tall one. */
+const STACK: React.CSSProperties = { display: "grid", gap: SPACE.md, alignContent: "start", minWidth: 0 };
 
 /** One tab's panel: always mounted, hidden while another tab is open (no display on this box: `hidden` must win). */
 function TabPanel({ tab, open, lang, children }: { tab: TripTab; open: TripTab; lang: Lang; children?: ReactNode }) {
