@@ -22,8 +22,8 @@
 // whether its Draft action works).
 // AA-1068: the Money card (owner / agent only: GET /trips/{id}/pnl and the trip's supplier bills) under the invoices.
 // AA-1070: the Travel panel (passport check, rooming list, vouchers, visas, server PDFs) under AA ground operations.
-// AA-1329: five tabs (lib/tripTabs.ts). Overview: the trip panel's details, tasks, notes, answers and history, then
-// tags, the AI draft, automations and both message panels. Quote: the frame (tour, price) over the Proposal card.
+// AA-1329: five tabs (lib/tripTabs.ts). Overview: three column stacks (details + AI draft | tasks + tags + answers |
+// notes + automations + history; the side cards go in `overviewCards`), then both message panels full width. Quote: the frame (tour, price) over the Proposal card.
 // Bookings: the lines, AI supplier confirmations and AA ground operations. Money: invoices and the Money card.
 // Travellers & documents: traveller info, the party, documents, the Travel panel and the signed documents. The AA
 // incident banner stays above the tabs. ?tab= opens a tab (server render on it; the kit Tabs keep the URL in step).
@@ -148,12 +148,14 @@ export default async function TripPage({
       timeZone={agencyZone}
       partners={partners.ok ? partners.data.items.map((p) => ({ id: p.sales_partner_id, name: p.name, active: p.status === "active" })) : null}
       initialTab={initialTab}
+      overviewCards={{
+        aiDraft: <AiDraftPanel tripId={tripId} settings={ai.ok ? ai.data : null} isOwner={ctx.role === "owner"} lang={ctx.lang} />,
+        tags: <TagBar subject="trip" id={tripId} lang={ctx.lang} />,
+        workflows: <TripWorkflows tripId={tripId} role={ctx.role} lang={ctx.lang} locale={ctx.locale} timeZone={agencyZone} />,
+      }}
       slots={{
         overview: (
           <>
-          <TagBar subject="trip" id={tripId} lang={ctx.lang} />
-          <AiDraftPanel tripId={tripId} settings={ai.ok ? ai.data : null} isOwner={ctx.role === "owner"} lang={ctx.lang} />
-          <TripWorkflows tripId={tripId} role={ctx.role} lang={ctx.lang} locale={ctx.locale} timeZone={agencyZone} />
           {/* One read feeds both message panels: one error for both when it fails. */}
           <ReadSection result={convs} what={t(ctx.lang, "loadError.messages")} testId="trip-messages-error">
             {(d) => (
