@@ -14,9 +14,12 @@ export interface Credentials {
   totpSecret?: string;
 }
 
-async function next(page: Page): Promise<void> {
-  await page.getByRole("button", { name: /^(next|sign in|continue|submit|verify)$/i }).first().click();
+async function next(page: Page, timeout?: number): Promise<void> {
+  await page.getByRole("button", { name: /^(next|sign in|continue|submit|verify)$/i }).first().click({ timeout });
 }
+
+/** One try of the Next click before it is looked at again (AA-1470). */
+const NEXT_TRY_MS = 10_000;
 
 export async function signIn(page: Page, who: Credentials): Promise<void> {
   const emailField = page.getByLabel(/email/i).first();
@@ -24,8 +27,13 @@ export async function signIn(page: Page, who: Credentials): Promise<void> {
   if (who.password && who.totpSecret) {
     await emailField.fill(who.email);
     const password = page.getByLabel(/^password$/i).first();
-    if (!(await password.isVisible().catch(() => false))) await next(page);
-    await expect(password).toBeVisible({ timeout: 30_000 });
+    // AA-1470 (E2E Dev run 50606404089, the UX studio walk): a Next click that landed before the managed-login page
+    // could take it did nothing, and the password field never came. While it does not show, click Next again, within
+    // the same 30 s (a page with e-mail and password on one form never needs the click).
+    await expect(async () => {
+      if (!(await password.isVisible().catch(() => false))) await next(page, NEXT_TRY_MS);
+      await expect(password).toBeVisible({ timeout: NEXT_TRY_MS });
+    }).toPass({ timeout: 30_000, intervals: [500] });
     await password.fill(who.password);
     await next(page);
     const code = page.getByLabel(/code/i).first();
