@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""AA-1273: the time-boxed quarantine of the Playwright E2E Dev and Visual runs (e2e/quarantine.json).
+"""AA-1273: the time-boxed quarantine of the Playwright E2E Dev, UX measurement and Visual runs (e2e/quarantine.json).
 
 A flaky test that turns every run red for a reason outside the change hides the real reds and costs a triage each
 time. Quarantine takes it out of the run for a fixed time, never for good: each entry names the test, an expiry date
 and the GitHub issue whose owner fixes the test, and the run lists every quarantined test in its summary.
 
     {
-      "suite": "e2e",                              e2e (playwright.config.ts, e2e/tests/) or visual (Visual run)
+      "suite": "e2e",                              e2e (playwright.config.ts, e2e/tests/), ux (the UX measurement
+                                                   job of e2e-dev.yml, e2e/ux/, AA-1470) or visual (Visual run)
       "spec": "tests/slice1.spec.ts",              the spec file, relative to e2e/ (must exist)
       "title": "the form refuses without consent", optional: the test's title, a describe title, or whole words of
                                                    them; empty = the whole spec
@@ -28,6 +29,11 @@ The pattern Playwright matches (case-insensitive) is the test's title path joine
 whitespace on both sides: a title is matched as whole words only, so the visual entry `settings` skips `settings light`
 and `settings dark` but never `settings-calendar light` or `crm-settings dark`.
 
+`red` (AA-1470) reads the output of a red Playwright call and writes, for each failed test, who owns it: the
+quarantine row that matches it (an expired one runs again), else every open pull request that changes its spec file,
+else "no owner yet" with a warning, so a red scheduled run names its quarantine row or its fix pull request in the run
+summary instead of only "red".
+
 `listed` reads `npx playwright test --list --grep "$GREP_INVERT"` (the tests the pattern really leaves out, by
 Playwright's own matcher) and writes them to the run summary under the entry that matched each one; an active entry that
 matches no test of the run is named with a warning (a typo, a renamed test, or a page this run does not capture).
@@ -36,9 +42,12 @@ matches no test of the run is named with a warning (a typo, a renamed test, or a
         [--summary "$GITHUB_STEP_SUMMARY"] [--github-output "$GITHUB_OUTPUT"]
     python3 .github/scripts/quarantine.py listed --suite e2e --list quarantined.txt [--label "public pages"]
         [--summary "$GITHUB_STEP_SUMMARY"]
+    python3 .github/scripts/quarantine.py red --suite e2e --output playwright.txt [--prs open-prs.json]
+        [--file-url "$SERVER/$REPO/blob/$SHA/e2e/quarantine.json"] [--summary "$GITHUB_STEP_SUMMARY"]
 
 Exit 0 = checked (expired entries are reported through the `expired` output), 2 = the file cannot be read or an entry
-is invalid, its `until` included (the step fails, so the run fails before any test). `listed` always exits 0. Stdlib only.
+is invalid, its `until` included (the step fails, so the run fails before any test). `listed` and `red` always exit 0.
+Stdlib only.
 Tests: python3 -B -m unittest discover -s .github/scripts -p 'test_quarantine.py'
 """
 
@@ -54,7 +63,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_FILE = ROOT / "e2e" / "quarantine.json"
-SUITES = ("e2e", "visual")
+SUITES = ("e2e", "ux", "visual")
 ISSUE = re.compile(r"^(#\d+|https://github\.com/[\w.-]+/[\w.-]+/issues/\d+)$")
 FIELDS = ("suite", "spec", "title", "until", "issue", "reason")
 JS_SPECIAL = re.compile(r"[.*+?^${}()|[\]\\/]")
@@ -63,6 +72,12 @@ JS_SPECIAL = re.compile(r"[.*+?^${}()|[\]\\/]")
 # one is in docs/implementation-notes/AA-1273.md. Checked against the day of the run, so an entry's remaining time only
 # shrinks: a longer quarantine is a renewal in a new pull request.
 MAX_QUARANTINE_DAYS = 30  # technical-constant: CI guard-rail bound, no settings registry in CI (AA-1273 follow-up)
+# AA-1470: a failed test as the list reporter numbers it at the end of a run ("  1) [project] › tests/a.spec.ts:12:7 ›
+# describe › title"; no project part when the config names none).
+FAILED_LINE = re.compile(
+    r"^\s*\d+\)\s+(?:\[(?P<project>[^\]]*)\]\s+›\s+)?(?P<file>\S+?\.spec\.ts):\d+:\d+\s+›\s+(?P<rest>.+?)\s*$"
+)
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
 LIST_LINE = re.compile(r"^\s*\[(?P<project>[^\]]*)\]\s+›\s+(?P<file>\S+?):\d+:\d+\s+›\s+(?P<rest>.+?)\s*$")
 
 
@@ -263,6 +278,115 @@ def cmd_listed(path: Path, suite: str, today: date, list_path: Path, label: str,
     return 0
 
 
+@dataclass(frozen=True)
+class Failed:
+    spec: str  # as Playwright prints it, relative to e2e/ (tests/a.spec.ts, ux/b.spec.ts)
+    title: str  # describe › title
+    path: str  # the title path an entry's pattern is matched against (as `listed_tests`)
+
+
+def failed_tests(text: str) -> list[Failed]:
+    """The failed tests of a Playwright list-reporter output, once each, in order (ANSI colours removed)."""
+    out: list[Failed] = []
+    seen: set[tuple[str, str]] = set()
+    for raw in text.splitlines():
+        m = FAILED_LINE.match(ANSI.sub("", raw))
+        if not m:
+            continue
+        parts = [part.strip() for part in m["rest"].split(" › ")]
+        key = (m["file"], " › ".join(parts))
+        if key in seen:
+            continue
+        seen.add(key)
+        project = f" {m['project']}" if m["project"] else ""
+        out.append(Failed(m["file"], key[1], f"{project} {m['file']} {' '.join(parts)}"))
+    return out
+
+
+def open_prs_by_spec(prs: object) -> dict[str, list[str]]:
+    """`<spec>` (relative to e2e/) -> the open pull requests (as "#n title") that change it, from `gh pr list --json
+    number,title,files`; anything malformed is skipped."""
+    out: dict[str, list[str]] = {}
+    for pr in prs if isinstance(prs, list) else []:
+        if not isinstance(pr, dict) or not isinstance(pr.get("number"), int):
+            continue
+        label = f"#{pr['number']} {str(pr.get('title') or '').strip()}".strip()
+        for f in pr.get("files") or []:
+            path = f.get("path") if isinstance(f, dict) else None
+            if isinstance(path, str) and path.startswith("e2e/") and path.endswith(".spec.ts"):
+                out.setdefault(path[len("e2e/") :], []).append(label)
+    return out
+
+
+def _row_text(rows: list[Entry], today: date, where: str) -> str:
+    return "; ".join(
+        f"{where} `{e.spec}` {e.title or '(whole spec)'}, until {e.until}"
+        f"{' (**expired**: runs again)' if e.expired(today) else ''}, {e.issue}"
+        for e in rows
+    )
+
+
+def red(
+    entries: list[Entry], suite: str, today: date, failed: list[Failed], prs: dict[str, list[str]], file_url: str
+) -> tuple[str, list[str]]:
+    """The run summary section of a red call: each failed test with its quarantine row, else its fix pull requests,
+    else "no owner yet"; and one warning per failed test that has neither."""
+    mine = [(e, re.compile(e.pattern(), re.IGNORECASE)) for e in entries if e.suite == suite]
+    lines = [f"### Red tests and their owner ({suite}): {len(failed)} failed", ""]
+    if not failed:
+        lines.append("No failed test found in the Playwright output (a setup step or the type check?).")
+        return "\n".join([*lines, ""]), []
+    lines += ["| Test | Quarantine row | Fix pull request |", "|---|---|---|"]
+    where = f"[e2e/quarantine.json]({file_url})" if file_url else "e2e/quarantine.json"
+    warnings = []
+    for t in failed:
+        row_text = _row_text([e for e, rx in mine if rx.search(t.path)], today, where)
+        fixes = ", ".join(prs.get(t.spec, []))
+        if not row_text and not fixes:
+            row_text = "**none**"
+            fixes = "**none**: open a fix pull request that changes the spec, or add a dated row (quarantine.py rules)"
+            warnings.append(f"e2e/{t.spec} {t.title!r} is red with no quarantine row and no open fix pull request")
+        test_text = f"`{t.spec}` › {t.title}".replace("|", "\\|")
+        lines.append(f"| {test_text} | {row_text or '-'} | {fixes or '-'} |")
+    return "\n".join([*lines, ""]), warnings
+
+
+def _read_failed(output: Path) -> list[Failed]:
+    try:
+        return failed_tests(output.read_text(encoding="utf-8", errors="replace")) if output.is_file() else []
+    except OSError as exc:
+        print(f"::warning::Playwright output: {exc}")
+        return []
+
+
+def _read_prs(prs_path: Path | None) -> dict[str, list[str]]:
+    if not prs_path or not prs_path.is_file():
+        return {}
+    try:
+        return open_prs_by_spec(json.loads(prs_path.read_text(encoding="utf-8")))
+    except (OSError, ValueError) as exc:
+        print(f"::warning::open pull requests: {exc}")
+        return {}
+
+
+def cmd_red(
+    path: Path, suite: str, today: date, output: Path, prs_path: Path | None, file_url: str, summary_path: str
+) -> int:
+    try:
+        entries = load(path, today)
+    except QuarantineError as exc:
+        print(f"::warning::quarantine file: {exc}")
+        entries = []
+    text, warnings = red(entries, suite, today, _read_failed(output), _read_prs(prs_path), file_url)
+    print(text)
+    for w in warnings:
+        print(f"::warning::{w}")
+    if summary_path:
+        with open(summary_path, "a", encoding="utf-8") as fh:
+            fh.write(text + "\n")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -279,8 +403,18 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--list", type=Path, required=True, help="the output of playwright test --list --grep PATTERN")
     s.add_argument("--label", default="", help="which Playwright call (e.g. public pages)")
     s.add_argument("--summary", default="", help="file to append the Markdown table to (the run summary)")
+    r = sub.add_parser("red")
+    r.add_argument("--suite", required=True, choices=SUITES)
+    r.add_argument("--file", type=Path, default=DEFAULT_FILE)
+    r.add_argument("--today", help="YYYY-MM-DD (tests); default today in UTC")
+    r.add_argument("--output", type=Path, required=True, help="the output of the red npx playwright test call")
+    r.add_argument("--prs", type=Path, help="gh pr list --state open --json number,title,files output")
+    r.add_argument("--file-url", default="", help="the link to the quarantine file at this run's commit")
+    r.add_argument("--summary", default="", help="file to append the Markdown table to (the run summary)")
     a = p.parse_args(argv)
     today = date.fromisoformat(a.today) if a.today else datetime.now(UTC).date()
+    if a.cmd == "red":
+        return cmd_red(a.file, a.suite, today, a.output, a.prs, a.file_url, a.summary)
     if a.cmd == "listed":
         return cmd_listed(a.file, a.suite, today, a.list, a.label, a.summary)
     return cmd_check(a.file, a.suite, today, a.summary, a.github_output)
