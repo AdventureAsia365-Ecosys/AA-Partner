@@ -142,6 +142,38 @@ export function optionFromPrices(
   return out;
 }
 
+/** AA-1456: the body part of a picked price option: a trip plan line only, nothing for AA's default (pure). */
+export function priceOptionPart(componentKind: string, ref: string | undefined): { price_option_ref?: string } {
+  return componentKind === "trip_plan" && ref ? { price_option_ref: ref } : {};
+}
+
+/** AA-1456: the price options the form offers for the chosen part: the tour's options on its whole-tour part, else
+ * null (no choice). An empty list = AA offers this agency no price for the tour right now. */
+export function partPriceOptions(
+  product: Pick<AaProduct, "price_options"> | null,
+  component: Pick<AaComponent, "kind"> | null,
+): AaPriceOption[] | null {
+  if (!product || !component || component.kind !== "trip_plan") return null;
+  return product.price_options ?? null;
+}
+
+/** AA-1456: the ref the form sends: the picked option when the part has a choice, else "" (AA's default). */
+export function pickedPriceOption(options: readonly AaPriceOption[] | null, picked: string): string {
+  return options && options.length > 0 ? picked : "";
+}
+
+/** The add form can be sent: hydrated, idle, a product and a part chosen, and (AA-1456) the tour priced for the agency. */
+export function canAddAaItem(state: {
+  hydrated: boolean;
+  busy: boolean;
+  product: unknown;
+  componentId: string;
+  options: readonly AaPriceOption[] | null;
+}): boolean {
+  if (!state.hydrated || state.busy || !state.product || !state.componentId) return false;
+  return state.options === null || state.options.length > 0;
+}
+
 /** AA-1456: which option the form starts on: the default (Booking lists it first), else the first one; "" when none. */
 export function defaultPriceOption(options: readonly AaPriceOption[] | null | undefined): string {
   if (!options || options.length === 0) return "";
@@ -310,7 +342,6 @@ export function aaLineBody(form: {
   }
   const sell = form.sell.replace(/[\s,]/g, "");
   if (sell && !/^\d+(\.\d{1,2})?$/.test(sell)) return { ok: false, error: "aa.error.sell" };
-  const option = form.componentKind === "trip_plan" && form.priceOptionRef ? form.priceOptionRef : null;
   return {
     ok: true,
     body: {
@@ -323,7 +354,7 @@ export function aaLineBody(form: {
       pax: { adult: adults, child: children, infant: infants },
       currency: form.currency,
       sell_amount: sell || null,
-      ...(option ? { price_option_ref: option } : {}),
+      ...priceOptionPart(form.componentKind, form.priceOptionRef),
     },
   };
 }

@@ -5,12 +5,24 @@
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { aaErrorKey, aaLineBody, defaultPriceOption, optionFromPrices, priceOptionCode, type AaBlock } from "@/lib/aa";
+import {
+  aaErrorKey,
+  aaLineBody,
+  canAddAaItem,
+  defaultPriceOption,
+  optionFromPrices,
+  partPriceOptions,
+  pickedPriceOption,
+  priceOptionCode,
+  priceOptionPart,
+  type AaBlock,
+} from "@/lib/aa";
 import { MESSAGES, type MessageKey } from "@/lib/i18n";
 import type { Line, TripLines } from "@/lib/ledger";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 const { LinesPanel } = await import("@/components/ledger/LinesPanel");
+const { AaPriceOptionField } = await import("@/components/ledger/AaPriceOptionField");
 
 const ID = "00000000-0000-4000-8000-0000000014a6";
 const DEFAULT = "opt_1a2b3c4d5e6f7a8b9c0d";
@@ -115,6 +127,30 @@ describe("AA price options", () => {
     expect(hotel.ok && "price_option_ref" in hotel.body).toBe(false);
   });
 
+  it("offers the choice on the whole-tour part only, and refuses a tour AA prices for nobody", () => {
+    const options = [{ price_option_ref: DEFAULT, default: true }, { price_option_ref: SECOND, default: false }];
+    const product = { price_options: options };
+    expect(partPriceOptions(product, { kind: "trip_plan" })).toEqual(options);
+    expect(partPriceOptions(product, { kind: "hotel_room" })).toBeNull();
+    expect(partPriceOptions({ price_options: null }, { kind: "trip_plan" })).toBeNull();
+    expect(partPriceOptions({}, { kind: "trip_plan" })).toBeNull();
+    expect(partPriceOptions(null, null)).toBeNull();
+    expect(pickedPriceOption(options, SECOND)).toBe(SECOND);
+    expect(pickedPriceOption(null, SECOND)).toBe("");
+    expect(pickedPriceOption([], SECOND)).toBe("");
+    expect(priceOptionPart("trip_plan", SECOND)).toEqual({ price_option_ref: SECOND });
+    expect(priceOptionPart("trip_plan", "")).toEqual({});
+    expect(priceOptionPart("guide", SECOND)).toEqual({});
+    const ready = { hydrated: true, busy: false, product: {}, componentId: "tp:1", options };
+    expect(canAddAaItem(ready)).toBe(true);
+    expect(canAddAaItem({ ...ready, options: null })).toBe(true);
+    expect(canAddAaItem({ ...ready, options: [] })).toBe(false);
+    expect(canAddAaItem({ ...ready, busy: true })).toBe(false);
+    expect(canAddAaItem({ ...ready, product: null })).toBe(false);
+    expect(canAddAaItem({ ...ready, componentId: "" })).toBe(false);
+    expect(canAddAaItem({ ...ready, hydrated: false })).toBe(false);
+  });
+
   it("words the refusal of a price AA no longer offers, in both languages", () => {
     expect(aaErrorKey("invalid_price_option_ref")).toBe("aa.error.invalid_price_option_ref");
     for (const key of ["aa.option.label", "aa.option.default", "aa.option.from", "aa.option.picked", "aa.add.option",
@@ -130,5 +166,18 @@ describe("AA price options", () => {
     expect(html).toContain("Your price: option 9F8E7D");
     expect(render(aa())).not.toContain("aa-price-option-picked");
     expect(render(aa({ price_option_ref: null }))).not.toContain("aa-price-option-picked");
+  });
+
+  it("renders the choice with the default marked and the agency's price, and says when AA prices nobody", () => {
+    const options = [{ price_option_ref: DEFAULT, default: true }, { price_option_ref: SECOND, default: false }];
+    const prices = new Map([[SECOND, { amount: "372.50", currency: "USD" }]]);
+    const field = (opts: typeof options | null) =>
+      renderToString(createElement(AaPriceOptionField, { options: opts, picked: SECOND, prices, onPick: () => {}, lang: "en" }));
+    const html = field(options);
+    expect(html).toContain('data-testid="aa-price-option"');
+    expect(html).toContain("Price option 1A2B3C · AA&#x27;s default");
+    expect(html).toContain("Price option 9F8E7D · from 372.50 USD per person");
+    expect(field([])).toContain('data-testid="aa-no-price-option"');
+    expect(field(null)).toBe("");
   });
 });
