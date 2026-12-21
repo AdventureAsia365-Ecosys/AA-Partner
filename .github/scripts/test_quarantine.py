@@ -262,6 +262,111 @@ class TestListed(Folder):
         self.assertIn("(e2e): 0 test(s)", buf.getvalue())
 
 
+# AA-1470: the end of an invented red run, as the list reporter prints it (colours included on one line).
+RED_OUTPUT = """
+  ✘   3 tests/lantern.spec.ts:40:7 › Lantern board › the lantern board shows (two) cards (31.2s)
+  ✓   4 tests/harbour.spec.ts:12:7 › Harbour › the quay opens (10.1s)
+
+  1) tests/lantern.spec.ts:40:7 › Lantern board › the lantern board shows (two) cards
+
+    Error: expect(locator).toBeVisible() failed
+
+  \x1b[31m2) tests/harbour.spec.ts:30:7 › Harbour › the ferry leaves on time \x1b[39m
+
+  3) [mobile] › ux/tide.spec.ts:8:7 › Tide walk › low tide → high tide
+
+  2 failed
+    tests/lantern.spec.ts:40:7 › Lantern board › the lantern board shows (two) cards
+    tests/harbour.spec.ts:30:7 › Harbour › the ferry leaves on time
+"""
+
+PRS = [
+    {"number": 701, "title": "fix: the ferry spec waits", "files": [{"path": "e2e/tests/harbour.spec.ts"}]},
+    {"number": 702, "title": "feat: an unrelated page", "files": [{"path": "web/app/page.tsx"}]},
+    {"number": "x", "files": [{"path": "e2e/tests/lantern.spec.ts"}]},
+]
+
+
+class TestRed(Folder):
+    """AA-1470: a red run names, for each failed test, its quarantine row or its open fix pull request."""
+
+    def setUp(self):
+        super().setUp()
+        (self.e2e / "ux").mkdir()
+        (self.e2e / "ux" / "tide.spec.ts").write_text("// invented\n")
+
+    def test_failed_tests_are_read_once_each_with_colours_removed(self):
+        got = q.failed_tests(RED_OUTPUT)
+        self.assertEqual(
+            [(t.spec, t.title) for t in got],
+            [
+                ("tests/lantern.spec.ts", "Lantern board › the lantern board shows (two) cards"),
+                ("tests/harbour.spec.ts", "Harbour › the ferry leaves on time"),
+                ("ux/tide.spec.ts", "Tide walk › low tide → high tide"),
+            ],
+        )
+        self.assertEqual(got[2].path, " mobile ux/tide.spec.ts Tide walk low tide → high tide")
+
+    def test_open_prs_are_mapped_by_spec_file(self):
+        self.assertEqual(q.open_prs_by_spec(PRS), {"tests/harbour.spec.ts": ["#701 fix: the ferry spec waits"]})
+        self.assertEqual(q.open_prs_by_spec({"not": "a list"}), {})
+
+    def test_each_red_test_names_its_row_its_pr_or_none(self):
+        expired = entry(until="2026-12-10")  # the lantern row ended yesterday: the test ran again and failed
+        failed = q.failed_tests(RED_OUTPUT)
+        entries = [q.entry("entry 1", expired, self.e2e, TODAY)]
+        text, warnings = q.red(entries, "e2e", TODAY, failed, q.open_prs_by_spec(PRS), "https://example.test/q.json")
+        lantern, harbour, tide = (line for line in text.splitlines() if line.startswith("| `"))
+        self.assertIn("[e2e/quarantine.json](https://example.test/q.json)", lantern)
+        self.assertIn("until 2026-12-10 (**expired**: runs again)", lantern)
+        self.assertIn("issues/42", lantern)
+        self.assertIn("#701 fix: the ferry spec waits", harbour)
+        self.assertIn("**none**", tide)
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("e2e/ux/tide.spec.ts", warnings[0])
+
+    def test_a_row_of_another_suite_does_not_own_the_test(self):
+        row = q.entry("entry 1", entry(suite="visual"), self.e2e, TODAY)
+        failed = q.failed_tests(RED_OUTPUT)[:1]
+        text, warnings = q.red([row], "e2e", TODAY, failed, {}, "")
+        self.assertIn("**none**", text)
+        self.assertEqual(len(warnings), 1)
+
+    def test_no_failed_line_says_so(self):
+        text, warnings = q.red([], "e2e", TODAY, [], {}, "")
+        self.assertIn("No failed test found", text)
+        self.assertEqual(warnings, [])
+
+    def test_cmd_red_writes_the_summary_and_never_fails(self):
+        self.write(entry(spec="ux/tide.spec.ts", suite="ux", title="low tide"))
+        out, prs, summary = self.e2e / "pw.txt", self.e2e / "prs.json", self.e2e / "summary.md"
+        out.write_text(RED_OUTPUT, encoding="utf-8")
+        prs.write_text(json.dumps(PRS))
+        with redirect_stdout(io.StringIO()):
+            code = q.cmd_red(self.file, "ux", TODAY, out, prs, "", str(summary))
+        self.assertEqual(code, 0)
+        self.assertIn("### Red tests and their owner (ux): 3 failed", summary.read_text())
+        self.assertIn("`ux/tide.spec.ts` low tide, until 2026-12-20", summary.read_text())
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(q.cmd_red(self.file, "e2e", TODAY, self.e2e / "absent.txt", None, "", ""), 0)
+        self.file.write_text("{broken")
+        prs.write_text("{broken")
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(q.cmd_red(self.file, "e2e", TODAY, out, prs, "", ""), 0)
+
+    def test_main_red_runs_from_the_command_line(self):
+        self.write()
+        out = self.e2e / "pw.txt"
+        out.write_text(RED_OUTPUT, encoding="utf-8")
+        argv = ["red", "--suite", "e2e", "--file", str(self.file), "--today", "2026-12-11", "--output", str(out)]
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(q.main(argv), 0)
+
+    def test_ux_is_a_suite(self):
+        self.assertIn("ux", q.SUITES)
+        self.assertEqual(q.entry("entry 1", entry(suite="ux", spec="ux/tide.spec.ts"), self.e2e, TODAY).suite, "ux")
+
+
 class TestRepoFile(unittest.TestCase):
     """The committed e2e/quarantine.json parses (a broken file would fail every E2E and Visual run)."""
 

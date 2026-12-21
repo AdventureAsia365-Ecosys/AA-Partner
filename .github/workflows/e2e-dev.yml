@@ -61,6 +61,13 @@ name: E2E Dev
 # E2ECRMSTUDIOOWNERTOTP (the pilot rehearsal owner, crm/dev/e2e-test-crm/pilot-rehearsal-01-owner; optional variable
 # E2ECRMSTUDIOAGENCY = its agency name). The shared owner E2ECRMEMAIL and the invite owner have no seat. Without the
 # secrets that test fails with the reason (a missing identity must not pass as green).
+# AA-1470 (S318): the red runs of 10-21/12 were read one by one (docs/implementation-notes/AA-1470.md). Three changes:
+# (1) a red run's summary names, for each failed test, its quarantine row or the open pull request that changes its
+# spec (`quarantine.py red`; "none" with a warning means the engineer on duty triages it); (2) the CRM web task replaced
+# by ECS outside a deploy answers 5xx for about a minute and turned four runs red with nothing for a spec to fix: the
+# Run step watches the Dev hosts during the tests (.github/scripts/dev_watch.py) and, after a red result with a bad
+# answer seen, waits for Dev and runs the failed tests once more, as after an overlapping deploy (never a blind retry);
+# (3) the UX measurement job reads the same quarantine (suite "ux") and writes the same red table.
 on:
   workflow_dispatch:
     inputs:
@@ -101,6 +108,7 @@ jobs:
       contents: read
       id-token: write
       actions: read # the wait for a Dev deploy still rolling (gh run list)
+      pull-requests: read # AA-1470: a red run names the open pull request that changes the failed spec
     environment: e2e
     timeout-minutes: 70
     defaults:
@@ -195,20 +203,51 @@ jobs:
             { npx playwright test --list --grep "$GREP_INVERT" || true; } > quarantined.txt
             python3 -B ../.github/scripts/quarantine.py listed --suite e2e --list quarantined.txt --summary "$GITHUB_STEP_SUMMARY"
           fi
-          npx playwright test "${skip[@]}" && exit 0
-          if ! python3 -B ../.github/scripts/dev_deploys.py overlapped --since "$since" > overlap.txt; then
-            echo "red, and no Dev deploy was in flight since $since: a real red"
+          # AA-1470: who owns each failed test (quarantine row, open fix pull request, or none), in the run summary.
+          owners() {
+            gh pr list --state open --limit 100 --json number,title,files > open-prs.json 2>/dev/null || echo '[]' > open-prs.json
+            python3 -B ../.github/scripts/quarantine.py red --suite e2e --output "$1" --prs open-prs.json \
+              --file-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/e2e/quarantine.json" \
+              --summary "$GITHUB_STEP_SUMMARY"
+          }
+          # AA-1470: watch the Dev hosts (web liveness, API liveness) while the tests run; only bad answers are logged.
+          python3 -B ../.github/scripts/dev_watch.py watch --url "$E2ECRMPARTNER/healthz" \
+            --url "$E2ECRMPARTNER/crm/health" --interval 5 --timeout 5 --log dev-watch.log &
+          watch_pid=$!
+          status=0
+          npx playwright test "${skip[@]}" 2>&1 | tee playwright-1.txt || status=$?
+          kill "$watch_pid" 2>/dev/null || true
+          [ "$status" -eq 0 ] && exit 0
+          if python3 -B ../.github/scripts/dev_deploys.py overlapped --since "$since" > overlap.txt; then
+            {
+              echo "### A Dev deploy rolled during the tests"
+              echo "The failed tests ran again after it finished (deployment skew, lesson S262):"
+              sed 's/^/- /' overlap.txt
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::a Dev deploy rolled during the tests; re-running the failed tests on the settled build"
+            cat overlap.txt
+            python3 -B ../.github/scripts/dev_deploys.py wait --attempts 40 --interval 30
+          elif python3 -B ../.github/scripts/dev_watch.py outage --log dev-watch.log > outage.txt; then
+            {
+              echo "### Dev did not answer during the tests"
+              echo "The failed tests ran again once Dev answered (AA-1470). Dev was replaced or down outside a deploy:"
+              echo "a product problem for the engineer on duty (Dev ECS events and the stopped task's reason)."
+              sed 's/^/- /' outage.txt
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::Dev answered 5xx or not at all during the tests; re-running the failed tests once it answers"
+            cat outage.txt
+            python3 -B ../.github/scripts/dev_watch.py wait-healthy --url "$E2ECRMPARTNER/healthz" \
+              --url "$E2ECRMPARTNER/crm/health" --attempts 60 --interval 10 --timeout 5
+          else
+            echo "red, no Dev deploy in flight and Dev answered throughout since $since: a real red"
+            owners playwright-1.txt
             exit 1
           fi
-          {
-            echo "### A Dev deploy rolled during the tests"
-            echo "The failed tests ran again after it finished (deployment skew, lesson S262):"
-            sed 's/^/- /' overlap.txt
-          } >> "$GITHUB_STEP_SUMMARY"
-          echo "::warning::a Dev deploy rolled during the tests; re-running the failed tests on the settled build"
-          cat overlap.txt
-          python3 -B ../.github/scripts/dev_deploys.py wait --attempts 40 --interval 30
-          npx playwright test --last-failed "${skip[@]}"
+          status=0
+          npx playwright test --last-failed "${skip[@]}" 2>&1 | tee playwright-2.txt || status=$?
+          [ "$status" -eq 0 ] && exit 0
+          owners playwright-2.txt
+          exit 1
       - name: An expired quarantine fails the run
         if: ${{ !cancelled() && steps.quarantine.outcome == 'success' && steps.quarantine.outputs.expired != '0' }}
         working-directory: .
@@ -240,6 +279,7 @@ jobs:
     permissions:
       contents: read
       actions: read # the wait for a Dev deploy still rolling (gh run list)
+      pull-requests: read # AA-1470: a red walk names the open pull request that changes its spec
     environment: e2e
     timeout-minutes: 30
     defaults:
@@ -271,6 +311,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: python3 -B .github/scripts/dev_deploys.py wait --attempts 40 --interval 30
+      # AA-1470: the same time-boxed quarantine as the suite, suite "ux" (entries with spec ux/<file>.spec.ts).
+      - name: Quarantine (listed in the summary)
+        id: quarantine
+        working-directory: .
+        run: >-
+          python3 -B .github/scripts/quarantine.py check --suite ux --summary "$GITHUB_STEP_SUMMARY"
+          --github-output "$GITHUB_OUTPUT"
       - name: Walk and measure the journeys
         env:
           E2ECRMPASSWORD: ${{ secrets.E2ECRMPASSWORD }}
@@ -278,7 +325,33 @@ jobs:
           E2EPORTALEMAIL: ${{ secrets.E2EPORTALEMAIL }}
           E2EPORTALPASSWORD: ${{ secrets.E2EPORTALPASSWORD }}
           E2EPORTALTOTP: ${{ secrets.E2EPORTALTOTP }}
-        run: npx playwright test -c playwright.ux.config.ts
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          GREP_INVERT: ${{ steps.quarantine.outputs.grep_invert }}
+        run: |
+          set -euo pipefail
+          skip=()
+          if [ -n "$GREP_INVERT" ]; then
+            skip=(--grep-invert "$GREP_INVERT")
+            { npx playwright test -c playwright.ux.config.ts --list --grep "$GREP_INVERT" || true; } > quarantined.txt
+            python3 -B ../.github/scripts/quarantine.py listed --suite ux --list quarantined.txt --summary "$GITHUB_STEP_SUMMARY"
+          fi
+          status=0
+          npx playwright test -c playwright.ux.config.ts "${skip[@]}" 2>&1 | tee playwright-ux.txt || status=$?
+          [ "$status" -eq 0 ] && exit 0
+          gh pr list --state open --limit 100 --json number,title,files > open-prs.json 2>/dev/null || echo '[]' > open-prs.json
+          python3 -B ../.github/scripts/quarantine.py red --suite ux --output playwright-ux.txt --prs open-prs.json \
+            --file-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/e2e/quarantine.json" \
+            --summary "$GITHUB_STEP_SUMMARY"
+          exit 1
+      - name: An expired quarantine fails the job
+        if: ${{ !cancelled() && steps.quarantine.outcome == 'success' && steps.quarantine.outputs.expired != '0' }}
+        working-directory: .
+        env:
+          EXPIRED: ${{ steps.quarantine.outputs.expired }}
+        run: |
+          echo "::error::$EXPIRED ux quarantine(s) of e2e/quarantine.json expired: renew the entry (new date and reason) or remove it"
+          exit 1
       - name: Job summary
         if: ${{ !cancelled() }}
         run: |
