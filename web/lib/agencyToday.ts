@@ -45,6 +45,8 @@ export interface TodayRow {
 export interface TodayView {
   contract: "crm.today.v1";
   generated_at: string;
+  /** AA-1459: the agency's IANA zone the source chips print their time in; absent on an older API. */
+  timezone?: string;
   role: string;
   strip: Strip;
   rows: TodayRow[];

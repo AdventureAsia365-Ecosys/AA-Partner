@@ -129,7 +129,7 @@ describe("the strip by role", () => {
   for (const role of ["owner", "agent", "assistant"] as const) {
     it(`renders the ${role}'s strip (kit Needs you now, with the right title)`, () => {
       const html = renderToStaticMarkup(createElement(AgencyToday, {
-        view: VIEWS[role], role, lang: "en", studioSeat: false, tenantId: "t-1", builtAt: Date.parse("2031-03-04T02:00:00Z"),
+        view: VIEWS[role], role, lang: "en", locale: "en-AU", studioSeat: false, tenantId: "t-1", builtAt: Date.parse("2031-03-04T02:00:00Z"),
       }));
       expect(html).toContain(`data-strip="${VIEWS[role].strip}"`);
       expect(html).toContain(stripTitle(VIEWS[role].strip, "en"));
@@ -141,7 +141,7 @@ describe("the strip by role", () => {
 
   it("a failed Today read keeps the strip with the CRM source in error, never an all clear", () => {
     const html = renderToStaticMarkup(createElement(AgencyToday, {
-      view: null, role: "agent", lang: "en", studioSeat: false, tenantId: "t-1", builtAt: Date.parse("2031-03-04T02:00:00Z"),
+      view: null, role: "agent", lang: "en", locale: "en-AU", studioSeat: false, tenantId: "t-1", builtAt: Date.parse("2031-03-04T02:00:00Z"),
     }));
     expect(html).toContain('data-strip="consultant"');
     expect(html).not.toContain('data-kit-needs-empty="all-clear"');

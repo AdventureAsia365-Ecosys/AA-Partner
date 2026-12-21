@@ -7,15 +7,19 @@
 // says AA tours and prices are read only for them (the rest of their CRM work they do). Counts, times and links only:
 // no amount, no name.
 import { useEffect, useMemo, useState } from "react";
-import { K, NeedsYouNow, SPACE, TYPE, type NeedsSource } from "@/app/_kit";
+import { K, NeedsYouNow, SPACE, TYPE, type NeedsSource, type NeedsYouNowProps } from "@/app/_kit";
+import { useDisplayZone } from "@/components/useDisplayZone";
 import { crmQueues, stripOf, stripTitle, studioQueues, type TodayView } from "@/lib/agencyToday";
 import { readStudioPieces, type StudioPieces } from "@/lib/agencyTodayStudio";
+import { formatClock, type DateLocale } from "@/lib/dates";
 import { t, type Lang } from "@/lib/i18n";
 
 export interface AgencyTodayProps {
   view: TodayView | null;
   role: string;
   lang: Lang;
+  /** The person's date locale (the chips' clock). */
+  locale: DateLocale;
   /** The person holds a Content studio seat in this agency (lib/studioAccess.ts "yes"). */
   studioSeat: boolean;
   tenantId: string;
@@ -46,6 +50,13 @@ function useStudioRead(studioSeat: boolean, tenantId: string): { read: StudioRea
   return { read, retry };
 }
 
+/** AA-1459: the one clock every source chip prints its checked-at time with: the agency's zone (the Today answer's
+ *  `timezone`, else the browser's once hydrated, else UTC), labelled, so the CRM chip (rendered on the server) and the
+ *  studio chip (read in the browser) show the same time for the same moment. */
+export function sourceClock(locale: DateLocale, zone: string): NonNullable<NeedsYouNowProps["clock"]> {
+  return (iso, now) => formatClock(iso, locale, zone, now);
+}
+
 /** Where the rows came from: the CRM, and the Content studio for a member with a seat. */
 function sourcesOf(view: TodayView | null, studio: StudioRead | null, retry: () => void, lang: Lang): NeedsSource[] {
   const crm: NeedsSource = { id: "crm", label: t(lang, "today.source.crm"), state: view ? "ok" : "error", checkedAt: view?.generated_at ?? null };
@@ -54,8 +65,10 @@ function sourcesOf(view: TodayView | null, studio: StudioRead | null, retry: () 
   return [crm, { id: "studio", label: t(lang, "today.source.studio"), state: studio.state, checkedAt: at, onRetry: retry }];
 }
 
-export function AgencyToday({ view, role, lang, studioSeat, tenantId, builtAt }: AgencyTodayProps) {
+export function AgencyToday({ view, role, lang, locale, studioSeat, tenantId, builtAt }: AgencyTodayProps) {
   const { read: studio, retry } = useStudioRead(studioSeat, tenantId);
+  const zone = useDisplayZone(view?.timezone);
+  const clock = useMemo(() => sourceClock(locale, zone), [locale, zone]);
   const strip = view?.strip ?? stripOf(role);
   const generated = view ? Date.parse(view.generated_at) : NaN;
   const got = studioSeat && studio.state === "ok" ? studio.read : null;
@@ -70,6 +83,7 @@ export function AgencyToday({ view, role, lang, studioSeat, tenantId, builtAt }:
         rows={rows}
         now={Number.isFinite(generated) ? generated : builtAt}
         sources={sources}
+        clock={clock}
         title={stripTitle(strip, lang)}
         reserveRows={strip === "reader" ? 2 : 4}
         nextJob={{ label: t(lang, "today.nextJob"), href: "#what-you-sell" }}
