@@ -46,6 +46,8 @@ export interface AaBlock {
   component_kind: ComponentKind | null;
   currency: string | null;
   pax: { adult?: number; child?: number; infant?: number; nights?: number } | null;
+  /** AA-1456 (booking.b2b.v1 1.24): the price option the agency picked (an opaque ref); null or absent = AA's default. */
+  price_option_ref?: string | null;
   quote_valid_until: string | null;
   hold_expires_at: string | null;
   hold_id: string | null;
@@ -106,6 +108,44 @@ export interface AaProduct {
   components: AaComponent[];
   departures: AaDeparture[];
   from_price: { amount: string; currency: string } | null;
+  /** AA-1456 (booking.b2b.v1 1.24): the prices AA offers this agency for a tour several suppliers run, default first;
+   * null or absent = no choice on this tour. Opaque refs only: the CRM never names who runs the tour. */
+  price_options?: AaPriceOption[] | null;
+}
+
+export interface AaPriceOption {
+  price_option_ref: string;
+  default: boolean;
+}
+
+/** AA-1456: the short code that tells one price option from another ("opt_9f3a2c1b" -> "9F3A2C"), the same on the add
+ * form, on the line and on the AA prices page. Derived from the opaque ref only (pure). */
+export function priceOptionCode(ref: string): string {
+  const bare = ref.replace(/^opt_/, "").replace(/[^A-Za-z0-9]/g, "");
+  return (bare.slice(0, 6) || ref.slice(0, 6)).toUpperCase();
+}
+
+/** AA-1456: the agency's own "from" price per person of each price option of one tour, from its AA prices rows (the
+ * cheapest twin share per person of the option's rows), in the rows' currency; options without a row are left out. */
+export function optionFromPrices(
+  items: readonly { source_id: string; price_option_ref?: string | null; b2b_price_per_person?: { amount: string; currency: string } }[],
+  sourceId: string,
+): Map<string, { amount: string; currency: string }> {
+  const out = new Map<string, { amount: string; currency: string }>();
+  for (const item of items) {
+    const ref = item.price_option_ref;
+    const price = item.b2b_price_per_person;
+    if (item.source_id !== sourceId || !ref || !price) continue;
+    const seen = out.get(ref);
+    if (!seen || Number(price.amount) < Number(seen.amount)) out.set(ref, price);
+  }
+  return out;
+}
+
+/** AA-1456: which option the form starts on: the default (Booking lists it first), else the first one; "" when none. */
+export function defaultPriceOption(options: readonly AaPriceOption[] | null | undefined): string {
+  if (!options || options.length === 0) return "";
+  return (options.find((o) => o.default) ?? options[0]).price_option_ref;
 }
 
 /** The asks this role may make: a confirm creates a real AA booking, so only the owner and the agent see it (the
@@ -252,6 +292,8 @@ export function aaLineBody(form: {
   infants: string;
   currency: string;
   sell: string;
+  /** AA-1456: the price option picked on a trip plan line ("" = AA's default; ignored on any other part). */
+  priceOptionRef?: string;
 }): { ok: true; body: Record<string, unknown> } | { ok: false; error: string } {
   const adults = Number(form.adults);
   const children = Number(form.children || "0");
@@ -268,6 +310,7 @@ export function aaLineBody(form: {
   }
   const sell = form.sell.replace(/[\s,]/g, "");
   if (sell && !/^\d+(\.\d{1,2})?$/.test(sell)) return { ok: false, error: "aa.error.sell" };
+  const option = form.componentKind === "trip_plan" && form.priceOptionRef ? form.priceOptionRef : null;
   return {
     ok: true,
     body: {
@@ -280,6 +323,7 @@ export function aaLineBody(form: {
       pax: { adult: adults, child: children, infant: infants },
       currency: form.currency,
       sell_amount: sell || null,
+      ...(option ? { price_option_ref: option } : {}),
     },
   };
 }
@@ -299,6 +343,7 @@ const ERRORS = new Set([
   "aa_product_not_found",
   "role_forbidden",
   "supplier_not_confirmed",
+  "invalid_price_option_ref",
 ]);
 
 export function aaErrorKey(detail: string): string {

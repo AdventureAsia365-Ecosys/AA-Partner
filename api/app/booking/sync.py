@@ -308,6 +308,8 @@ def quote_body(line: dict[str, Any], version: int) -> dict[str, Any]:
         item["nights"] = int(pax["nights"])
     if pax.get("rooms"):
         item["rooms"] = data_filter.rooms_out(pax["rooms"])  # the room set-up only (B2B data filter policy)
+    if pax.get("price_option_ref") and line["aa_component_kind"] == "trip_plan":
+        item["price_option_ref"] = pax["price_option_ref"]  # 1.24 (AA-1456): the price the agency picked
     return {
         "proposal_ref": proposal_ref(line["booking_line_id"]),
         "proposal_version": version,

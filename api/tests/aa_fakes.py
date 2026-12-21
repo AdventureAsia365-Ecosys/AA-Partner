@@ -127,6 +127,8 @@ class FakeBooking:
     )  # fmt: skip
     # AA-1072: the one product ``GET /products`` lists and the start of the one departure ``GET /departures`` lists.
     product_source_id: str = "T-100"
+    # AA-1456 (1.24): the product's price_options (None = the key is absent, as from a 1.23 Booking).
+    price_options: list[dict[str, Any]] | None = None
     departure_start: str = "2026-12-01"
     calls: Counter[str] = field(default_factory=Counter)
     holds: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -382,13 +384,16 @@ class FakeBooking:
             items = [e for e in self.events if int(e["cursor"]) > after][: int(query.get("limit", "200"))]
             return _resp(200, {"items": items, "next_cursor": items[-1]["cursor"] if items else str(after)})
         if method == "GET" and path == "/products":
-            return _resp(200, {"items": [{
+            product = {
                 "tour": {"source_system": "cis", "source_id": self.product_source_id}, "trip_plan_id": "p1",
                 "sellable": True,
                 "has_fixed_departures": True, "updated_at": "2026-10-20T00:00:00+00:00",
                 "components": [{"component_id": "tp:1", "kind": "trip_plan", "day_no": None},
                                {"component_id": "rt:2", "kind": "hotel_room", "day_no": 1}],
-            }], "next_cursor": None})  # fmt: skip
+            }  # fmt: skip
+            if self.price_options is not None:
+                product["price_options"] = self.price_options
+            return _resp(200, {"items": [product], "next_cursor": None})
         if method == "GET" and path == "/departures":
             return _resp(200, {"items": [{
                 "departure_id": "d1", "tour": {"source_system": "cis", "source_id": query["source_id"]},

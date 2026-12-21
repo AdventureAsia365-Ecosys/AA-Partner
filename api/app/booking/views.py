@@ -112,6 +112,8 @@ def aa_block(row: Any, trip_stage: str | None) -> dict[str, Any] | None:
         "component_kind": row["aa_component_kind"],
         "currency": row["aa_currency"],
         "pax": _json(row["aa_pax"]),
+        # AA-1456 (contract 1.24): the price option the agency picked (an opaque ref); None = AA's default price.
+        "price_option_ref": (_json(row["aa_pax"]) or {}).get("price_option_ref"),
         "quote_valid_until": _iso(row["quote_valid_until"]),
         "hold_expires_at": _iso(row["hold_expires_at"]),
         "hold_id": row["bk_hold_id"],
