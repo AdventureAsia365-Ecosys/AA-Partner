@@ -1,7 +1,7 @@
--- Migration crm-NEXT_crm: AA-1456 (booking.b2b.v1 1.24, AA's several DMCs per tour) — the agency's pick of one of
+-- Migration crm-109: AA-1456 (booking.b2b.v1 1.24, AA's several DMCs per tour) — the agency's pick of one of
 -- the price options Booking offers it for a tour, kept on the AA line it asks for.
 --
--- Owner: AA-Partner (api/migrations/NEXT_crm_crm_aa_line_price_option.sql). AA-CIS-Infra db/migrations/crm/ holds the
+-- Owner: AA-Partner (api/migrations/109_crm_aa_line_price_option.sql). AA-CIS-Infra db/migrations/crm/ holds the
 -- byte copy Migration Apply runs. The number is a placeholder that the root tools/github/mig_number.py sets at ship
 -- (owner main max + 1): the file name, this header, the guards, the post-check, the registration and the test that
 -- names it.
@@ -14,14 +14,14 @@
 --      line, so a re-quote keeps the agency's pick). Only a trip plan line takes one (CRM33
 --      aa_request_invalid:price_option otherwise), and it must read as a contract id (^[A-Za-z0-9:_.-]{1,64}$).
 --      A NULL ref is the 13-argument call (Booking prices the line by the tour's default option).
---   2. Register crm-NEXT_crm.
+--   2. Register crm-109.
 --
 -- Behaviour on apply: none for running code. The 13-argument crm-017 function is left as it is (the running code calls
 -- it; the code PR calls the new overload only when the agency picked an option). No DEFAULT on the new parameter, so a
 -- 13-argument call never becomes ambiguous.
 --
 -- Class: contract (a new SECURITY DEFINER function with a grant to crm_app; no '-- migrate:' directive).
--- Migration-only PR first (MIG-4); the code PR raises readiness to crm-NEXT_crm. No new table (no DM-7.1 row), no
+-- Migration-only PR first (MIG-4); the code PR raises readiness to crm-109. No new table (no DM-7.1 row), no
 -- personal data (an opaque price ref), no crm.erase_subject change (aa_pax goes with its line).
 --
 -- Rollback (a new forward migration, after the code is reverted): DROP FUNCTION crm.aa_line_request(uuid, text, text,
@@ -38,15 +38,15 @@ SET LOCAL statement_timeout = '1min';
 DO $$
 BEGIN
     IF current_user <> 'crm_owner' THEN
-        RAISE EXCEPTION 'crm-NEXT_crm: must run as crm_owner (Migration Apply live-owner switch), runs as %',
+        RAISE EXCEPTION 'crm-109: must run as crm_owner (Migration Apply live-owner switch), runs as %',
             current_user;
     END IF;
     IF to_regprocedure('crm.aa_line_request(uuid,text,text,text,text,date,integer,integer,integer,integer,jsonb,text,numeric)') IS NULL THEN
-        RAISE EXCEPTION 'crm-NEXT_crm: crm.aa_line_request (crm-017, AA-947) lands first';
+        RAISE EXCEPTION 'crm-109: crm.aa_line_request (crm-017, AA-947) lands first';
     END IF;
     IF EXISTS (SELECT 1 FROM shared.schema_versions
-                WHERE version = 'crm-NEXT_crm' AND description NOT LIKE 'AA-1456 AA line price option:%') THEN
-        RAISE EXCEPTION 'crm-NEXT_crm: the key crm-NEXT_crm is already held by another migration (not AA-1456): renumber one';
+                WHERE version = 'crm-109' AND description NOT LIKE 'AA-1456 AA line price option:%') THEN
+        RAISE EXCEPTION 'crm-109: the key crm-109 is already held by another migration (not AA-1456): renumber one';
     END IF;
 END $$;
 
@@ -134,7 +134,7 @@ REVOKE ALL ON FUNCTION crm.aa_line_request(uuid, text, text, text, text, date, i
                                            jsonb, text, numeric, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION crm.aa_line_request(uuid, text, text, text, text, date, integer, integer, integer, integer,
                                               jsonb, text, numeric, text) TO crm_app;
-COMMENT ON FUNCTION crm.aa_line_request(uuid, text, text, text, text, date, integer, integer, integer, integer, jsonb, text, numeric, text) IS 'AA-1456 (crm-NEXT_crm, booking.b2b.v1 1.24): the crm-017 member path to an AA line (same checks, same writes) plus the agency''s pick of one of the tour''s price options: Booking''s opaque price_option_ref (never a DMC''s identity), kept in aa_pax.price_option_ref and sent by the Booking sync on every quote and re-quote of the line. A trip plan line only, a contract id (CRM33 aa_request_invalid:price_option otherwise); NULL = the tour''s default option. SECURITY DEFINER (crm_owner); EXECUTE crm_app.';
+COMMENT ON FUNCTION crm.aa_line_request(uuid, text, text, text, text, date, integer, integer, integer, integer, jsonb, text, numeric, text) IS 'AA-1456 (crm-109, booking.b2b.v1 1.24): the crm-017 member path to an AA line (same checks, same writes) plus the agency''s pick of one of the tour''s price options: Booking''s opaque price_option_ref (never a DMC''s identity), kept in aa_pax.price_option_ref and sent by the Booking sync on every quote and re-quote of the line. A trip plan line only, a contract id (CRM33 aa_request_invalid:price_option otherwise); NULL = the tour''s default option. SECURITY DEFINER (crm_owner); EXECUTE crm_app.';
 
 -- ── Post-check ────────────────────────────────────────────────────────────────────────────────────
 DO $$
@@ -145,12 +145,12 @@ BEGIN
        OR NOT has_function_privilege('crm_app',
             'crm.aa_line_request(uuid,text,text,text,text,date,integer,integer,integer,integer,jsonb,text,numeric)',
             'EXECUTE') THEN
-        RAISE EXCEPTION 'crm-NEXT_crm: crm_app cannot execute both crm.aa_line_request overloads';
+        RAISE EXCEPTION 'crm-109: crm_app cannot execute both crm.aa_line_request overloads';
     END IF;
 END $$;
 
 INSERT INTO shared.schema_versions (version, applied_at, description)
-VALUES ('crm-NEXT_crm', now(), 'AA-1456 AA line price option: crm.aa_line_request overload with p_price_option_ref (the agency''s pick of a booking.b2b.v1 1.24 price option, kept in aa_pax)')
+VALUES ('crm-109', now(), 'AA-1456 AA line price option: crm.aa_line_request overload with p_price_option_ref (the agency''s pick of a booking.b2b.v1 1.24 price option, kept in aa_pax)')
 ON CONFLICT (version) DO NOTHING;
 
 COMMIT;

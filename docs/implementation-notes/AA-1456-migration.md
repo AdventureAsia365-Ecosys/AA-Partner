@@ -14,13 +14,15 @@ trip's "Add AA item" form, and the pick is kept on the AA line it asks for. The 
   the overload has no DEFAULT, so a 13-argument call is never ambiguous. The code PR calls the overload only when the
   agency picked an option.
 - **Contract class, migration-only PR (MIG-4).** A new SECURITY DEFINER function with a grant to `crm_app`. The number
-  is a `NEXT_crm` placeholder that root `tools/github/mig_number.py` sets at ship; the code PR raises readiness to it.
+  is a real number (`109`, the next free one on main when the lane ended), not a `NEXT_crm` placeholder: the code PR
+  must name the key in `REQUIRED_SCHEMA_VERSIONS`, and the wave ship tool moves only numeric keys into a waiting code
+  PR (it hands it a `mig_number.py --map 109:<new>` when main took 109 first).
 - **The guard names crm-017 (the function it overloads), not the previous number**, so a renumber at ship never
   leaves a stale "lands first" key.
 
 ## Changed
 
-- `api/migrations/NEXT_crm_crm_aa_line_price_option.sql`: the overload, its grant, comment and registration.
+- `api/migrations/109_crm_aa_line_price_option.sql`: the overload, its grant, comment and registration.
 - `api/tests/integration/test_aa1456_price_option_schema.py`: the pick is kept; NULL writes the same line as the
   crm-017 call; a ref off a trip plan or not a contract id is CRM33; the crm-017 refusals still apply; re-run no-op.
 - `docs/context/migrations.md`: the row of this file.

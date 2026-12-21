@@ -1,4 +1,4 @@
-"""AA-1456 (crm-NEXT_crm, booking.b2b.v1 1.24) on PostgreSQL 15 with the RDS role shape: the agency's pick of a price
+"""AA-1456 (crm-109, booking.b2b.v1 1.24) on PostgreSQL 15 with the RDS role shape: the agency's pick of a price
 option rides the member path to an AA line.
 
 - The 14-argument ``crm.aa_line_request`` keeps the ref in ``aa_pax.price_option_ref`` (crm_app may execute it); NULL
@@ -24,7 +24,7 @@ from tests.integration.test_crm017_schema import REQUEST, _run, _tour
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
-MIGRATION = Path(__file__).resolve().parents[2] / "migrations" / "NEXT_crm_crm_aa_line_price_option.sql"
+MIGRATION = Path(__file__).resolve().parents[2] / "migrations" / "109_crm_aa_line_price_option.sql"
 REQUEST_WITH_OPTION = (
     "SELECT crm.aa_line_request($1, 'T-1456', $3, $4, NULL, DATE '2026-12-01', $5, 2, 0, 0, NULL, 'USD', $2, $6)"
 )
@@ -44,7 +44,7 @@ async def _no_catalog_row_left(admin: asyncpg.Connection) -> Any:
 
 
 async def test_registered_and_runs_again_as_a_no_op(admin: asyncpg.Connection) -> None:
-    assert await admin.fetchval("SELECT 1 FROM shared.schema_versions WHERE version = 'crm-NEXT_crm'") == 1
+    assert await admin.fetchval("SELECT 1 FROM shared.schema_versions WHERE version = 'crm-109'") == 1
     await admin.execute(f"SET ROLE {OWNER}")
     try:
         await admin.execute(MIGRATION.read_text(encoding="utf-8"))
