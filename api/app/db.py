@@ -119,7 +119,7 @@ REQUIRED_SCHEMA_VERSIONS: tuple[str, ...] = (
     "crm-102",  # AA-1399: crm.session_revocation, read by tenant_tx() and the memberships lookup (contract, MIG-4)
     "crm-105",  # AA-1395: crm.tenant_settings.aa_prices_all_members, read on every AA price read (contract, MIG-4)
     "crm-107",  # AA-1433: crm.tenant_settings.role_tabs, read by /me and Settings > Team (contract, MIG-4)
-    "crm-NEXT_crm",  # AA-1456: crm.aa_line_request overload with the agency's price option (contract, MIG-4)
+    "crm-109",  # AA-1456: crm.aa_line_request overload with the agency's price option (contract, MIG-4)
 )
 REQUIRED_SCHEMA_VERSION = max(REQUIRED_SCHEMA_VERSIONS)
 
