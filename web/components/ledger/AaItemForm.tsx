@@ -4,13 +4,24 @@
 // bookable parts and dates from Booking (GET aa/products/{id}?currency=, live), the travellers (counts only) and,
 // owner / agent only, the sell amount. A sell per person below AA's public "from" price shows a warning and never
 // blocks. POST trips/{id}/aa-lines then creates the line as "AA pending"; Booking's quote fills it in.
+// AA-1456: a tour AA offers at more than one price shows a "Price" choice on its whole-tour part (AaPriceOptionField).
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Badge, Button, CurrencySelect, K, useEnabledCurrencies, useHydrated } from "@/app/_kit";
 import { defaultCurrency } from "@/app/_kit/core/currency";
 import { AaFromPriceLine } from "@/components/AaFromPriceLine";
 import { DateInput } from "@/components/DateInput";
-import { aaErrorKey, aaLineBody, belowFromPrice, type AaProduct, type CatalogTour } from "@/lib/aa";
+import { AaPriceOptionField, useAaPriceOptions } from "@/components/ledger/AaPriceOptionField";
+import {
+  aaErrorKey,
+  aaLineBody,
+  belowFromPrice,
+  canAddAaItem,
+  partPriceOptions,
+  pickedPriceOption,
+  type AaProduct,
+  type CatalogTour,
+} from "@/lib/aa";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, plural, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -54,6 +65,7 @@ export function AaItemForm({
   const [product, setProduct] = useState<AaProduct | null>(null);
   const [componentId, setComponentId] = useState("");
   const [departureId, setDepartureId] = useState("");
+  const priceOptions = useAaPriceOptions();
   // AA-1219: an enabled currency (the agency's base currency while it is enabled, else USD)
   const [currency, setCurrency] = useState(() => defaultCurrency(enabledList, { preferred: baseCurrency }) || "USD");
   const [adults, setAdults] = useState("2");
@@ -88,9 +100,11 @@ export function AaItemForm({
     setProduct(res.data);
     const first = res.data.components.find((c) => c.kind === "trip_plan") ?? res.data.components[0];
     setComponentId(first?.component_id ?? "");
+    await priceOptions.reset(res.data, next.source_id, cur);
   }
 
   const component = product?.components.find((c) => c.component_id === componentId) ?? null;
+  const options = partPriceOptions(product, component);
   const below = canSell ? belowFromPrice(sell, currency, Number(adults) || 0, Number(children) || 0, product?.from_price ?? null) : null;
 
   async function submit(form: FormData) {
@@ -107,6 +121,7 @@ export function AaItemForm({
       infants,
       currency,
       sell: canSell ? sell : "",
+      priceOptionRef: pickedPriceOption(options, priceOptions.picked),
     });
     if (!built.ok) {
       setError(tr(built.error));
@@ -186,6 +201,7 @@ export function AaItemForm({
               </select>
             </label>
           )}
+          <AaPriceOptionField options={options} picked={priceOptions.picked} prices={priceOptions.prices} onPick={priceOptions.setPicked} lang={lang} />
           {!departureId && (
             <DateInput locale={locale} name="service_date" label={tr("aa.add.date")} readAs={tr("settings.readAs")} invalid={tr("settings.invalidDate")} />
           )}
@@ -242,7 +258,7 @@ export function AaItemForm({
         </p>
       )}
       <div style={{ display: "flex", gap: 8 }}>
-        <Button type="submit" size="sm" variant="primary" disabled={!hydrated || busy || !product || !componentId}>
+        <Button type="submit" size="sm" variant="primary" disabled={!canAddAaItem({ hydrated, busy, product, componentId, options })}>
           {tr("aa.add.submit")}
         </Button>
         <Button size="sm" variant="ghost" onClick={onClose}>

@@ -1,0 +1,2598 @@
+openapi: 3.1.0
+info:
+  title: booking.b2b.v1 (AA-Booking → AA-Partner CRM, B2B products, quotes, holds, bookings, events)
+  version: "1.24"
+  description: >-
+    The AA inventory API of the partner CRM spec (§9), owned by AA-Booking (root ADR 0005, 0005a) and called by the
+    AA-Partner CRM API server to server (root ADR 0010). Auth: an M2M access token of the aa-m2m pool (root ADR 0006b
+    decision 7) with the scope named on each operation, plus the agency's tenant id in X-AA-Tenant-Id; Booking checks
+    the agency against its own b2b_partner row. **No personal data ever crosses this API**: no names, contacts, dates
+    of birth or passports; pax are counts by age band plus room configuration. The agency-facing price is b2b_price
+    (root ADR 0005a decision 2); the supplier net cost never leaves Booking and no field is named supplier_net (the
+    root contracts CI rejects it). Prices are decimal strings. Errors: 409 price_changed (re-quote), 410
+    hold_expired (re-hold), 422 sold_out, 429 rehold_limit, 409 extend_limit, 409 tour_not_served (the tour left the
+    AA catalog: retired, paused or gone; root ADR 0015, AA-986); on 503 or a timeout the CRM shows an
+    indicative price and disables deposits until a hold is active. Path prefix /booking/b2b/v1 is provisional until
+    ADR 0013 (AA-899) fixes HTTP conventions; the contract name and major do not change with it.
+    Minor 1.1 (AA-975, additive): Event types departure.cancelled and departure.incident_cleared, Event.decline_code,
+    and the GET /events cursor and delivery rules.
+    Minor 1.2 (AA-952, additive): every Hold answer also carries the quote it holds (price_hash, currency, fx, and
+    each HoldLine's b2b_price), so the CRM writes the agency's AA lines of an accepted proposal (net = b2b_price, the
+    quote's FX lock) and presents the right hash at confirm. Optional in the schema (left out only when Booking cannot
+    read the quote row); never a net cost or a supplier rate.
+    Minor 1.3 (AA-1037 R4 extras, additive): every Quote and Hold answer carries cancellation_policy (the fee schedule
+    a confirm today would lock, or the one locked on a confirmed hold); GET /bookings/{booking_id}/confirmation (the
+    booking confirmation, JSON or a printable HTML file, no traveller names and no prices); GET /terms (the agency's
+    payment terms, credit status, default cancellation policy and approved terms clauses); and the Problem error
+    credit_hold_overdue (409 on POST /holds while the agency's AA invoices are overdue past its credit terms).
+    Minor 1.4 (AA-1030 G3, additive): GET /tariff, the calling agency's own tariff (its price per tour, season and
+    pax band, JSON or CSV), priced as POST /quotes prices the plan for the band's smallest party with the agency's
+    tier or contract discount; never a net cost, a supplier rate or a margin.
+    Minor 1.5 (AA-1037, additive; root ADR 0019 d17, the data of the CRM "Bookings with AA" page): GET /invoices and
+    GET /invoices/{number}, the calling agency's own AA invoices (software fee and tour settlement; issued, paid or
+    void, never a draft) with their lines, approved payments and the issuer's payment instructions; GET
+    /billing-status, its credit status and the last day its software fee is paid for; and the Problem error
+    invoice_not_found. Never a staff note, a void reason, a staff name, a payment bank reference or document, or the
+    bill-to snapshot.
+    Minor 1.6 (AA-1073, additive; S275 study items bk-01 and bk-03): Departure gains min_to_operate,
+    seats_to_guarantee, last_sale_date and allotment (the calling agency's own seat allotment on the departure, never
+    another agency's); available is what the calling agency can hold (its own unused allotment counted, the other
+    agencies' unused allotments left out); a line on a departure past its last sale date is sold_out. Event types
+    departure.at_risk (on the departure's decision date the minimum is not met; AA decides to run or cancel) and
+    allotment.released (the caller's allotment went back to general sale). A reader ignores event types it does not
+    know (rule 2 of the contracts README).
+    Minor 1.7 (AA-1075, additive; S275 study items bk-11, bk-12, bk-14, bk-18): GET /bookings/{booking_id}/vouchers
+    (one service voucher per confirmed supplier booking: service, date, time, pick-up and drop-off, the supplier's
+    name and confirmation ref, travellers by age band, AA's operations desk; no traveller names, no prices; JSON or
+    printable HTML); POST /bookings/{booking_id}/lines/{line_ref}/reduce (a partial cancellation:
+    fewer travellers on one per-person line, the fee by the locked policy on the removed share, dry_run); GET
+    /terms?source_id= (the payment terms of one tour, with PaymentTerms.scope); event types booking.created_by_aa (AA
+    staff entered a booking for the agency: import it by booking_id), booking.line_reduced and booking.fee_changed (AA
+    lowered or waived a cancellation fee). A child pays the rule's child share of the adult price on a tour line and an
+    infant adds the rule's infant price (the quote's line price already holds both). Product.age_bands says which
+    ages count as a child or an infant on a tour; TariffItem gains child_price_per_person, infant_price and
+    single_supplement_per_person (sell prices from the quote engine, never a net), also as the last three CSV columns.
+    Minor 1.8 (AA-1073, additive; S275 study items bk-16, bk-09, bk-17): Departure gains meeting_point and
+    meeting_time (where and when the group meets on the start date: a public place and a local time; never a
+    traveller's address, never a guide's or staff member's name or contact); event types departure.updated (the meeting
+    point or time changed: re-read GET /departures; to every agency on the departure) and departure.fee_charged (AA
+    charged the calling agency a departure fee: Event.fee carries its id, amount and currency; it is billed on the
+    agency's next settlement invoice, where its line reads as an adjustment described "Departure fee ..."). A quote
+    line on a departure may cost less or more than before when AA set a price adjustment on that departure or the
+    quote is early enough for the early-booking discount (the line price already holds both; price_hash changes). A
+    reader ignores event types it does not know (rule 2 of the contracts README).
+    Minor 1.9 (AA-1091, additive; root ADR 0005b price versions): every QuoteLine names the price list version it was
+    priced from (price_version_id, null on a hotel_room or service line, which a supplier contract prices) and the
+    agency tariff version that covers its service date (tariff_version_id), both covered by price_hash, and carries
+    provisional (true = priced from a provisional version while the supplier's new rates are missing; such a line is
+    always on_request and AA confirms it by hand, never automatically). A trip_plan line whose plan has published
+    versions but none covering its service date is not quotable: POST /quotes answers 409 price_not_published with
+    Problem.line_refs naming those lines (a plan with no published version yet keeps the 1.8 live pricing, with
+    price_version_id null, so no quote that works under 1.8 starts failing). Quote.valid_until follows AA's quote
+    validity policy (at most 30 days after the quote). GET /tariff answers one published tariff version (Tariff gains
+    tariff_version_id, tariff_version_no, tariff_year, travel_from, travel_to, published_at, changes and
+    next_tariff_version_id; TariffItem gains price_version_id and provisional), takes period (current or next: the
+    next tariff year once AA publishes it, both run in parallel) or tariff_version_id, and answers an ETag header
+    (a SHA-256 of the exact body answered) and 304 on a matching If-None-Match; with no published tariff version
+    covering today, period=current answers 200 with no rows and every version field null. Event type
+    tariff.published (a new tariff version is published:
+    Event.tariff_version_id; to every agency). Never a maker, a checker, a reason, a cost or a margin. A reader that
+    ignores unknown fields and event types keeps working; until Booking serves 1.9 the new fields are absent (read a
+    missing provisional as false, a missing ETag as always changed). **Served today (checked 27/11/2026, AA-1188):**
+    the price-version and tariff-version parts of 1.9 are specified, not served (root ADR 0005b steps 6 and 7 are not
+    built): Booking prices every trip_plan line live from its components and the agency discount, never pins a price
+    list version, never answers 409 price_not_published, and GET /tariff answers the live tariff (no period,
+    tariff_version_id, ETag or 304; price_version_id, tariff_version_id and provisional are absent). The quote
+    validity policy part of 1.9 is served.
+    Minor 1.10 (AA-1153, additive request fields): a QuoteLineRequest may name meal_plan (RO, BB, HB, FB or AI: the
+    board of every hotel night of the line; without it a tour night's own board, else AA's default board, a pricing
+    policy setting seeded bed and breakfast) and child_ages (one age per child, 0-17, on the service date: a hotel
+    prices a child the rooms asked do not hold by its age band). Both are covered by price_hash only when sent, so a
+    1.9 request hashes and prices as before (while the default board stays BB); a line
+    with HB, FB or AI on a night that also holds a meal service is priced by the rates and only flagged to AA staff.
+    Minor 1.11 (AA-1152, additive; S285 advisories PR-29 T6 and B2 option C): GET /add-ons, the AA add-ons the calling
+    agency can quote (the published add-on offers of supply.place_addons.v1: an optional activity of an AA supplier
+    sold at some CIS places on the days it runs), of one place and / or one day or all, each once with the asked day
+    (else its first sellable day), its places (CIS id, role, name, ISO-2 country) and, for pax adults on that day, the
+    agency's own b2b_price_per_person (its tier or contract discount off; a group or vehicle unit shared over the party)
+    and AA's rrp_per_person (the suggested retail price, root ADR 0019 b15). The CRM's "AA add-on" drawer lists them
+    and the agency's own "from" prices start from them; the chosen one is quoted with POST /quotes like any sv: line
+    (prices fixed at quote time; the sale rules checked there). Never a net, a margin or a supplier identity.
+    Minor 1.12 (AA-1188, additive; S295 pricing audit decision D5): GET /tariff prices every band **twin share**:
+    price_per_person is the price per person sharing a twin room (an odd party is priced with every traveller
+    sharing, half a double room night taken off per hotel night, so an odd band never costs more per person because
+    one traveller sleeps alone) and single_supplement_per_person is what a traveller alone in a room adds (a party of
+    one too); a quote of an odd party in the default room mix charges party x price_per_person plus one supplement.
+    TariffItem gains availability (on_request when the band reaches AA's pricing policy group_on_request_min_pax: the
+    8-10 and 11+ bands with the value 9; else available) and departure_adjusted (an upcoming departure inside the
+    row's dates carries an approved price adjustment, so a quote on it differs from the row); season is the plan's
+    season calendar code of the row's first day (low, high, peak, festive) once the calendar is configured, else the
+    price matrix label, and rows never join across a season. Tariff gains group_on_request_min_pax,
+    early_booking_days (the b2b rule's early-booking days; null without an early-booking discount), tours_priced and
+    catalog_tours (the tours AA serves; null for a one-tour read). The CSV adds availability and departure_adjusted
+    after the 1.7 columns. GET /terms gains quote_rules (the pricing policy's quote_validity_days,
+    group_on_request_min_pax and AA's default age_bands; null when a value has no approved version). Never a net, a
+    margin, the size of a departure adjustment or the early-booking points. A 1.11 reader keeps working (every new
+    field is additive; read a missing availability as available).
+    Minor 1.13 (AA-1189 D2, additive; S295 pricing decision D2, root ADR 0019 b15 amended S299): the agency's
+    assortment. AA chooses which tours each agency sees and sells (default every tour; allow / deny a country or a
+    tour; an allow-list mode; a tour rule beats a country rule, a country rule beats the mode; each change approved by
+    a second person in Booking). New GET /assortment answers the calling agency's rules in force. A tour the agency is
+    not offered is left out of GET /products (with updated_since it is listed once as withdrawn with
+    withdrawn_reason not_offered), out of GET /tariff (catalog_tours then counts the offered catalogue tours), GET
+    /price-parity answers 404 not_found and GET /departures no departure for it; POST /quotes, POST /holds and POST
+    /holds/{hold_id}/confirm refuse its trip_plan line with the new Problem error not_offered (409, with tour and
+    reason tour_denied | country_denied | not_in_allow_list | country_unknown) before anything is priced. A tour
+    whose catalogue country is unknown is not offered while the agency denies any country (fail closed), unless its
+    own tour rule allows it. Hotel room and service lines
+    are not affected. A 1.12 reader keeps working; it should treat not_offered like tour_not_served for that agency
+    (drop the tour from its offer) and filter any catalogue it caches with GET /assortment.
+    Minor 1.14 (AA-1356, nullable where it was not; Jira PR-33 rule R1: AA tours are private, FIT, no group price and
+    no condition on the number of travellers): the number of travellers never makes a line or a tariff row on_request.
+    A tour line is on_request or available from data only (a departure with seats that confirms by itself, a stop-sale,
+    a supply restriction, a provisional price); TariffItem.availability is on_request only for a provisional price.
+    QuoteRules.group_on_request_min_pax (GET /terms) becomes nullable and, like Tariff.group_on_request_min_pax, is
+    always null (kept so a 1.12 reader still finds the field). AA may stop offering fixed departures to agencies (a
+    pricing policy switch, off on Dev from bk-080): then Product.has_fixed_departures is false, GET /departures lists
+    none, no tariff row is departure_adjusted and POST /quotes refuses a line that names a departure_id with 422
+    invalid. A reader must accept a null group_on_request_min_pax (the CRM ships that change before Booking serves
+    1.14) and should not show a group-size note.
+    Minor 1.15 (AA-1357, additive; Jira PR-33 pipeline steps 1 to 3): AA asks its own suppliers before the agency
+    quotes. QuoteRequest.request_suppliers (default false): when true, Booking creates one supplier request per
+    supplier for the quote's on-request parts that are not on a fixed departure (consecutive hotel nights merged), with
+    a due time and reminders set by AA's pricing policy, and reuses an open or answered request on a requote that asks
+    the same thing (so a requote never asks a supplier twice). Each QuoteLine then carries supplier_request
+    (SupplierRequestState: waiting with due_at, confirmed, price_changed, declined or not_requested); null when no
+    supplier was asked for the line. Every later change is the event line.supplier_status (line_ref, supplier_state,
+    supplier_due_at, quote_id = the quote the state belongs to; a reader applies it only while its line still holds
+    that quote). Codes, ids and a time only: the supplier's name, its net and AA's answer text never cross this API.
+    A 1.14 reader ignores the new fields and event type; a 1.14 CRM never sets request_suppliers.
+    Minor 1.16 (AA-1369, additive; the business owner's answer of 2026-12-02: an AA tour price already includes its
+    hotels and meals, and it is a reference for the buyer): every TariffItem carries includes (TourIncludes, the same
+    for every row of a tour): the hotel nights per board (RO, BB, HB, FB, AI; a night without its own board is on AA's
+    default board, the board a quote asks), the meal services counted by kind (breakfast, lunch, dinner, other), a one
+    line English summary ("4 nights BB, 2 dinners"; null when the tour is not priced from nights and meals) and the CIS
+    inclusions and exclusions lines of the tour (AA's tour description, split into lines); source none = a tour AA
+    prices without components (only the CIS lines). The CSV adds includes, cis_inclusions and cis_exclusions (lines
+    joined with " | ") as its last columns. Every QuoteLine carries warnings (LineWarning, default empty):
+    double_dinner = a hotel night on HB, FB or AI whose day also holds a priced dinner service (a meal service AA names
+    as a dinner, or one naming no meal; a breakfast or lunch service never warns), so the travellers may get two
+    dinners; a warning only, the price is the rates' and does not change (not in price_hash). Never a net, a rate,
+    a supplier or a service name. A 1.15 reader ignores both (read a missing includes as unknown and warnings as
+    empty).
+    Minor 1.17 (AA-1358, additive; Jira PR-33 pipeline step 3 to 4: AA confirms only once its suppliers confirmed):
+    POST /holds/{hold_id}/confirm answers the new Problem error supplier_not_confirmed (409) while a line that needs a
+    supplier's yes has none: held on request, not on a fixed departure, and something AA can ask a supplier about, whose
+    supplier state on the held quote is waiting, declined, not_requested, or that the quote never asked (read as
+    not_requested). confirmed and price_changed pass. Problem.lines lists every open line (SupplierGateLine: line_ref,
+    supplier_state, due_at while waiting); codes, an id and a time, never a supplier name. Nothing is booked; ask the
+    suppliers (a requote with request_suppliers asks only what is not asked yet) and confirm again once they answered.
+    A passing confirm still answers on-request lines on_request (AA's desk accepts them, now only with the supplier's
+    yes) and lines held from AA's contracted space confirmed. A 1.16 reader treats the new code as a refused confirm.
+    Minor 1.18 (AA-1359, additive; Jira PR-33 rule R3, pipeline step 3 to 4; root ADR 0023): every quote is provisional
+    until AA confirms. Once every supplier line of a held quote confirmed and one supplier confirmed at a new net,
+    Booking prices the hold's quote again from the confirmed nets with the same margin (each line keeps its own
+    price-to-net ratio; the quote's FX lock and agency discount stay): the final quote, with its own price_hash. The
+    final quote applies at once, whether its total is lower or higher (business owner decision D4b of 2026-12-04:
+    AA applies a supplier's price change at once and reports it to the agency, both when it rises and when it falls;
+    there is no acceptance step). The hold then holds the final quote (its quote_id, price_hash and line prices are the
+    final quote's). A confirm presenting the provisional quote's hash still books, at the final quote; any other hash
+    that is not the hold's is 409 price_changed. Every Hold answer carries final_quote (FinalQuote: status applied,
+    direction lower / higher / unchanged, provisional and final quote ids, hash, both totals, each line's final price
+    and its provisional price; null when the hold was never priced again) and every final quote is the event
+    hold.final_quote (hold_id, quote_id = the final quote, final_status applied): the agency re-reads the hold and
+    tells its own traveller. Never a net, a margin or a supplier. A 1.17 reader keeps working: its confirm with the
+    hash it holds books at the final price. Legal guard (tech lead, same meeting plan; root ADR 0023 decision 7): a
+    final quote made as the agency places its hold (stage at_hold) is the price it holds at. Once the hold is placed
+    (stage after_hold), a rise of more than Booking's policy value final_quote_free_cancel_increase_pct (Pricing >
+    Policy, administrator, seeded 8) over the total the agency held at (held_total) still applies at once but gives
+    the agency a right to cancel at no charge: FinalQuote.free_cancel true (with increase_pct and
+    free_cancel_above_pct, the value it was judged with). Once given it stays for the hold, and the cancel of the
+    booking (POST /bookings/{booking_id}/cancel) then charges no fee: fee_basis.free_cancel true. A reader without
+    these optional fields keeps working; it only misses the notice.
+    Minor 1.19 (S305, tech lead decision of 2026-12-05; root ADR 0023 note S305, superseding decision 7): the legal
+    guard is removed. A final quote still applies at once, up or down, and the agency is told (provisional_total,
+    total_b2b_price, each line's provisional and final price, and as information stage, held_total and
+    increase_pct); the agency decides what to do. There is no free-cancel right: a cancellation after a final quote
+    follows the booking's cancellation policy and fees like any other. FinalQuote.free_cancel,
+    FinalQuote.free_cancel_above_pct and fee_basis.free_cancel (CancellationResult, LineReduction) are deprecated:
+    still optional in the schema so a 1.18 reader and a cached 1.18 answer stay valid, never sent by a 1.19 producer.
+    A reader must not offer a no-charge cancel on them. Data filter, both ways (root data standards, B2B data filter
+    policy): no request of this API carries a traveller's identity (party size, ages, dates, room set-up and
+    services only) and no answer, event or document carries a supplier net, AA's margin, the supplier's contact, its
+    notes or its answer reference; the one exception is a service document after AA confirms (BookingVouchers names
+    the place of service and the venue's confirmation number, never the DMC, since 1.22; the confirmation lists
+    supplier_confirmations), which the traveller presents. The field policy of tools/contracts/check_contracts.py guards it.
+    Minor 1.20 (AA-1355, root ADR 0024 decisions 7c, 7d and 12; served once bk-089 and the AA-1355 hold-kept Booking
+    code ship, in one wave with the CRM change that reads them): (a) the hold is kept at the new price. Every final
+    quote moves the hold's expires_at to at least Booking's policy value b2b_hold_after_price_change_hours (Pricing >
+    Policy, seeded 48) from then, never later than the earliest lapse of the price holds the suppliers behind its new
+    nets stated, each counted from that supplier's answer (AA carries no gap: that may shorten the hold), and
+    FinalQuote.hold_kept_until says until when (equal to the hold's expires_at after the final quote; null on a final
+    quote made before 1.20). The extension fields are untouched and releasing the hold stays free; once a final quote
+    passed a new price on, an extension never runs past the supplier price hold that final quote was kept on (409
+    extend_limit when the hold already runs until it); before that (the hold still holds its provisional quote) no
+    supplier price hold caps an extension. The supplier hold wins over "never shorter" (ADR 0024 Note S307). A supplier price hold
+    that lapsed before AA passed the price on is not passed on: the confirm answers supplier_not_confirmed with that
+    line waiting (no due_at) until AA asks the supplier again. (b) A rise is never confirmed unseen: POST
+    /holds/{hold_id}/confirm on a live hold, presenting the hash of a quote a final quote of the hold replaced,
+    answers the new Problem error final_quote_changed (409) when the final total is higher than the total of the quote
+    that hash names, with price_hash (the hold's current hash) and final_quote (the FinalQuote of the hold) in the
+    body; the agency re-reads the hold, tells its client and confirms with the current hash. Totals are compared, not
+    lines: after a fall or no change of the total the old hash still books at the final price (1.18 behaviour), even
+    when one line rose (the agency sees each line's change in final_quote). An expired or released hold stays 410
+    hold_expired, checked before final_quote_changed (a hash that names no quote of the hold is still 409
+    price_changed first, as since 1.0). A 1.19 reader keeps working: final_quote_changed reads as a refused confirm (nothing
+    is booked) and hold_kept_until is an optional field.
+    Minor 1.21 (AA-1355, S308; business owner, Jira PR-35 item 1 of 2026-12-07, with the FIT-only decision of
+    2026-12-04; root ADR 0024 Note S308; behaviour only, no schema change): AA runs a tour for any party, one traveller
+    included. No rule of AA refuses, surcharges or puts on request a line for its number of travellers, and a
+    supplier's own minimum is never the agency's condition. (a) POST /quotes prices a party below every pax band a
+    supplier gave (one traveller on a DMC package or service priced from 2) from the supplier's smallest band, per
+    person or per unit as that rate is; a traveller alone in a room adds the single supplement as before. A hand price
+    list version whose rows all start above the party prices it from its smallest row the same way. Before 1.21 such a
+    line was 422 invalid ("no rate in force") or 409 price_not_published. A gap between bands or a party above the
+    largest band is unchanged. (b) An add-on line below AddonItem.min_pax is quoted (before 1.21: 422 invalid with
+    below_min_pax); the running days and the cut-off still refuse. (c) GET /tariff can list a 1-traveller row for such
+    tours (the same price rule). (d) Decline code minimum_not_met is no longer used for a new answer (it stays in the
+    enum for lines declined before). The supplier answers the real operation and price through the supplier request,
+    and a different net reaches the agency as a final quote (1.18). Nothing about the supplier's minimum is added to
+    an answer: AA keeps it as a staff note. A 1.20 reader keeps working (more lines answer 201).
+    Minor 1.22 (AA-1355, S308; root ADR 0024 decision 13, data standards DM-6.11; served once bk-090 and the AA-1355
+    voucher Booking code ship): GET /bookings/{booking_id}/vouchers follows the traveller voucher exception. (a) A
+    voucher names only the place of service: Voucher.place {name, address} (the hotel of a hotel night; null for a
+    service) and confirmation_ref (the venue's confirmation number when the DMC passed one on, else the supplier's
+    ref). Voucher.supplier (the DMC company, 1.7) is removed: no producer of 1.22 sends it and the schema no longer
+    allows it. The booking reference and the support contact stay AA's. (b) The agency gets the vouchers only once
+    BookingVouchers.release.status is issued: the booking is confirmed and not cancelled, paid in full (its settlement
+    invoice lines: a full line, or the deposit and the balance), no supplier booking still waits, and the first
+    service day is at most release.days_before days away (Booking's policy value b2b_voucher_release_days_before,
+    Pricing > Policy, seeded 7; Booking's ops time zone). Until then vouchers is empty and release says why
+    (waiting_for: cancelled, payment, suppliers, date) and from which day the date allows it (from_date); format=html
+    answers the same sentence. 503 unavailable when the policy value has no approved version. No current consumer
+    reads this route (the CRM prints its own voucher of an AA line); a 1.7 reader of supplier must stop reading it.
+    Minor 1.23 (AA-1446, additive; the business owner's pricing request of 18/12/2026; served once the AA-1446
+    Booking code ships): Product.awaiting_prices (default false). True on a sellable product AA prices from its own
+    price versions (component tp:) whose last published price has ended while no later version prices it yet: the
+    tour stays in GET /products (its tp: component kept) and the agency shows it as waiting for new prices instead of
+    losing it; POST /quotes still answers 409 price_not_published for its dates until AA approves the next version;
+    a quote already made keeps its price until its own valid_until. updated_at moves to the day after the last price
+    ended, so a delta sync sees the change with no other row changing. A code only, never wording: the CRM shows its
+    own text. A 1.22 reader that ignores the field keeps working.
+    Minor 1.24 (AA-1447, additive; the business owner's pricing request of 18/12/2026; served once the AA-1447
+    Booking code ships): one tour can be run by several DMCs, and AA chooses per tour and per agency whether the agency
+    sees one DMC's price (the default) or all of them. Product.price_options (null = no such choice on this tour): only
+    the prices this agency is offered, each an opaque price_option_ref (never the DMC's identity: the field policy
+    below is unchanged) and default (the option a quote line without price_option_ref is priced by).
+    QuoteLineRequest.price_option_ref (optional): one of the product's refs; any other value, including an option AA
+    does not offer this agency, is 422 invalid. QuoteLine.price_option_ref: the option the line was priced by.
+    TariffItem.price_option_ref: one row set per option (rrp_per_person only on the default option's rows; the CSV
+    adds the column price_option_ref at the end). A change of AA's choice moves no Product.updated_at: resync products
+    in full to see it. A 1.23 reader that ignores the fields keeps working and is priced by the default option.
+  x-aa-contract: booking.b2b.v1
+  x-aa-producer: AA-Booking
+  x-aa-consumers: [AA-Partner]
+  x-aa-issues: [AA-928, AA-952, AA-972, AA-973, AA-974, AA-975, AA-986, AA-1030, AA-1037, AA-1073, AA-1075, AA-1091, AA-1153, AA-1152, AA-1188, AA-1189, AA-1357, AA-1358, AA-1369, AA-1359, AA-1355, AA-1446]
+servers:
+  - url: /booking/b2b/v1
+security:
+  - m2m: []
+paths:
+  /products:
+    get:
+      operationId: listProducts
+      summary: Sellable AA trip plans and their bookable components (no prices; content comes from catalog.http.v1)
+      description: >-
+        Without updated_since: the current offer (sellable plans whose tour is in the AA catalog). With updated_since
+        (a delta): also plans that stopped being sellable (sellable false, no components) and, since AA-986 (root ADR
+        0015 decision 5), plans that were offered to agencies (sellable, or with components) whose tour AA retired,
+        listed once with withdrawn true, withdrawn_reason and updated_at = the retirement time. A paused tour (temporarily unavailable) is not listed as withdrawn; it is only absent
+        until it is served again, and a tour that comes back is listed again with a later updated_at. Overlap the
+        updated_since window by a few minutes.
+      security:
+        - m2m: [booking.b2b/read]
+      parameters:
+        - $ref: "#/components/parameters/TenantHeader"
+        - name: updated_since
+          in: query
+          required: false
+          schema: {type: string, format: date-time}
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: One page of products
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ProductPage"}
+        "403": {$ref: "#/components/responses/Problem"}
+  /quotes:
+    post:
+      operationId: createQuote
+      summary: Price lines at the B2B channel margin, with an FX lock and a price hash
+      description: >-
+        Quote currencies are Booking's selling currencies plus VND. The FX lock is the approved rate in force on the
+        pricing day (UTC). Each line's b2b_price is rounded up to the cent, a VND line up to 1,000 VND (AA-974); the
+        total is the exact sum of the lines, and the rounding rule is part of the price_hash. 1.9 (AA-1091, root ADR
+        0005b): a trip_plan line is priced from the price list version of its plan that is published at the quote
+        time and covers the line's service date (the travel date decides season and version; the quote date decides
+        only the early-booking discount and a version's sale window); the line names it in price_version_id. When
+        several published versions cover the date, a non-provisional one wins over a provisional one, then the one
+        approved last. A line whose only covering version is provisional answers provisional true and on_request.
+        When the plan has published versions but none covers the line's service date, the quote is refused with 409
+        price_not_published and Problem.line_refs naming every such line (no partial quote); a plan with no
+        published version yet is priced live as in 1.8 (price_version_id null). valid_until follows AA's quote
+        validity policy, at most 30 days after the quote; after it a new quote prices on the versions then in
+        force. Served today: the version pinning and price_not_published are not built (see the 1.9 note in info):
+        every trip_plan line is priced live and price_version_id is absent.
+      security:
+        - m2m: [booking.b2b/quote]
+      parameters:
+        - $ref: "#/components/parameters/TenantHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/QuoteRequest"}
+      responses:
+        "201":
+          description: Quote
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Quote"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+  /departures:
+    get:
+      operationId: listDepartures
+      summary: Fixed departures of a trip plan with capacity
+      security:
+        - m2m: [booking.b2b/read]
+      parameters:
+        - $ref: "#/components/parameters/TenantHeader"
+        - name: source_system
+          in: query
+          required: true
+          schema: {type: string, enum: [cis]}
+        - name: source_id
+          in: query
+          required: true
+          schema: {type: string, minLength: 1, maxLength: 128}
+        - name: from
+          in: query
+          required: false
+          schema: {type: string, format: date}
+        - name: to
+          in: query
+          required: false
+          schema: {type: string, format: date}
+      responses:
+        "200":
+          description: Departures
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/DeparturePage"}
+  /holds:
+    post:
+      operationId: createHold
+      summary: Hold the lines of a quote; one active hold set per (tenant, proposal_ref, proposal_version)
+      description: >-
+        Re-hold limit (Fix A3, AA-974): at most 3 re-holds per UTC day (Booking setting), then 429 rehold_limit with
+        retry_after_s until 00:00 UTC, counted per proposal_ref (every hold of a proposal_ref after its first one,
+        whatever the version) and per departure (a hold of a departure after a hold of it the agency placed the same
+        day and released or let expire, whatever the proposal_ref). Holds still active or confirmed never count
+        toward the departure limit. A replay of the same Idempotency-Key, or the same quote for a version that
+        already holds, is answered before the limit and never counts. 409 tour_not_served (AA-986, root ADR 0015): a
+        trip_plan line whose tour is no longer served by AA (retired, paused or out of the catalog) cannot be held;
+        tour, tour_state and reason say which and why. hotel_room and service lines carry no tour and are not
+        checked. A replay of an existing hold is still answered. 409 credit_hold_overdue (1.3, AA-1037): the agency's
+        AA invoices are overdue past its credit terms (its billing status is past_due, see GET /terms credit); no new
+        hold until they are paid. Replays, confirms, extends, releases and cancels of existing holds still work.
+      security:
+        - m2m: [booking.b2b/hold]
+      parameters:
+        - $ref: "#/components/parameters/TenantHeader"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/HoldRequest"}
+      responses:
+        "201":
+          description: Hold placed (or the existing active hold for the same key)
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Hold"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "429": {$ref: "#/components/responses/Problem"}
+  /holds/{hold_id}:
+    parameters:
+      - $ref: "#/components/parameters/HoldId"
+    get:
+      operationId: getHold
+      security:
+        - m2m: [booking.b2b/read]
+      parameters:
+        - $ref: "#/components/parameters/TenantHeader"
+      responses:
+        "200":
+          description: Hold
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Hold"}
+        "404": {$ref: "#/components/responses/Problem"}
+    delete:
+      operationId: releaseHold
+      summary: Release a hold (trip lost, proposal withdrawn)
+      security:
+        - m2m: [booking.b2b/hold]
+      parameters:
+        - $ref: "#/components/parameters/TenantHeader"
+      responses:
+        "204":
+          description: Released (idempotent; an expired or already released hold also answers 204)
+        "404": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}  # invalid: the hold is confirmed (cancel is AA-974)
+  /holds/{hold_id}/extend:
+    parameters:
+      - $ref: "#/components/parameters/HoldId"
+    post:
+      operationId: extendHold
+      summary: Extend a hold once (bank-transfer claim or client re-check); Booking decides the length
+      description: >-
+        Adds Booking's extension length (proposed 72 h) to expires_at, capped by the earliest departure start, at most
+        once. A retry with the same Idempotency-Key returns the hold (200); any other extend of an extended hold is
+        409 extend_limit, as is an extend that cannot move the expiry (the hold already runs until its departure
+        starts, or, 1.20 AA-1355, once a final quote passed a new price on, until the supplier price hold that final
+        quote was kept on lapses: an extension never runs past it and is capped there, and a capped extension still
+        uses up the hold's one extension however little time it adds; a hold still on its provisional quote, with
+        suppliers pending, is not capped by any supplier price hold). 410 hold_expired for an
+        expired or released hold, 422 invalid for a confirmed hold or a bad request, 404 for an unknown hold.
+      security:
+        - m2m: [booking.b2b/hold]
+      parameters:
+        - $ref: "#/components/parameters/TenantHeader"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ExtendRequest"}
+      responses:
+        "200":
+          description: Extended
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Hold"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "410": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+  /holds/{hold_id}/confirm:
+    parameters:
+      - $ref: "#/components/parameters/HoldId"
+    post:
+      operationId: confirmHold
+      summary: Turn a hold into a booking after the deposit; fixed departures confirm, others go on request
+      description: >-
+        Idempotent on the hold: a confirmed hold returns its booking again. 409 price_changed (hash differs from the
+        hold's quote; 1.18: the hash of a provisional quote a final quote of the hold replaced is taken as the hold's,
+        the booking is at the final price), final_quote_changed (1.20, AA-1355, live hold only: the final total is
+        higher than the total that replaced hash names; price_hash and final_quote carry the current price, confirm
+        again with it; totals are compared, so a total that fell while one line rose still books with the old hash),
+        tour_not_served (AA-986: a trip_plan line's tour is no longer served; AA never sells it, the
+        hold expires on its own) or supplier_not_confirmed (1.17, AA-1358: a supplier of a line has not confirmed;
+        lines names them; 1.20: also a line whose supplier confirmed a new net but whose price hold lapsed before AA
+        passed the price on, read as waiting with no due_at while AA asks again), 410 hold_expired (expired,
+        released, or its seats no longer fit when the confirm gets the departure locks; checked before
+        final_quote_changed; a hash that names no quote of the hold is 409 price_changed before it), 422 sold_out (a departure was cancelled) or invalid (request), 404 unknown hold. A booking
+        already confirmed is kept and its replay answered even when its tour is withdrawn later.
+      security:
+        - m2m: [booking.b2b/book]
+      parameters:
+        - $ref: "#/components/parameters/TenantHeader"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ConfirmRequest"}
+      responses:
+        "201":
+          description: Booking created
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Booking"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "410": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+  /bookings/{booking_id}/cancel:
+    parameters:
+      - name: booking_id
+        in: path
+        required: true
+        schema: {type: string, minLength: 1, maxLength: 64}
+    post:
+      operationId: cancelBooking
+      summary: Cancel a booking, or preview the fee with dry_run=true (C12)
+      description: >-
+        booking_id is Booking.booking_id. The fee comes from the booking's cancellation policy (ADR 0005a decision 4),
+        the one in force when the hold was confirmed (a policy approved after that never applies, whatever its start
+        date): tiers by days before departure (the UTC day of the cancel to
+        the start date), fee = the quoted total x fee_pct, in the quote currency (half-up to the cent, whole VND),
+        refundable = total - fee; a booking on a departure AA cancelled costs no fee (fee_pct 0). dry_run=true returns
+        the same numbers and changes nothing (cancelled_at null). A
+        cancel frees the seats and cancels the Booking trip case. Idempotent on the booking: a repeat (any key, dry
+        run or not) returns the stored cancellation (dry_run false, cancelled_at set). 404 unknown or another agency's
+        booking; 422 invalid for a booking that is not confirmed or a bad request.
+      security:
+        - m2m: [booking.b2b/book]
+      parameters:
+        - $ref: "#/components/parameters/TenantHeader"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - name: dry_run
+          in: query
+          required: false
+          schema: {type: boolean, default: false}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/CancelRequest"}
+      responses:
+        "200":
+          description: Cancellation result (or preview)
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/CancellationResult"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+  /bookings/{booking_id}/confirmation:
+    parameters:
+      - name: booking_id
+        in: path
+        required: true
+        schema: {type: string, minLength: 1, maxLength: 64}
+    get:
+      operationId: getBookingConfirmation
+      summary: The booking confirmation of a confirmed booking (1.3), JSON or a printable HTML file
+      description: >-
+        1.3 (AA-1037). booking_id is Booking.booking_id. The reference (trip_case_code), the agency's proposal ref and
+        version, the status (confirmed, or cancelled once cancelled), the trip dates, the most travellers of a line by
+        age band, every line (title, kind, date, nights, pax counts, room set-up, status, the supplier confirmation refs
+        of the confirmed supplier bookings covering it) and the cancellation policy locked on the booking. No traveller
+        names and no prices (the agency may pass it to its client). format=html answers one self-contained HTML file
+        (inline CSS, no script) as an attachment, to print or save as PDF. 404 unknown or another agency's booking.
+      security:
+        - m2m: [booking.b2b/read]
+      parameters:
+        - $ref: "#/components/parameters/TenantHeader"
+        - name: format
+          in: query
+          required: false
+          schema: {type: string, enum: [json, html], default: json}
+      responses:
+        "200":
+          description: The confirmation
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/BookingConfirmation"}
+            text/html:
+              schema: {type: string}
+        "404": {$ref: "#/components/responses/Problem"}
+  /bookings/{booking_id}/vouchers:
+    parameters:
+      - name: booking_id
+        in: path
+        required: true
+        schema: {type: string, minLength: 1, maxLength: 64}
+    get:
+      operationId: getBookingVouchers
+      summary: The service vouchers of a confirmed booking (1.7), JSON or a printable HTML file
+      description: >-
+        1.7 (AA-1075). One voucher per supplier booking AA confirmed for the booking: the service, its date and local
+        time, the pick-up and drop-off points, the place of service and the venue's confirmation number (1.22: never
+        the DMC), the travellers of the line by age band and AA's 24-hour operations desk (when set). 1.22 (AA-1355,
+        ADR 0024 decision 13): the list stays empty until release.status is issued (paid in full, every supplier
+        confirmed, at most release.days_before days before the first service). No contact field crosses the API (field policy). No traveller names and no prices: the
+        CRM adds its lead traveller's name on its own copy. A cancelled booking has no voucher (empty list).
+        format=html answers one self-contained HTML file, one voucher per page. 404 unknown or another agency's booking.
+      security:
+        - m2m: [booking.b2b/read]
+      parameters:
+        - $ref: "#/components/parameters/TenantHeader"
+        - name: format
+          in: query
+          required: false
+          schema: {type: string, enum: [json, html], default: json}
+      responses:
+        "200":
+          description: The vouchers
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/BookingVouchers"}
+            text/html:
+              schema: {type: string}
+        "404": {$ref: "#/components/responses/Problem"}
+  /bookings/{booking_id}/lines/{line_ref}/reduce:
+    parameters:
+      - name: booking_id
+        in: path
+        required: true
+        schema: {type: string, minLength: 1, maxLength: 64}
+      - name: line_ref
+        in: path
+        required: true
+        schema: {type: string, minLength: 1, maxLength: 64}
+    post:
+      operationId: reduceBookingLine
+      summary: Fewer travellers on one line of a confirmed booking (1.7), or a dry run
+      description: >-
+        1.7 (AA-1075). A per-person line only (a tour, an activity, an entrance or a meal; rooms, transfers and guides
+        are re-quoted). At least one adult stays. The removed share of the line price = its current price x removed
+        seats / current seats (infants hold no seat); the fee = that share x the policy % on today's days before
+        departure (the policy locked on the booking; none on a departure AA cancelled); the rest is refundable. The
+        seats go back on sale at once and the agency gets booking.line_reduced. Idempotent on the Idempotency-Key of
+        the booking. 404 unknown booking or line; 422 invalid (more travellers than the line holds, no adult left, a
+        line priced per room or vehicle: reason line_not_reducible).
+      security:
+        - m2m: [booking.b2b/book]
+      parameters:
+        - $ref: "#/components/parameters/TenantHeader"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - name: dry_run
+          in: query
+          required: false
+          schema: {type: boolean, default: false}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ReduceRequest"}
+      responses:
+        "200":
+          description: The reduction (or preview)
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/LineReduction"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+  /assortment:
+    get:
+      operationId: getAssortment
+      summary: The calling agency's assortment of AA tours (1.13)
+      description: >-
+        1.13 (AA-1189 D2). Which AA tours the calling agency sees and sells, as the rules in force (no rule: mode all,
+        restricted false: every tour). Order: a tour rule beats a country rule (the tour's catalogue country, ISO-2), a
+        country rule beats the mode (all: every tour not denied; allow_list: only allowed countries and tours). Booking
+        applies the rules to every other route itself; a client that caches the AA catalogue filters it with them.
+        Never a staff name, note or rule id.
+      security:
+        - m2m: [booking.b2b/read]
+      parameters:
+        - $ref: "#/components/parameters/TenantHeader"
+      responses:
+        "200":
+          description: The agency's assortment
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Assortment"}
+        "403": {$ref: "#/components/responses/Problem"}
+  /terms:
+    get:
+      operationId: getPartnerTerms
+      summary: The calling agency's terms with AA (1.3)
+      description: >-
+        1.3 (AA-1037). Read from Booking data rows: the agency's payment terms (its contract terms, else AA's default;
+        null when none exist), its credit status (holds_paused while past_due, when POST /holds answers 409
+        credit_hold_overdue), the default cancellation policy in force (a tour may have its own; quotes and holds show
+        the one that applies) and AA's approved terms clauses (for example how AA corrects a clearly wrong price, with
+        the agency's free-cancel window). A clause is never shown before it is approved.
+      security:
+        - m2m: [booking.b2b/read]
+      parameters:
+        - $ref: "#/components/parameters/TenantHeader"
+        - name: source_id
+          in: query
+          required: false
+          description: >-
+            1.7 (AA-1075). A CIS tour id: the payment terms of that tour (the agency's terms for the tour, else the
+            tour's terms, else the agency's, else AA's default; PaymentTerms.scope says which).
+          schema: {type: string, minLength: 1, maxLength: 128}
+      responses:
+        "200":
+          description: The agency's terms
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PartnerTerms"}
+        "403": {$ref: "#/components/responses/Problem"}
+  /events:
+    get:
+      operationId: listEvents
+      summary: Cursor feed of hold, line, booking and departure events for the calling agency
+      description: >-
+        The calling agency's events (and only its own), oldest first, from Booking's transactional outbox: an event
+        exists if and only if the change it reports committed. Delivery is at least once: store next_cursor after
+        processing a page and poll again with it (the CRM pulls every minute into crm.inbox_events); a replay from an
+        older cursor returns the same events again (same event_id, same order), each once, so consumers dedupe on
+        event_id. Omit after to read from the start. Cursors are opaque (never parse or compare them; their format
+        may change within v1); next_cursor is always present (the last item's cursor, or after itself when nothing
+        is new). A malformed cursor, or one this feed never issued to the calling agency (ahead of its own feed), is
+        422 invalid. Departure events (guaranteed, cancelled, incident, incident_cleared) go to every agency with
+        a live hold or a confirmed, not declined or cancelled line on the departure. Events carry ids and codes
+        only, never personal data or free text. departure.time_change has no producer yet (departures carry no
+        start time); new_start_time is null until it has.
+      security:
+        - m2m: [booking.b2b/read]
+      parameters:
+        - $ref: "#/components/parameters/TenantHeader"
+        - name: after
+          in: query
+          required: false
+          description: The cursor of the last event already processed (next_cursor of the previous page).
+          schema: {type: string, maxLength: 200}
+        - name: limit
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1, maximum: 500, default: 200}
+      responses:
+        "200":
+          description: Events after the cursor, oldest first
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/EventPage"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}  # forbidden (not the CRM client, no read scope), unknown_partner
+        "422": {$ref: "#/components/responses/Problem"}  # invalid: malformed or future cursor, limit out of range
+  /fx-rates:
+    get:
+      operationId: getFxRates
+      summary: Booking-approved FX rates in force on a date (R17 source)
+      security:
+        - m2m: [booking.b2b/read]
+      parameters:
+        - $ref: "#/components/parameters/TenantHeader"
+        - name: date
+          in: query
+          required: true
+          schema: {type: string, format: date}
+      responses:
+        "200":
+          description: Rates
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/FxRates"}
+  /price-parity:
+    get:
+      operationId: getPriceParity
+      summary: AA's public B2C "from" price for a trip plan; the CRM warns below it, never blocks (ADR 0005a)
+      security:
+        - m2m: [booking.b2b/read]
+      parameters:
+        - $ref: "#/components/parameters/TenantHeader"
+        - name: source_system
+          in: query
+          required: true
+          schema: {type: string, enum: [cis]}
+        - name: source_id
+          in: query
+          required: true
+          schema: {type: string, minLength: 1, maxLength: 128}
+        - name: currency
+          in: query
+          required: true
+          schema: {type: string, pattern: "^[A-Z]{3}$"}
+      responses:
+        "200":
+          description: Parity reference
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PriceParity"}
+  /add-ons:
+    get:
+      operationId: listAddons
+      summary: 1.11 (AA-1152). The AA add-ons the calling agency can quote, with its own price per traveller
+      description: >-
+        The rows of supply.place_addons.v1 per offer: a published offer whose service and supplier are active, with an
+        adult rate in force under a published contract on a day it runs and no stop-sale. With date, the offers that
+        can be sold that day; without, each offer once with its first sellable day (from today, within AA's add-on
+        horizon). With destination_id, the offers sold at that CIS place (operates or pickup). Featured first, then
+        AA's display order and the title; at most 200 offers (truncated true when more). Each row is priced by the
+        quote engine for pax adults on first_date with the agency's discount in force today; a row AA cannot price
+        today is listed with both prices null (the quote decides). The cut-off and the running days are not applied here
+        beyond the day itself: POST /quotes refuses a line that breaks them (422 invalid). 1.21 (AA-1355): min_pax is
+        never a refusal; a smaller party is quoted.
+      security:
+        - m2m: [booking.b2b/read]
+      parameters:
+        - $ref: "#/components/parameters/TenantHeader"
+        - name: destination_id
+          in: query
+          required: false
+          schema: {type: string, format: uuid}
+        - name: date
+          in: query
+          required: false
+          schema: {type: string, format: date}
+          description: A service day, today or later (422 invalid for a past day).
+        - name: pax
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1, maximum: 60, default: 2}
+        - name: currency
+          in: query
+          required: false
+          schema: {type: string, pattern: "^[A-Z]{3}$", default: USD}
+          description: A quote currency (422 invalid otherwise).
+      responses:
+        "200":
+          description: The add-ons
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AddonPage"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+  /tariff:
+    get:
+      operationId: getTariff
+      summary: 1.4 (AA-1030 G3). The calling agency's own tariff, its price per tour, season and pax band
+      description: >-
+        One row per window x pax band of the AA price matrix (b2b rows still valid today) of every sellable tour AA
+        serves, each window from today at the earliest and cut wherever a supplier rate of the tour changes, so every
+        departure date from valid_from to valid_to prices the same. Priced exactly as POST /quotes prices the plan's
+        tp line for the band's smallest party (all adults, twin share; 1.12: an odd party with every traveller sharing)
+        on priced_for_date (= valid_from), with the agency's tier or contract rate card discount in force today. A
+        quote of that party for any departure date of the row answers the same price while no rate, rule, FX rate or
+        discount changes (an odd party's quote in the default room mix adds one single supplement); the quote stays
+        the binding price. 1.12: each row carries availability and departure_adjusted, the answer
+        group_on_request_min_pax, early_booking_days, tours_priced and catalog_tours. Rows AA cannot quote today are left out. format=csv returns the same rows as a
+        CSV file (columns tour_key, title, country, duration_days, season, valid_from, valid_to, pax_min, pax_max,
+        priced_for_pax, currency, price_per_person, price_for_party, agency_discount_pct, rrp_per_person,
+        rrp_currency, then since 1.7 child_price_per_person, infant_price, single_supplement_per_person; an open pax
+        band has an empty pax_max, a missing supplement an empty cell). 1.9 (AA-1091, root ADR 0005b): the rows are
+        those of one published tariff version: the price list versions in force for its tariff year, one or more per
+        tour (a mid-year change adds a version; each row names its own price_version_id), priced with the agency's
+        discount and the FX rate in force today. period=current (default) answers the version of the tariff year
+        covering today; when no published tariff version covers today (before the first one, or a gap between two
+        tariff years) it answers 200 with items empty, truncated false and tariff_version_id, tariff_version_no,
+        tariff_year, travel_from, travel_to, published_at, status, changes and next_tariff_version_id all null
+        (never 404). period=next answers the next tariff year's version (404 not_found until AA publishes it);
+        tariff_version_id answers that version (a superseded one stays readable; 404 not_found for an unknown or
+        withdrawn id; period is then ignored); 404 applies only to these two. The ETag is a strong validator: the
+        SHA-256 of the exact body answered (the canonical JSON or the CSV bytes) for this agency and these query
+        parameters, so it changes whenever anything in the body changes (priced_on and the cut to today, the
+        version, its status, next_tariff_version_id, the RRP, the agency discount, the FX rate, the tours served):
+        a matching If-None-Match answers 304. The CSV adds, after the 1.7 columns, tariff_version_id,
+        price_version_id and provisional. Served today: the 1.9 version parts are not built (see the 1.9 note in
+        info); the CSV adds, after the 1.7 columns, the 1.12 availability and departure_adjusted, then 1.16 (AA-1369)
+        includes (the summary), cis_inclusions and cis_exclusions (the CIS lines joined with " | ").
+      security:
+        - m2m: [booking.b2b/read]
+      parameters:
+        - $ref: "#/components/parameters/TenantHeader"
+        - name: period
+          in: query
+          required: false
+          description: 1.9. The tariff year to answer, current or next.
+          schema: {type: string, enum: [current, next], default: current}
+        - name: tariff_version_id
+          in: query
+          required: false
+          description: 1.9. One tariff version by id (overrides period).
+          schema: {type: string, minLength: 1, maxLength: 64}
+        - name: If-None-Match
+          in: header
+          required: false
+          description: 1.9. The ETag of an earlier answer; 304 when nothing changed.
+          schema: {type: string, maxLength: 100}
+        - name: currency
+          in: query
+          required: false
+          description: A quote currency (USD, EUR, GBP, AUD, SGD, VND); default USD.
+          schema: {type: string, pattern: "^[A-Z]{3}$", default: USD}
+        - name: source_id
+          in: query
+          required: false
+          description: One tour only (its catalog key).
+          schema: {type: string, minLength: 1, maxLength: 128}
+        - name: format
+          in: query
+          required: false
+          schema: {type: string, enum: [json, csv], default: json}
+      responses:
+        "200":
+          description: The tariff
+          headers:
+            ETag:
+              description: 1.9 (AA-1091). Strong validator, the SHA-256 of the exact body answered (quoted hex).
+              schema: {type: string, maxLength: 100}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Tariff"}
+            text/csv:
+              schema: {type: string}
+        "304":
+          description: 1.9 (AA-1091). Not modified (If-None-Match matched the ETag).
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}  # not_found: unknown/withdrawn tariff_version_id, or period=next before it is published
+        "422": {$ref: "#/components/responses/Problem"}  # invalid: not a quote currency
+        "503": {$ref: "#/components/responses/Problem"}  # unavailable: no b2b rule, no FX rate, catalog unreadable
+  /invoices:
+    get:
+      operationId: listAgencyInvoices
+      summary: 1.5 (AA-1037). The calling agency's own AA invoices, newest first
+      description: >-
+        The invoices AA issued to the calling agency (the partner of X-AA-Tenant-Id bound to the token's client):
+        software fee (saas, numbers AAS-) and tour settlement (settlement, AAT-), issued, paid or void. A draft is never
+        listed. No lines here (GET /invoices/{number}). Answers are Cache-Control no-store.
+      security:
+        - m2m: [booking.b2b/read]
+      parameters:
+        - $ref: "#/components/parameters/TenantHeader"
+        - name: kind
+          in: query
+          required: false
+          schema: {type: string, enum: [saas, settlement]}
+        - name: status
+          in: query
+          required: false
+          schema: {type: string, enum: [issued, paid, void]}
+        - name: limit
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1, maximum: 100, default: 50}
+        - name: offset
+          in: query
+          required: false
+          schema: {type: integer, minimum: 0, maximum: 10000, default: 0}
+      responses:
+        "200":
+          description: One page of the agency's invoices
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgencyInvoicePage"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}  # invalid: another kind or status, limit or offset out of range
+  /invoices/{number}:
+    parameters:
+      - name: number
+        in: path
+        required: true
+        description: The invoice number (AAS-2026-000001, AAT-2026-000001).
+        schema: {type: string, minLength: 1, maxLength: 64}
+    get:
+      operationId: getAgencyInvoice
+      summary: 1.5 (AA-1037). One of the agency's AA invoices with its lines, approved payments and how to pay
+      description: >-
+        404 invoice_not_found for another agency's invoice, a draft, an unknown number or anything that is not an
+        invoice number (one answer for all, so an agency learns nothing about other invoices). Answers are
+        Cache-Control no-store.
+      security:
+        - m2m: [booking.b2b/read]
+      parameters:
+        - $ref: "#/components/parameters/TenantHeader"
+      responses:
+        "200":
+          description: The invoice
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgencyInvoice"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+  /billing-status:
+    get:
+      operationId: getBillingStatus
+      summary: 1.5 (AA-1037). The calling agency's billing status with AA
+      description: >-
+        The credit status of GET /terms (holds_paused while past_due, when POST /holds answers 409
+        credit_hold_overdue) plus paid_through, the last day the agency's software fee is paid for (null before the
+        first paid software fee invoice). An agency with no AA invoice is ok. Cache-Control no-store.
+      security:
+        - m2m: [booking.b2b/read]
+      parameters:
+        - $ref: "#/components/parameters/TenantHeader"
+      responses:
+        "200":
+          description: The billing status
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/BillingStatus"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+components:
+  securitySchemes:
+    m2m:
+      type: oauth2
+      description: Cognito M2M pool aa-m2m-<env>, client credentials, one client per calling service.
+      flows:
+        clientCredentials:
+          tokenUrl: https://m2m-auth.example.invalid/oauth2/token
+          scopes:
+            booking.b2b/read: Products, departures, holds, events, FX, parity, terms, tariff, invoices
+            booking.b2b/quote: Create quotes
+            booking.b2b/hold: Place, extend and release holds
+            booking.b2b/book: Confirm and cancel bookings
+  parameters:
+    TenantHeader:
+      name: X-AA-Tenant-Id
+      in: header
+      required: true
+      description: The calling agency's CIS tenant id; must match an active b2b_partner.
+      schema: {type: string, format: uuid}
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: {type: string, minLength: 8, maxLength: 200}
+    HoldId:
+      name: hold_id
+      in: path
+      required: true
+      schema: {type: string, minLength: 1, maxLength: 64}
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      schema: {type: string, maxLength: 200}
+  responses:
+    Problem:
+      description: Error
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Problem"}
+  schemas:
+    Assortment:
+      type: object
+      additionalProperties: false
+      required: [mode, restricted, countries, tours]
+      description: 1.13 (AA-1189 D2). The agency's assortment rules in force.
+      properties:
+        mode: {type: string, enum: [all, allow_list]}
+        restricted:
+          type: boolean
+          description: false = every tour (mode all, no rule).
+        countries:
+          type: array
+          maxItems: 300
+          items:
+            type: object
+            additionalProperties: false
+            required: [country_code, effect]
+            properties:
+              country_code: {type: string, pattern: "^[A-Z]{2}$"}
+              effect: {type: string, enum: [allow, deny]}
+        tours:
+          type: array
+          maxItems: 5000
+          items:
+            type: object
+            additionalProperties: false
+            required: [source_system, source_id, effect]
+            properties:
+              source_system: {type: string, enum: [cis]}
+              source_id: {type: string, minLength: 1, maxLength: 128}
+              effect: {type: string, enum: [allow, deny]}
+    Problem:
+      type: object
+      additionalProperties: false
+      required: [error, message]
+      properties:
+        error:
+          type: string
+          enum: [unauthorized, forbidden, unknown_partner, not_found, invoice_not_found, price_changed, hold_expired,
+                 sold_out, rehold_limit, extend_limit, tour_not_served, credit_hold_overdue, price_not_published,
+                 not_offered, supplier_not_confirmed, final_quote_changed, invalid, unavailable]
+          description: >-
+            1.9 (AA-1091, root ADR 0005b) adds price_not_published (409 on POST /quotes: a trip_plan line's plan has
+            published price versions but none covering the line's service date; line_refs names the lines). 1.13
+            (AA-1189 D2) adds not_offered (409 on POST /quotes, POST /holds and POST /holds/{hold_id}/confirm: a
+            trip_plan line's tour is outside the agency's assortment; tour and reason name it). 1.17 (AA-1358) adds
+            supplier_not_confirmed (409 on POST /holds/{hold_id}/confirm: a supplier of the booking has not confirmed
+            yet; lines names the open lines). 1.20 (AA-1355, ADR 0024 decision 7d) adds final_quote_changed (409 on POST
+            /holds/{hold_id}/confirm: AA's final price of the hold rose over the price the presented hash names;
+            price_hash and final_quote carry the current price).
+        message: {type: string, maxLength: 500}
+        tour:
+          $ref: "#/components/schemas/TourKey"
+          description: On tour_not_served, the tour that is not served (AA-986); on not_offered (1.13), the tour not offered.
+        tour_state:
+          type: string
+          enum: [retired, paused, not_in_catalog]
+          description: >-
+            On tour_not_served. retired = AA no longer offers it (drop it from offers); paused = temporarily
+            unavailable (keep the offer, try later); not_in_catalog = absent from the catalog, reason unknown.
+        reason:
+          type: string
+          maxLength: 64
+          description: >-
+            On tour_not_served, why (root ADR 0015): source_deleted, master_trashed, superseded_orphan (retired);
+            master_inactive, superseded_pending (paused); not_in_catalog. On not_offered (1.13): tour_denied,
+            country_denied, not_in_allow_list or country_unknown.
+        price_hash:
+          type: string
+          description: >-
+            On price_changed, the new price hash to re-quote against (1.18: on a hold priced again, the final quote's
+            hash). On final_quote_changed (1.20), the hold's current hash to confirm with.
+        line_refs:
+          type: array
+          maxItems: 200
+          items: {type: string, maxLength: 64}
+          description: >-
+            1.9 (AA-1091). On price_not_published, the line_ref of every line with no published price version for
+            its service date (drop those lines or offer other dates).
+        retry_after_s:
+          type: integer
+          minimum: 0
+          description: On rehold_limit, seconds until the limit resets (00:00 UTC); on unavailable, a retry hint.
+        lines:
+          type: array
+          maxItems: 200
+          items: {$ref: "#/components/schemas/SupplierGateLine"}
+          description: 1.17 (AA-1358). On supplier_not_confirmed, every line whose supplier has not confirmed.
+        final_quote:
+          $ref: "#/components/schemas/FinalQuote"
+          description: >-
+            1.20 (AA-1355). On final_quote_changed, the hold's final quote (the same object as Hold.final_quote): the
+            new total, each line's price and the time the hold is kept until.
+    SupplierGateLine:
+      type: object
+      additionalProperties: false
+      required: [line_ref, supplier_state, due_at]
+      description: >-
+        1.17 (AA-1358). One held line AA cannot confirm yet: its supplier state on the held quote (not_requested also
+        when the quote never asked) and, while waiting, when the supplier must answer. Never a supplier name or net.
+      properties:
+        line_ref: {type: string, maxLength: 64}
+        supplier_state: {type: string, enum: [waiting, declined, not_requested]}
+        due_at: {type: ["string", "null"], format: date-time}
+    Money:
+      type: object
+      additionalProperties: false
+      required: [amount, currency]
+      properties:
+        amount:
+          type: string
+          pattern: "^-?\\d+(\\.\\d{1,2})?$"
+          description: Decimal string. VND amounts have no decimals (ISO 4217 exponent 0).
+        currency: {type: string, pattern: "^[A-Z]{3}$"}
+    TourKey:
+      type: object
+      additionalProperties: false
+      required: [source_system, source_id]
+      properties:
+        source_system: {type: string, enum: [cis]}
+        source_id: {type: string, minLength: 1, maxLength: 128}
+    Pax:
+      type: object
+      additionalProperties: false
+      description: Counts only, never people.
+      required: [adult]
+      properties:
+        adult: {type: integer, minimum: 1, maximum: 60}
+        child: {type: integer, minimum: 0, maximum: 60, default: 0}
+        infant: {type: integer, minimum: 0, maximum: 20, default: 0}
+    Room:
+      type: object
+      additionalProperties: false
+      required: [occupancy]
+      properties:
+        room_type_id: {type: string, maxLength: 64}
+        occupancy: {type: string, enum: [single, double, twin, triple, family]}
+        count: {type: integer, minimum: 1, maximum: 30, default: 1}
+    Component:
+      type: object
+      additionalProperties: false
+      required: [component_id, kind]
+      properties:
+        component_id: {type: string, minLength: 1, maxLength: 64}
+        kind: {type: string, enum: [trip_plan, hotel_room, transfer, guide, activity, entrance, meal]}
+        day_no: {type: [integer, "null"], minimum: 0}
+        destination_id: {type: [string, "null"], maxLength: 64}
+    Product:
+      type: object
+      additionalProperties: false
+      required: [tour, trip_plan_id, sellable, has_fixed_departures, components, updated_at]
+      properties:
+        tour: {$ref: "#/components/schemas/TourKey"}
+        trip_plan_id: {type: string, maxLength: 64}
+        sellable: {type: boolean}
+        has_fixed_departures:
+          type: boolean
+          description: >-
+            The plan has an upcoming departure (GET /departures). 1.14 (AA-1356): always false while AA does not offer
+            fixed departures to agencies.
+        components:
+          type: array
+          items: {$ref: "#/components/schemas/Component"}
+        updated_at: {type: string, format: date-time}
+        withdrawn:
+          type: boolean
+          default: false
+          description: >-
+            AA-986: true on a delta row of a plan whose tour AA retired (sellable false, no components, updated_at =
+            the retirement time). Mark open proposal lines "no longer offered".
+        withdrawn_reason:
+          type: [string, "null"]
+          maxLength: 64
+          description: >-
+            On a withdrawn row, why (source_deleted, master_trashed, superseded_orphan; 1.13: not_offered, the tour
+            left the agency's assortment).
+        age_bands:
+          oneOf:
+            - {type: "null"}
+            - {$ref: "#/components/schemas/AgeBands"}
+          description: >-
+            1.7 (AA-1075). Which travellers AA prices as children and infants on this tour; null on a withdrawn row.
+            Split the party into pax.adult / child / infant with it before POST /quotes.
+        awaiting_prices:
+          type: boolean
+          default: false
+          description: >-
+            1.23 (AA-1446). The tour's last published AA price has ended and no later price version prices it yet: show
+            it as waiting for new prices (not gone). POST /quotes answers 409 price_not_published for its dates until AA
+            approves the next version; a quote already made keeps its price until its valid_until. False on a withdrawn
+            row.
+        price_options:
+          type: [array, "null"]
+          maxItems: 50
+          items: {$ref: "#/components/schemas/PriceOption"}
+          description: >-
+            1.24 (AA-1447). The prices this agency is offered for the tour when several DMCs run it (the default
+            first); null when the tour has no such choice. An empty list = AA offers this agency no price for the tour
+            right now (a quote of it is 422 invalid). Absent = a 1.23 Booking.
+    PriceOption:
+      type: object
+      additionalProperties: false
+      required: [price_option_ref, default]
+      description: >-
+        1.24 (AA-1447). One price of a tour offered to the calling agency (one per DMC AA offers it; the DMC is never
+        named). The same AA margin rules and the agency's own discount apply to every option.
+      properties:
+        price_option_ref:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: Opaque and stable per tour; send it on a quote line.
+        default: {type: boolean, description: The option a quote line without price_option_ref is priced by.}
+    AgeBands:
+      type: object
+      additionalProperties: false
+      description: >-
+        1.7 (AA-1075). The oldest age, in whole years on the departure date, at the child price and at the infant
+        price: the tour's own bands, else AA's defaults. Older than child_age_max = adult; infant_age_max is always
+        below child_age_max.
+      required: [child_age_max, infant_age_max]
+      properties:
+        child_age_max: {type: integer, minimum: 2, maximum: 17}
+        infant_age_max: {type: integer, minimum: 0, maximum: 4}
+    ProductPage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/Product"}
+        next_cursor: {type: [string, "null"], maxLength: 200}
+    QuoteLineRequest:
+      type: object
+      additionalProperties: false
+      required: [line_ref, component_id, service_date, pax]
+      properties:
+        line_ref:
+          type: string
+          maxLength: 64
+          description: The CRM's id of the option or booking line (opaque to Booking).
+        component_id: {type: string, maxLength: 64}
+        departure_id: {type: [string, "null"], maxLength: 64}
+        service_date: {type: string, format: date}
+        nights: {type: [integer, "null"], minimum: 1, maximum: 60}
+        pax: {$ref: "#/components/schemas/Pax"}
+        rooms:
+          type: array
+          items: {$ref: "#/components/schemas/Room"}
+        meal_plan:
+          type: [string, "null"]
+          enum: [RO, BB, HB, FB, AI, null]
+          description: >-
+            1.10 (AA-1153): the board of every hotel night of the line (RO room only, BB bed and breakfast, HB half
+            board, FB full board, AI all inclusive). Empty: a tour night's own board, else AA's default board (a
+            pricing policy setting, seeded BB).
+        child_ages:
+          type: [array, "null"]
+          maxItems: 60
+          items: {type: integer, minimum: 0, maximum: 17}
+          description: >-
+            1.10 (AA-1153): one age per child (pax.child items) on the service date; a hotel prices a child the rooms
+            asked do not hold by its age band.
+        price_option_ref:
+          type: [string, "null"]
+          minLength: 1
+          maxLength: 64
+          description: >-
+            1.24 (AA-1447): on a tp: line, one of the product's price_options (the price the agency picked); absent =
+            the default option. A value that is not one of this agency's options for the tour, or on a line without
+            such a choice, is 422 invalid.
+    QuoteRequest:
+      type: object
+      additionalProperties: false
+      required: [proposal_ref, proposal_version, currency, lines]
+      properties:
+        proposal_ref: {type: string, maxLength: 64}
+        proposal_version: {type: integer, minimum: 1, maximum: 2147483647}
+        currency:
+          type: string
+          pattern: "^[A-Z]{3}$"
+          description: Quote currency, VND included (ADR 0005a decision 3).
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items: {$ref: "#/components/schemas/QuoteLineRequest"}
+        request_suppliers:
+          type: boolean
+          default: false
+          description: >-
+            1.15 (AA-1357). Ask AA's suppliers before the agency quotes: one supplier request per supplier for the
+            on-request parts (not on a fixed departure), reused by a requote that asks the same. The CRM sets it on an
+            agency's AA line request; previews leave it off. 503 unavailable when AA's supplier request timings are
+            not set (nothing is priced or stored then).
+    LineWarning:
+      type: object
+      additionalProperties: false
+      required: [code, date, meal_plan]
+      description: >-
+        1.16 (AA-1369). double_dinner: the hotel night of date is on meal_plan (HB, FB or AI, a board with dinner) and a
+        dinner service is also priced that day (a tour component of the day, or another meal line of the quote; a meal
+        service AA names as a dinner, or one naming no meal; a breakfast or lunch service never warns), so the
+        travellers may get two dinners. A warning: the price is the rates' and stays as quoted; AA checks it with its
+        supplier. A reader ignores a code it does not know.
+      properties:
+        code: {type: string, enum: [double_dinner]}
+        date: {type: string, format: date}
+        meal_plan: {type: string, enum: [RO, BB, HB, FB, AI]}
+    TourIncludes:
+      type: object
+      additionalProperties: false
+      required: [source, meal_services]
+      description: >-
+        1.16 (AA-1369). What an AA tour's price includes (the same block on every row of the tour). source components:
+        the hotel nights (a room component on day n is night n, on its board, else on AA's default board; several room
+        types on one day are one night) and the meal services (by kind, from AA's service) that price the tour; none: a
+        tour AA prices without components, only the CIS lines. The CIS lines are AA's tour description (catalog
+        inclusions and exclusions text split at line breaks, bullet characters and semicolons, never at a spaced hyphen
+        such as a route "Hanoi - Halong Bay") and stay the reference for what the itinerary offers. Never a net, a rate,
+        a supplier, a hotel or a service name.
+      properties:
+        source: {type: string, enum: [components, none]}
+        summary:
+          type: [string, "null"]
+          maxLength: 300
+          description: One English line ("4 nights BB, 1 night HB, 2 dinners"); null without hotel nights and meals.
+        hotel_nights:
+          type: array
+          maxItems: 5
+          items:
+            type: object
+            additionalProperties: false
+            required: [meal_plan, nights]
+            properties:
+              meal_plan: {type: string, enum: [RO, BB, HB, FB, AI]}
+              nights: {type: integer, minimum: 1}
+          description: Nights per board, in the order of each board's first night.
+        meal_services:
+          type: object
+          additionalProperties: false
+          properties:
+            breakfast: {type: integer, minimum: 0, default: 0}
+            lunch: {type: integer, minimum: 0, default: 0}
+            dinner: {type: integer, minimum: 0, default: 0}
+            other: {type: integer, minimum: 0, default: 0}
+        inclusions:
+          type: array
+          maxItems: 30
+          items: {type: string, maxLength: 300}
+        exclusions:
+          type: array
+          maxItems: 30
+          items: {type: string, maxLength: 300}
+    SupplierRequestState:
+      type: object
+      additionalProperties: false
+      required: [state]
+      description: >-
+        1.15 (AA-1357). What AA's suppliers answered for one quoted line: waiting (due_at = when the supplier must
+        answer, the latest of the line's open requests), confirmed, price_changed (the supplier confirmed at a new
+        net; AA updates the price, a requote that asks the same reuses the request and reads price_changed again),
+        declined, or not_requested (every request withdrawn by AA). A line with several suppliers
+        reads declined if any declined, then waiting if any waits, then price_changed, then confirmed.
+      properties:
+        state: {type: string, enum: [waiting, confirmed, price_changed, declined, not_requested]}
+        due_at: {type: [string, "null"], format: date-time}
+    FxLock:
+      type: object
+      additionalProperties: false
+      required: [base_currency, quote_currency, rate_per_usd, rate_date, source]
+      properties:
+        base_currency: {type: string, const: USD}
+        quote_currency: {type: string, pattern: "^[A-Z]{3}$"}
+        rate_per_usd: {type: string, pattern: "^\\d+(\\.\\d{1,8})?$"}
+        rate_date: {type: string, format: date}
+        source: {type: string, maxLength: 64}
+    QuoteLine:
+      type: object
+      additionalProperties: false
+      required: [line_ref, b2b_price, unit, availability]
+      properties:
+        line_ref: {type: string, maxLength: 64}
+        b2b_price:
+          $ref: "#/components/schemas/Money"
+          description: The agency's price ("net" in the agency UI) at the B2B channel margin.
+        unit: {type: string, enum: [per_person, per_group, per_room_night, per_line]}
+        availability: {type: string, enum: [available, on_request, sold_out]}
+        departure_id: {type: [string, "null"], maxLength: 64}
+        price_version_id:
+          type: [string, "null"]
+          maxLength: 64
+          description: >-
+            1.9 (AA-1091, root ADR 0005b). The published price list version of the trip plan this line was priced
+            from; null on a hotel_room or service line (priced from the supplier rates in force) and on a trip_plan
+            line of a plan with no published version yet (priced live, as in 1.8). Covered by price_hash.
+        tariff_version_id:
+          type: [string, "null"]
+          maxLength: 64
+          description: >-
+            1.9. The agency tariff version that covers the line's service date (the one GET /tariff shows for it);
+            null when none is published yet. Covered by price_hash.
+        provisional:
+          type: boolean
+          default: false
+          description: >-
+            1.9. True when the price comes from a provisional version (the supplier's new rates are not in yet): the
+            line is then always on_request and AA confirms it by hand. Absent = false.
+        supplier_request:
+          oneOf:
+            - $ref: "#/components/schemas/SupplierRequestState"
+            - type: "null"
+          description: >-
+            1.15 (AA-1357). Present when the quote asked request_suppliers: the line's supplier state; null when no
+            supplier was asked for the line (an available line, a fixed departure, or a quote without the flag).
+        warnings:
+          type: array
+          maxItems: 60
+          default: []
+          items: {$ref: "#/components/schemas/LineWarning"}
+          description: >-
+            1.16 (AA-1369). What AA flags on the line without changing its price (not covered by price_hash). Absent
+            = none.
+        price_option_ref:
+          type: [string, "null"]
+          maxLength: 64
+          description: 1.24 (AA-1447). The price option this tp line was priced by; null on a line without a choice.
+    Quote:
+      type: object
+      additionalProperties: false
+      required: [quote_id, currency, fx, valid_until, price_hash, lines, total_b2b_price]
+      properties:
+        quote_id: {type: string, maxLength: 64}
+        currency: {type: string, pattern: "^[A-Z]{3}$"}
+        fx: {$ref: "#/components/schemas/FxLock"}
+        valid_until: {type: string, format: date-time}
+        price_hash:
+          type: string
+          pattern: "^[a-f0-9]{64}$"
+          description: SHA-256 over lines, prices, FX lock and rounding; holds must present it.
+        lines:
+          type: array
+          items: {$ref: "#/components/schemas/QuoteLine"}
+        total_b2b_price: {$ref: "#/components/schemas/Money"}
+        cancellation_policy:
+          oneOf:
+            - $ref: "#/components/schemas/CancellationPolicy"
+            - type: "null"
+          description: >-
+            1.3 (AA-1037). The fee schedule a confirm today would lock (basis in_force_today); the confirm locks the
+            one in force on its own day. Not part of price_hash. Null when no approved policy is in force.
+    Departure:
+      type: object
+      additionalProperties: false
+      required: [departure_id, tour, start_date, capacity, held, sold, available, status, auto_confirm]
+      properties:
+        departure_id: {type: string, maxLength: 64}
+        tour: {$ref: "#/components/schemas/TourKey"}
+        start_date: {type: string, format: date}
+        capacity: {type: integer, minimum: 0}
+        held: {type: integer, minimum: 0}
+        sold: {type: integer, minimum: 0}
+        available: {type: integer, minimum: 0}
+        status: {type: string, enum: [scheduled, guaranteed, cancelled]}
+        auto_confirm: {type: boolean}
+        min_to_operate:
+          type: integer
+          minimum: 0
+          description: 1.6 (AA-1073). Sold seats the departure needs to run; 0 = no minimum (AA decides by hand).
+        seats_to_guarantee:
+          type: [integer, "null"]
+          minimum: 0
+          description: >-
+            1.6 (AA-1073). Seats still to sell before the minimum is met; null without a minimum, 0 once met or when
+            the departure is no longer scheduled.
+        last_sale_date:
+          type: string
+          format: date
+          description: 1.6 (AA-1073). The last day the departure sells; from the next day every line on it is sold_out.
+        allotment:
+          oneOf:
+            - $ref: "#/components/schemas/DepartureAllotment"
+            - type: "null"
+          description: 1.6 (AA-1073). The calling agency's own allotment in force on the departure; null without one.
+        meeting_point:
+          type: [string, "null"]
+          maxLength: 300
+          description: >-
+            1.8 (AA-1073). Where the group meets on the start date (a public place such as a hotel lobby or a station);
+            null until AA sets it. Never a traveller's address. A change emits departure.updated.
+        meeting_time:
+          type: [string, "null"]
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d$"
+          description: 1.8 (AA-1073). The meeting time, local time of the meeting point (HH:MM, 24 h); null until set.
+    DepartureAllotment:
+      type: object
+      additionalProperties: false
+      required: [seats, used, available, release_date]
+      description: >-
+        1.6 (AA-1073). Seats AA keeps for the calling agency on a departure until release_date; on that day the unused
+        seats go back to general sale (event allotment.released). Seat counts and a date only.
+      properties:
+        seats: {type: integer, minimum: 0}
+        used: {type: integer, minimum: 0, description: The agency's own held and sold seats counted against it.}
+        available: {type: integer, minimum: 0, description: Seats of the allotment not used yet.}
+        release_date: {type: string, format: date}
+    DeparturePage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/Departure"}
+    HoldRequest:
+      type: object
+      additionalProperties: false
+      required: [quote_id, price_hash, proposal_ref, proposal_version]
+      properties:
+        quote_id: {type: string, maxLength: 64}
+        price_hash: {type: string, pattern: "^[a-f0-9]{64}$"}
+        proposal_ref: {type: string, maxLength: 64}
+        proposal_version: {type: integer, minimum: 1, maximum: 2147483647}
+    HoldLine:
+      type: object
+      additionalProperties: false
+      required: [line_ref, line_status]
+      properties:
+        line_ref: {type: string, maxLength: 64}
+        line_status: {type: string, enum: [available, on_request]}
+        b2b_price:
+          $ref: "#/components/schemas/Money"
+          description: 1.2 (AA-952). The line's price in the held quote.
+    Hold:
+      type: object
+      additionalProperties: false
+      required: [hold_id, quote_id, status, expires_at, extended_count, lines]
+      properties:
+        hold_id: {type: string, maxLength: 64}
+        quote_id: {type: string, maxLength: 64}
+        status: {type: string, enum: [active, confirmed, expired, released]}
+        expires_at: {type: string, format: date-time}
+        extended_count:
+          type: integer
+          minimum: 0
+          maximum: 1
+          description: A hold is extended at most once (second extend → 409 extend_limit).
+        lines:
+          type: array
+          items: {$ref: "#/components/schemas/HoldLine"}
+        price_hash:
+          type: string
+          pattern: "^[a-f0-9]{64}$"
+          description: 1.2 (AA-952). The held quote's hash; POST /holds/{hold_id}/confirm presents it.
+        currency:
+          type: string
+          pattern: "^[A-Z]{3}$"
+          description: 1.2 (AA-952). The held quote's currency.
+        fx:
+          $ref: "#/components/schemas/FxLock"
+          description: 1.2 (AA-952). The held quote's FX lock, as POST /quotes answered it.
+        cancellation_policy:
+          oneOf:
+            - $ref: "#/components/schemas/CancellationPolicy"
+            - type: "null"
+          description: >-
+            1.3 (AA-1037). A confirmed hold: the policy locked at confirm (basis locked, what a cancel charges by);
+            any other hold: the one a confirm today would lock (basis in_force_today).
+        final_quote:
+          oneOf:
+            - $ref: "#/components/schemas/FinalQuote"
+            - type: "null"
+          description: >-
+            1.18 (AA-1359). The hold's quote priced again from its suppliers' confirmed nets, applied at once; null (or
+            absent from an older Booking) when it never was.
+    FinalQuote:
+      type: object
+      additionalProperties: false
+      required: [status, direction, provisional_quote_id, quote_id, price_hash, provisional_total, total_b2b_price,
+                 lines]
+      description: >-
+        1.18 (AA-1359). The final quote of a hold: the same margin on the suppliers' confirmed nets. It applied at once
+        whichever way the price moved (business owner decision D4b = C): the hold holds it already. Show the agency
+        the final price next to the provisional one. Prices only: never a net, a margin or a supplier.
+      properties:
+        status:
+          type: string
+          enum: [applied]
+          description: applied (the hold holds the final quote; the only value in 1.18).
+        direction:
+          type: string
+          enum: [lower, higher, unchanged]
+          description: The final total against the provisional one.
+        provisional_quote_id: {type: string, maxLength: 64}
+        quote_id: {type: string, maxLength: 64, description: The final quote.}
+        price_hash: {type: string, pattern: "^[a-f0-9]{64}$"}
+        provisional_total: {$ref: "#/components/schemas/Money"}
+        total_b2b_price: {$ref: "#/components/schemas/Money"}
+        lines:
+          type: array
+          items: {$ref: "#/components/schemas/FinalQuoteLine"}
+        stage:
+          type: string
+          enum: [at_hold, after_hold]
+          description: >-
+            Information (1.19: no free-cancel right). at_hold: made as the agency placed the hold (the price it holds
+            at); after_hold: made while the hold was live.
+        held_total:
+          $ref: "#/components/schemas/Money"
+          description: The total the agency held at (the reference of increase_pct).
+        increase_pct:
+          type: [string, "null"]
+          pattern: "^-?\\d+(\\.\\d{1,4})?$"
+          description: >-
+            after_hold: (total_b2b_price - held_total) / held_total x 100, rounded up to 4 places; null at_hold or
+            when held_total is 0.
+        free_cancel:
+          type: boolean
+          deprecated: true
+          description: >-
+            Deprecated in 1.19, never sent (no free-cancel right: the agency is told and decides; a cancel follows the
+            booking's policy and fees). 1.18: true when AA's price rose after the hold above the policy value. A reader
+            ignores it.
+        free_cancel_above_pct:
+          type: [string, "null"]
+          deprecated: true
+          pattern: "^\\d+(\\.\\d{1,4})?$"
+          description: >-
+            Deprecated in 1.19, never sent. 1.18: the Booking policy value a rise after the hold was judged with (that
+            policy value is retired).
+        hold_kept_until:
+          type: [string, "null"]
+          format: date-time
+          description: >-
+            1.20 (AA-1355, root ADR 0024 decisions 7c and 12). The time the agency's hold at this final price runs
+            until: the hold's expires_at after the final quote (at least Booking's hold-after-change hours, never past
+            the earliest supplier price hold behind the price, counted from that supplier's answer). Releasing the hold
+            before it is free. Null on a final quote made before 1.20.
+    FinalQuoteLine:
+      type: object
+      additionalProperties: false
+      required: [line_ref, b2b_price]
+      properties:
+        line_ref: {type: string, maxLength: 64}
+        b2b_price: {$ref: "#/components/schemas/Money"}
+        provisional_b2b_price:
+          $ref: "#/components/schemas/Money"
+          description: The line's price in the provisional quote (absent when that quote did not price the line).
+    ExtendRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: {type: string, enum: [payment_claimed, client_recheck]}
+    ConfirmRequest:
+      type: object
+      additionalProperties: false
+      required: [price_hash]
+      properties:
+        price_hash: {type: string, pattern: "^[a-f0-9]{64}$"}
+        deposit_ref:
+          type: [string, "null"]
+          maxLength: 64
+          description: The CRM's payment id (opaque; no card or bank data).
+    BookingLine:
+      type: object
+      additionalProperties: false
+      required: [line_ref, status]
+      properties:
+        line_ref: {type: string, maxLength: 64}
+        status: {type: string, enum: [confirmed, on_request, declined, cancelled]}
+    Booking:
+      type: object
+      additionalProperties: false
+      required: [booking_id, hold_id, trip_case_code, lines]
+      properties:
+        booking_id: {type: string, maxLength: 64}
+        hold_id: {type: string, maxLength: 64}
+        trip_case_code:
+          type: string
+          maxLength: 32
+          description: The Booking trip case code (bk- code) shown in the CRM search.
+        lines:
+          type: array
+          items: {$ref: "#/components/schemas/BookingLine"}
+    PolicyTier:
+      type: object
+      additionalProperties: false
+      required: [min_days, fee_pct]
+      properties:
+        min_days:
+          type: integer
+          minimum: 0
+          maximum: 730
+          description: Cancelling at least this many days before departure (UTC day of the cancel to the start date).
+        fee_pct: {type: string, pattern: "^\\d+(\\.\\d{1,2})?$"}
+    CancellationPolicy:
+      type: object
+      additionalProperties: false
+      description: >-
+        1.3 (AA-1037). A cancel costs the fee_pct of the tier with the largest min_days at or below the days left
+        (0 on or after the start day) of the booking's quoted total. Tiers sorted by min_days, descending.
+      required: [policy_id, basis, tiers]
+      properties:
+        policy_id: {type: string, maxLength: 64}
+        basis: {type: string, enum: [in_force_today, locked]}
+        tiers:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items: {$ref: "#/components/schemas/PolicyTier"}
+    Travellers:
+      type: object
+      additionalProperties: false
+      description: Counts only, never people.
+      required: [adult, child, infant]
+      properties:
+        adult: {type: integer, minimum: 0}
+        child: {type: integer, minimum: 0}
+        infant: {type: integer, minimum: 0}
+    ConfirmationLine:
+      type: object
+      additionalProperties: false
+      required: [line_ref, title, kind, service_date, pax, rooms, status, supplier_confirmations]
+      properties:
+        line_ref: {type: string, maxLength: 64}
+        title:
+          type: string
+          maxLength: 500
+          description: What was sold (the AA tour title, "hotel · room type" or the service title).
+        kind: {type: string, enum: [trip_plan, hotel_room, transfer, guide, activity, entrance, meal]}
+        service_date: {type: string, format: date}
+        nights: {type: [integer, "null"], minimum: 1}
+        pax: {$ref: "#/components/schemas/Travellers"}
+        rooms:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [occupancy, count]
+            properties:
+              occupancy: {type: string, enum: [single, double, twin, triple, family]}
+              count: {type: integer, minimum: 1}
+        status: {type: string, enum: [confirmed, on_request, declined, cancelled]}
+        supplier_confirmations:
+          type: array
+          items: {type: string}
+          description: The supplier's confirmation references of the confirmed supplier bookings covering the line.
+    BookingConfirmation:
+      type: object
+      additionalProperties: false
+      description: 1.3 (AA-1037). No traveller names, no prices.
+      required: [booking_id, trip_case_code, hold_id, proposal_ref, proposal_version, status, issued_at, confirmed_at,
+                 cancelled_at, start_date, end_date, travellers, lines, cancellation_policy]
+      properties:
+        booking_id: {type: string, maxLength: 64}
+        trip_case_code: {type: string, maxLength: 32}
+        hold_id: {type: string, maxLength: 64}
+        proposal_ref: {type: string, maxLength: 64}
+        proposal_version: {type: integer, minimum: 1}
+        status: {type: string, enum: [confirmed, cancelled]}
+        issuer:
+          type: [string, "null"]
+          maxLength: 300
+          description: The AA legal entity that issues the confirmation (the default billing entity), when set.
+        issued_at: {type: string, format: date-time}
+        confirmed_at: {type: [string, "null"], format: date-time}
+        cancelled_at: {type: [string, "null"], format: date-time}
+        start_date: {type: [string, "null"], format: date}
+        end_date: {type: [string, "null"], format: date}
+        travellers:
+          $ref: "#/components/schemas/Travellers"
+          description: The most travellers of one line, by age band.
+        lines:
+          type: array
+          items: {$ref: "#/components/schemas/ConfirmationLine"}
+        cancellation_policy:
+          oneOf:
+            - $ref: "#/components/schemas/CancellationPolicy"
+            - type: "null"
+    PartnerTerms:
+      type: object
+      additionalProperties: false
+      description: 1.3 (AA-1037). The agency's terms with AA, all from Booking data rows.
+      required: [as_of, payment, credit, cancellation_policy, clauses]
+      properties:
+        as_of: {type: string, format: date}
+        payment:
+          type: [object, "null"]
+          additionalProperties: false
+          required: [deposit_pct, balance_days_before_departure, settlement_due_days]
+          properties:
+            deposit_pct:
+              type: string
+              pattern: "^\\d+(\\.\\d{1,2})?$"
+              description: The deposit billed when a booking is confirmed, % of its B2B total.
+            balance_days_before_departure:
+              type: integer
+              minimum: 0
+              description: The balance is billed this many days before departure (booked later = billed in full).
+            settlement_due_days: {type: integer, minimum: 0}
+            scope:
+              type: [string, "null"]
+              enum: [agency_tour, tour, agency, default, null]
+              description: 1.7 (AA-1075). Which terms row the deposit % and balance days come from.
+        credit:
+          type: object
+          additionalProperties: false
+          required: [status, holds_paused, overdue_invoices, oldest_overdue_days, overdue_amount]
+          properties:
+            status: {type: string, enum: [ok, warn, past_due]}
+            holds_paused:
+              type: boolean
+              description: True while past_due; POST /holds answers 409 credit_hold_overdue.
+            overdue_invoices: {type: integer, minimum: 0}
+            oldest_overdue_days: {type: integer, minimum: 0}
+            overdue_amount:
+              type: array
+              items: {$ref: "#/components/schemas/Money"}
+            warn_after_days: {type: [integer, "null"]}
+            suspend_after_days: {type: [integer, "null"]}
+        cancellation_policy:
+          oneOf:
+            - $ref: "#/components/schemas/CancellationPolicy"
+            - type: "null"
+          description: AA's default B2B policy in force today (basis in_force_today).
+        quote_rules:
+          oneOf:
+            - type: "null"
+            - type: object
+              additionalProperties: false
+              required: [quote_validity_days, group_on_request_min_pax, age_bands]
+              properties:
+                quote_validity_days: {type: integer, minimum: 1, description: How long a quote holds its price.}
+                group_on_request_min_pax:
+                  type: [integer, "null"]
+                  minimum: 1
+                  description: >-
+                    Retired by 1.14 (AA-1356, AA tours are FIT): always null. Before 1.14, a tour line of this many
+                    travellers or more was quoted on request.
+                age_bands: {$ref: "#/components/schemas/AgeBands"}
+          description: >-
+            1.12 (AA-1188). The pricing policy values every quote follows (staff edit them on Pricing > Policy; a tour
+            may have its own age bands, Product.age_bands); null when one has no approved value. Absent before 1.12.
+        clauses:
+          type: array
+          description: AA's approved terms clauses, in display order (drafts are never listed).
+          items:
+            type: object
+            additionalProperties: false
+            required: [code, title, body, version, approved_at]
+            properties:
+              code: {type: string, maxLength: 40}
+              title: {type: string, maxLength: 120}
+              body: {type: string, maxLength: 4000}
+              free_cancel_days:
+                type: [integer, "null"]
+                minimum: 0
+                description: Days the agency may cancel free of charge after AA's notice (e.g. a corrected price).
+              version: {type: integer, minimum: 1}
+              approved_at: {type: string, format: date-time}
+    CancelRequest:
+      type: object
+      additionalProperties: false
+      required: [reason_code]
+      properties:
+        reason_code: {type: string, enum: [client_cancelled, agency_cancelled, departure_cancelled, other]}
+    CancellationResult:
+      type: object
+      additionalProperties: false
+      required: [booking_id, dry_run, fee, refundable_b2b_amount, fee_basis]
+      properties:
+        booking_id: {type: string, maxLength: 64}
+        dry_run: {type: boolean}
+        fee: {$ref: "#/components/schemas/Money"}
+        refundable_b2b_amount: {$ref: "#/components/schemas/Money"}
+        fee_basis:
+          type: object
+          additionalProperties: false
+          required: [policy_id, days_before_departure, fee_pct]
+          properties:
+            policy_id: {type: string, maxLength: 64}
+            days_before_departure: {type: integer}
+            fee_pct: {type: string, pattern: "^\\d+(\\.\\d{1,2})?$"}
+            free_cancel:
+              type: boolean
+              deprecated: true
+              description: >-
+                Deprecated in 1.19, never sent: a cancel after a final quote charges the policy fee like any other.
+                1.18: true when the hold carried a free cancel. A reader ignores it.
+        cancelled_at: {type: [string, "null"], format: date-time}
+    ReduceRequest:
+      type: object
+      additionalProperties: false
+      required: [reason_code]
+      properties:
+        adult: {type: integer, minimum: 0, maximum: 60, default: 0}
+        child: {type: integer, minimum: 0, maximum: 60, default: 0}
+        infant: {type: integer, minimum: 0, maximum: 20, default: 0}
+        reason_code: {type: string, enum: [client_cancelled, agency_cancelled, other]}
+    LineReduction:
+      type: object
+      additionalProperties: false
+      required: [booking_id, line_ref, dry_run, removed, seats_after, removed_b2b_amount, fee, refundable_b2b_amount,
+                 fee_basis]
+      properties:
+        booking_id: {type: string, maxLength: 64}
+        line_ref: {type: string, maxLength: 64}
+        dry_run: {type: boolean}
+        removed: {$ref: "#/components/schemas/Travellers"}
+        seats_after: {type: integer, minimum: 1}
+        removed_b2b_amount: {$ref: "#/components/schemas/Money"}
+        fee: {$ref: "#/components/schemas/Money"}
+        refundable_b2b_amount: {$ref: "#/components/schemas/Money"}
+        fee_basis:
+          type: object
+          additionalProperties: false
+          required: [policy_id, days_before_departure, fee_pct]
+          properties:
+            policy_id: {type: string, maxLength: 64}
+            days_before_departure: {type: integer}
+            fee_pct: {type: string, pattern: "^\\d+(\\.\\d{1,2})?$"}
+            free_cancel:
+              type: boolean
+              deprecated: true
+              description: >-
+                Deprecated in 1.19, never sent: a cancel after a final quote charges the policy fee like any other.
+                1.18: true when the hold carried a free cancel. A reader ignores it.
+        reduced_at: {type: [string, "null"], format: date-time}
+    BookingVouchers:
+      type: object
+      additionalProperties: false
+      required: [booking_id, trip_case_code, proposal_ref, status, issued_at, release, vouchers]
+      properties:
+        booking_id: {type: string, maxLength: 64}
+        trip_case_code: {type: string, maxLength: 32}
+        proposal_ref: {type: string, maxLength: 64}
+        status: {type: string, enum: [confirmed, cancelled]}
+        issued_at: {type: string, format: date-time}
+        start_date: {type: [string, "null"], format: date}
+        end_date: {type: [string, "null"], format: date}
+        ops_contact:
+          type: [object, "null"]
+          additionalProperties: false
+          required: [label]
+          properties:
+            label:
+              type: string
+              maxLength: 200
+              description: AA's 24-hour operations desk as AA publishes it (a company line, never a person).
+        release:
+          type: object
+          additionalProperties: false
+          required: [status, waiting_for, from_date, days_before]
+          description: >-
+            1.22 (AA-1355, ADR 0024 decision 13). Whether the agency gets the vouchers yet; vouchers is empty while
+            status is waiting.
+          properties:
+            status: {type: string, enum: [issued, waiting]}
+            waiting_for:
+              type: array
+              maxItems: 4
+              items: {type: string, enum: [cancelled, payment, suppliers, date]}
+            from_date:
+              type: [string, "null"]
+              format: date
+              description: The first service day less days_before (Booking's ops time zone); null without a service day.
+            days_before:
+              type: integer
+              minimum: 0
+              maximum: 60
+              description: Booking's policy value b2b_voucher_release_days_before (Pricing > Policy).
+        vouchers:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [voucher_no, service, travellers]
+            properties:
+              voucher_no: {type: string, maxLength: 32}
+              line_ref: {type: [string, "null"], maxLength: 64}
+              service: {type: string, maxLength: 500}
+              service_date: {type: [string, "null"], format: date}
+              service_time: {type: [string, "null"], maxLength: 5, description: "Local time HH:MM."}
+              pickup_point: {type: [string, "null"], maxLength: 200}
+              dropoff_point: {type: [string, "null"], maxLength: 200}
+              place:
+                type: [object, "null"]
+                additionalProperties: false
+                required: [name]
+                description: >-
+                  1.22 (ADR 0024 decision 13): the place of service the traveller goes to (the hotel of a hotel night);
+                  null for a service. Never the DMC company, its contact or its notes.
+                properties:
+                  name: {type: string, maxLength: 200}
+                  address: {type: [string, "null"], maxLength: 300}
+              confirmation_ref:
+                type: [string, "null"]
+                maxLength: 100
+                description: 1.22, the venue's confirmation number when the DMC passed one on, else the supplier's ref.
+              travellers: {$ref: "#/components/schemas/Travellers"}
+              note: {type: [string, "null"], maxLength: 500}
+    Event:
+      type: object
+      additionalProperties: false
+      required: [event_id, cursor, type, occurred_at]
+      properties:
+        event_id: {type: string, maxLength: 64}
+        cursor: {type: string, maxLength: 200}
+        type:
+          type: string
+          enum: [hold.expired, hold.extended, line.confirmed, line.declined, booking.cancelled, departure.guaranteed,
+                 departure.cancelled, departure.incident, departure.incident_cleared, departure.time_change,
+                 departure.at_risk, allotment.released, booking.created_by_aa, booking.line_reduced,
+                 booking.fee_changed, departure.updated, departure.fee_charged, tariff.published,
+                 line.supplier_status, hold.final_quote]
+          description: >-
+            1.6 (AA-1073) adds departure.at_risk (to every agency on the departure) and allotment.released (to the
+            agency whose allotment was released); both name the departure_id. 1.7 (AA-1075) adds
+            booking.created_by_aa (AA staff entered a booking for the agency; booking_id and hold_id), booking.line_reduced
+            (line_ref names the line) and booking.fee_changed (the cancellation fee was lowered or waived). 1.8 (AA-1073)
+            adds departure.updated (the meeting point or time changed; departure_id; to every agency on the departure)
+            and departure.fee_charged (AA charged the calling agency a departure fee; departure_id and fee). 1.9
+            (AA-1091) adds tariff.published (AA published a new tariff version; tariff_version_id; to every agency):
+            re-read GET /tariff. 1.15 (AA-1357) adds line.supplier_status (line_ref names the quoted line;
+            supplier_state, supplier_due_at and quote_id), to the agency whose quote asked the supplier. 1.18 (AA-1359)
+            adds hold.final_quote (hold_id, quote_id = the final quote, final_status): AA applied a final price; re-read
+            GET /holds/{hold_id} and tell the traveller.
+        occurred_at: {type: string, format: date-time}
+        hold_id: {type: [string, "null"], maxLength: 64}
+        booking_id: {type: [string, "null"], maxLength: 64}
+        line_ref: {type: [string, "null"], maxLength: 64}
+        departure_id: {type: [string, "null"], maxLength: 64}
+        incident_code:
+          type: [string, "null"]
+          enum: [weather, road, health, political, supplier, other, null]
+          description: For departure.incident and departure.incident_cleared; never traveller data.
+        decline_code:
+          type: [string, "null"]
+          enum: [sold_out, supplier_unavailable, minimum_not_met, other, null]
+          description: >-
+            1.1. For line.declined: why AA declined an on-request line (the CRM pre-selects the Lost reason "AA
+            on-request declined"); null otherwise. 1.21 (AA-1355): minimum_not_met is not used for a new decline (AA
+            runs any party); it can still appear on events of older lines.
+        new_start_time: {type: [string, "null"], format: date-time}
+        fee:
+          oneOf:
+            - $ref: "#/components/schemas/DepartureFeeCharge"
+            - type: "null"
+          description: 1.8 (AA-1073). The fee of departure.fee_charged; null on every other event.
+        tariff_version_id:
+          type: [string, "null"]
+          maxLength: 64
+          description: 1.9 (AA-1091). The new tariff version of tariff.published; null on every other event.
+        supplier_state:
+          type: [string, "null"]
+          enum: [waiting, confirmed, price_changed, declined, not_requested, null]
+          description: 1.15 (AA-1357). The line's supplier state for line.supplier_status; null on every other event.
+        supplier_due_at:
+          type: [string, "null"]
+          format: date-time
+          description: 1.15 (AA-1357). When the supplier must answer (supplier_state waiting only); null otherwise.
+        quote_id:
+          type: [string, "null"]
+          maxLength: 64
+          description: >-
+            1.15 (AA-1357). For line.supplier_status: the quote the state belongs to (the newest quote that carries
+            the supplier request); null on every other event. Apply the event only while the line still holds this
+            quote: an event about a quote a requote has replaced is stale (the newer quote answer already carries the
+            line's state). 1.18 (AA-1359): for hold.final_quote, the final quote.
+        final_status:
+          type: [string, "null"]
+          enum: [applied, null]
+          description: 1.18 (AA-1359). For hold.final_quote, the final quote's status (applied); null on every other event.
+    DepartureFeeCharge:
+      type: object
+      additionalProperties: false
+      required: [fee_id, amount, currency]
+      description: >-
+        1.8 (AA-1073). A departure fee AA charged the calling agency (the departure's minimum not reached, or allotted
+        seats kept past their release date). Ids and money only: no reason text, no staff name.
+      properties:
+        fee_id: {type: string, maxLength: 64}
+        amount: {type: string, pattern: "^\\d+(\\.\\d{1,2})?$"}
+        currency: {type: string, pattern: "^[A-Z]{3}$"}
+    EventPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/Event"}
+        next_cursor: {type: string, maxLength: 200}
+    FxRate:
+      type: object
+      additionalProperties: false
+      required: [currency, rate_per_usd, as_of, source]
+      properties:
+        currency: {type: string, pattern: "^[A-Z]{3}$"}
+        rate_per_usd: {type: string, pattern: "^\\d+(\\.\\d{1,8})?$"}
+        as_of: {type: string, format: date}
+        source: {type: string, maxLength: 64}
+    FxRates:
+      type: object
+      additionalProperties: false
+      required: [date, base_currency, rates]
+      properties:
+        date: {type: string, format: date}
+        base_currency: {type: string, const: USD}
+        rates:
+          type: array
+          items: {$ref: "#/components/schemas/FxRate"}
+    PriceParity:
+      type: object
+      additionalProperties: false
+      required: [tour, currency, from_price, basis]
+      properties:
+        tour: {$ref: "#/components/schemas/TourKey"}
+        currency: {type: string, pattern: "^[A-Z]{3}$"}
+        from_price:
+          oneOf:
+            - {type: "null"}
+            - {$ref: "#/components/schemas/Money"}
+        basis: {type: string, enum: [per_person_2pax_low_season]}
+    AddonPlace:
+      type: object
+      additionalProperties: false
+      required: [destination_id, role, name, country_code]
+      properties:
+        destination_id: {type: string, format: uuid}
+        role:
+          type: string
+          enum: [operates, pickup]
+          description: operates = the activity happens there; pickup = travellers staying there are collected.
+        name: {type: [string, "null"], maxLength: 300, description: The CIS place name (null when the catalog is unreadable).}
+        country_code: {type: [string, "null"], pattern: "^[A-Z]{2}$"}
+    Addon:
+      type: object
+      additionalProperties: false
+      required: [component_id, offer_id, kind, title, unit, duration_minutes, max_group_size, country_code, min_pax,
+                 cutoff_hours, operating_weekdays, start_times, inventory_kind, featured, first_date, places,
+                 b2b_price_per_person, rrp_per_person]
+      properties:
+        component_id:
+          type: string
+          pattern: "^sv:[0-9a-f-]{36}$"
+          description: The sv component to quote with POST /quotes.
+        offer_id: {type: string, format: uuid}
+        kind:
+          type: string
+          enum: [transfer, guide, activity, entrance, meal]
+        title: {type: string, minLength: 1, maxLength: 300, description: "AA's name of the add-on (no supplier)."}
+        unit:
+          type: string
+          enum: [person, group, vehicle, day]
+        duration_minutes: {type: [integer, "null"], minimum: 0}
+        max_group_size: {type: [integer, "null"], minimum: 1}
+        country_code: {type: [string, "null"], pattern: "^[A-Z]{2}$"}
+        min_pax:
+          type: integer
+          minimum: 1
+          description: >-
+            The supplier's usual minimum party. 1.21 (AA-1355): information only, never a condition: AA sells and runs
+            the add-on for any party (POST /quotes quotes a smaller one). A reader need not show it.
+        cutoff_hours: {type: integer, minimum: 0, description: Book at least this many hours before the earliest start.}
+        operating_weekdays:
+          type: array
+          items: {type: integer, minimum: 1, maximum: 7}
+          description: ISO weekdays it runs (1 = Monday).
+        start_times:
+          type: array
+          items: {type: string, pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"}
+          description: Local start times, sorted; empty = flexible.
+        inventory_kind:
+          type: string
+          enum: [free_sale, allotment, on_request]
+        featured: {type: boolean}
+        first_date: {type: string, format: date, description: The asked day, else the first day it can be sold.}
+        places:
+          type: array
+          items: {$ref: "#/components/schemas/AddonPlace"}
+        b2b_price_per_person:
+          oneOf:
+            - $ref: "#/components/schemas/Money"
+            - type: "null"
+          description: >-
+            The calling agency's B2B price for pax adults on first_date, per traveller (a group or vehicle unit shared
+            over the party), rounded up like a quote line; null when AA cannot price it today. Indicative: the quote
+            fixes the price.
+        rrp_per_person:
+          oneOf:
+            - $ref: "#/components/schemas/Money"
+            - type: "null"
+          description: >-
+            AA's suggested retail price per traveller (root ADR 0019 b15): the sell price before the agency's discount
+            plus AA's RRP markup, rounded up to AA's rounding step of the currency; null without one.
+    AddonPage:
+      type: object
+      additionalProperties: false
+      required: [currency, priced_for_pax, date, truncated, items]
+      properties:
+        currency: {type: string, pattern: "^[A-Z]{3}$"}
+        priced_for_pax: {type: integer, minimum: 1, maximum: 60}
+        date: {type: [string, "null"], format: date}
+        truncated: {type: boolean}
+        items:
+          type: array
+          maxItems: 200
+          items: {$ref: "#/components/schemas/Addon"}
+    Tariff:
+      type: object
+      additionalProperties: false
+      description: 1.4 (AA-1030 G3); 1.9 (AA-1091) names the published tariff version of the rows.
+      required: [currency, priced_on, basis, tier_code, fx, items, truncated]
+      properties:
+        currency: {type: string, pattern: "^[A-Z]{3}$"}
+        priced_on: {type: string, format: date, description: The day the discount, rule and FX rates are read.}
+        basis: {type: string, enum: [per_person_band_min_twin_share]}
+        tier_code: {type: string, maxLength: 32, description: The agency's price tier (standard, silver, gold, ...).}
+        fx: {$ref: "#/components/schemas/FxLock"}
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/TariffItem"}
+        truncated: {type: boolean, description: More rows than one answer holds (ask per tour with source_id).}
+        group_on_request_min_pax:
+          type: [integer, "null"]
+          minimum: 1
+          description: >-
+            1.12 (AA-1188). The pricing policy's group size AA quoted on request. Always null since 1.14 (AA-1356: AA
+            tours are FIT, no band is on request because of its size).
+        early_booking_days:
+          type: [integer, "null"]
+          minimum: 0
+          description: >-
+            1.12. A quote made at least this many days before a departure takes the b2b rule's early-booking
+            discount; null when the rule has none.
+        tours_priced:
+          type: integer
+          minimum: 0
+          description: 1.12. Tours with at least one priced row in this answer.
+        catalog_tours:
+          type: [integer, "null"]
+          minimum: 0
+          description: >-
+            1.12. Tours AA serves in its catalog (the M of "priced tours N of M"); null for a one-tour read. 1.13: of
+            them, the tours the agency's assortment offers.
+        tariff_version_id:
+          type: [string, "null"]
+          maxLength: 64
+          description: >-
+            1.9 (AA-1091, root ADR 0005b). The published tariff version these rows come from; null (with every other
+            version field) when no published tariff version covers today, and items is then empty.
+        tariff_version_no:
+          type: [integer, "null"]
+          minimum: 1
+          description: 1.9. Its number within its tariff year (1, 2, 3 ...).
+        tariff_year:
+          type: [string, "null"]
+          maxLength: 32
+          description: 1.9. The tariff year's label (for example "2026-27").
+        travel_from:
+          type: [string, "null"]
+          format: date
+          description: 1.9. First travel date of the tariff year.
+        travel_to:
+          type: [string, "null"]
+          format: date
+          description: 1.9. Last travel date of the tariff year (inclusive).
+        published_at:
+          type: [string, "null"]
+          format: date-time
+          description: 1.9. When AA published this tariff version.
+        status:
+          type: [string, "null"]
+          enum: [published, superseded, null]
+          description: 1.9. superseded = a newer version of the same tariff year exists (read by tariff_version_id).
+        changes:
+          oneOf:
+            - $ref: "#/components/schemas/TariffChanges"
+            - type: "null"
+          description: 1.9. What changed against the version before, as counts only.
+        next_tariff_version_id:
+          type: [string, "null"]
+          maxLength: 64
+          description: 1.9. The next tariff year's published version, when there is one (read it with period=next).
+    TariffChanges:
+      type: object
+      additionalProperties: false
+      description: >-
+        1.9 (AA-1091). Counts of the rows of this tariff version against the version before; never a reason or a
+        staff member.
+      required: [tours_changed, rows_up, rows_down, rows_added, rows_removed]
+      properties:
+        tours_changed: {type: integer, minimum: 0}
+        rows_up: {type: integer, minimum: 0}
+        rows_down: {type: integer, minimum: 0}
+        rows_added: {type: integer, minimum: 0}
+        rows_removed: {type: integer, minimum: 0}
+    TariffItem:
+      type: object
+      additionalProperties: false
+      description: >-
+        1.4 (AA-1030 G3). One window x pax band of a tour; every departure date from valid_from to valid_to prices
+        the same.
+      required: [tour, valid_from, valid_to, pax_min, priced_for_pax, priced_for_date, price, price_per_person,
+                 agency_discount_pct]
+      properties:
+        tour: {$ref: "#/components/schemas/TourKey"}
+        title: {type: [string, "null"], maxLength: 500}
+        country: {type: [string, "null"], maxLength: 120}
+        duration_days: {type: [integer, "null"]}
+        season: {type: [string, "null"], maxLength: 80}
+        valid_from: {type: string, format: date, description: First departure date of the row (today at the earliest).}
+        valid_to: {type: string, format: date, description: Last departure date of the row.}
+        pax_min: {type: integer, minimum: 1}
+        pax_max: {type: [integer, "null"], minimum: 1, description: Null = and more.}
+        priced_for_pax: {type: integer, minimum: 1, description: The party the price is for (the band's smallest).}
+        priced_for_date: {type: string, format: date, description: The departure date priced (= valid_from).}
+        price:
+          $ref: "#/components/schemas/Money"
+          description: What POST /quotes charges for priced_for_pax travellers (the whole line).
+        price_per_person:
+          $ref: "#/components/schemas/Money"
+          description: price / priced_for_pax, rounded up like a quote line.
+        agency_discount_pct:
+          type: string
+          pattern: "^\\d+(\\.\\d{1,4})?$"
+          description: The agency's discount in this price ("0.0300" = 3 %), its tier's or its contract rate card's.
+        rrp_per_person:
+          oneOf:
+            - {type: "null"}
+            - {$ref: "#/components/schemas/Money"}
+          description: >-
+            AA's public suggested retail price per person of the window and band (price.from.v1 basis). Since 1.12 on
+            the same twin share basis as price_per_person: an odd band of a computed price row (priced by AA's cost
+            sheet with one traveller alone) is scaled to the twin share (the row's RRP x price_per_person /
+            (price_per_person + single_supplement_per_person / priced_for_pax), rounded up to AA's rounding step,
+            never above the row's RRP); a row AA's staff priced by hand is shown as entered. Null without an RRP, or
+            on an odd band when the single supplement is unknown.
+        child_price_per_person:
+          oneOf:
+            - {type: "null"}
+            - {$ref: "#/components/schemas/Money"}
+          description: >-
+            1.7 (AA-1075). The quote engine's price of one child of this party (the rule's child share of the adult
+            price; = price_per_person when AA sets none): a quote of a adults and c children charges a x
+            price_per_person + c x child_price_per_person, within the line's rounding.
+        infant_price:
+          oneOf:
+            - {type: "null"}
+            - {$ref: "#/components/schemas/Money"}
+          description: 1.7 (AA-1075). What one infant adds to the price of this party (0 when infants travel free).
+        single_supplement_per_person:
+          oneOf:
+            - {type: "null"}
+            - {$ref: "#/components/schemas/Money"}
+          description: >-
+            1.7 (AA-1075). What each traveller adds when the party sleeps in single rooms instead of twin share (0 on a
+            tour without hotel rooms; 1.12: a party of one pays it on top of the twin share too); null when a single
+            room has no rate in force (ask a quote with rooms).
+        availability:
+          type: string
+          enum: [available, on_request]
+          default: available
+          description: >-
+            1.12 (AA-1188, D5). on_request: show "On request". Since 1.14 (AA-1356) only a provisional price is
+            on_request, never a band because of its size. Absent = available.
+        departure_adjusted:
+          type: boolean
+          default: false
+          description: >-
+            1.12. True when an upcoming departure inside valid_from .. valid_to carries an approved price adjustment
+            (a quote on that departure differs from this row). Absent = false.
+        price_version_id:
+          type: [string, "null"]
+          maxLength: 64
+          description: 1.9 (AA-1091, root ADR 0005b). The tour's published price list version this row comes from.
+        provisional:
+          type: boolean
+          default: false
+          description: >-
+            1.9. True when the row comes from a provisional version (the supplier's new rates are not in yet): a quote
+            of it is on_request and AA confirms it by hand. Absent = false.
+        includes:
+          oneOf:
+            - {type: "null"}
+            - {$ref: "#/components/schemas/TourIncludes"}
+          description: >-
+            1.16 (AA-1369). What the tour's price includes (hotel nights per board, meal services, the CIS lines).
+            Absent or null = not known (a 1.15 Booking).
+        price_option_ref:
+          type: [string, "null"]
+          maxLength: 64
+          description: >-
+            1.24 (AA-1447). The price option of a tour several DMCs run (one row set per option this agency is
+            offered); null otherwise. rrp_per_person is null on the rows of an option that is not the tour's default.
+    AgencyInvoiceSummary:
+      type: object
+      additionalProperties: false
+      description: >-
+        1.5 (AA-1037). One AA invoice of the calling agency (issued, paid or void). Amounts are decimal strings with
+        two places in the invoice currency. paid = the approved payments; balance = total - paid while issued, else 0;
+        overdue_days > 0 once an issued invoice with a balance is past its due date.
+      required: [number, invoice_kind, status, period_start, period_end, currency, subtotal, tax_amount, total, paid,
+                 balance, issued_on, due_date, overdue_days, e_invoice_no]
+      properties:
+        number: {type: string, pattern: "^AA[ST]-\\d{4}-\\d{6}$"}
+        invoice_kind:
+          type: string
+          enum: [saas, settlement]
+          description: saas = the software fee (AAS- numbers); settlement = the tour money of AA bookings (AAT-).
+        status: {type: string, enum: [issued, paid, void]}
+        period_start: {type: string, format: date}
+        period_end: {type: string, format: date, description: The last day the invoice covers.}
+        currency: {type: string, pattern: "^[A-Z]{3}$"}
+        subtotal: {$ref: "#/components/schemas/Amount"}
+        tax_amount: {$ref: "#/components/schemas/Amount"}
+        total: {$ref: "#/components/schemas/Amount"}
+        paid: {$ref: "#/components/schemas/Amount"}
+        balance: {$ref: "#/components/schemas/Amount"}
+        issued_on: {type: string, format: date}
+        due_date: {type: string, format: date}
+        overdue_days: {type: integer, minimum: 0}
+        e_invoice_no:
+          type: [string, "null"]
+          maxLength: 64
+          description: The number of the legal VAT e-invoice AA's accountant issued for it, once recorded.
+    AgencyInvoicePage:
+      type: object
+      additionalProperties: false
+      description: 1.5 (AA-1037).
+      required: [items, total, limit, offset]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/AgencyInvoiceSummary"}
+        total: {type: integer, minimum: 0, description: Invoices matching the filters.}
+        limit: {type: integer, minimum: 1}
+        offset: {type: integer, minimum: 0}
+    AgencyInvoice:
+      type: object
+      additionalProperties: false
+      description: >-
+        1.5 (AA-1037). The invoice with its lines, the approved payments and the AA entity that issued it (how to pay).
+        Never a staff note, a void reason, a staff name, a payment bank reference or document, or the bill-to snapshot.
+      required: [number, invoice_kind, status, period_start, period_end, currency, subtotal, tax_amount, total, paid,
+                 balance, issued_on, due_date, overdue_days, e_invoice_no, tax_rate, footer_wording, issuer, lines,
+                 payments]
+      properties:
+        number: {type: string, pattern: "^AA[ST]-\\d{4}-\\d{6}$"}
+        invoice_kind:
+          type: string
+          enum: [saas, settlement]
+          description: saas = the software fee (AAS- numbers); settlement = the tour money of AA bookings (AAT-).
+        status: {type: string, enum: [issued, paid, void]}
+        period_start: {type: string, format: date}
+        period_end: {type: string, format: date, description: The last day the invoice covers.}
+        currency: {type: string, pattern: "^[A-Z]{3}$"}
+        subtotal: {$ref: "#/components/schemas/Amount"}
+        tax_amount: {$ref: "#/components/schemas/Amount"}
+        total: {$ref: "#/components/schemas/Amount"}
+        paid: {$ref: "#/components/schemas/Amount"}
+        balance: {$ref: "#/components/schemas/Amount"}
+        issued_on: {type: string, format: date}
+        due_date: {type: string, format: date}
+        overdue_days: {type: integer, minimum: 0}
+        e_invoice_no:
+          type: [string, "null"]
+          maxLength: 64
+          description: The number of the legal VAT e-invoice AA's accountant issued for it, once recorded.
+        tax_rate: {type: string, pattern: "^\\d+\\.\\d{4}$", description: The tax rate applied ("0.0700" = 7 %).}
+        footer_wording: {type: [string, "null"], maxLength: 1000, description: The tax note printed on the invoice.}
+        issuer:
+          oneOf:
+            - $ref: "#/components/schemas/InvoiceIssuer"
+            - type: "null"
+        lines:
+          type: array
+          items: {$ref: "#/components/schemas/AgencyInvoiceLine"}
+        payments:
+          type: array
+          description: The approved payments only (a payment waiting for AA's check is not listed).
+          items:
+            type: object
+            additionalProperties: false
+            required: [received_on, amount, currency]
+            properties:
+              received_on: {type: string, format: date}
+              amount: {$ref: "#/components/schemas/Amount"}
+              currency: {type: string, pattern: "^[A-Z]{3}$"}
+    AgencyInvoiceLine:
+      type: object
+      additionalProperties: false
+      description: >-
+        1.5 (AA-1037). saas lines: subscription, extra_seats, adjustment; settlement lines: deposit, balance, full,
+        cancellation_fee (each from one booking: hold_id and booking_id), adjustment. An adjustment may be negative.
+        Since 1.8 (AA-1073) a departure fee AA charged the agency is an adjustment line described "Departure fee ...".
+      required: [line_no, line_role, description, quantity, unit_price, amount, hold_id, booking_id, voided]
+      properties:
+        line_no: {type: integer, minimum: 1}
+        line_role:
+          type: string
+          enum: [subscription, extra_seats, deposit, balance, full, cancellation_fee, adjustment]
+        description: {type: string, maxLength: 300}
+        quantity: {$ref: "#/components/schemas/Amount"}
+        unit_price: {$ref: "#/components/schemas/Amount"}
+        amount: {$ref: "#/components/schemas/Amount"}
+        hold_id: {type: [string, "null"], maxLength: 64, description: Hold.hold_id of the booking billed.}
+        booking_id: {type: [string, "null"], maxLength: 64, description: Booking.booking_id of the booking billed.}
+        voided: {type: boolean, description: True on the lines of a void invoice.}
+    InvoiceIssuer:
+      type: object
+      additionalProperties: false
+      description: 1.5 (AA-1037). The AA entity that issued the invoice, as it stood at issue.
+      required: [code, legal_entity, tax_code, registered_office, country_iso2, invoice_inbox, payment_instructions,
+                 tax_line]
+      properties:
+        code: {type: [string, "null"], maxLength: 32}
+        legal_entity: {type: [string, "null"], maxLength: 300}
+        tax_code: {type: [string, "null"], maxLength: 64}
+        registered_office: {type: [string, "null"], maxLength: 1000}
+        country_iso2: {type: [string, "null"], maxLength: 2}
+        invoice_inbox: {type: [string, "null"], maxLength: 254, description: AA's billing mailbox.}
+        payment_instructions: {type: [string, "null"], maxLength: 2000, description: How to pay AA.}
+        tax_line: {type: [string, "null"], maxLength: 120}
+    BillingStatus:
+      type: object
+      additionalProperties: false
+      description: 1.5 (AA-1037). PartnerTerms.credit plus the last day the software fee is paid for.
+      required: [status, holds_paused, overdue_invoices, oldest_overdue_days, overdue_amount, paid_through]
+      properties:
+        status: {type: string, enum: [ok, warn, past_due]}
+        holds_paused:
+          type: boolean
+          description: True while past_due; POST /holds answers 409 credit_hold_overdue.
+        overdue_invoices: {type: integer, minimum: 0}
+        oldest_overdue_days: {type: integer, minimum: 0}
+        overdue_amount:
+          type: array
+          items: {$ref: "#/components/schemas/Money"}
+        warn_after_days: {type: [integer, "null"]}
+        suspend_after_days: {type: [integer, "null"]}
+        paid_through: {type: [string, "null"], format: date}
+    Amount:
+      type: string
+      pattern: "^-?\\d+\\.\\d{2}$"
+      description: 1.5 (AA-1037). A decimal string with two places, in the currency of the invoice.

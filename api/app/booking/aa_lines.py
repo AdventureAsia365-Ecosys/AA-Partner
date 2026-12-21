@@ -6,7 +6,8 @@ seconds, and which retries without duplicates while Booking is down (card E: the
 stays read-only for members (card R): they never type its title, price or status.
 
 - :func:`request_line`: a new AA line from a quote: ``crm.aa_line_request()`` (crm-017 definer) creates the pending
-  line (title from the catalog cache) and the quote request in one call.
+  line (title from the catalog cache) and the quote request in one call. AA-1456: with the agency's pick of a price
+  option (contract 1.24, a trip plan line only), its 14-argument overload keeps the ref in ``aa_pax``.
 - :func:`ask`: hold, confirm (trip booked or later: after the deposit), release, re-quote of one AA line; one live
   request per (line, kind) (409 ``aa_request_pending``). Confirm books with AA, so it needs ``aa_confirm`` (owner and
   agent; the assistant gets 403 ``role_forbidden``).
@@ -48,6 +49,8 @@ RELEASE_DELAY_S = 15
 NUDGE_ATTEMPTS = 3
 
 REQUEST_SQL = "SELECT crm.aa_line_request($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12, $13)"
+# AA-1456: the overload that also keeps the agency's price option (aa_pax.price_option_ref); only with a pick.
+REQUEST_OPTION_SQL = "SELECT crm.aa_line_request($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12, $13, $14)"
 LINE_SQL = """
 SELECT l.booking_line_id, l.trip_id, l.supplier_kind, l.status, l.aa_sub_status, l.bk_hold_id, l.bk_booking_id,
        l.bk_quote_id, l.aa_supplier_state, t.stage AS trip_stage,
@@ -161,6 +164,9 @@ def parse_request(body: dict[str, Any]) -> dict[str, Any]:
     nights = _int(body.get("nights"), "nights", 1, 60)
     if kind == "hotel_room" and nights is None:
         raise Invalid("invalid_nights", "a hotel room needs its nights")
+    option = body.get("price_option_ref")
+    if option is not None and (kind != "trip_plan" or not isinstance(option, str) or not _ID.match(option)):
+        raise Invalid("invalid_price_option_ref", "one of the prices AA offers you for this tour, on the whole tour")
     return {
         "tour_source_id": source_id,
         "component_id": component_id,
@@ -174,6 +180,7 @@ def parse_request(body: dict[str, Any]) -> dict[str, Any]:
         "rooms": _rooms(body.get("rooms")),
         "currency": currency,
         "sell_amount": _amount(body.get("sell_amount")),
+        "price_option_ref": option,
     }
 
 
@@ -205,9 +212,10 @@ async def request_line(ctx: TenantContext, trip_id: uuid.UUID, body: dict[str, A
     # S262 round 3 (C12 §2.7): a cancelled trip (or one whose cancellation waits for AA) asks AA for nothing new.
     await cancellation.ensure_not_cancelled(ctx, trip_id, "no new AA quote or hold")
     try:
+        option = (p["price_option_ref"],) if p["price_option_ref"] is not None else ()
         async with ctx.conn.transaction():
             line_id = await ctx.conn.fetchval(
-                REQUEST_SQL,
+                REQUEST_OPTION_SQL if option else REQUEST_SQL,
                 trip_id,
                 p["tour_source_id"],
                 p["component_id"],
@@ -221,6 +229,7 @@ async def request_line(ctx: TenantContext, trip_id: uuid.UUID, body: dict[str, A
                 json.dumps(p["rooms"]) if p["rooms"] is not None else None,
                 p["currency"],
                 p["sell_amount"],
+                *option,
             )
     except asyncpg.PostgresError as exc:
         if getattr(exc, "sqlstate", None) == "CRM13":

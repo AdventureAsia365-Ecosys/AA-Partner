@@ -10,6 +10,10 @@ AA-1092: :meth:`ProductCache.departures` keeps a tour's departures answer for :d
 tour, date window), for the public "Book now" widget only (``app.intake.booking.widget``): every page view of an
 anonymous visitor would otherwise ask Booking. Its ``before_fetch`` runs only when Booking is asked (the agency's
 per-minute ceiling); the price check and the booking still read departures live. Errors are never kept.
+
+AA-1456 (contract 1.24): the look-up answers the tour's ``price_options`` (opaque refs, the default first; None when
+the tour has no choice) and :func:`check_price_option` checks the agency's pick against them before an AA line is
+queued.
 """
 
 from __future__ import annotations
@@ -23,7 +27,7 @@ from typing import Any
 
 from app.booking import contract
 from app.booking.client import BookingClient, BookingRefusal, BookingUnavailable
-from app.errors import Conflict, NotFound, Unavailable
+from app.errors import Conflict, Invalid, NotFound, Unavailable
 
 TTL_S = 300
 MAX_PAGES = 20
@@ -139,4 +143,26 @@ async def lookup(
         ],
         "departures": departures,
         "from_price": from_price,
+        # AA-1456 (contract 1.24): the prices AA offers this agency for the tour (default first), as opaque refs only;
+        # None = no choice on this tour. Never a DMC's name, code or id: Booking does not send one.
+        "price_options": price_options_view(product.price_options),
     }
+
+
+def price_options_view(options: tuple[contract.PriceOption, ...] | None) -> list[dict[str, Any]] | None:
+    if options is None:
+        return None
+    return [{"price_option_ref": o.price_option_ref, "default": o.default} for o in options]
+
+
+async def check_price_option(cache: ProductCache, tenant_id: uuid.UUID, source_id: str, ref: str) -> None:
+    """AA-1456: the agency's pick must be one of the options AA offers it for the tour today (422
+    ``invalid_price_option_ref`` otherwise, before anything is queued). When Booking cannot be read the check is left to
+    Booking (the quote of a ref it does not offer is 422 ``invalid``): an AA line is queued while Booking is down."""
+    try:
+        product = (await cache.products(tenant_id)).get(source_id)
+    except (BookingUnavailable, BookingRefusal, contract.ContractError):
+        return
+    offered = {o.price_option_ref for o in (product.price_options or ())} if product is not None else set()
+    if ref not in offered:
+        raise Invalid("invalid_price_option_ref", "one of the prices AA offers you for this tour")

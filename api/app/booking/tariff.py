@@ -140,6 +140,8 @@ def view(tariff: contract.Tariff) -> dict[str, Any]:
                 "departure_adjusted": item.departure_adjusted,
                 # AA-1369 (1.16): what the price includes (no price in it); None from an older Booking.
                 "includes": tariff_includes.view(tariff_includes.read(item.includes)),
+                # AA-1456 (1.24): the price option of the row (an opaque ref, never a DMC); None = no choice.
+                "price_option_ref": item.price_option_ref,
             }
             for item in tariff.items
         ],

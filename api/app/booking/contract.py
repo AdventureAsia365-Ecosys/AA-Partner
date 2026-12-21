@@ -403,12 +403,45 @@ class Component:
 
 
 @dataclass(frozen=True)
+class PriceOption:
+    """1.24 (AA-1447, read by AA-1456): one price AA offers the calling agency for a tour several DMCs run. The ref is
+    opaque (never the DMC's identity: the contract's field policy); ``default`` prices a quote line that names none."""
+
+    price_option_ref: str
+    default: bool
+
+
+@dataclass(frozen=True)
 class Product:
     source_id: str
     trip_plan_id: str
     sellable: bool
     has_fixed_departures: bool
     components: tuple[Component, ...]
+    # 1.24: None = no choice on this tour (or a 1.23 Booking); () = AA offers this agency no price for it right now.
+    price_options: tuple[PriceOption, ...] | None = None
+
+
+PRICE_OPTIONS_MAX = 50  # technical-constant: the contract's Product.price_options maxItems (booking.b2b.v1 1.24)
+
+
+def price_options(value: Any) -> tuple[PriceOption, ...] | None:
+    """A 1.24 ``Product.price_options``: None when absent or null; else every option must read (a ref that is a contract
+    id, a boolean ``default``, no ref twice, at most one default), or :class:`ContractError` (a half-read choice is
+    never shown: the agency could pick a price AA does not offer)."""
+    if value is None:
+        return None
+    if not isinstance(value, list) or len(value) > PRICE_OPTIONS_MAX:
+        raise ContractError("price_options is not a list of at most 50 options")
+    out = []
+    for item in value:
+        option = _obj(item, "price option")
+        if not isinstance(option.get("default"), bool):
+            raise ContractError("price option default is not a boolean")
+        out.append(PriceOption(_str(option, "price_option_ref", _ID), option["default"]))
+    if len({o.price_option_ref for o in out}) != len(out) or sum(o.default for o in out) > 1:
+        raise ContractError("price_options repeat a ref or name more than one default")
+    return tuple(out)
 
 
 def products_page(data: Any) -> tuple[list[Product], str | None]:
@@ -437,6 +470,7 @@ def products_page(data: Any) -> tuple[list[Product], str | None]:
                 sellable=product.get("sellable") is True and product.get("withdrawn") is not True,
                 has_fixed_departures=product.get("has_fixed_departures") is True,
                 components=tuple(components),
+                price_options=price_options(product.get("price_options")),
             )
         )
     cursor = body.get("next_cursor")
@@ -582,6 +616,8 @@ class TariffItem:
     availability: str = "available"
     departure_adjusted: bool = False
     includes: Any = None  # 1.16 (AA-1369): the raw block, read tolerantly by app.booking.tariff_includes (display)
+    # 1.24 (AA-1456): the price option of the row (one row set per option this agency is offered); None otherwise.
+    price_option_ref: str | None = None
 
 
 @dataclass(frozen=True)
@@ -662,6 +698,7 @@ def _tariff_item(value: Any, currency: str) -> TariffItem:
         availability=_availability(item),
         departure_adjusted=_flag(item, "departure_adjusted"),
         includes=item.get("includes"),
+        price_option_ref=_str(item, "price_option_ref", _ID, optional=True),
     )
 
 

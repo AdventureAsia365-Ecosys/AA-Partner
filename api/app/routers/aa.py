@@ -76,7 +76,7 @@ from app.booking.client import BookingRefusal, BookingUnavailable
 from app.catalog import currencies
 from app.catalog import store as catalog
 from app.db import request_pool
-from app.errors import Forbidden, Unavailable, UnavailableRetry
+from app.errors import Forbidden, Invalid, Unavailable, UnavailableRetry
 from app.permissions import Action, require
 from app.routers.agency import tenant_header
 from app.tenancy import TenantContext, tenant_tx
@@ -116,6 +116,8 @@ class AaLineIn(_Body):
     rooms: list[RoomIn] | None = Field(default=None, max_length=30)
     currency: str = Field(pattern=r"^[A-Z]{3}$")
     sell_amount: Decimal | None = Field(default=None, ge=0, le=Decimal("999999999999.99"))
+    # AA-1456 (contract 1.24): one of the tour's price_options (GET /aa/products/{id}); None = AA's default price.
+    price_option_ref: str | None = Field(default=None, pattern=r"^[A-Za-z0-9:_.-]{1,64}$")
 
 
 class AskIn(_Body):
@@ -171,6 +173,15 @@ async def post_aa_line(
     # AA-1219: an AA line (AA's quote and the agency's sell price) is in an enabled currency only
     currencies.refuse_unless_enabled(body.currency, await currencies.enabled(request.app.state))
     pool = await request_pool(request)
+    if body.price_option_ref is not None:
+        if body.component_kind != "trip_plan":
+            raise Invalid("invalid_price_option_ref", "a price option applies to the whole tour only")
+        # AA-1456: the membership check first, then Booking (cached, outside the transaction), then the line.
+        async with tenant_tx(pool, caller, tenant_id, action=Action.TRIP_EDIT):
+            pass
+        cache = getattr(request.app.state, "aa_products", None)
+        if cache is not None:
+            await products.check_price_option(cache, tenant_id, body.tour_source_id, body.price_option_ref)
     async with tenant_tx(pool, caller, tenant_id, action=Action.TRIP_EDIT) as ctx:
         if body.sell_amount is not None:
             require(ctx, Action.MONEY_FIELDS_EDIT, object_kind="booking_line")

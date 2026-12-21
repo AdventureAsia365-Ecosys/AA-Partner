@@ -49,6 +49,9 @@ export interface TariffItem {
   departure_adjusted?: boolean;
   /** AA-1369 (booking.b2b.v1 1.16): what the tour's price includes; null or absent from an older AA. */
   includes?: TariffIncludes | null;
+  /** AA-1456 (booking.b2b.v1 1.24): the price option of the row when AA offers this agency more than one price for the
+   * tour (one row set per option); null or absent otherwise. */
+  price_option_ref?: string | null;
 }
 
 export type MealPlan = "RO" | "BB" | "HB" | "FB" | "AI";

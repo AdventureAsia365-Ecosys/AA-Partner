@@ -31,7 +31,7 @@ import { AaItemForm } from "@/components/ledger/AaItemForm";
 import { AaSupplierNote } from "@/components/ledger/AaSupplierNote";
 import { LineServiceEdit } from "@/components/ledger/LineServiceEdit";
 import { useTripClosed, useTripUpdating } from "@/components/pipeline/TripClosed";
-import { aaBadgeKey, aaErrorKey, aaResultKey, allowedAaActions, isRetrying, type AaAction } from "@/lib/aa";
+import { aaBadgeKey, aaErrorKey, aaResultKey, allowedAaActions, isRetrying, priceOptionCode, type AaAction } from "@/lib/aa";
 import { AGENCY_ITEM_CATEGORIES } from "@/lib/agencyItems";
 import { Panel } from "@/components/PageTitle";
 import { bffSend } from "@/lib/bffClient";
@@ -212,6 +212,10 @@ export function LinesPanel({
     return (
       <span style={{ display: "grid", gap: 2, color: K.muted, fontSize: 11.5 }}>
         <span>{fmt(tr("aa.pax"), { adults: pax.adult ?? 0, children: pax.child ?? 0 })}</span>
+        {/* AA-1456: the price option the agency picked (by its short code; AA's default when none) */}
+        {aa.price_option_ref && (
+          <span data-testid="aa-price-option-picked">{fmt(tr("aa.option.picked"), { code: priceOptionCode(aa.price_option_ref) })}</span>
+        )}
         {aa.hold_expires_at && aa.sub_status === "held" && (
           <span>{fmt(tr("aa.heldUntil"), { date: formatInstant(aa.hold_expires_at, locale, zone) })}</span>
         )}

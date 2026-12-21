@@ -29,6 +29,7 @@ import {
   type TariffItem,
   type TariffView,
 } from "@/lib/aaTariff";
+import { priceOptionCode } from "@/lib/aa";
 import { bffDownload } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, plural, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -170,6 +171,12 @@ export function AaTariffTable({
               {[row.original.country, row.original.duration_days ? plural(lang, "aa.add.days", row.original.duration_days) : null]
                 .filter(Boolean)
                 .join(" · ")}
+            </span>
+          )}
+          {/* AA-1456: AA offers this agency more than one price for the tour: one row set per option, by its code */}
+          {row.original.price_option_ref && (
+            <span style={small} data-testid="tariff-price-option">
+              {fmt(tr("aa.option.label"), { code: priceOptionCode(row.original.price_option_ref) })}
             </span>
           )}
           <IncludesLine item={row.original} lang={lang} onOpen={() => setDetail(row.original)} />
