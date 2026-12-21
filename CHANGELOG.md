@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.23.0](https://github.com/AdventureAsia365-Ecosys/AA-Partner/compare/v0.22.0...v0.23.0) (2026-12-20)
+
+
+### Features
+
+* crm migration for the owner's tabs per agency role ([#573](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/573)) ([2b84c90](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/2b84c90f0c9a4bc60f16ee5561d685d7c598338b))
+* each agency role sees only its tabs, and the owner sets the tabs of each role ([#574](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/574)) ([18dea36](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/18dea3698592ad96a5214e886a203744ed80c759))
+* inline-literal, frontend and migration lints refuse a new hard-coded policy value ([#580](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/580)) ([687d173](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/687d1731448139fe20a94e39a7ff0c0ab85bed1a))
+* one agency sidebar and top bar for the CRM and the Content studio ([#575](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/575)) ([7cd6d96](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/7cd6d963f6437b8699e6ad5d7d2469b7a43f8d2c))
+* the CRM and the Content studio show one product name, one plan name with one Plan and billing page, and one AA price line ([#570](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/570)) ([20adca5](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/20adca524b8c7fb6809679aad0f5763cf7069f15))
+
+
+### Bug Fixes
+
+* a CRM-first sign-in gets the Content studio session of its agency on the first studio read ([#577](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/577)) ([04590b9](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/04590b9801d47333bca9c7ee2f602e3454c05691))
+* a removed agency member's mailbox is disconnected and the sender refuses inactive members ([#569](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/569)) ([77708ed](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/77708ed2d11c65750b976894bce2198f29df622f))
+* CRM report first-booked lookup takes the window first ([#581](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/581)) ([ab3fe41](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/ab3fe41959e073310f8dc2fca3f3ceed0dfb9db3))
+* the agency account menu holds only its actions, and the CRM apps show real add-on states ([#576](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/576)) ([2b51ef7](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/2b51ef70fe58298bf2ab0c56910eb1314aa7f0b8))
+* the CRM-first E2E spec signs in as a studio-seated owner and checks the shared owner without a seat ([#579](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/579)) ([d460936](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/d4609369ee08694ac54fedb86aff11cd05522adb))
+* the load test sign-in reads the app client secret from Secrets Manager ([#567](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/567)) ([c218eed](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/c218eed6ccb28fb78ea8214d34e0afd60e07bfcd))
+* the quote terms say the price is final once AA confirms ([#563](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/563)) ([47a716e](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/47a716e5b7225e7075768870ea4414af258e3650))
+* the studio usage sparkline has an accessible name, so the Dashboard passes axe ([#571](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/571)) ([44191a5](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/44191a528d76a423a8dae673472877139965711b))
+* trip money and the accepted proposal show the agency's real margin ([#565](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/565)) ([b19ed10](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/b19ed1082af77afff3585fdb81d0d0cab39d782c))
+
 ## [0.22.0](https://github.com/AdventureAsia365-Ecosys/AA-Partner/compare/v0.21.0...v0.22.0) (2026-12-12)
 
 
