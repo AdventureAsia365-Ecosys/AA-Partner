@@ -39,6 +39,9 @@ const SHOTS = "results";
 const RUN = Date.now().toString(36);
 const PROSPECT = { name: `E2E ${RUN} Lifecycle`, email: `e2e.lifecycle.${RUN}@example.invalid` };
 const CARD_TOKEN = `E2E ${RUN} `;
+// A passport valid well past the trip, derived from today so the spec never ages out (GRD-31). real-clock-ok: the
+// clock names the run and sets this expiry; the one fixed date left is a date of birth, always in the past.
+const PASSPORT_EXPIRY = `${new Date().getUTCFullYear() + 5}-01-01`;
 
 async function shot(page: Page, name: string) {
   fs.mkdirSync(SHOTS, { recursive: true });
@@ -241,7 +244,7 @@ test.describe("CRM-18 thin full lifecycle on Dev", () => {
       await client.getByTestId("portal-field-dob").fill("1984-03-02");
       await client.getByTestId("portal-field-nationality").fill("AU");
       await client.getByTestId("portal-field-passport_no").fill("PA1234567");
-      await client.getByTestId("portal-field-passport_expiry").fill("2031-01-01");
+      await client.getByTestId("portal-field-passport_expiry").fill(PASSPORT_EXPIRY);
       await client.getByTestId("portal-field-passport_country").fill("AU");
       await client.getByTestId("portal-field-emergency_contact").fill("Synthetic contact +61 400 000 000");
       await client.getByTestId("portal-stage3-save").click();

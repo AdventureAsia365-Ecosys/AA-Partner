@@ -67,7 +67,6 @@ const field: React.CSSProperties = {
 const label: React.CSSProperties = { display: "grid", gap: 2, fontSize: 12 };
 const AVAIL_TONE = { instant: "success", on_request: "info", sold_out: "danger", agency: "neutral" } as const;
 const STATUS_TONE = { draft: "neutral", published: "info", sent: "info", accepted: "success", superseded: "neutral", withdrawn: "danger" } as const;
-
 type Method = "POST" | "PATCH" | "PUT" | "DELETE";
 
 export function BuilderPage({

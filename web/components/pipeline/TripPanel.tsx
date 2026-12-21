@@ -24,8 +24,8 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition, type ReactNode } from "react";
 import { Badge, Button, DateField, K, PageHeader, SPACE, Tabs, TYPE, useHydrated } from "@/app/_kit";
 import { StageStepper } from "@/components/pipeline/StageStepper";
-import { TripMoreMenu } from "@/components/pipeline/TripMoreMenu";
-import { isBackMove, otherMoves, primaryMove, TRIP_TAB_PARAM, TRIP_TABS, tripTabFrom, type TripTab } from "@/lib/tripTabs";
+import { TripHeaderActions } from "@/components/pipeline/TripHeaderActions";
+import { TRIP_TAB_PARAM, TRIP_TABS, tripTabFrom, type TripTab } from "@/lib/tripTabs";
 import { DocumentsPanel } from "@/components/clients/DocumentsPanel";
 import { AaCancelCard } from "@/components/pipeline/AaCancelCard";
 import { TourRetiredCard } from "@/components/pipeline/TourRetiredCard";
@@ -266,13 +266,9 @@ export function TripPanel({
 
   const owner = members.find((m) => m.member_id === trip.owner_member_id);
   const canTake = !trip.owner_member_id && role !== "owner" && me;
-  // AA-1329: one primary (the nearest forward move); the rest of the header's actions under More.
-  const primary = frozen ? null : primaryMove(trip.stage, view.allowed_moves);
-  const others = frozen ? [] : otherMoves(trip.stage, view.allowed_moves);
-  const canLose = !frozen && view.allowed_moves.includes("lost") && !lostOpen;
+  // AA-1329: the header's actions (one primary, the rest under More: TripHeaderActions).
   const canCancel = Boolean(view.can_cancel) && role !== "assistant" && stageShown !== "cancelled";
   const canDelete = role !== "assistant" && !frozen;
-  const hasMore = others.length > 0 || canLose || canCancel || canDelete;
   return (
     <div data-testid="crm-trip" data-hydrated={hydrated ? "true" : undefined} style={{ display: "grid", gap: SPACE.md, minWidth: 0 }}>
       <header data-testid="trip-header" style={{ display: "grid", gap: SPACE.sm }}>
@@ -282,51 +278,25 @@ export function TripPanel({
           documentTitle={trip.title}
           section={t(lang, "nav.pipeline")}
           actions={
-            <div style={{ display: "flex", flexWrap: "wrap", gap: SPACE.sm, alignItems: "center" }} data-testid="trip-moves">
-              {primary && (
-                // The kit Button is a vendored CIS copy without a test id: the wrapper carries it (display: contents).
-                <span data-testid={`trip-move-${primary}`} data-primary="true" style={{ display: "contents" }}>
-                  <Button size="sm" variant="primary" disabled={busy || !hydrated} onClick={() => void move(primary)}>
-                    {trip.stage === "lost" ? t(lang, "trip.reopen") : fmt(t(lang, "trip.moveTo"), { stage: stageLabel(lang, primary) })}
-                  </Button>
-                </span>
-              )}
-              {hasMore && (
-                <TripMoreMenu label={t(lang, "tripTabs.more")} ariaLabel={t(lang, "tripTabs.moreLabel")}>
-                  {others.map((s: Stage) => (
-                    <span key={s} data-testid={`trip-move-${s}`} style={{ display: "contents" }}>
-                      <Button size="sm" variant="ghost" disabled={busy || !hydrated} onClick={() => void move(s)}>
-                        {fmt(t(lang, isBackMove(trip.stage, s) ? "tripTabs.moveBack" : "trip.moveTo"), { stage: stageLabel(lang, s) })}
-                      </Button>
-                    </span>
-                  ))}
-                  {canLose && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={busy}
-                      onClick={() => {
-                        if (lostHint && LOST_REASONS.includes(lostHint as (typeof LOST_REASONS)[number])) setLostReason(lostHint);
-                        setLostOpen(true);
-                      }}
-                    >
-                      {t(lang, "trip.markLost")}
-                    </Button>
-                  )}
-                  {canCancel && (
-                    // While AA has not confirmed it, the button only opens the cancellation's state ("Ask AA again").
-                    <span data-testid="trip-cancel" data-pending={cancelPending ? "true" : undefined} style={{ display: "contents" }}>
-                      <Button size="sm" variant={cancelPending ? "secondary" : "danger"} disabled={busy || !hydrated || refreshing} onClick={() => setCancelOpen(true)}>
-                        {t(lang, cancelPending ? "cancelTrip.pendingOpen" : "cancelTrip.open")}
-                      </Button>
-                    </span>
-                  )}
-                  {canDelete && (
-                    <TripDeleteControl trip={trip} lang={lang} busy={busy} blockedNote={blockedNote} years={accountingYears(view)} confirm={confirm} setBusy={setBusy} setError={setError} />
-                  )}
-                </TripMoreMenu>
-              )}
-            </div>
+            <TripHeaderActions
+              stage={trip.stage}
+              allowed={frozen ? [] : view.allowed_moves}
+              lang={lang}
+              disabled={busy || !hydrated}
+              busy={busy}
+              canLose={!frozen && view.allowed_moves.includes("lost") && !lostOpen}
+              cancel={canCancel ? { pending: cancelPending, disabled: busy || !hydrated || refreshing, open: () => setCancelOpen(true) } : null}
+              onMove={(s) => void move(s)}
+              onLose={() => {
+                if (lostHint && LOST_REASONS.includes(lostHint as (typeof LOST_REASONS)[number])) setLostReason(lostHint);
+                setLostOpen(true);
+              }}
+              deleteControl={
+                canDelete ? (
+                  <TripDeleteControl trip={trip} lang={lang} busy={busy} blockedNote={blockedNote} years={accountingYears(view)} confirm={confirm} setBusy={setBusy} setError={setError} />
+                ) : null
+              }
+            />
           }
         />
         <TripSourceLine source={view.aa_source} lang={lang} locale={locale} />
