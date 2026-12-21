@@ -171,6 +171,7 @@ async def today(ctx: TenantContext, now: dt.datetime | None = None) -> dict[str,
     now = now or dt.datetime.now(dt.UTC)
     role = ctx.member_role
     strip = STRIPS.get(role, "reader")
+    tz = zone(await ctx.conn.fetchval(TZ_SQL, DEFAULT_TZ))
     c = await ctx.conn.fetchrow(COMMON_SQL, DEFAULT_TZ, ctx.member_id, list(BOARD_STAGES))
     rows = [
         queue("tasks_overdue", "late", c["tasks_overdue"], "/tasks", due=c["tasks_overdue_due"]),
@@ -196,7 +197,6 @@ async def today(ctx: TenantContext, now: dt.datetime | None = None) -> dict[str,
         rows.append(queue("planner_leads", "do", leads["n"], "/pipeline", oldest=leads["oldest"]))
     if role == "owner":
         o = await ctx.conn.fetchrow(OWNER_SQL, DEFAULT_TZ, [AA_FINAL_PRICE, AA_FINAL_QUOTE], ctx.member_id)
-        tz = zone(await ctx.conn.fetchval(TZ_SQL, DEFAULT_TZ))
         rows += [
             queue("approvals.discount", "decide", o["discounts"], "/pipeline", oldest=o["discounts_oldest"]),
             queue("approvals.refund", "decide", o["refunds"], "/payments", oldest=o["refunds_oldest"]),
@@ -208,6 +208,9 @@ async def today(ctx: TenantContext, now: dt.datetime | None = None) -> dict[str,
     return {
         "contract": "crm.today.v1",
         "generated_at": now.astimezone(dt.UTC).isoformat(),
+        # AA-1459: the agency's IANA zone (Settings > Pipeline, else the default), so the web prints every source
+        # chip's time in it on the server render and in the browser alike.
+        "timezone": str(tz),
         "role": role,
         "strip": strip,
         "rows": rows,

@@ -141,6 +141,7 @@ async def test_today_counts_real_rows_for_each_role(app_pool: asyncpg.Pool, migr
                 assert r.status_code == 200, (role, r.text)
                 out[role] = {row["id"]: row for row in r.json()["rows"]}
                 assert r.json()["strip"] == {"owner": "owner", "agent": "consultant", "assistant": "reader"}[role]
+                assert r.json()["timezone"], role  # AA-1459: every role reads the agency zone (RLS lets it)
     finally:
         await app.state.db.close()
 

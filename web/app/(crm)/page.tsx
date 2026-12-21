@@ -59,6 +59,7 @@ export default async function HomePage() {
         view={today}
         role={ctx.role}
         lang={lang}
+        locale={locale}
         studioSeat={seat}
         tenantId={ctx.me.tenant_id}
         builtAt={builtAt}

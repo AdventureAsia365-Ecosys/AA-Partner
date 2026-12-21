@@ -89,6 +89,30 @@ export function formatInstant(value: string | null | undefined, locale: DateLoca
   }
 }
 
+const CLOCK: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZoneName: "short" };
+
+function zoned(locale: DateLocale, options: Intl.DateTimeFormatOptions, timeZone: string): Intl.DateTimeFormat {
+  try {
+    return new Intl.DateTimeFormat(locale, { ...options, timeZone });
+  } catch {
+    return new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" });
+  }
+}
+
+/**
+ * AA-1459: a short clock for "checked at" chips, in a named IANA zone with the zone's label: "14:05 GMT+7" when the
+ * instant falls on the same calendar day (in that zone) as `now`, else "20 Dec, 14:05 GMT+7". Like formatInstant, the
+ * zone is the agency's, so the server render and the browser print the same text. "—" for an unreadable value.
+ */
+export function formatClock(value: string, locale: DateLocale, timeZone: string, now: number): string {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "—";
+  const day = zoned(locale, { year: "numeric", month: "2-digit", day: "2-digit" }, timeZone);
+  const time = zoned(locale, CLOCK, timeZone).format(d);
+  if (Number.isFinite(now) && day.format(d) === day.format(new Date(now))) return time;
+  return `${zoned(locale, { day: "numeric", month: "short" }, timeZone).format(d)}, ${time}`;
+}
+
 /** True when the locale writes the day before the month in numeric dates. */
 export function dayFirst(locale: DateLocale): boolean {
   return locale !== "en-US";

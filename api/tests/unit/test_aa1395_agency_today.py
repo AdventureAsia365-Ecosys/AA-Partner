@@ -280,9 +280,9 @@ OWNER = {
 }
 
 
-def _today_conn() -> ScriptedConn:
+def _today_conn(stored_zone: str = "Asia/Ho_Chi_Minh") -> ScriptedConn:
     conn = ScriptedConn()  # ScriptedConn tries the last rule first: the zone read (a fragment of the others) goes first
-    conn.on("SELECT COALESCE((SELECT timezone FROM crm.tenant_settings), $1::text)", "Asia/Ho_Chi_Minh")
+    conn.on("SELECT COALESCE((SELECT timezone FROM crm.tenant_settings), $1::text)", stored_zone)
     conn.on("AS name ), mine AS (", COMMON)
     conn.on("FROM crm.discount_approval", OWNER)
     conn.on("GROUP BY t.stage", [{"stage": "proposal", "n": 2, "oldest": dt.datetime(2031, 3, 1, tzinfo=dt.UTC)}])
@@ -377,6 +377,19 @@ def test_a_hold_is_due_today_only_on_the_agency_calendar_day(earliest: dt.dateti
 def test_an_unknown_zone_falls_back_to_the_default() -> None:
     assert str(today_rows.zone("Not/AZone")) == today_rows.DEFAULT_TZ
     assert str(today_rows.zone(None)) == today_rows.DEFAULT_TZ
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("role", ["owner", "agent", "assistant"])
+async def test_every_role_gets_the_agency_zone_for_the_chip_times(role: str) -> None:
+    out = await today_rows.today(tenant_ctx(_today_conn(), role=role), now=NOW)
+    assert out["timezone"] == "Asia/Ho_Chi_Minh"  # AA-1459: the web prints every source chip's time in it
+
+
+@pytest.mark.asyncio
+async def test_an_unknown_stored_zone_answers_the_default_zone() -> None:
+    out = await today_rows.today(tenant_ctx(_today_conn("Not/AZone"), role="assistant"), now=NOW)
+    assert out["timezone"] == today_rows.DEFAULT_TZ
 
 
 @pytest.mark.parametrize("role", ["owner", "agent", "assistant"])
