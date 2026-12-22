@@ -102,6 +102,18 @@ async function screenshots(page: Page, who: string) {
   await page.setViewportSize({ width: 1440, height: 900 });
 }
 
+/** A chip's checked-at time as printed ("14:05 GMT+7", or "20 Dec, 14:05 GMT+7" on another day) and its instant. */
+async function chipClock(page: Page, id: "crm" | "studio") {
+  const time = page.getByTestId(`kit-needs-source-${id}`).locator("time");
+  await expect(time, `the ${id} chip prints its checked-at time`).toHaveCount(1);
+  const text = ((await time.textContent()) ?? "").trim();
+  const m = /^(?:.+, )?(\d{1,2}):(\d{2}) (\S.*)$/.exec(text);
+  expect(m, `${id} chip: "${text}" is not "<time> <zone>"`).not.toBeNull();
+  const at = Date.parse((await time.getAttribute("datetime")) ?? "");
+  expect(Number.isNaN(at), `${id} chip: datetime is not an instant`).toBe(false);
+  return { zone: m![3], offset: (((Number(m![1]) * 60 + Number(m![2]) - Math.floor(at / 60_000)) % 1440) + 1440) % 1440 };
+}
+
 test.describe("AA-1453 CRM-first studio session on Dev", () => {
   test.skip(process.env.E2ECRM !== "1", "opt-in: run through e2e-dev.yml");
   test.setTimeout(300_000);
@@ -121,6 +133,9 @@ test.describe("AA-1453 CRM-first studio session on Dev", () => {
     await expect(studio).toHaveCount(1, { timeout: 30_000 });
     await expect(studio).not.toHaveAttribute("data-kit-needs-source", "loading", { timeout: 30_000 });
     await expect(studio).toHaveAttribute("data-kit-needs-source", "ok");
+    // AA-1459: both chips print their time in the agency's zone, named: the same zone label and the same offset from
+    // UTC (the CRM chip is rendered on the server, the studio chip in the browser; they once showed two zones).
+    expect(await chipClock(page, "studio")).toEqual(await chipClock(page, "crm"));
     // As the Home's own reads: studio BFF reads of a CRM page (the BFF takes the CRM agency only from a CRM page).
     const me = await page.request.get(`${PARTNER}/api/tenant/me`, { headers: { referer: `${PARTNER}/home` } });
     expect(me.status()).toBe(200);
