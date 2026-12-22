@@ -210,6 +210,7 @@ export const BFF_ROUTES: readonly BffRoute[] = [
   { method: "GET", pattern: /^aa\/catalog$/, tenant: true, card: "AA-947" },
   { method: "GET", pattern: /^aa\/products\/[A-Za-z0-9._:%-]{1,200}$/, tenant: true, card: "AA-947" },
   { method: "POST", pattern: new RegExp(`^trips/${UUID}/aa-lines$`), tenant: true, card: "AA-947" },
+  { method: "GET", pattern: /^aa\/simulated-labels$/, tenant: true, card: "AA-1471" },
   { method: "POST", pattern: new RegExp(`^lines/${UUID}/aa/(hold|confirm|release|requote)$`), tenant: true, card: "AA-947" },
   // AA-950 (CRM-21b): the client side seen from the agency: re-issue the client's link (owner / agent; send is the
   // AA-946 line), what the client did with a version (viewed, hold, choices R19), and the bell (my own unseen events).

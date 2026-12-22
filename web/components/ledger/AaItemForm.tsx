@@ -10,6 +10,7 @@ import { useState } from "react";
 import { Badge, Button, CurrencySelect, K, useEnabledCurrencies, useHydrated } from "@/app/_kit";
 import { defaultCurrency } from "@/app/_kit/core/currency";
 import { AaFromPriceLine } from "@/components/AaFromPriceLine";
+import { AaSimulatedPill } from "@/components/AaSimulatedPill";
 import { DateInput } from "@/components/DateInput";
 import { AaPriceOptionField, useAaPriceOptions } from "@/components/ledger/AaPriceOptionField";
 import {
@@ -22,6 +23,7 @@ import {
   type AaProduct,
   type CatalogTour,
 } from "@/lib/aa";
+import { simulatedSuffix, useAaSimulatedLabels } from "@/components/useAaSimulatedLabels";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, plural, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -66,6 +68,7 @@ export function AaItemForm({
   const [componentId, setComponentId] = useState("");
   const [departureId, setDepartureId] = useState("");
   const priceOptions = useAaPriceOptions();
+  const simulated = useAaSimulatedLabels(tours?.map((x) => x.source_id)); // AA-1471
   // AA-1219: an enabled currency (the agency's base currency while it is enabled, else USD)
   const [currency, setCurrency] = useState(() => defaultCurrency(enabledList, { preferred: baseCurrency }) || "USD");
   const [adults, setAdults] = useState("2");
@@ -170,6 +173,7 @@ export function AaItemForm({
                 {x.title}
                 {x.duration_days ? ` · ${plural(lang, "aa.add.days", x.duration_days)}` : ""}
                 {x.country_code ? ` · ${x.country_code}` : ""}
+                {simulatedSuffix(simulated, x.source_id)}
               </option>
             ))}
           </select>
@@ -245,6 +249,7 @@ export function AaItemForm({
             </label>
           )}
           <AaFromPriceLine fromPrice={product.from_price} lang={lang} locale={locale} />
+          <AaSimulatedPill label={product.simulated_label} />
           {below && (
             <p role="status" style={{ margin: 0 }} data-testid="aa-from-warning">
               <Badge tone="warning">{tr("aa.belowFrom")}</Badge>

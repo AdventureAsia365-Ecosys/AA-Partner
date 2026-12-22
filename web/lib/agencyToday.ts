@@ -133,6 +133,8 @@ export interface SellTour {
   from: TariffMoney | null;
   rrp: TariffMoney | null;
   onRequest: boolean;
+  /** AA-1471: AA's label when one of the tour's prices is simulated. */
+  simulatedLabel?: string | null;
 }
 
 function lower(a: TariffMoney | null | undefined, b: TariffMoney | null | undefined): TariffMoney | null {
@@ -153,6 +155,7 @@ export function sellTours(items: readonly TariffItem[], limit: number = SELL_LIM
     };
     row.from = lower(row.from, item.b2b_price_per_person);
     row.rrp = lower(row.rrp, item.rrp_per_person);
+    row.simulatedLabel ??= item.simulated_label;
     row.rows += 1;
     if (item.availability === "on_request") row.requested += 1;
     if (!known) byTour.set(item.source_id, row);

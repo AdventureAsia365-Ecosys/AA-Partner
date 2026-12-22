@@ -256,6 +256,16 @@ hold / feed only, "from"-price warning, AA-aware Lost reasons, outage queue); mi
   `null` and the row shows as before (display text never fails the tariff; a broken price still does). The page shows
   "Includes: 4 nights BB, 2 dinners" under the tour (worded from the counts in the member's language,
   `lib/aaTariff.ts includesText`) and "What's included" opens a kit Drawer with the boards, the meals and AA's lists.
+- **Simulated price label** (AA-1471, `booking.b2b.v1` 1.25 `simulated_label` on a product, a tariff row and a quote
+  line): AA's own words ("simulated - rehearsal", Dev rehearsal prices) for an invented price; null = a real price.
+  Read tolerantly (`app/booking/simulated_label.py`: one line of text, at most 64 characters, never a refusal) and shown
+  as sent, as plain text, in one warning pill (`web/components/AaSimulatedPill.tsx`): the AA prices table and drawer
+  (CRM and Content studio, with a "Price label" column in the studio's CSV when a row has one; the CRM's CSV is
+  Booking's own file), "What you sell" on Today, the picked tour of both add forms, and the builder's status line after
+  an AA item is added (`aa_simulated_label` of the answer). The tour pickers, an AA line of a trip and an AA item of the
+  builder keep a tour id and no label, so the web asks `GET /crm/v1/aa/simulated-labels?source_id=` (every role, 1 to 50
+  tours, `{labels, checked}` from the 5-minute product list, always 200 for a member; Booking down = `checked: false`
+  and no pill). That label is the tour's today, not the stored quote's.
 - **Booking conditions with AA** (AA-1188, `booking.b2b.v1` 1.3 `GET /terms` + 1.12 `quote_rules`;
   `app/booking/aa_terms.py`, `contract.partner_terms`): `GET /crm/v1/aa/terms` (every role: no price and no margin;
   membership checked by `tenant_tx`, then Booking live, `Cache-Control: no-store`, no copy kept) answers the deposit %,

@@ -439,7 +439,8 @@ async def post_aa_option(
     quote = await aa_options.quote(client, tenant_id, plan)
     async with tenant_tx(pool, caller, tenant_id, action=Action.PROPOSAL_DRAFT) as ctx:
         out = await builder.add_aa_option(ctx, Vault(keys, ctx), plan, quote, _changes(body))
-    return {**out, "aa_warnings": list(quote.warnings)}  # AA-1369: shown once by the page, never stored
+    # AA-1369, AA-1471: shown once by the page, never stored
+    return {**out, "aa_warnings": list(quote.warnings), "aa_simulated_label": quote.simulated_label}
 
 
 @router.get("/proposals/{proposal_id}/blocks/{block_id}/aa-addons")

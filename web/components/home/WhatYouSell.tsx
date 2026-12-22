@@ -12,6 +12,7 @@
 import Link from "next/link";
 import { Badge, formatMoney, K, SPACE, TYPE } from "@/app/_kit";
 import { countryName } from "@/app/_kit/core/country";
+import { AaSimulatedPill } from "@/components/AaSimulatedPill";
 import { Panel } from "@/components/PageTitle";
 import type { CatalogTour } from "@/lib/aa";
 import { sellState, SELL_LIMIT, type SellState, type SellTour } from "@/lib/agencyToday";
@@ -72,6 +73,7 @@ function TourRow({ tour, lang, locale }: { tour: SellTour; lang: Lang; locale: D
             {fmt(t(lang, "sell.rrp"), { amount: money(tour.rrp) })}
           </span>
         )}
+        <AaSimulatedPill label={tour.simulatedLabel} />
         {tour.onRequest && <Badge tone="warning">{t(lang, "sell.onRequest")}</Badge>}
       </span>
     </li>

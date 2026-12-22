@@ -11,6 +11,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Badge, Button, K, useHydrated, LinkButton, Pressable, formatMoney } from "@/app/_kit";
+import { AaSimulatedPill } from "@/components/AaSimulatedPill";
 import { DateInput } from "@/components/DateInput";
 import { Panel } from "@/components/PageTitle";
 import { BeforeYouGoPanel } from "@/components/proposals/BeforeYouGoPanel";
@@ -21,6 +22,7 @@ import { BuilderMap } from "@/components/proposals/BuilderMap";
 import { DiscountBox } from "@/components/proposals/DiscountBox";
 import { ScheduleEditor } from "@/components/proposals/ScheduleEditor";
 import { OptionPricesEditor } from "@/components/proposals/OptionPricesEditor";
+import { simulatedLabel, useAaSimulatedLabels } from "@/components/useAaSimulatedLabels";
 import { OptionTitle } from "@/components/proposals/OptionTitle";
 import { bffSend } from "@/lib/bffClient";
 import {
@@ -38,11 +40,7 @@ import {
   roomsSummary,
   versionConflict,
   type BlockType, type BuilderBlock,
-  type BuilderOption,
-  type BuilderView,
-  type Room,
-  type RoomType,
-  type VersionConflict,
+  type BuilderOption, type BuilderView, type Room, type RoomType, type VersionConflict,
 } from "@/lib/builder";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -103,6 +101,7 @@ export function BuilderPage({
   // AA-1066: the option whose per-traveller prices are open.
   const [pricesFor, setPricesFor] = useState<string | null>(null);
   const [rooms, setRooms] = useState<Room[]>(initial.room_config);
+  const simulated = useAaSimulatedLabels(allOptions(view).map((x) => x.option.aa?.tour_source_id)); // AA-1471
   const draft = view.status === "draft";
   const canMoney = seesMargin(role);
   const canPublish = role === "owner" || role === "agent";
@@ -284,6 +283,7 @@ export function BuilderPage({
         {/* AA-1144 (D9): the name (an AA item's is read only) and the agency's one note line */}
         <OptionTitle option={o} editable={draft && hydrated && !busy} tr={tr} onNote={(body) => write("PATCH", `proposals/${view.proposal_id}/options/${o.option_id}`, body)} />
         <Badge tone={AVAIL_TONE[o.availability]}>{tr(`builder.avail.${o.availability}`)}</Badge>
+        <AaSimulatedPill label={simulatedLabel(simulated, o.aa?.tour_source_id)} />
         {o.pay_on_arrival && <Badge tone="purple">{tr("builder.option.payOnArrival")}</Badge>}
         {o.choose_later_allowed && <Badge tone="neutral">{tr("builder.option.chooseLater")}</Badge>}
         {o.aa?.below_from_price && <Badge tone="warning">{tr("aa.belowFrom")}</Badge>}

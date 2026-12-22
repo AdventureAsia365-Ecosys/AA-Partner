@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from app.booking import simulated_label
 from app.booking.contract_final import FinalQuote, HoldQuote, final_quote, hold_quote
 
 _ID = re.compile(r"^[A-Za-z0-9:_.-]{1,64}$")
@@ -125,6 +126,7 @@ class QuoteLine:
     departure_id: str | None
     supplier_state: str | None = None
     supplier_due_at: dt.datetime | None = None
+    simulated_label: str | None = None  # 1.25 (AA-1471)
 
 
 def supplier_request(value: Any) -> tuple[str | None, dt.datetime | None]:
@@ -172,6 +174,7 @@ def quote_line(data: Any, line_ref: str) -> QuoteLine:
         departure_id=_str(line, "departure_id", _ID, optional=True),
         supplier_state=supplier_state,
         supplier_due_at=supplier_due_at,
+        simulated_label=simulated_label.read(line.get("simulated_label")),
     )
 
 
@@ -420,6 +423,7 @@ class Product:
     components: tuple[Component, ...]
     # 1.24: None = no choice on this tour (or a 1.23 Booking); () = AA offers this agency no price for it right now.
     price_options: tuple[PriceOption, ...] | None = None
+    simulated_label: str | None = None  # 1.25 (AA-1471): a price of the tour is simulated
 
 
 PRICE_OPTIONS_MAX = 50  # technical-constant: the contract's Product.price_options maxItems (booking.b2b.v1 1.24)
@@ -471,6 +475,7 @@ def products_page(data: Any) -> tuple[list[Product], str | None]:
                 has_fixed_departures=product.get("has_fixed_departures") is True,
                 components=tuple(components),
                 price_options=price_options(product.get("price_options")),
+                simulated_label=simulated_label.read(product.get("simulated_label")),
             )
         )
     cursor = body.get("next_cursor")
@@ -618,6 +623,7 @@ class TariffItem:
     includes: Any = None  # 1.16 (AA-1369): the raw block, read tolerantly by app.booking.tariff_includes (display)
     # 1.24 (AA-1456): the price option of the row (one row set per option this agency is offered); None otherwise.
     price_option_ref: str | None = None
+    simulated_label: str | None = None  # 1.25 (AA-1471)
 
 
 @dataclass(frozen=True)
@@ -699,6 +705,7 @@ def _tariff_item(value: Any, currency: str) -> TariffItem:
         departure_adjusted=_flag(item, "departure_adjusted"),
         includes=item.get("includes"),
         price_option_ref=_str(item, "price_option_ref", _ID, optional=True),
+        simulated_label=simulated_label.read(item.get("simulated_label")),
     )
 
 

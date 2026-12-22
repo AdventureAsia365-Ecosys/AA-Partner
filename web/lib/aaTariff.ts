@@ -52,6 +52,8 @@ export interface TariffItem {
   /** AA-1456 (booking.b2b.v1 1.24): the price option of the row when AA offers this agency more than one price for the
    * tour (one row set per option); null or absent otherwise. */
   price_option_ref?: string | null;
+  /** AA-1471 (booking.b2b.v1 1.25): AA's words for an invented rehearsal price; null or absent = a real price. */
+  simulated_label?: string | null;
 }
 
 export type MealPlan = "RO" | "BB" | "HB" | "FB" | "AI";

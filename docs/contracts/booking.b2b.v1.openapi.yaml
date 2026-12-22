@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: booking.b2b.v1 (AA-Booking → AA-Partner CRM, B2B products, quotes, holds, bookings, events)
-  version: "1.24"
+  version: "1.25"
   description: >-
     The AA inventory API of the partner CRM spec (§9), owned by AA-Booking (root ADR 0005, 0005a) and called by the
     AA-Partner CRM API server to server (root ADR 0010). Auth: an M2M access token of the aa-m2m pool (root ADR 0006b
@@ -269,10 +269,17 @@ info:
     TariffItem.price_option_ref: one row set per option (rrp_per_person only on the default option's rows; the CSV
     adds the column price_option_ref at the end). A change of AA's choice moves no Product.updated_at: resync products
     in full to see it. A 1.23 reader that ignores the fields keeps working and is priced by the default option.
+    Minor 1.25 (AA-1471, additive; served once the AA-1471 Booking code ships): Product.simulated_label,
+    TariffItem.simulated_label (the CSV adds the column at the end) and QuoteLine.simulated_label say
+    "simulated - rehearsal" when the price was simulated for the pilot rehearsal (Dev only, removed before the pilot data
+    date); null = a real price. A product says it when any price of the tour is simulated; a tariff row or quote line
+    with a price_version_id when that version is, a room (rt) or service (sv) line when its own rate is. The DMC is
+    still never named. A 1.24 reader that ignores the field keeps
+    working.
   x-aa-contract: booking.b2b.v1
   x-aa-producer: AA-Booking
   x-aa-consumers: [AA-Partner]
-  x-aa-issues: [AA-928, AA-952, AA-972, AA-973, AA-974, AA-975, AA-986, AA-1030, AA-1037, AA-1073, AA-1075, AA-1091, AA-1153, AA-1152, AA-1188, AA-1189, AA-1357, AA-1358, AA-1369, AA-1359, AA-1355, AA-1446]
+  x-aa-issues: [AA-928, AA-952, AA-972, AA-973, AA-974, AA-975, AA-986, AA-1030, AA-1037, AA-1073, AA-1075, AA-1091, AA-1153, AA-1152, AA-1188, AA-1189, AA-1357, AA-1358, AA-1369, AA-1359, AA-1355, AA-1446, AA-1447, AA-1471]
 servers:
   - url: /booking/b2b/v1
 security:
@@ -1246,6 +1253,12 @@ components:
             1.24 (AA-1447). The prices this agency is offered for the tour when several DMCs run it (the default
             first); null when the tour has no such choice. An empty list = AA offers this agency no price for the tour
             right now (a quote of it is 422 invalid). Absent = a 1.23 Booking.
+        simulated_label:
+          type: [string, "null"]
+          maxLength: 64
+          description: >-
+            1.25 (AA-1471). "simulated - rehearsal" when a price of the tour was simulated for the pilot rehearsal (Dev only);
+            null = every price is real. Absent = a 1.24 Booking.
     PriceOption:
       type: object
       additionalProperties: false
@@ -1475,6 +1488,12 @@ components:
           type: [string, "null"]
           maxLength: 64
           description: 1.24 (AA-1447). The price option this tp line was priced by; null on a line without a choice.
+        simulated_label:
+          type: [string, "null"]
+          maxLength: 64
+          description: >-
+            1.25 (AA-1471). "simulated - rehearsal" when the line's price was simulated for the pilot rehearsal (Dev only);
+            null = a real price. Absent = a 1.24 Booking.
     Quote:
       type: object
       additionalProperties: false
@@ -2445,6 +2464,12 @@ components:
           description: >-
             1.24 (AA-1447). The price option of a tour several DMCs run (one row set per option this agency is
             offered); null otherwise. rrp_per_person is null on the rows of an option that is not the tour's default.
+        simulated_label:
+          type: [string, "null"]
+          maxLength: 64
+          description: >-
+            1.25 (AA-1471). "simulated - rehearsal" when the row's price was simulated for the pilot rehearsal (Dev only);
+            null = a real price. Absent = a 1.24 Booking.
     AgencyInvoiceSummary:
       type: object
       additionalProperties: false

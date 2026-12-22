@@ -129,6 +129,8 @@ class FakeBooking:
     product_source_id: str = "T-100"
     # AA-1456 (1.24): the product's price_options (None = the key is absent, as from a 1.23 Booking).
     price_options: list[dict[str, Any]] | None = None
+    # AA-1471 (1.25): the simulated_label of the product and of every quote line (None = the key is absent, 1.24).
+    simulated_label: str | None = None
     departure_start: str = "2026-12-01"
     calls: Counter[str] = field(default_factory=Counter)
     holds: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -221,6 +223,8 @@ class FakeBooking:
                                  "departure_id": None})  # fmt: skip
                 if data.get("request_suppliers") and self.supplier_request is not None:
                     answered[-1]["supplier_request"] = self.supplier_request
+                if self.simulated_label is not None:
+                    answered[-1]["simulated_label"] = self.simulated_label
             self.quote_seats[f"q{self.quotes}"] = {line["line_ref"]: _seats(line) for line in data["lines"]}
             total = str(sum(Decimal(a["b2b_price"]["amount"]) for a in answered))
             self.quote_answers[f"q{self.quotes}"] = answer = {
@@ -393,6 +397,8 @@ class FakeBooking:
             }  # fmt: skip
             if self.price_options is not None:
                 product["price_options"] = self.price_options
+            if self.simulated_label is not None:
+                product["simulated_label"] = self.simulated_label
             return _resp(200, {"items": [product], "next_cursor": None})
         if method == "GET" and path == "/departures":
             return _resp(200, {"items": [{

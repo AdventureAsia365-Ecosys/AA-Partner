@@ -151,7 +151,8 @@ describe("AA's final price notice in the builder header (AA-1362)", () => {
       roots.push(hydrateRoot(container, page(view())));
     });
     const calls = fetchMock.mock.calls.map((c) => String((c as unknown as [string])[0]));
-    expect(calls).toEqual([`/bff/proposals/${P}/aa-final-quote`]);
+    // AA-1471: the price labels of the page's AA tours are read in the background too (their own test file)
+    expect(calls.filter((url) => !url.includes("aa/simulated-labels"))).toEqual([`/bff/proposals/${P}/aa-final-quote`]);
     const notice = container.querySelector("[data-testid=builder-aa-final]")!;
     expect(notice.getAttribute("data-state")).toBe("higher");
     expect(notice.textContent).toMatch(/\+.*100\.00/);
