@@ -5,6 +5,7 @@ Route                                          What                             
 =============================================  =============================================  ======================
 ``GET  /aa/catalog``                           served AA tours from the catalog cache         every role
 ``GET  /aa/products/{source_id}``              components, departures, "from" price (live)    every role
+``GET  /aa/simulated-labels``                  which of these tours have a simulated price    every role
 ``POST /trips/{id}/aa-lines``                  a new AA line from a quote ("AA pending")      every role (a sell
                                                                                               amount: owner, agent)
 ``POST /lines/{id}/aa/{action}``               hold / confirm / release / requote             every role (a new
@@ -86,6 +87,7 @@ router = class_router(AGENCY, tags=["aa"])
 CallerDep = Annotated[Caller, Depends(current_caller)]
 TenantDep = Annotated[uuid.UUID, Depends(tenant_header)]
 NO_STORE = "no-store"
+SourceId = Annotated[str, Field(min_length=1, max_length=128)]
 _AUDIT_ID = re.compile(r"^[A-Za-z0-9:_-]{1,80}$")
 ComponentKind = Literal["trip_plan", "hotel_room", "transfer", "guide", "activity", "entrance", "meal"]
 
@@ -164,6 +166,20 @@ async def get_product(
     # Booking is called after the membership check, outside the transaction (no connection held while it answers).
     out = await products.lookup(cache, client, tenant_id, source_id, currency, today=dt.datetime.now(dt.UTC).date())
     return {**out, "tour": tour}
+
+
+@router.get("/aa/simulated-labels")
+async def get_simulated_labels(
+    request: Request,
+    caller: CallerDep,
+    tenant_id: TenantDep,
+    source_id: Annotated[list[SourceId], Query(min_length=1, max_length=50)],
+) -> dict[str, Any]:
+    """AA-1471: the tours (of those asked) whose AA price is simulated; no price, always 200 for a member."""
+    pool = await request_pool(request)
+    async with tenant_tx(pool, caller, tenant_id, action=Action.TRIP_VIEW):
+        pass  # the membership check; Booking is read outside the transaction
+    return await products.simulated_labels(getattr(request.app.state, "aa_products", None), tenant_id, source_id)
 
 
 @router.post("/trips/{trip_id}/aa-lines", status_code=201)

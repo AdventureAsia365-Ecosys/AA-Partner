@@ -151,8 +151,10 @@ describe("Refresh AA prices button (AA-949)", () => {
     await act(async () => {
       button.click();
     });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    // AA-1471: the page also reads the price labels of its AA tours in the background (its own test file)
+    const calls = (fetchMock.mock.calls as unknown as [string, RequestInit][]).filter(([url]) => !String(url).includes("aa/simulated-labels"));
+    expect(calls).toHaveLength(1);
+    const [url, init] = calls[0];
     expect(String(url)).toBe(`/bff/proposals/${P}/aa-refresh`);
     expect(init.method).toBe("POST");
     expect(JSON.parse(String(init.body))).toEqual({ seq: 7 });

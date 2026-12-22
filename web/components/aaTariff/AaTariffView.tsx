@@ -30,6 +30,7 @@ import {
   type TariffView,
 } from "@/lib/aaTariff";
 import { priceOptionCode } from "@/lib/aa";
+import { AaSimulatedPill } from "@/components/AaSimulatedPill";
 import { bffDownload } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, plural, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -173,6 +174,7 @@ export function AaTariffTable({
                 .join(" · ")}
             </span>
           )}
+          <AaSimulatedPill label={row.original.simulated_label} />
           {/* AA-1456: AA offers this agency more than one price for the tour: one row set per option, by its code */}
           {row.original.price_option_ref && (
             <span style={small} data-testid="tariff-price-option">
@@ -333,6 +335,7 @@ function IncludesDrawer({ item, includes, lang, onClose }: { item: TariffItem; i
     <Drawer open onClose={onClose} title={tr("tariff.incl.title")} testId="tariff-includes-drawer" width={460}>
       <div style={{ ...TEXT.body, color: K.body, overflowWrap: "break-word" }}>
         <strong style={{ display: "block", color: K.ink }}>{item.title ?? item.source_id}</strong>
+        <AaSimulatedPill label={item.simulated_label} />
         <p style={headStyle}>{tr("tariff.incl.priced")}</p>
         {includes.source === "none" ? (
           <p style={{ margin: 0, marginTop: space(1) }}>{tr("tariff.incl.none")}</p>

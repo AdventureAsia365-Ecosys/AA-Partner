@@ -13,10 +13,12 @@ import Link from "next/link";
 import { useState } from "react";
 import { Badge, Button, K, useHydrated } from "@/app/_kit";
 import { AaFromPriceLine } from "@/components/AaFromPriceLine";
+import { AaSimulatedPill } from "@/components/AaSimulatedPill";
 import { BuilderCatalogueTab } from "@/components/catalogue/BuilderCatalogueTab";
 import { AgencyBlockNote } from "@/components/proposals/AgencyBlockNote";
 import { BuilderAddonTab } from "@/components/proposals/BuilderAddonTab";
 import { BuilderAiIdeasTab } from "@/components/proposals/BuilderAiIdeasTab";
+import { simulatedSuffix, useAaSimulatedLabels } from "@/components/useAaSimulatedLabels";
 import { type AaProduct, type CatalogTour } from "@/lib/aa";
 import { AGENCY_ITEM_CATEGORIES, bundledValue, canBundle, drawerTabs, type AgencyItemCategory } from "@/lib/agencyItems";
 import { AA_TARIFF_PATH } from "@/lib/aaTariff";
@@ -106,6 +108,7 @@ export function BuilderAaDrawer({
   const [busy, setBusy] = useState(false);
   const [offline, setOffline] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const simulated = useAaSimulatedLabels(tours?.map((x) => x.source_id)); // AA-1471
 
   function fail(detail: string) {
     if (detail === "booking_unavailable" || detail === "booking_not_configured") setOffline(true);
@@ -250,6 +253,7 @@ export function BuilderAaDrawer({
                   <option key={x.source_id} value={x.source_id}>
                     {x.title}
                     {x.duration_days ? ` · ${plural(lang, "aa.add.days", x.duration_days)}` : ""}
+                    {simulatedSuffix(simulated, x.source_id)}
                   </option>
                 ))}
               </select>
@@ -288,6 +292,7 @@ export function BuilderAaDrawer({
                 </label>
               )}
               <AaFromPriceLine fromPrice={product.from_price} lang={lang} locale={locale} />
+              <AaSimulatedPill label={product.simulated_label} />
               <p style={{ margin: 0, fontSize: 12.5, color: K.muted }}>{tr("builder.aa.quoteHint")}</p>
               <p style={{ margin: 0, fontSize: 12.5, color: K.muted }} data-testid="builder-aa-days-hint">{tr("builder.aa.daysHint")}</p>
             </>

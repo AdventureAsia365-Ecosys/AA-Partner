@@ -111,6 +111,8 @@ export interface AaProduct {
   /** AA-1456 (booking.b2b.v1 1.24): the prices AA offers this agency for a tour several suppliers run, default first;
    * null or absent = no choice on this tour. Opaque refs only: the CRM never names who runs the tour. */
   price_options?: AaPriceOption[] | null;
+  /** AA-1471 (booking.b2b.v1 1.25): AA's words for an invented rehearsal price of the tour; null or absent = none. */
+  simulated_label?: string | null;
 }
 
 export interface AaPriceOption {

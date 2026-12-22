@@ -301,14 +301,15 @@ export function aaWarningText(
   return fmt(tr("builder.aa.doubleDinner"), { nights: known.map((w) => `${day(w.date)} ${w.meal_plan}`).join(", ") });
 }
 
-/** The builder's status line after a write whose answer carries ``aa_warnings`` (an AA item just added): the warning
- *  in the warning tone, else null (nothing to say). */
+/** The builder's status line after a write whose answer carries ``aa_warnings`` or, AA-1471, ``aa_simulated_label`` (an
+ *  AA item just added at an invented rehearsal price, in AA's words): the text in the warning tone, else null (nothing to say). */
 export function aaWarningMessage(
   answer: unknown,
   tr: (key: string) => string,
   day: (iso: string) => string = (iso) => iso,
 ): { tone: BuilderTone; text: string } | null {
-  const text = aaWarningText((answer as { aa_warnings?: AaWarning[] } | null)?.aa_warnings, tr, day);
+  const { aa_warnings: warnings, aa_simulated_label: label } = (answer ?? {}) as { aa_warnings?: AaWarning[]; aa_simulated_label?: string | null };
+  const text = [label ? fmt(tr("builder.aa.simulated"), { label }) : null, aaWarningText(warnings, tr, day)].filter(Boolean).join(" ");
   return text ? { tone: "warning", text } : null;
 }
 

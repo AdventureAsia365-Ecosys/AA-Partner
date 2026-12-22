@@ -14,6 +14,9 @@ per-minute ceiling); the price check and the booking still read departures live.
 AA-1456 (contract 1.24): the look-up answers the tour's ``price_options`` (opaque refs, the default first; None when
 the tour has no choice) and :func:`check_price_option` checks the agency's pick against them before an AA line is
 queued.
+
+AA-1471 (contract 1.25): the look-up answers the tour's ``simulated_label`` and :func:`simulated_labels` those of the
+tours a list or a trip shows.
 """
 
 from __future__ import annotations
@@ -146,7 +149,23 @@ async def lookup(
         # AA-1456 (contract 1.24): the prices AA offers this agency for the tour (default first), as opaque refs only;
         # None = no choice on this tour. Never a DMC's name, code or id: Booking does not send one.
         "price_options": price_options_view(product.price_options),
+        # AA-1471 (1.25): "simulated - rehearsal" when a price of the tour is invented; None = every price is real.
+        "simulated_label": product.simulated_label,
     }
+
+
+async def simulated_labels(cache: ProductCache | None, tenant_id: uuid.UUID, source_ids: list[str]) -> dict[str, Any]:
+    """AA-1471: which of these tours carry a simulated price today (``{source_id: label}``), for the lists and the lines
+    that keep a tour id but no label. Display only, from the product list kept :data:`TTL_S`: Booking down, refusing or
+    not connected answers no label and ``checked: False``, never an error (the page is the same without it)."""
+    if cache is None:
+        return {"labels": {}, "checked": False}
+    try:
+        offered = await cache.products(tenant_id)
+    except (BookingUnavailable, BookingRefusal, contract.ContractError):
+        return {"labels": {}, "checked": False}
+    found = {s: offered[s].simulated_label for s in source_ids if s in offered}
+    return {"labels": {s: label for s, label in found.items() if label}, "checked": True}
 
 
 def price_options_view(options: tuple[contract.PriceOption, ...] | None) -> list[dict[str, Any]] | None:

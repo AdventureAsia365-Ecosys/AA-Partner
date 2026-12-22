@@ -33,6 +33,7 @@ class AaQuote:
     valid_until: dt.datetime
     from_price: Decimal | None
     warnings: tuple[dict[str, str], ...] = ()  # AA-1369 (1.16): shown at quote time only, never stored
+    simulated_label: str | None = None  # AA-1471 (1.25): shown at quote time only, never stored
 
 
 def proposal_ref(proposal_id: uuid.UUID | str) -> str:
@@ -97,6 +98,7 @@ async def quote(client: BookingClient, tenant_id: uuid.UUID, plan: dict[str, Any
         valid_until=line.valid_until,
         from_price=from_price,
         warnings=quote_warnings.of_line(data, plan["option_id"]),
+        simulated_label=line.simulated_label,
     )
 
 

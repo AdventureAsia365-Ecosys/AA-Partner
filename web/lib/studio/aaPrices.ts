@@ -141,6 +141,10 @@ export function pricesCsv(items: readonly TariffItem[], currency: string, lang: 
     { header: tr("tariff.col.rrp"), value: (i) => amount(i.rrp_per_person) },
     { header: tr("studioPrices.csv.departureAdjusted"), value: (i) => (i.departure_adjusted ? tr("studioPrices.csv.yes") : "") },
     { header: tr("studioPrices.csv.currency"), value: () => currency },
+    // AA-1471: AA's label of an invented price, only when a row has one (a real price list keeps its columns)
+    ...(items.some((i) => i.simulated_label)
+      ? [{ header: tr("studioPrices.csv.priceLabel"), value: (i: TariffItem) => i.simulated_label ?? "" }]
+      : []),
   ]);
 }
 

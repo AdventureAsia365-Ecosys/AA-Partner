@@ -25,6 +25,7 @@ import { Fragment, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Badge, Button, CurrencySelect, DataTable, K, useEnabledCurrencies, useHydrated, useIsPhone, formatMoney } from "@/app/_kit";
 import { defaultCurrency } from "@/app/_kit/core/currency";
+import { AaSimulatedPill } from "@/components/AaSimulatedPill";
 import { DateInput } from "@/components/DateInput";
 import { SupplierRequestsPanel } from "@/components/catalogue/SupplierRequestsPanel";
 import { AaItemForm } from "@/components/ledger/AaItemForm";
@@ -35,6 +36,7 @@ import { aaBadgeKey, aaErrorKey, aaResultKey, allowedAaActions, isRetrying, pric
 import { AGENCY_ITEM_CATEGORIES } from "@/lib/agencyItems";
 import { Panel } from "@/components/PageTitle";
 import { bffSend } from "@/lib/bffClient";
+import { simulatedLabel, useAaSimulatedLabels } from "@/components/useAaSimulatedLabels";
 import { useDisplayZone } from "@/components/useDisplayZone";
 import { formatDate, formatInstant, type DateLocale } from "@/lib/dates";
 import { fmt, plural, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -112,6 +114,7 @@ export function LinesPanel({
   const margin = seesMargin(role);
   const own = suppliers.filter((s) => s.kind === "own");
   const [message, setMessage] = useState<{ tone: "danger" | "success"; text: string } | null>(null);
+  const simulated = useAaSimulatedLabels(view.lines.map((l) => l.aa?.tour_source_id)); // AA-1471: no label is stored on a line
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
   const [addingAa, setAddingAa] = useState(false);
@@ -211,6 +214,7 @@ export function LinesPanel({
     const pax = aa.pax ?? {};
     return (
       <span style={{ display: "grid", gap: 2, color: K.muted, fontSize: 11.5 }}>
+        <AaSimulatedPill label={simulatedLabel(simulated, aa.tour_source_id)} />
         <span>{fmt(tr("aa.pax"), { adults: pax.adult ?? 0, children: pax.child ?? 0 })}</span>
         {/* AA-1456: the price option the agency picked (by its short code; AA's default when none) */}
         {aa.price_option_ref && (

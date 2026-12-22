@@ -142,6 +142,8 @@ def view(tariff: contract.Tariff) -> dict[str, Any]:
                 "includes": tariff_includes.view(tariff_includes.read(item.includes)),
                 # AA-1456 (1.24): the price option of the row (an opaque ref, never a DMC); None = no choice.
                 "price_option_ref": item.price_option_ref,
+                # AA-1471 (1.25): "simulated - rehearsal" on an invented price, as Booking words it; None = real.
+                "simulated_label": item.simulated_label,
             }
             for item in tariff.items
         ],
