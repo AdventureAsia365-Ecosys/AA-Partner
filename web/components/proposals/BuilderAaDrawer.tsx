@@ -14,7 +14,7 @@
 // the selling price is asked; a tour or part AA cannot price says so with the next step, never the generic line.
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Badge, Button, Field, Input, K, useHydrated } from "@/app/_kit";
+import { Badge, Button, Field, Input, K, TEXT, useHydrated } from "@/app/_kit";
 import { AaFromPriceLine } from "@/components/AaFromPriceLine";
 import { AaSimulatedPill } from "@/components/AaSimulatedPill";
 import { BuilderCatalogueTab } from "@/components/catalogue/BuilderCatalogueTab";
@@ -265,6 +265,11 @@ export function BuilderAaDrawer({
             onPick={(next) => void pick(next)}
             onError={fail}
           />
+          {error && (
+            <p role="status" style={{ margin: 0, ...TEXT.small, color: K.danger }} data-testid="builder-drawer-error">
+              {error}
+            </p>
+          )}
           {canTariff && (
             <p style={{ margin: 0, fontSize: 12.5 }}>
               <Link href={AA_TARIFF_PATH} target="_blank" rel="noopener" data-testid="builder-aa-tariff-link">
@@ -398,7 +403,7 @@ export function BuilderAaDrawer({
           </div>
         </div>
       )}
-      {error && (
+      {error && tab !== "aa" && (
         <p role="status" style={{ margin: 0, fontSize: 13, color: K.danger }} data-testid="builder-drawer-error">
           {error}
         </p>

@@ -10,7 +10,7 @@ import { Badge, Field, HAIRLINE, Input, K, RADIUS, SPACE, TEXT } from "@/app/_ki
 import { simulatedSuffix, useAaSimulatedLabels } from "@/components/useAaSimulatedLabels";
 import type { CatalogTour } from "@/lib/aa";
 import { bffSend } from "@/lib/bffClient";
-import { fmt, plural, t, type Lang, type MessageKey } from "@/lib/i18n";
+import { plural, t, type Lang, type MessageKey } from "@/lib/i18n";
 
 /** UI-only (no business rule): how long the picker waits after the last key before it searches, so typing a word asks
  *  the API once. The page size is the API's own default (GET /aa/catalog ``limit``). */
@@ -116,7 +116,7 @@ export function TourPicker({
     }
   }
 
-  const status = busy ? tr("builder.picker.searching") : tours ? fmt(tr("builder.picker.results"), { n: tours.length }) : "";
+  const status = busy ? tr("builder.picker.searching") : tours ? plural(lang, "builder.picker.results", tours.length) : "";
   return (
     <div style={{ position: "relative", display: "grid", gap: SPACE.xs }} data-testid="builder-aa-picker">
       <Field label={tr("builder.picker.label")} hint={tr("builder.picker.hint")}>

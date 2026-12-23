@@ -60,7 +60,7 @@ export function BuilderAaPreview({
         {previewRows(preview, canMoney).map((row) => {
           const sub = rowSub(row, preview, tr, locale);
           return (
-            <div key={row.key} style={{ display: "grid", gap: SPACE["2xs"] }} data-testid={`builder-aa-preview-${row.key}`}>
+            <div key={row.key} style={{ display: "grid", gap: SPACE["2xs"], alignContent: "start" }} data-testid={`builder-aa-preview-${row.key}`}>
               <dt style={{ ...TEXT.caption, color: K.muted }}>{tr(`builder.preview.${row.key}`)}</dt>
               <dd style={{ margin: 0, ...TEXT.body, fontWeight: 600, color: K.ink, fontVariantNumeric: "tabular-nums" }}>
                 {rowValue(row, preview, tr, locale)}
