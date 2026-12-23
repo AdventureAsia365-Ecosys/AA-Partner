@@ -658,14 +658,6 @@ def _price_or_none(item: dict[str, Any], key: str, currency: str) -> Decimal | N
     return amount
 
 
-def _open_end(value: Any) -> dt.date | None:
-    """1.26 (AA-1477): a tariff row's ``valid_to``; None = no end date (null, or an older Booking's 9999-12-31)."""
-    if value is None:
-        return None
-    day = _day(value, "valid_to")
-    return None if day == dt.date.max else day
-
-
 def _tariff_item(value: Any, currency: str) -> TariffItem:
     item = _obj(value, "tariff item")
     tour = _obj(item.get("tour"), "tour")
@@ -684,7 +676,8 @@ def _tariff_item(value: Any, currency: str) -> TariffItem:
     if pax_max is not None and pax_max < pax_min:
         raise ContractError("pax_max is below pax_min")
     valid_from = _day(item.get("valid_from"), "valid_from")
-    valid_to = _open_end(item.get("valid_to"))
+    end = item.get("valid_to")  # 1.26 (AA-1477): null, or an older Booking's 9999-12-31 = no end date (None)
+    valid_to = None if end is None or end == dt.date.max.isoformat() else _day(end, "valid_to")
     if valid_to is not None and valid_to < valid_from:
         raise ContractError("valid_to is before valid_from")
     discount = _decimal(item.get("agency_discount_pct"), _DISCOUNT, "agency_discount_pct")
