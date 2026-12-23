@@ -134,14 +134,21 @@ deletes_or_renames() {
   [[ "$(git -C "$1" diff --name-only -z --diff-filter=DR "$2...HEAD" | head -c 1 | wc -c)" -gt 0 ]]
 }
 
+# AA-1467 (S320): repo-wide registry / lint tests that no name or import match finds, as "<changed path glob>|<test
+# glob relative to api/>": a matching change (added, changed or deleted; test package markers excepted) always runs
+# every test of the glob. #599: a new test file did not run the tests/** lints (test_s313_*: the digit-substring lint
+# and its shrink-only baseline) and CI went red.
+REGISTRY_TESTS=("api/tests/*.py|tests/unit/test_s313_*.py")
+
 # select_unit_tests <api dir> [files...] -> test files under tests/unit (relative to api/), one per line.
 # Changed test files; tests/unit/test_<stem>.py and test_<stem>_*.py of a changed module; the tests importing it;
 # the tests whose text names a changed file (workflows, .github scripts, migrations, web files, scripts loaded
 # by path); the code-rule guards that walk app/ (a line with APP and rglob) and test_route_guard.py when any api/app
-# file changed; the tests that name the contracts folder when any docs/contracts/ file changed (they read the samples by directory, not by name).
+# file changed; the tests that name the contracts folder when any docs/contracts/ file changed (they read the samples by directory, not by name);
+# the tests of a REGISTRY_TESTS rule whose path glob matches a changed file.
 select_unit_tests() {
   local adir="$1"; shift
-  local f rel stem mod pkg leaf t base
+  local f rel stem mod pkg leaf t base rule
   [[ -d "$adir/tests/unit" ]] || return 0
   {
     for f in "$@"; do
@@ -156,6 +163,15 @@ select_unit_tests() {
           [[ -f "$adir/tests/unit/test_route_guard.py" ]] && echo "tests/unit/test_route_guard.py" ;;
         docs/contracts/*)
           grep -lE '"contracts"|docs/contracts' "$adir"/tests/unit/test_*.py 2>/dev/null | sed "s#^$adir/##" ;;
+      esac
+      case "$f" in
+        api/tests/__init__.py | api/tests/*/__init__.py) ;;
+        *)
+          for rule in "${REGISTRY_TESTS[@]}"; do
+            # shellcheck disable=SC2053  # the left part of the rule is a glob on purpose
+            [[ "$f" == ${rule%%|*} ]] || continue
+            for t in "$adir"/${rule#*|}; do [[ -f "$t" ]] && echo "${t#"$adir"/}"; done
+          done ;;
       esac
       case "$f" in
         api/tests/unit/test_*.py) rel="${f#api/}"; [[ -f "$adir/$rel" ]] && echo "$rel" ;;
@@ -321,6 +337,17 @@ self_test() {
   check_sel "select: an app package __init__ -> every importer of the package + app guards" \
     "tests/unit/test_code_rules.py tests/unit/test_not_this.py tests/unit/test_route_guard.py tests/unit/test_vault_detail.py tests/unit/test_vault_other.py" \
     api/app/vault/__init__.py
+  # AA-1467 (S320): any test file, new, changed or deleted, runs the repo-wide tests/** lints (test_s313_*).
+  : >"$tmp/tests/unit/test_s313_digit_substring_lint.py"; : >"$tmp/tests/unit/test_s313_other_lint.py"
+  : >"$tmp/tests/unit/test_aa1467_new.py"
+  check_sel "select: a new test file -> itself + the test_s313_* lints" \
+    "tests/unit/test_aa1467_new.py tests/unit/test_s313_digit_substring_lint.py tests/unit/test_s313_other_lint.py" \
+    api/tests/unit/test_aa1467_new.py
+  check_sel "select: an integration test file (also deleted) -> the test_s313_* lints" \
+    "tests/unit/test_s313_digit_substring_lint.py tests/unit/test_s313_other_lint.py" \
+    api/tests/integration/test_aa1467_gone.py
+  check_sel "select: a test package marker still selects nothing" "" api/tests/integration/__init__.py
+  check_sel "select: an app module does not run the test_s313_* lints" "$GUARDS" api/app/nothing_here.py
   rm -rf "$tmp"
 
   # The diff reader on a scratch repo: unquoted non-ASCII and spaced names, a failing diff is reported.
