@@ -37,6 +37,13 @@ migration crm-019; code in `app/proposals/` (`builder.py`, `rules.py` pure, `aa_
   owner / agent to price it (`aa_item_unpriced`). "Refresh AA prices" re-quotes with the same nights, the oldest quote
   first, 40 a run; an item left over is reported `refresh_limit` (`refresh.skipped`), an undated one
   `day_has_no_date`. No hold, no AA line, no money row: those come after the client accepts (CRM-21b).
+  AA-1332 (S300 UI audit T5 / T6): the drawer's tour picker is one searchable combobox (`components/proposals/
+  TourPicker.tsx`, `GET /aa/catalog?priced=true`: each tour's country, length and an "Agency price" badge from
+  Booking's product list, `aa_priced` null when AA cannot be reached), and before "Add AA item" the drawer shows the
+  live quote preview (`GET .../blocks/{id}/aa-quote-preview`: the add's plan and quote, no lock, no `seq`, nothing
+  stored): agency net, AA's RRP (party and per person), the suggested selling price an add without a sell would store
+  and its margin; net, margin and the suggestion for owner / agent only. A tour or part AA cannot price, a tour outside
+  the assortment or a full block is worded with its next step, never the generic line.
   AA-1369 (`booking.b2b.v1` 1.16 `QuoteLine.warnings`): when the live quote of an added or refreshed AA item carries a
   `double_dinner` warning (a hotel night on HB / FB / AI and a dinner priced the same day), the answer carries it
   (`aa_warnings` on the add, `refresh.warnings` with each `option_id`) and the page says "Possible double dinner
