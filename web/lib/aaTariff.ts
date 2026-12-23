@@ -28,7 +28,8 @@ export interface TariffItem {
   duration_days: number | null;
   season: string | null;
   valid_from: string;
-  valid_to: string;
+  /** AA-1477 (booking.b2b.v1 1.26): null = no end date (shown "no end date"; an older AA sent 9999-12-31). */
+  valid_to: string | null;
   pax_min: number;
   pax_max: number | null;
   priced_for_pax: number;
@@ -86,6 +87,21 @@ export interface TariffView {
   early_booking_days?: number | null;
   tours_priced?: number | null;
   catalog_tours?: number | null;
+  /** AA-1477 (1.26): tours AA could not price right now and left out (null or absent: none, or an older AA). */
+  skipped?: number | null;
+}
+
+/** AA-1477: the stored end of a row without an end date at an older AA (booking.b2b.v1 1.25 and before). */
+export const OPEN_END = "9999-12-31";
+
+/** AA-1477: whether a row has no end date (null from 1.26, the 9999-12-31 of an older AA). */
+export function isOpenEnded(validTo: string | null | undefined): boolean {
+  return validTo == null || validTo === "" || validTo.startsWith(OPEN_END);
+}
+
+/** AA-1477: a row's end date as the agency reads it: the date as given, or "no end date" (never 9999-12-31). */
+export function validToText(validTo: string | null | undefined, lang: Lang, format: (day: string) => string = (d) => d): string {
+  return isOpenEnded(validTo) ? t(lang, "tariff.noEndDate") : format(validTo as string);
 }
 
 /** AA-1188 (decision D5): the row's price is shown as "On request" (AA confirms it by hand). */
@@ -104,8 +120,11 @@ export function coverageText(view: Pick<TariffView, "tours_priced" | "catalog_to
 /** The notes under the table: twin share + single supplement, early booking, and that a departure may carry its own
  * price. Only the parts the answer supports. AA-1356 (PR-33 R1, AA tours are private, FIT): no group-size note, even
  * when an older AA still answers group_on_request_min_pax. */
-export function tariffNotes(view: Pick<TariffView, "early_booking_days">, lang: Lang): string[] {
+export function tariffNotes(view: Pick<TariffView, "early_booking_days" | "skipped">, lang: Lang): string[] {
   const out = [t(lang, "tariff.note.twin")];
+  if (typeof view.skipped === "number" && view.skipped > 0) {
+    out.push(plural(lang, "tariff.note.skipped", view.skipped)); // AA-1477: some tours are missing for now
+  }
   if (typeof view.early_booking_days === "number" && view.early_booking_days > 0) {
     out.push(fmt(t(lang, "tariff.note.early"), { days: view.early_booking_days }));
   }

@@ -256,6 +256,11 @@ hold / feed only, "from"-price warning, AA-aware Lost reasons, outage queue); mi
   `null` and the row shows as before (display text never fails the tariff; a broken price still does). The page shows
   "Includes: 4 nights BB, 2 dinners" under the tour (worded from the counts in the member's language,
   `lib/aaTariff.ts includesText`) and "What's included" opens a kit Drawer with the boards, the meals and AA's lists.
+- **No end date and tours left out** (AA-1477, `booking.b2b.v1` 1.26): a tariff row without an end date comes as
+  `valid_to: null` (an older Booking sent `9999-12-31`; `app/booking/contract.py` reads both as None) and the CRM view
+  says null; the AA prices table (CRM and Content studio) and the studio's CSV read "no end date"
+  (`web/lib/aaTariff.ts` `validToText`), never 9999. Booking's `skipped` (tours it could not price right now and left
+  out) is passed on and said in one note above the table (`tariffNotes`); null or absent from an older Booking.
 - **Simulated price label** (AA-1471, `booking.b2b.v1` 1.25 `simulated_label` on a product, a tariff row and a quote
   line): AA's own words ("simulated - rehearsal", Dev rehearsal prices) for an invented price; null = a real price.
   Read tolerantly (`app/booking/simulated_label.py`: one line of text, at most 64 characters, never a refusal) and shown
