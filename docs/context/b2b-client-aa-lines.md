@@ -260,7 +260,10 @@ hold / feed only, "from"-price warning, AA-aware Lost reasons, outage queue); mi
   `valid_to: null` (an older Booking sent `9999-12-31`; `app/booking/contract.py` reads both as None) and the CRM view
   says null; the AA prices table (CRM and Content studio) and the studio's CSV read "no end date"
   (`web/lib/aaTariff.ts` `validToText`), never 9999. Booking's `skipped` (tours it could not price right now and left
-  out) is passed on and said in one note above the table (`tariffNotes`); null or absent from an older Booking.
+  out) is passed on and said in one note above the table (`tariffNotes`); null or absent from an older Booking. When
+  every tour was left out (Booking 1.27 answers 503 then; a tariff with `skipped` and no row from any other build), the
+  hourly TripPlanner price publish sends nothing and counts an error (`tariff_all_skipped`), so the agency's last
+  published "from" prices stay up.
 - **Simulated price label** (AA-1471, `booking.b2b.v1` 1.25 `simulated_label` on a product, a tariff row and a quote
   line): AA's own words ("simulated - rehearsal", Dev rehearsal prices) for an invented price; null = a real price.
   Read tolerantly (`app/booking/simulated_label.py`: one line of text, at most 64 characters, never a refusal) and shown
