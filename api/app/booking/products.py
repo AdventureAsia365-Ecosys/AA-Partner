@@ -97,6 +97,16 @@ class ProductCache:
         return data
 
 
+async def priced_ids(cache: ProductCache, tenant_id: uuid.UUID) -> set[str] | None:
+    """AA-1332: the tours AA has an agency price for right now (sellable, and not a 1.24 tour whose price options AA
+    withdrew: ``price_options == ()``); None when Booking cannot be reached or refuses (a search never fails on it)."""
+    try:
+        found = await cache.products(tenant_id)
+    except (BookingUnavailable, BookingRefusal, contract.ContractError):
+        return None
+    return {source_id for source_id, product in found.items() if product.price_options != ()}
+
+
 async def lookup(
     cache: ProductCache,
     client: BookingClient,

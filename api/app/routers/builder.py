@@ -19,6 +19,9 @@ Route                                              What                         
                                                                                                   net: owner, agent)
 ``POST   /proposals/{id}/blocks/{block}/aa-options`` add an AA item (live Booking quote)          every role (sell:
                                                                                                   owner, agent)
+``GET    /proposals/{id}/blocks/{block}/aa-quote-preview``  AA-1332: an AA item's live quote   every role (net,
+                                                   before "Add AA item" (agency net, RRP,          margin, suggested
+                                                   suggested selling price, margin); not stored    price: owner, agent)
 ``GET    /proposals/{id}/blocks/{block}/aa-addons``     AA-1152: the AA add-ons of the day (Booking), every role (B2B
                                                    the day's place first, the agency's price       per traveller:
                                                    per traveller rounded to its step               owner, agent)
@@ -197,6 +200,9 @@ class AaOptionIn(_Body):
     nights: int | None = Field(default=None, ge=1, le=60)  # required for a hotel_room (422 invalid_nights)
     tier: Tier | None = None
     sell_amount: Money | None = None
+
+
+ID_PATTERN = r"^[A-Za-z0-9:_.-]{1,64}$"  # AA-1332: a component / departure id in the quote preview query
 
 
 class AaAddonIn(_Body):
@@ -441,6 +447,28 @@ async def post_aa_option(
         out = await builder.add_aa_option(ctx, Vault(keys, ctx), plan, quote, _changes(body))
     # AA-1369, AA-1471: shown once by the page, never stored
     return {**out, "aa_warnings": list(quote.warnings), "aa_simulated_label": quote.simulated_label}
+
+
+@router.get("/proposals/{proposal_id}/blocks/{block_id}/aa-quote-preview")
+async def get_aa_quote_preview(
+    request: Request, caller: CallerDep, tenant_id: TenantDep, proposal_id: uuid.UUID, block_id: uuid.UUID,
+    tour_source_id: Annotated[str, Query(min_length=1, max_length=128)],
+    component_id: Annotated[str, Query(pattern=ID_PATTERN)],
+    component_kind: Annotated[ComponentKind, Query()],
+    departure_id: Annotated[str | None, Query(pattern=ID_PATTERN)] = None,
+    nights: Annotated[int | None, Query(ge=1, le=60)] = None,  # required for a hotel_room (422 invalid_nights)
+) -> dict[str, Any]:  # fmt: skip
+    """AA-1332 (S300 UI audit T6): the figures the drawer shows before "Add AA item". The same plan and live quote as
+    the add (one transaction to plan, Booking outside it), but nothing is written and no ``seq`` is needed."""
+    client = _client(request)
+    pool = await request_pool(request)
+    async with tenant_tx(pool, caller, tenant_id, action=Action.PROPOSAL_DRAFT) as ctx:
+        role = ctx.member_role
+        body = {"tour_source_id": tour_source_id, "component_id": component_id, "component_kind": component_kind,
+                "departure_id": departure_id, "nights": nights}  # fmt: skip
+        plan, rctx = await builder.aa_preview_plan(ctx, proposal_id, block_id, body)
+    quote = await aa_options.quote(client, tenant_id, plan)
+    return builder.aa_preview(plan, rctx, quote, role=role)
 
 
 @router.get("/proposals/{proposal_id}/blocks/{block_id}/aa-addons")

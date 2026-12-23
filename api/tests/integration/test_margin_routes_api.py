@@ -87,6 +87,9 @@ UNSEEDED = {
     # AA-1152: the day's AA add-ons read live from Booking; AA's price and a markup suggestion are left out for a role
     # without view_margin (tests/unit/test_aa1152_planner_prices.py).
     "/crm/v1/proposals/{proposal_id}/blocks/{block_id}/aa-addons": "AA add-ons read live from Booking, margin-gated",
+    # AA-1332: the AA item's live quote before "Add AA item"; net, margin and the suggestion are built only for a role
+    # with view_margin (tests/unit/test_aa1332_quote_preview.py).
+    "/crm/v1/proposals/{proposal_id}/blocks/{block_id}/aa-quote-preview": "AA quote preview, margin-gated",
     "/crm/v1/conversations/{conversation_id}/messages": "mail messages: no money table behind them",
     "/crm/v1/campaigns/{campaign_id}": "agency campaign: text and counts, no money table",
     "/crm/v1/campaigns/blocks/{content_id}": "Content studio block: marketing text, no money",
