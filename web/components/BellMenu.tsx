@@ -10,7 +10,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { IconButton, K, LinkButton } from "@/app/_kit";
 import { bffSend } from "@/lib/bffClient";
-import { BELL_PANEL_MARGIN, BELL_PANEL_WIDTH, bellLine, bellPanelPlacement, type BellView } from "@/lib/bell";
+import { BELL_PANEL_MARGIN, BELL_PANEL_WIDTH, bellHref, bellLine, bellPanelPlacement, type BellView } from "@/lib/bell";
 import { fmt, type MessageKey } from "@/lib/i18n";
 
 type Placement = ReturnType<typeof bellPanelPlacement>;
@@ -103,7 +103,7 @@ export function BellMenu({ dict }: { dict: Record<MessageKey, string> }) {
             return (
               <Link
                 key={i}
-                href={`/pipeline/${item.trip_id}`}
+                href={bellHref(item)}
                 onClick={() => setOpen(false)}
                 style={{ fontSize: 12.5, color: K.body, textDecoration: "none", overflowWrap: "anywhere", padding: "4px 0", borderTop: i ? `1px solid ${K.line}` : "none" }}
               >
