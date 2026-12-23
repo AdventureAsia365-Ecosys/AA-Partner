@@ -609,6 +609,7 @@ export const auditLogEn = {
   "why.supplier_request": "supplier request",
   "why.final_price_applied": "AA's final price applied",
   "why.final_price_reported": "AA reported its final price",
+  "why.price_option_withdrawn": "AA no longer offers the price option picked for the line",
   "why.free_cancel_reported": "AA's price rose after the hold: free cancellation",
   "why.synthetic_test_agency": "test agency",
   "why.taken": "already taken",
