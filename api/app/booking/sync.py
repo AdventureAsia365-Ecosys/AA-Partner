@@ -73,7 +73,16 @@ import asyncpg
 
 from app import cancellation, stages, tenant_status
 from app.audit_export import registry
-from app.booking import contract, data_filter, final_quote, proposal_checks, proposal_lines, rehold, supplier_status
+from app.booking import (
+    contract,
+    data_filter,
+    final_quote,
+    proposal_checks,
+    proposal_lines,
+    rehold,
+    repick,
+    supplier_status,
+)
 from app.booking.aa_lines import RELEASE_DELAY_S
 from app.booking.client import BookingClient, BookingRefusal, BookingUnavailable
 from app.booking.incidents import TASK_SQL, apply_incident
@@ -278,6 +287,7 @@ class Outcome:
     retry: str | None = None
     again: bool = False
     cancelled: bool = False
+    repick: contract.RepickLine | None = None  # 1.26 (AA-1466): the picked price option is no longer offered
 
 
 @dataclass(frozen=True)
@@ -325,6 +335,10 @@ async def _quote(client: BookingClient, tenant_id: uuid.UUID, line: dict[str, An
         data = await client.quote(tenant_id, quote_body(line, version))
     except BookingRefusal as exc:
         return Outcome(code=exc.code, failed=True)
+    # 1.26 (AA-1466): AA withdrew the price option the agency picked: Booking priced nothing for the line; the line
+    # keeps its price and waits for the agency to pick again (app.booking.repick).
+    if (waiting := contract.repick_line(data, str(line["booking_line_id"]))) is not None:
+        return Outcome(code=contract.REPICK_REASON, repick=waiting)
     out = Outcome(quote=contract.quote_line(data, str(line["booking_line_id"])), code="quoted")
     if out.quote.availability == "sold_out":
         out.code = "sold_out"
@@ -523,6 +537,8 @@ async def apply(ctx: SystemContext, w: Work, out: Outcome) -> str:
         return "retry"
     if kind == "cancel":
         return await _apply_cancel(ctx, w, out, status, cur)
+    if out.repick is not None:
+        await repick.flag(ctx, cur)
     if out.quote is not None:
         await _apply_quote(ctx, w, out)
     if out.again:

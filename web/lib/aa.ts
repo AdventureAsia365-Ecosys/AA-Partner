@@ -48,6 +48,8 @@ export interface AaBlock {
   pax: { adult?: number; child?: number; infant?: number; nights?: number } | null;
   /** AA-1456 (booking.b2b.v1 1.24): the price option the agency picked (an opaque ref); null or absent = AA's default. */
   price_option_ref?: string | null;
+  /** AA-1466 (1.26): AA no longer offers that price; the line keeps its price and waits for a new pick. */
+  price_option_withdrawn?: boolean;
   quote_valid_until: string | null;
   hold_expires_at: string | null;
   hold_id: string | null;
@@ -272,6 +274,8 @@ export const AA_RESULT_CODES = [
   "cancelled",
   "supplier_not_confirmed",
   "final_quote_changed",
+  "price_option_withdrawn",
+  "not_operable",
 ] as const;
 
 /** The i18n key of a line's AA result code; a code a later Booking version adds reads as a plain refusal, never raw. */

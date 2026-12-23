@@ -29,6 +29,7 @@ import { AaSimulatedPill } from "@/components/AaSimulatedPill";
 import { DateInput } from "@/components/DateInput";
 import { SupplierRequestsPanel } from "@/components/catalogue/SupplierRequestsPanel";
 import { AaItemForm } from "@/components/ledger/AaItemForm";
+import { AaRepickNote } from "@/components/ledger/AaRepickNote";
 import { AaSupplierNote } from "@/components/ledger/AaSupplierNote";
 import { LineServiceEdit } from "@/components/ledger/LineServiceEdit";
 import { useTripClosed, useTripUpdating } from "@/components/pipeline/TripClosed";
@@ -224,6 +225,8 @@ export function LinesPanel({
           <span>{fmt(tr("aa.heldUntil"), { date: formatInstant(aa.hold_expires_at, locale, zone) })}</span>
         )}
         {aa.no_longer_offered && <Badge tone="danger">{tr("aa.noLongerOffered")}</Badge>}
+        {/* AA-1466: AA no longer offers the picked price: the prices it offers now and how to pick one */}
+        <AaRepickNote aa={aa} tr={tr} />
         {line.status === "confirmed" && <span data-testid="aa-shown-hint">{tr("ledger.aaShownHint")}</span>}
       </span>
     );

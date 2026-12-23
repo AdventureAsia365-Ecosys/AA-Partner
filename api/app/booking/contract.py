@@ -178,6 +178,39 @@ def quote_line(data: Any, line_ref: str) -> QuoteLine:
     )
 
 
+REPICK_REASON = "price_option_withdrawn"
+
+
+@dataclass(frozen=True)
+class RepickLine:
+    """1.26 (AA-1466): a line Booking did not price because the price option it names is no longer offered to the
+    agency; ``options`` = the prices the agency may pick now (opaque refs, the default first), never a DMC."""
+
+    line_ref: str
+    options: tuple[PriceOption, ...]
+
+
+def repick_line(data: Any, line_ref: str) -> RepickLine | None:
+    """The 1.26 ``Quote.lines_to_repick`` entry of ``line_ref``; None when the quote lists none for it (a 1.25 Booking,
+    or the line was priced). Tolerant: an unknown reason is ignored (the line then reads as not answered), an option
+    that does not read is dropped (the agency picks among the others), the price is not kept (the re-quote prices)."""
+    quote = _obj(data, "quote")
+    entries = quote.get("lines_to_repick")
+    if not isinstance(entries, list):
+        return None
+    for entry in entries:
+        if not isinstance(entry, dict) or entry.get("line_ref") != line_ref or entry.get("reason") != REPICK_REASON:
+            continue
+        options: list[PriceOption] = []
+        for item in entry.get("price_options") or []:
+            if isinstance(item, dict) and isinstance(item.get("default"), bool):
+                ref = item.get("price_option_ref")
+                if isinstance(ref, str) and _ID.match(ref):
+                    options.append(PriceOption(ref, item["default"]))
+        return RepickLine(line_ref, tuple(options[:PRICE_OPTIONS_MAX]))
+    return None
+
+
 @dataclass(frozen=True)
 class Hold:
     hold_id: str
