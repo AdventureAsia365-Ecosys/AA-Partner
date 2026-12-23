@@ -424,3 +424,23 @@ There is no acceptance step; the CRM tells the agency. Decisions in `docs/implem
   supplier net, AA's margin, the supplier's contact, notes or answer reference (the root contract field policy guards
   `booking.b2b.v1`; Booking's `tests/unit/test_b2b_data_filter.py` guards its answers). The service documents after AA
   confirms (vouchers) name the provider and its confirmation number for the traveller.
+
+### A price option AA withdrew before a hold (AA-1466, booking.b2b.v1 1.26; S318 audit BK-06)
+
+The agency picked one of a tour's AA price options (AA-1456, `aa_pax.price_option_ref`) and AA later stops offering it
+(staff changed the tour's DMCs). Tech lead rule (S318): the quote never fails as a whole, the price never switches by
+itself, AA never absorbs a difference. Decisions in `docs/implementation-notes/AA-1466.md`; code
+`app/booking/repick.py`. No migration.
+
+- **Read.** Booking prices nothing for the line: its quote answer lists it in `Quote.lines_to_repick` (reason
+  `price_option_withdrawn`, the options the agency may pick now; `repick.read`, tolerant: opaque refs only, a
+  malformed option dropped). A hold of the older quote is refused 409 `price_option_withdrawn`.
+- **The line** keeps its price and quote (no money head), reads `aa_result_code` `price_option_withdrawn` (a line never
+  quoted reads `failed`), `aa.price_option_withdrawn` true; `hold` is not offered (the route's 409 says why), `requote`
+  and `release` stay. The next quote that prices the line clears it.
+- **The agency is told**: the trip owner's bell `booking.aa_price_option_withdrawn`, once per withdrawal. The Bookings
+  tab (`AaRepickNote`) lists the prices AA offers now (live `GET aa/products/{id}`, by short code, AA's default
+  marked, the agency's own "from" price per person when its AA prices are readable) and says how to pick one: add the
+  AA item again with that price, then release this line (a "change price" action on the line is a follow-up).
+- Booking's other 1.26 refusal, `not_operable` (409 at a hold or a confirm: AA's can-operate check fails since the
+  quote), reads as the line's result code ("AA can no longer run this tour as quoted. Ask AA.").

@@ -53,7 +53,7 @@ REQUEST_SQL = "SELECT crm.aa_line_request($1, $2, $3, $4, $5, $6, $7, $8, $9, $1
 REQUEST_OPTION_SQL = "SELECT crm.aa_line_request($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12, $13, $14)"
 LINE_SQL = """
 SELECT l.booking_line_id, l.trip_id, l.supplier_kind, l.status, l.aa_sub_status, l.bk_hold_id, l.bk_booking_id,
-       l.bk_quote_id, l.aa_supplier_state, t.stage AS trip_stage,
+       l.bk_quote_id, l.aa_supplier_state, l.aa_result_code, t.stage AS trip_stage,
        EXISTS (SELECT 1 FROM crm.aa_request r WHERE r.booking_line_id = l.booking_line_id AND r.status = 'pending'
                   AND r.deleted_at IS NULL) AS aa_pending
   FROM crm.booking_line l JOIN crm.trip t ON t.trip_id = l.trip_id AND t.deleted_at IS NULL
@@ -250,6 +250,9 @@ def _not_allowed(action: str, row: Any) -> Conflict:
         # AA-1358: AA confirms only once every supplier of the line confirmed (Booking refuses it otherwise).
         return Conflict("supplier_not_confirmed", "AA confirms once its suppliers confirmed this line",
                         supplier_state=row["aa_supplier_state"])  # fmt: skip
+    if action == "hold" and row.get("aa_result_code") == views.WITHDRAWN:
+        # AA-1466 (1.26): AA no longer offers the price option this line was quoted with; the agency picks again.
+        return Conflict("price_option_withdrawn", "AA no longer offers the price this line was quoted at: pick another")
     if held:
         return Conflict("deposit_required", "confirm with AA once the trip is booked (deposit received)")
     if action == "release" and row["bk_booking_id"] is not None:

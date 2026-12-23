@@ -40,6 +40,9 @@ TERMS_REACCEPTED = "proposal.terms_reaccepted"  # AA-955: the client accepted th
 # AA_FINAL_PRICE: the same for the AA lines of a trip (after the client accepted, or an agent's AA line).
 AA_FINAL_QUOTE = "proposal.aa_final_quote"
 AA_FINAL_PRICE = "booking.aa_final_price"
+# AA-1466 (booking.b2b.v1 1.26): AA no longer offers the price option the agency picked for an AA line (before a hold):
+# the line keeps its price and waits for the agency to pick again; the trip owner's bell rings once per withdrawal.
+AA_PRICE_OPTION_WITHDRAWN = "booking.aa_price_option_withdrawn"
 # S305: booking.aa_free_cancel (the AA-1359 free-cancel bell) is no longer written; the web shows an older unseen row
 # as an AA price update (web/lib/bell.ts RETIRED_EVENTS).
 # AA-952 slice 4 (C31, Fix A8, U8): the client says they paid; an invoice is overdue (agent first); the money of a late
@@ -55,7 +58,7 @@ MESSAGE_SENT = "message.sent"
 NAMES = (
     VIEWED, OPTION_CHOSEN, CHANGE_REQUESTED, HOLD_PLACED, REHOLD, RECHECK_REFUSED, OPTION_SOLD_OUT, HOLD_FAILED,
     BOOKING_UNAVAILABLE, ACCEPTED, NUDGE_DUE, TERMS_REACCEPTED, PAYMENT_CLAIMED, INVOICE_OVERDUE, INVOICE_REHELD,
-    INVOICE_UNFULFILLABLE, MESSAGE_RECEIVED, MESSAGE_SENT, AA_FINAL_QUOTE, AA_FINAL_PRICE,
+    INVOICE_UNFULFILLABLE, MESSAGE_RECEIVED, MESSAGE_SENT, AA_FINAL_QUOTE, AA_FINAL_PRICE, AA_PRICE_OPTION_WITHDRAWN,
 )  # fmt: skip
 NUDGE_AFTER_DAYS = 2
 MAX_BELL = 50
