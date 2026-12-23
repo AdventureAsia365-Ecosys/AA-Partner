@@ -1,6 +1,6 @@
 """AA-1466 (booking.b2b.v1 1.26): AA withdrew the price option the agency picked for an AA line, before a hold.
 
-- The reader (:func:`app.booking.contract.repick_line`): the line's ``lines_to_repick`` entry with the options the
+- The reader (:func:`app.booking.repick.read`): the line's ``lines_to_repick`` entry with the options the
   agency may pick now (opaque refs only, a malformed option dropped); None for a 1.25 answer, another line or an
   unknown reason. A 1.26 quote with the entry validates against the vendored contract copy.
 - The sync: such an answer is no quote (no price, no money head), the outcome ``price_option_withdrawn``.
@@ -69,8 +69,8 @@ def test_a_1_26_quote_with_a_line_to_repick_validates() -> None:
 
 
 def test_the_reader_keeps_opaque_refs_only() -> None:
-    found = contract.repick_line(_quote(), str(LINE_ID))
-    assert found == contract.RepickLine(str(LINE_ID), (contract.PriceOption(DEFAULT, True),))
+    found = repick.read(_quote(), str(LINE_ID))
+    assert found == repick.RepickLine(str(LINE_ID), (contract.PriceOption(DEFAULT, True),))
 
 
 @pytest.mark.parametrize(
@@ -83,7 +83,7 @@ def test_the_reader_keeps_opaque_refs_only() -> None:
     ],
 )
 def test_no_entry_for_this_line(quote: dict[str, Any]) -> None:
-    assert contract.repick_line(quote, str(LINE_ID)) is None
+    assert repick.read(quote, str(LINE_ID)) is None
 
 
 # ── the sync ─────────────────────────────────────────────────────────────────────────────────────

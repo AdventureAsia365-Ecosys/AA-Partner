@@ -2,7 +2,7 @@
 
 When the agency picked one of a tour's AA price options (AA-1456) and AA later stops offering it, Booking prices
 nothing for the line: its re-quote answers the line in ``Quote.lines_to_repick`` (:func:`app.booking.contract.
-repick_line`) and a hold of the older quote is refused 409 ``price_option_withdrawn``. Either way the line:
+read`) and a hold of the older quote is refused 409 ``price_option_withdrawn``. Either way the line:
 
 - **keeps its price** (no money head is written: AA never switches the price by itself and never absorbs a
   difference) and its quote;
@@ -18,16 +18,47 @@ The other lines of the trip are not touched. Never a DMC's identity: the CRM onl
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
 
-from app.booking.contract import REPICK_REASON
+from app.booking import contract
 from app.proposals import events
 from app.tenancy import SystemContext
 
-CODE = REPICK_REASON
+CODE = "price_option_withdrawn"
 CODE_SQL = "SELECT aa_result_code FROM crm.booking_line WHERE booking_line_id = $1"
 SUB_SQL = "UPDATE crm.booking_line SET aa_sub_status = $2, aa_result_code = $3 WHERE booking_line_id = $1"
 RESULT_SQL = "UPDATE crm.booking_line SET aa_result_code = $2 WHERE booking_line_id = $1"
+
+
+@dataclass(frozen=True)
+class RepickLine:
+    """1.26 (AA-1466): a line Booking did not price because the price option it names is no longer offered to the
+    agency; ``options`` = the prices the agency may pick now (opaque refs, the default first), never a DMC."""
+
+    line_ref: str
+    options: tuple[contract.PriceOption, ...]
+
+
+def read(data: Any, line_ref: str) -> RepickLine | None:
+    """The 1.26 ``Quote.lines_to_repick`` entry of ``line_ref``; None when the quote lists none for it (a 1.25 Booking,
+    or the line was priced). Tolerant: an unknown reason is ignored (the line then reads as not answered), an option
+    that does not read is dropped (the agency picks among the others), the price is not kept (the re-quote prices)."""
+    quote = contract._obj(data, "quote")
+    entries = quote.get("lines_to_repick")
+    if not isinstance(entries, list):
+        return None
+    for entry in entries:
+        if not isinstance(entry, dict) or entry.get("line_ref") != line_ref or entry.get("reason") != CODE:
+            continue
+        options: list[contract.PriceOption] = []
+        for item in entry.get("price_options") or []:
+            if isinstance(item, dict) and isinstance(item.get("default"), bool):
+                ref = item.get("price_option_ref")
+                if isinstance(ref, str) and contract._ID.match(ref):
+                    options.append(contract.PriceOption(ref, item["default"]))
+        return RepickLine(line_ref, tuple(options[: contract.PRICE_OPTIONS_MAX]))
+    return None
 
 
 async def flag(ctx: SystemContext, cur: dict[str, Any]) -> bool:

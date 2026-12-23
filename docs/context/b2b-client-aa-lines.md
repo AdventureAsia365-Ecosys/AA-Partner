@@ -425,7 +425,7 @@ itself, AA never absorbs a difference. Decisions in `docs/implementation-notes/A
 `app/booking/repick.py`. No migration.
 
 - **Read.** Booking prices nothing for the line: its quote answer lists it in `Quote.lines_to_repick` (reason
-  `price_option_withdrawn`, the options the agency may pick now; `contract.repick_line`, tolerant: opaque refs only, a
+  `price_option_withdrawn`, the options the agency may pick now; `repick.read`, tolerant: opaque refs only, a
   malformed option dropped). A hold of the older quote is refused 409 `price_option_withdrawn`.
 - **The line** keeps its price and quote (no money head), reads `aa_result_code` `price_option_withdrawn` (a line never
   quoted reads `failed`), `aa.price_option_withdrawn` true; `hold` is not offered (the route's 409 says why), `requote`

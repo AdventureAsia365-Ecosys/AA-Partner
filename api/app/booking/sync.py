@@ -287,7 +287,7 @@ class Outcome:
     retry: str | None = None
     again: bool = False
     cancelled: bool = False
-    repick: contract.RepickLine | None = None  # 1.26 (AA-1466): the picked price option is no longer offered
+    repick: repick.RepickLine | None = None  # 1.26 (AA-1466): the picked price option is no longer offered
 
 
 @dataclass(frozen=True)
@@ -337,8 +337,8 @@ async def _quote(client: BookingClient, tenant_id: uuid.UUID, line: dict[str, An
         return Outcome(code=exc.code, failed=True)
     # 1.26 (AA-1466): AA withdrew the price option the agency picked: Booking priced nothing for the line; the line
     # keeps its price and waits for the agency to pick again (app.booking.repick).
-    if (waiting := contract.repick_line(data, str(line["booking_line_id"]))) is not None:
-        return Outcome(code=contract.REPICK_REASON, repick=waiting)
+    if (waiting := repick.read(data, str(line["booking_line_id"]))) is not None:
+        return Outcome(code=repick.CODE, repick=waiting)
     out = Outcome(quote=contract.quote_line(data, str(line["booking_line_id"])), code="quoted")
     if out.quote.availability == "sold_out":
         out.code = "sold_out"
