@@ -1,6 +1,8 @@
 // web/lib/bell.ts
 // AA-950 (card CRM-21b) — the agency bell's shapes (GET /crm/v1/bell, api/app/proposals/events.py) and the wording of
 // one bundled line: "bell.event.<event>" with the trip, the version and how many events it bundles.
+// S320: a line opens the trip page on the tab that shows its notice (bellHref), not always Overview.
+import { tripHref, type TripTab } from "./tripTabs";
 
 export interface BellItem {
   trip_id: string;
@@ -28,6 +30,22 @@ export function bellLine(item: BellItem): { key: string; vars: Record<string, st
   const raw = item.name.includes(".") ? item.name.slice(item.name.indexOf(".") + 1) : item.name;
   const event = RETIRED_EVENTS[raw] ?? raw;
   return { key: `bell.event.${event}`, vars: { trip: item.trip_title, version: item.version ?? "", count: item.count } };
+}
+
+/** The trip tab a bell line opens (AA-1329 five tabs): where the notice of that event is shown. "proposal.*" → the
+ * Quote tab (the builder row with its notices), "booking.*" → Bookings (the AA lines, the re-pick note), "invoice.*" →
+ * Money; anything else opens Overview. */
+export function bellTab(name: string): TripTab {
+  const family = name.includes(".") ? name.slice(0, name.indexOf(".")) : "";
+  if (family === "proposal") return "quote";
+  if (family === "booking") return "bookings";
+  if (family === "invoice") return "money";
+  return "overview";
+}
+
+/** The address a bell line leads to: the trip page on the tab of its event. */
+export function bellHref(item: Pick<BellItem, "trip_id" | "name">): string {
+  return tripHref(item.trip_id, bellTab(item.name));
 }
 
 /** The panel's width on a wide screen and its margin from the screen edges. */
