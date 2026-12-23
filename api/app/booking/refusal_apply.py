@@ -21,7 +21,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from app.booking import contract, proposal_lines
+from app.booking import contract, proposal_lines, repick
 from app.booking.client import BookingClient, BookingRefusal, BookingUnavailable
 from app.booking.incidents import TASK_SQL
 from app.tenancy import SystemContext
@@ -68,6 +68,9 @@ async def apply_refusal(
     sync re-read the hold after ``final_quote_changed`` (the line takes the final price from it)."""
     if code == PRICE_ROSE:
         await _price_rose(ctx, cur, siblings, reread)
+        return
+    if code == repick.CODE:  # 1.26 (AA-1466): a hold of a price option AA withdrew since the quote
+        await repick.flag(ctx, cur)
         return
     line_id, trip_id = cur["booking_line_id"], cur["trip_id"]
     sub = REFUSED_SUB.get(code or "")

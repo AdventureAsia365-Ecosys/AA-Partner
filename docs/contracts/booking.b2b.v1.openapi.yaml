@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: booking.b2b.v1 (AA-Booking → AA-Partner CRM, B2B products, quotes, holds, bookings, events)
-  version: "1.25"
+  version: "1.26"
   description: >-
     The AA inventory API of the partner CRM spec (§9), owned by AA-Booking (root ADR 0005, 0005a) and called by the
     AA-Partner CRM API server to server (root ADR 0010). Auth: an M2M access token of the aa-m2m pool (root ADR 0006b
@@ -276,10 +276,23 @@ info:
     with a price_version_id when that version is, a room (rt) or service (sv) line when its own rate is. The DMC is
     still never named. A 1.24 reader that ignores the field keeps
     working.
+    Minor 1.26 (AA-1466, additive; S318 audit BK-06: a sale cannot change under a hold; served once the AA-1466 Booking
+    migration and code ship, in one wave with the CRM change that reads it): a quote line naming a price option AA no
+    longer offers this agency (it was an option of the tour, a hidden one included) is no longer 422: POST /quotes
+    answers 201, leaves the line out of lines (never priced at another option, the price never switches by itself) and
+    lists it in Quote.lines_to_repick (RepickLine: line_ref, reason price_option_withdrawn, the agency's options now with
+    the line's b2b_price at each, null when it cannot be priced now); the other lines are quoted as usual; an unknown
+    ref stays 422 invalid. A quote with no line left cannot be held (422 invalid). POST /holds answers the new Problem
+    error price_option_withdrawn (409, line_refs) for a quote priced at an option AA withdrew since, and price_changed
+    (409, re-quote) when the tour's operator changed since the quote; POST /holds and POST /holds/{hold_id}/confirm
+    run AA's can-operate check again on every trip_plan line (fixed departures included) and answer the new Problem
+    error not_operable (409, line_refs; the agency text of the findings, never a supplier) when the tour can no longer
+    be operated. While an agency holds a tour, AA never changes its DMC. Still no DMC identity anywhere. A 1.25 reader
+    that ignores lines_to_repick reads such a quote as not answering the line.
   x-aa-contract: booking.b2b.v1
   x-aa-producer: AA-Booking
   x-aa-consumers: [AA-Partner]
-  x-aa-issues: [AA-928, AA-952, AA-972, AA-973, AA-974, AA-975, AA-986, AA-1030, AA-1037, AA-1073, AA-1075, AA-1091, AA-1153, AA-1152, AA-1188, AA-1189, AA-1357, AA-1358, AA-1369, AA-1359, AA-1355, AA-1446, AA-1447, AA-1471]
+  x-aa-issues: [AA-928, AA-952, AA-972, AA-973, AA-974, AA-975, AA-986, AA-1030, AA-1037, AA-1073, AA-1075, AA-1091, AA-1153, AA-1152, AA-1188, AA-1189, AA-1357, AA-1358, AA-1369, AA-1359, AA-1355, AA-1446, AA-1447, AA-1471, AA-1466]
 servers:
   - url: /booking/b2b/v1
 security:
@@ -393,7 +406,10 @@ paths:
         tour, tour_state and reason say which and why. hotel_room and service lines carry no tour and are not
         checked. A replay of an existing hold is still answered. 409 credit_hold_overdue (1.3, AA-1037): the agency's
         AA invoices are overdue past its credit terms (its billing status is past_due, see GET /terms credit); no new
-        hold until they are paid. Replays, confirms, extends, releases and cancels of existing holds still work.
+        hold until they are paid. Replays, confirms, extends, releases and cancels of existing holds still work. 1.26
+        (AA-1466): 409 price_option_withdrawn (a line's price option is no longer offered: re-quote and pick again),
+        409 price_changed when the tour's operator changed since the quote (re-quote), 409 not_operable (the tour
+        can no longer be operated; line_refs), 422 invalid for a quote with no line.
       security:
         - m2m: [booking.b2b/hold]
       parameters:
@@ -491,7 +507,9 @@ paths:
         tour_not_served (AA-986: a trip_plan line's tour is no longer served; AA never sells it, the
         hold expires on its own) or supplier_not_confirmed (1.17, AA-1358: a supplier of a line has not confirmed;
         lines names them; 1.20: also a line whose supplier confirmed a new net but whose price hold lapsed before AA
-        passed the price on, read as waiting with no due_at while AA asks again), 410 hold_expired (expired,
+        passed the price on, read as waiting with no due_at while AA asks again), not_operable (1.26, AA-1466: AA's
+        can-operate check of a trip_plan line, fixed departures included, fails since the hold; line_refs; nothing is
+        booked), 410 hold_expired (expired,
         released, or its seats no longer fit when the confirm gets the departure locks; checked before
         final_quote_changed; a hash that names no quote of the hold is 409 price_changed before it), 422 sold_out (a departure was cancelled) or invalid (request), 404 unknown hold. A booking
         already confirmed is kept and its replay answered even when its tour is withdrawn later.
@@ -1094,7 +1112,8 @@ components:
           type: string
           enum: [unauthorized, forbidden, unknown_partner, not_found, invoice_not_found, price_changed, hold_expired,
                  sold_out, rehold_limit, extend_limit, tour_not_served, credit_hold_overdue, price_not_published,
-                 not_offered, supplier_not_confirmed, final_quote_changed, invalid, unavailable]
+                 not_offered, supplier_not_confirmed, final_quote_changed, not_operable, price_option_withdrawn, invalid,
+                 unavailable]
           description: >-
             1.9 (AA-1091, root ADR 0005b) adds price_not_published (409 on POST /quotes: a trip_plan line's plan has
             published price versions but none covering the line's service date; line_refs names the lines). 1.13
@@ -1103,7 +1122,10 @@ components:
             supplier_not_confirmed (409 on POST /holds/{hold_id}/confirm: a supplier of the booking has not confirmed
             yet; lines names the open lines). 1.20 (AA-1355, ADR 0024 decision 7d) adds final_quote_changed (409 on POST
             /holds/{hold_id}/confirm: AA's final price of the hold rose over the price the presented hash names;
-            price_hash and final_quote carry the current price).
+            price_hash and final_quote carry the current price). 1.26 (AA-1466) adds not_operable (409 on POST /holds
+            and POST /holds/{hold_id}/confirm: a trip_plan line's tour can no longer be operated since the quote;
+            line_refs names it, nothing is held or booked) and price_option_withdrawn (409 on POST /holds: the price
+            option a line was quoted with is no longer offered; line_refs names it, re-quote and pick again).
         message: {type: string, maxLength: 500}
         tour:
           $ref: "#/components/schemas/TourKey"
@@ -1132,7 +1154,8 @@ components:
           items: {type: string, maxLength: 64}
           description: >-
             1.9 (AA-1091). On price_not_published, the line_ref of every line with no published price version for
-            its service date (drop those lines or offer other dates).
+            its service date (drop those lines or offer other dates). 1.26 (AA-1466): on not_operable and
+            price_option_withdrawn, the lines refused.
         retry_after_s:
           type: integer
           minimum: 0
@@ -1331,7 +1354,8 @@ components:
           description: >-
             1.24 (AA-1447): on a tp: line, one of the product's price_options (the price the agency picked); absent =
             the default option. A value that is not one of this agency's options for the tour, or on a line without
-            such a choice, is 422 invalid.
+            such a choice, is 422 invalid. 1.26 (AA-1466): a value that was an option of the tour but is no longer
+            offered to this agency is not priced: the line is listed in Quote.lines_to_repick instead.
     QuoteRequest:
       type: object
       additionalProperties: false
@@ -1518,6 +1542,41 @@ components:
           description: >-
             1.3 (AA-1037). The fee schedule a confirm today would lock (basis in_force_today); the confirm locks the
             one in force on its own day. Not part of price_hash. Null when no approved policy is in force.
+        lines_to_repick:
+          type: array
+          maxItems: 200
+          items: {$ref: "#/components/schemas/RepickLine"}
+          description: >-
+            1.26 (AA-1466). The asked lines that were not priced because the price option they name is no longer
+            offered to the agency (absent when none). Not part of price_hash or the total.
+    RepickLine:
+      type: object
+      additionalProperties: false
+      required: [line_ref, reason, price_options]
+      description: >-
+        1.26 (AA-1466). One line that waits for the agency to pick a price option again: never priced at another
+        option by itself. Re-quote it with one of price_options.
+      properties:
+        line_ref: {type: string, maxLength: 64}
+        reason: {type: string, enum: [price_option_withdrawn]}
+        price_options:
+          type: array
+          maxItems: 50
+          items: {$ref: "#/components/schemas/RepickOption"}
+          description: The options this agency may pick now for the line's tour, the default first (may be empty).
+    RepickOption:
+      type: object
+      additionalProperties: false
+      required: [price_option_ref, default]
+      description: 1.26 (AA-1466). One option the agency may pick instead (a PriceOption with the line's price at it).
+      properties:
+        price_option_ref: {type: string, minLength: 1, maxLength: 64}
+        default: {type: boolean}
+        b2b_price:
+          oneOf:
+            - $ref: "#/components/schemas/Money"
+            - type: "null"
+          description: The line's price at this option now (indicative; the re-quote is the price); null when unknown.
     Departure:
       type: object
       additionalProperties: false

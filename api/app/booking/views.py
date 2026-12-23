@@ -10,7 +10,8 @@ state ``waiting`` (the line reads "Waiting for supplier" and the due time), ``co
 
 The ``actions`` list is what a member may ask for now (the route checks again):
 
-- ``hold``: a quoted line (or one whose hold expired) of an open trip;
+- ``hold``: a quoted line (or one whose hold expired) of an open trip, unless AA withdrew the price option it was
+  quoted with (AA-1466, ``result_code`` ``price_option_withdrawn``: the agency picks a price again first);
 - ``confirm``: a held line once the trip is booked or later (after the deposit, design F6), and (AA-1358) only when
   no supplier was asked or its suppliers confirmed (``confirmed`` / ``price_changed``): AA refuses the confirm while
   a supplier line is open, so the button is not offered;
@@ -42,6 +43,7 @@ HOLDABLE = frozenset({"quoted", "expired"})
 REQUOTABLE = frozenset({"quoted", "sold_out", "expired", "failed", "not_served"})
 SUPPLIER_OK = frozenset({None, "confirmed", "price_changed"})  # AA-1358: AA confirms only after its suppliers
 DECLINE_TO_LOST = {"sold_out": "aa_sold_out"}
+WITHDRAWN = "price_option_withdrawn"  # AA-1466 (1.26): AA no longer offers the price option the agency picked
 
 
 def _iso(value: Any) -> str | None:
@@ -89,7 +91,7 @@ def actions(row: Any, trip_stage: str | None) -> list[str]:
     sub = row["aa_sub_status"]
     open_trip = trip_stage in OPEN_STAGES
     out: list[str] = []
-    if open_trip and sub in HOLDABLE:
+    if open_trip and sub in HOLDABLE and row.get("aa_result_code") != WITHDRAWN:  # AA-1466: pick a price again first
         out.append("hold")
     if sub == "held" and trip_stage in CONFIRM_STAGES and row.get("aa_supplier_state") in SUPPLIER_OK:
         out.append("confirm")
@@ -114,6 +116,8 @@ def aa_block(row: Any, trip_stage: str | None) -> dict[str, Any] | None:
         "pax": _json(row["aa_pax"]),
         # AA-1456 (contract 1.24): the price option the agency picked (an opaque ref); None = AA's default price.
         "price_option_ref": (_json(row["aa_pax"]) or {}).get("price_option_ref"),
+        # AA-1466 (1.26): AA no longer offers that price; the line keeps its price and waits for a new pick.
+        "price_option_withdrawn": row["aa_result_code"] == WITHDRAWN,
         "quote_valid_until": _iso(row["quote_valid_until"]),
         "hold_expires_at": _iso(row["hold_expires_at"]),
         "hold_id": row["bk_hold_id"],

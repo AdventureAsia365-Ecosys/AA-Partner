@@ -8,7 +8,7 @@ the "Add AA item" form, and keeps the agency's pick on the AA line, which every 
 - :func:`app.booking.products.check_price_option` refuses a ref AA does not offer the agency (422) and leaves the check
   to Booking when Booking cannot be read; the route checks the membership first and refuses a ref off a trip plan.
 - The request parameters, the 14-argument SQL call, the quote body and the line view.
-- Contract test against the vendored byte copy of the root ``docs/contracts/booking.b2b.v1.openapi.yaml`` (1.25,
+- Contract test against the vendored byte copy of the root ``docs/contracts/booking.b2b.v1.openapi.yaml`` (1.26,
   pinned by hash): the CRM's quote body validates against ``QuoteRequest``, a Booking product with options validates
   against ``Product`` and reads, and ``PriceOption`` holds a ref and a default only.
 """
@@ -38,8 +38,8 @@ from tests.unit.fakes import ScriptedConn
 from tests.unit.slice_fakes import TENANT, fake_tx, tenant_ctx
 
 SPEC = Path(__file__).resolve().parents[3] / "docs" / "contracts" / "booking.b2b.v1.openapi.yaml"
-# sha256 of the root file docs/contracts/booking.b2b.v1.openapi.yaml 1.25 (AA-1471).
-ROOT_CONTRACT_SHA256 = "1a03a6c39146be16c44644349218beefdf0a0daebd02cf901b8acd9f4a3d46c3"
+# sha256 of the root file docs/contracts/booking.b2b.v1.openapi.yaml 1.26 (AA-1466).
+ROOT_CONTRACT_SHA256 = "bb86c29222ffca2cbc223846b3314dfbb3cc683419e00bc8103fe20145b409cd"
 DEFAULT = "opt_1a2b3c4d5e6f7a8b9c0d"
 SECOND = "opt_9f8e7d6c5b4a39281706"
 OPTIONS = [{"price_option_ref": DEFAULT, "default": True}, {"price_option_ref": SECOND, "default": False}]

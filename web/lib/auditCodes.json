@@ -729,6 +729,7 @@
     "pilot_agency",
     "pilot_backup",
     "prepare_booking",
+    "price_option_withdrawn",
     "processing_failed",
     "provider_error",
     "purpose_docs",
