@@ -57,13 +57,10 @@ agency. Writers: any OPS caller, ``cis-admin`` included (orchestrator decision Q
 ``tenant.write``, and CIS decides the Content studio role; this call grants nothing in the CRM). The address is never
 echoed, logged or stored in clear.
 
-AA-979 / root ADR 0006a A10b-1 (S252 security review): the Dev-only E2E CIS admin (a ``cis-admin`` token whose
-``email`` claim is the A10b address, ``Caller.e2e_read_only``, :mod:`app.auth.e2e_staff`) is read-only here: every
-``crm-platform-admin`` write refuses it with 403 ``e2e_read_only`` (:func:`require_group`), ``/console`` says
-``can_write: false``, and the studio-invitation relay takes it only on the terms of
-:func:`app.members.studio.check_e2e_invitation` (synthetic CRM agency, E2E mailbox address, an ``invited`` ``viewer`` /
-``editor`` membership at CIS in an answer that marks the tenant synthetic, contract 1.2 ``is_synthetic``; 403
-``e2e_read_only`` otherwise, 503 ``cis_unavailable`` when CIS cannot answer).
+Dev-only E2E identities (root ADR 0006a, :mod:`app.auth.e2e_staff`): A10b-1, the E2E CIS admin (``e2e_read_only``)
+is refused on every ``crm-platform-admin`` write (403 ``e2e_read_only``), ``/console`` says ``can_write: false``, the
+studio relay takes it only on the terms of :func:`app.members.studio.check_e2e_invitation`; AA-1467 A10h-2, the E2E
+owner with ``crm-platform-admin`` creates and invites on synthetic agencies only (:mod:`app.ops.e2e_owner_writes`).
 """
 
 from __future__ import annotations
@@ -77,7 +74,6 @@ from typing import Annotated, Literal
 from fastapi import Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app import tenancy
 from app.auth import e2e_staff
 from app.auth.identity_config import GROUP_CRM_PLATFORM_ADMIN, OPS
 from app.auth.route_guard import Caller, class_router, current_caller, require_group
@@ -87,7 +83,8 @@ from app.llm import app_profile
 from app.llm.usage import MAX_DAYS, llm_usage
 from app.members import recovery, studio
 from app.members.mail import require_mailer
-from app.ops import console, staff_scope
+from app.ops import console, e2e_owner_writes, staff_scope
+from app.ops.e2e_owner_writes import E2EPlatformAdmin
 from app.reports import insights
 from app.vault.provider import require_keys
 
@@ -98,9 +95,6 @@ router = class_router(OPS, tags=["ops"])
 LlmStatus = Literal["ok", "refused", "error", "billed_unusable", "truncated"]
 
 PlatformAdmin = Annotated[Caller, Depends(require_group(GROUP_CRM_PLATFORM_ADMIN))]
-# AA-1467 (root ADR 0006a A10h-2): the two platform-admin writes the Dev-only E2E owner may reach, on synthetic
-# agencies only (e2e_staff.E2E_OWNER_PLATFORM_WRITES; each route checks the agency before any write).
-E2EOwnerPlatformAdmin = Annotated[Caller, Depends(require_group(GROUP_CRM_PLATFORM_ADMIN, e2e_owner_synthetic=True))]
 Reader = Annotated[Caller, Depends(current_caller)]
 
 
@@ -654,16 +648,9 @@ async def list_tenants(
     )
 
 
-def _refuse_e2e_owner(reason: str, detail: str) -> HTTPException:
-    log.warning("ops_e2e_owner_refused reason=%s", reason)
-    return HTTPException(status_code=403, detail=detail)
-
-
 @router.post("/tenants", response_model=TenantSummary, status_code=201)
-async def create_tenant(request: Request, body: TenantCreate, caller: E2EOwnerPlatformAdmin) -> dict:
-    """AA-1467 (A10h-2): the Dev-only E2E owner creates synthetic agencies only (403 ``e2e_synthetic_only``)."""
-    if caller.e2e_owner and body.is_synthetic is not True:
-        raise _refuse_e2e_owner("not_synthetic", e2e_staff.E2E_SYNTHETIC_ONLY)
+async def create_tenant(request: Request, body: TenantCreate, caller: E2EPlatformAdmin) -> dict:
+    e2e_owner_writes.check_create(caller, body.is_synthetic)  # AA-1467 (A10h-2): the E2E owner, synthetic only
     pool = await request_pool(request)
     return await console.create_agency(
         pool,
@@ -783,18 +770,9 @@ async def studio_invitation(request: Request, tenant_id: uuid.UUID, body: Studio
 
 
 @router.post("/tenants/{tenant_id}/owner-invite", response_model=OwnerInviteAccepted, status_code=202)
-async def owner_invite(
-    request: Request, tenant_id: uuid.UUID, body: OwnerInviteIn, caller: E2EOwnerPlatformAdmin
-) -> dict:
-    """AA-1467 (A10h-2): the Dev-only E2E owner invites the first owner of a synthetic, non-pilot agency only (403
-    ``e2e_synthetic_only``; a missing agency answers the same), and only an E2E mailbox address (403
-    ``e2e_read_only``), before any write or mail."""
+async def owner_invite(request: Request, tenant_id: uuid.UUID, body: OwnerInviteIn, caller: E2EPlatformAdmin) -> dict:
     pool = await request_pool(request)
-    if caller.e2e_owner:
-        if not await tenancy.synthetic_agency(pool, tenant_id):
-            raise _refuse_e2e_owner("not_synthetic", e2e_staff.E2E_SYNTHETIC_ONLY)
-        if not e2e_staff.is_e2e_mailbox_address(body.owner_email):
-            raise _refuse_e2e_owner("not_e2e_mailbox", e2e_staff.E2E_READ_ONLY)
+    await e2e_owner_writes.check_owner_invite(pool, caller, tenant_id, body.owner_email)  # AA-1467 (A10h-2)
     settings = request.app.state.settings
     return await console.invite_first_owner(
         pool,

@@ -23,7 +23,10 @@
 - `api/app/auth/e2e_staff.py`: `E2E_OWNER_CRM_ADMIN_GROUPS`, `E2E_OWNER_GROUP_SETS`, `E2E_OWNER_PLATFORM_WRITES`,
   `e2e_owner_allowed` reads the sets; docstring.
 - `api/app/auth/route_guard.py`: `Caller.e2e_owner`, `require_group(group, *, e2e_owner_synthetic=False)`.
-- `api/app/routers/ops.py`: `E2EOwnerPlatformAdmin` on `create_tenant` and `owner_invite`, their synthetic checks.
+- `api/app/ops/e2e_owner_writes.py` (new): `E2EPlatformAdmin`, `check_create`, `check_owner_invite`.
+- `api/app/routers/ops.py`: `E2EPlatformAdmin` on `create_tenant` and `owner_invite`, which call the two checks; the
+  module docstring's E2E paragraph is shorter and points to the new module (the file stays at its code-health line
+  baseline).
 - `docs/context/route-classes-and-tenancy.md`: the `/crm/ops/v1` row.
 - Tests: `api/tests/unit/test_aa1467_e2e_owner_crm_admin.py` (role x route: every other `/crm/ops/v1` write refuses the
   A10h-2 owner, the two-group set has no write group, create / invite on synthetic vs real agencies, E2E mailbox
