@@ -38,6 +38,16 @@ group refuses it as for any CIS admin. The guard refuses its token outside ``dev
 other group set or a non-ASCII look-alike address (403 ``e2e_read_only``), and exempts it from the administrator MFA
 switch like the other Dev-only E2E identities (its code is readable only by the MFA admin role). It is never a studio
 invitee (:func:`is_e2e_mailbox_address`). Same removal as A10b.
+
+AA-1467 (S320, root ADR 0006a A10h-2): on Dev the E2E owner may also hold ``crm-platform-admin``
+(:data:`E2E_OWNER_CRM_ADMIN_GROUPS`, the AA-CIS-Infra trigger's extra set), so the agent can run the pilot onboarding
+runbook's CRM steps on a SYNTHETIC agency. The guard accepts exactly the two sets of :data:`E2E_OWNER_GROUP_SETS`
+and marks the caller ``Caller.e2e_owner``. With the group, :func:`app.auth.route_guard.require_group` still refuses it
+on every ``crm-platform-admin`` write (403 ``e2e_read_only``) except the two of :data:`E2E_OWNER_PLATFORM_WRITES`
+(create an agency, invite its first owner), and those refuse it unless the agency is synthetic and not the pilot
+(403 ``e2e_synthetic_only``: ``is_synthetic`` true on create; :func:`app.tenancy.synthetic_agency` on the invite)
+and the first owner is an E2E mailbox address (:func:`is_e2e_mailbox_address`, 403 ``e2e_read_only``), the A10b-1
+rule (E2E writes are for synthetic tenants only; the pilot is never synthetic). Same removal as A10b.
 """
 
 from __future__ import annotations
@@ -59,6 +69,12 @@ E2E_CIS_CS_EMAIL = "e2e-cis-cs@e2e-mail.lumiguides.it.com"
 # AA-CIS-Infra workforce.py E2E_OWNER_TEST_STAFF_EMAIL.
 E2E_OWNER_EMAIL = "e2e-owner@e2e-mail.lumiguides.it.com"
 E2E_OWNER_GROUPS = frozenset({"cis-admin", "booking-admin"})
+# AA-1467 (A10h-2): the one other set, with crm-platform-admin (synthetic agencies only, see the module docstring).
+E2E_OWNER_CRM_ADMIN_GROUPS = E2E_OWNER_GROUPS | {"crm-platform-admin"}
+E2E_OWNER_GROUP_SETS = frozenset({E2E_OWNER_GROUPS, E2E_OWNER_CRM_ADMIN_GROUPS})
+# The crm-platform-admin writes the A10h-2 owner may reach (method, route path under /crm/ops/v1), each on its
+# synthetic terms; every other crm-platform-admin write refuses it (app.auth.route_guard.require_group).
+E2E_OWNER_PLATFORM_WRITES = frozenset({("POST", "/tenants"), ("POST", "/tenants/{tenant_id}/owner-invite")})
 # The 403 detail when that identity reaches an agency that is not synthetic.
 E2E_SYNTHETIC_ONLY = "e2e_synthetic_only"
 # The 403 detail of every refusal (the same string CIS answers, so the BFF and the E2E helpers need no new one).
@@ -91,8 +107,8 @@ def is_e2e_owner_like(email: Any) -> bool:
 
 def e2e_owner_allowed(email: Any, groups: Any) -> bool:
     """A10h: the raw value is ASCII (U+212A KELVIN SIGN folds to ``k`` only after lower-casing) and the groups are
-    exactly :data:`E2E_OWNER_GROUPS`."""
-    return isinstance(email, str) and email.isascii() and frozenset(groups or ()) == E2E_OWNER_GROUPS
+    exactly one set of :data:`E2E_OWNER_GROUP_SETS` (AA-1467: the A10h set or the A10h-2 set)."""
+    return isinstance(email, str) and email.isascii() and frozenset(groups or ()) in E2E_OWNER_GROUP_SETS
 
 
 def is_e2e_mailbox_address(address: Any) -> bool:

@@ -81,6 +81,10 @@ class Caller:
     # require_group and the studio invitation relay refuse it (403 ``e2e_read_only``). Deliberately not
     # ``e2e_read_only``, which opens the A10b-1 invitation path (:func:`app.members.studio.check_e2e_invitation`).
     e2e_no_write: bool = False
+    # AA-1467 (A10h-2; :mod:`app.auth.e2e_staff`): the Dev-only E2E owner (either allowed group set). require_group
+    # refuses it on every write of its group except the routes that opt in (``e2e_owner_synthetic``), which then hold
+    # it to synthetic agencies (403 ``e2e_synthetic_only``).
+    e2e_owner: bool = False
     # AA-1399: the token's ``auth_time`` (epoch seconds of the sign-in; None when the token has none). tenant_tx() and
     # the memberships lookup refuse a token signed in before the person's sessions were ended (401 session_revoked).
     auth_time: int | None = None
@@ -161,6 +165,7 @@ def guard_for(route_class: RouteClass) -> Callable[..., Awaitable[Caller]]:
             e2e_read_only=e2e_cis_admin,
             e2e_synthetic_only=e2e_crm_staff,
             e2e_no_write=e2e_cis_cs,
+            e2e_owner=e2e_owner,
             auth_time=auth_time,
             session_id=session_id,
         )
@@ -178,7 +183,8 @@ def _e2e_identities(
 ) -> tuple[bool, bool, bool, bool]:
     """Which Dev-only E2E identity a WORKFORCE token is (A10c CRM staff, A10d CIS customer_success, A10b CIS admin,
     A10h E2E owner). 403 ``e2e_read_only`` for A10c / A10d / A10h outside ``dev`` / ``test`` / ``local``, and for A10h
-    with any group set other than exactly ``cis-admin`` + ``booking-admin`` or a non-ASCII address (AA-1176)."""
+    with any group set other than exactly ``cis-admin`` + ``booking-admin`` (AA-1176) or the same plus
+    ``crm-platform-admin`` (AA-1467, A10h-2), or a non-ASCII address."""
     workforce = issuer_kind == WORKFORCE
     crm_staff = workforce and e2e_staff.is_e2e_crm_staff(principal.email)
     cis_cs = workforce and e2e_staff.is_e2e_cis_cs(principal.email)
@@ -274,12 +280,16 @@ def current_caller(request: Request) -> Caller:
     return caller
 
 
-def require_group(group: str) -> Callable[[Caller], Caller]:
+def require_group(group: str, *, e2e_owner_synthetic: bool = False) -> Callable[[Caller], Caller]:
     """A route-level dependency for a write that needs one specific group (e.g. ``crm-platform-admin`` on ops).
 
     The Dev-only E2E CIS admin is refused with 403 ``e2e_read_only`` whatever groups its token holds (root ADR 0006a
     A10b: read-only; the trigger never issues it a write group, this is the second lock), and so is the Dev-only CIS
-    customer_success E2E identity (A10d, ``e2e_no_write``)."""
+    customer_success E2E identity (A10d, ``e2e_no_write``).
+
+    AA-1467 (A10h-2): the Dev-only E2E owner holding the group is refused with 403 ``e2e_read_only`` too, unless the
+    route opts in with ``e2e_owner_synthetic=True`` (only :data:`app.auth.e2e_staff.E2E_OWNER_PLATFORM_WRITES`); such a
+    route must then refuse it for an agency that is not synthetic (403 ``e2e_synthetic_only``) before any write."""
 
     def dependency(caller: Annotated[Caller, Depends(current_caller)]) -> Caller:
         if caller.e2e_read_only or caller.e2e_no_write:
@@ -287,6 +297,11 @@ def require_group(group: str) -> Callable[[Caller], Caller]:
             raise HTTPException(status_code=403, detail=e2e_staff.E2E_READ_ONLY)
         if not caller.in_group(group):
             raise HTTPException(status_code=403, detail="missing_group")
+        if caller.e2e_owner and not e2e_owner_synthetic:
+            log.warning("route_guard_e2e_owner_write_refused class=%s group=%s", caller.route_class, group)
+            raise HTTPException(status_code=403, detail=e2e_staff.E2E_READ_ONLY)
         return caller
+
+    dependency.e2e_owner_synthetic = e2e_owner_synthetic  # type: ignore[attr-defined] — read by the route test
 
     return dependency

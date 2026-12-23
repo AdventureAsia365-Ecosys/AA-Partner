@@ -5,6 +5,8 @@ A WORKFORCE ``cis-admin`` client token with exactly ``cis-admin`` + ``booking-ad
 no-write: CIS relays its token for the Compliance Refresh evidence), exempt from the administrator MFA switch, refused
 outside ``dev`` / ``test`` / ``local``, with any other group set and as a non-ASCII look-alike (403 ``e2e_read_only``);
 it holds no ``crm-platform-admin``, so a CRM write needing it is refused like for any CIS admin. Never a studio invitee.
+AA-1467 (A10h-2): the same plus ``crm-platform-admin`` is the one other accepted set; its writes are pinned in
+``test_aa1467_e2e_owner_crm_admin.py`` (here: a generic write of that group still refuses it, 403 ``e2e_read_only``).
 """
 
 from __future__ import annotations
@@ -109,11 +111,41 @@ def test_it_is_refused_anywhere_else(pools: LocalPools, environment: str, switch
 
 @pytest.mark.parametrize(
     "groups",
-    [["cis-admin"], [*GROUPS, GROUP_CRM_PLATFORM_ADMIN], [*GROUPS, "cis-content"], ["cis-admin", "booking-finance"]],
+    [
+        ["cis-admin"],
+        [*GROUPS, "cis-content"],
+        ["cis-admin", "booking-finance"],
+        [*GROUPS, "crm-ops"],
+        [*GROUPS, "crm-support"],
+        [*GROUPS, GROUP_CRM_PLATFORM_ADMIN, "crm-ops"],
+        ["cis-admin", GROUP_CRM_PLATFORM_ADMIN],
+    ],
 )
 def test_any_other_group_set_is_refused(pools: LocalPools, groups: list[str], switch: dict[str, bool]) -> None:
     with TestClient(_probe_app(pools, "dev")) as c:
         res = c.get(f"{OPS.prefix}/probe", headers=_bearer(_token(pools, groups)))
+        assert (res.status_code, res.json()["detail"]) == (403, "e2e_read_only")
+
+
+@pytest.mark.parametrize("environment", ["dev", "test", "local"])
+def test_the_crm_admin_set_reads_and_is_refused_on_a_generic_platform_write(
+    pools: LocalPools, environment: str, switch: dict[str, bool]
+) -> None:
+    seen: list = []
+    groups = [*GROUPS, GROUP_CRM_PLATFORM_ADMIN]
+    with TestClient(_probe_app(pools, environment, seen)) as c:
+        assert c.get(f"{OPS.prefix}/probe", headers=_bearer(_token(pools, groups))).status_code == 200
+        res = c.post(f"{OPS.prefix}/write", headers=_bearer(_token(pools, groups)))
+        assert (res.status_code, res.json()["detail"]) == (403, "e2e_read_only")
+    assert seen == [{"e2e_no_write": False, "e2e_read_only": False}]
+
+
+@pytest.mark.parametrize("environment", ["stg", "prod"])
+def test_the_crm_admin_set_is_refused_anywhere_else(
+    pools: LocalPools, environment: str, switch: dict[str, bool]
+) -> None:
+    with TestClient(_probe_app(pools, environment)) as c:
+        res = c.get(f"{OPS.prefix}/probe", headers=_bearer(_token(pools, [*GROUPS, GROUP_CRM_PLATFORM_ADMIN])))
         assert (res.status_code, res.json()["detail"]) == (403, "e2e_read_only")
 
 
