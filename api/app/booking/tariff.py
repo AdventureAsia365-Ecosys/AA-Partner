@@ -111,6 +111,7 @@ def view(tariff: contract.Tariff) -> dict[str, Any]:
         "early_booking_days": tariff.early_booking_days,
         "tours_priced": tariff.tours_priced,
         "catalog_tours": tariff.catalog_tours,
+        "skipped": tariff.skipped,  # AA-1477 (1.27): tours AA could not price right now (None: an older Booking)
         "items": [
             {
                 "source_id": item.source_id,
@@ -119,7 +120,7 @@ def view(tariff: contract.Tariff) -> dict[str, Any]:
                 "duration_days": item.duration_days,
                 "season": item.season,
                 "valid_from": item.valid_from.isoformat(),
-                "valid_to": item.valid_to.isoformat(),
+                "valid_to": None if item.valid_to is None else item.valid_to.isoformat(),  # AA-1477: None = no end
                 "pax_min": item.pax_min,
                 "pax_max": item.pax_max,
                 "priced_for_pax": item.priced_for_pax,

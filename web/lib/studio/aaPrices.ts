@@ -14,7 +14,7 @@
 // Pure helpers here (tests/studioAaPrices.test.ts).
 
 import { toCsv } from "@/app/_kit/core/csv";
-import { discountText, paxBand, seasonText, type TariffItem, type TariffView } from "@/lib/aaTariff";
+import { discountText, paxBand, seasonText, validToText, type TariffItem, type TariffView } from "@/lib/aaTariff";
 import { t, type Lang, type MessageKey } from "@/lib/i18n";
 
 export const STUDIO_AA_PRICES_PATH = "/portal/aa-prices";
@@ -127,7 +127,7 @@ export function pricesCsv(items: readonly TariffItem[], currency: string, lang: 
     { header: tr("studioPrices.csv.days"), value: (i) => i.duration_days ?? "" },
     { header: tr("tariff.col.season"), value: (i) => (i.season ? seasonText(i.season, lang) : "") },
     { header: tr("studioPrices.csv.validFrom"), value: (i) => i.valid_from },
-    { header: tr("studioPrices.csv.validTo"), value: (i) => i.valid_to },
+    { header: tr("studioPrices.csv.validTo"), value: (i) => validToText(i.valid_to, lang) }, // AA-1477: "no end date"
     { header: tr("tariff.col.pax"), value: (i) => paxBand(i, lang) },
     {
       header: tr("studioPrices.csv.availability"),

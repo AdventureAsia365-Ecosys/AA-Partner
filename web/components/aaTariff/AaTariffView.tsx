@@ -25,6 +25,7 @@ import {
   tariffFilename,
   tariffOptionalColumns,
   tariffPath,
+  validToText,
   type TariffIncludes,
   type TariffItem,
   type TariffView,
@@ -193,7 +194,7 @@ export function AaTariffTable({
       cell: ({ row }) => (
         <span style={{ display: "block" }}>
           <span style={nowrap}>
-            {fmt(tr("tariff.dates"), { from: formatDate(row.original.valid_from, locale), to: formatDate(row.original.valid_to, locale) })}
+            {fmt(tr("tariff.dates"), { from: formatDate(row.original.valid_from, locale), to: validToText(row.original.valid_to, lang, (d) => formatDate(d, locale)) })}
           </span>
           {row.original.season && (
             <span style={small} data-testid="tariff-season">

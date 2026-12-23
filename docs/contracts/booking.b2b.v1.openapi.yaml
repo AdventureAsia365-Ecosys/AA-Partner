@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: booking.b2b.v1 (AA-Booking → AA-Partner CRM, B2B products, quotes, holds, bookings, events)
-  version: "1.26"
+  version: "1.27"
   description: >-
     The AA inventory API of the partner CRM spec (§9), owned by AA-Booking (root ADR 0005, 0005a) and called by the
     AA-Partner CRM API server to server (root ADR 0010). Auth: an M2M access token of the aa-m2m pool (root ADR 0006b
@@ -289,10 +289,16 @@ info:
     error not_operable (409, line_refs; the agency text of the findings, never a supplier) when the tour can no longer
     be operated. While an agency holds a tour, AA never changes its DMC. Still no DMC identity anywhere. A 1.25 reader
     that ignores lines_to_repick reads such a quote as not answering the line.
+    Minor 1.27 (AA-1477; served once the AA-1477 Booking code ships, after the CRM change that reads it): a tariff row
+    without an end date (an open-ended price) has TariffItem.valid_to null (the CSV cell reads "no end date"); before
+    1.27 Booking sent 9999-12-31, which a reader keeps reading as no end date. Tariff.skipped counts the tours AA left
+    out of the answer because building their rows failed on AA's side (AA is told; the other tours stand); when no
+    tour could be built at all GET /tariff answers 503 unavailable, never an empty 200. valid_to becoming nullable is a
+    breaking change for a 1.26 reader that requires a date: the CRM change ships first.
   x-aa-contract: booking.b2b.v1
   x-aa-producer: AA-Booking
   x-aa-consumers: [AA-Partner]
-  x-aa-issues: [AA-928, AA-952, AA-972, AA-973, AA-974, AA-975, AA-986, AA-1030, AA-1037, AA-1073, AA-1075, AA-1091, AA-1153, AA-1152, AA-1188, AA-1189, AA-1357, AA-1358, AA-1369, AA-1359, AA-1355, AA-1446, AA-1447, AA-1471, AA-1466]
+  x-aa-issues: [AA-928, AA-952, AA-972, AA-973, AA-974, AA-975, AA-986, AA-1030, AA-1037, AA-1073, AA-1075, AA-1091, AA-1153, AA-1152, AA-1188, AA-1189, AA-1357, AA-1358, AA-1369, AA-1359, AA-1355, AA-1446, AA-1447, AA-1471, AA-1466, AA-1477]
 servers:
   - url: /booking/b2b/v1
 security:
@@ -873,7 +879,9 @@ paths:
         quote of that party for any departure date of the row answers the same price while no rate, rule, FX rate or
         discount changes (an odd party's quote in the default room mix adds one single supplement); the quote stays
         the binding price. 1.12: each row carries availability and departure_adjusted, the answer
-        group_on_request_min_pax, early_booking_days, tours_priced and catalog_tours. Rows AA cannot quote today are left out. format=csv returns the same rows as a
+        group_on_request_min_pax, early_booking_days, tours_priced and catalog_tours. Rows AA cannot quote today are left out.
+        1.27 (AA-1477): a tour whose rows fail on AA's side is left out and counted in skipped; when no tour could be
+        built at all, 503 unavailable; an open-ended row has valid_to null (CSV "no end date"). format=csv returns the same rows as a
         CSV file (columns tour_key, title, country, duration_days, season, valid_from, valid_to, pax_min, pax_max,
         priced_for_pax, currency, price_per_person, price_for_party, agency_discount_pct, rrp_per_person,
         rrp_currency, then since 1.7 child_price_per_person, infant_price, single_supplement_per_person; an open pax
@@ -2373,6 +2381,12 @@ components:
           description: >-
             1.12. Tours AA serves in its catalog (the M of "priced tours N of M"); null for a one-tour read. 1.13: of
             them, the tours the agency's assortment offers.
+        skipped:
+          type: integer
+          minimum: 0
+          description: >-
+            1.27 (AA-1477). Tours AA left out of this answer because building their rows failed on AA's side (AA is
+            told and fixes it; the other tours stand). A count only, never which tour or why. Absent = a 1.26 Booking.
         tariff_version_id:
           type: [string, "null"]
           maxLength: 64
@@ -2440,7 +2454,12 @@ components:
         duration_days: {type: [integer, "null"]}
         season: {type: [string, "null"], maxLength: 80}
         valid_from: {type: string, format: date, description: First departure date of the row (today at the earliest).}
-        valid_to: {type: string, format: date, description: Last departure date of the row.}
+        valid_to:
+          type: [string, "null"]
+          format: date
+          description: >-
+            Last departure date of the row. 1.27 (AA-1477): null = no end date (the price is open-ended; before 1.27
+            sent as 9999-12-31).
         pax_min: {type: integer, minimum: 1}
         pax_max: {type: [integer, "null"], minimum: 1, description: Null = and more.}
         priced_for_pax: {type: integer, minimum: 1, description: The party the price is for (the band's smallest).}
