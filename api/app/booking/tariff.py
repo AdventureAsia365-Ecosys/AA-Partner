@@ -111,7 +111,7 @@ def view(tariff: contract.Tariff) -> dict[str, Any]:
         "early_booking_days": tariff.early_booking_days,
         "tours_priced": tariff.tours_priced,
         "catalog_tours": tariff.catalog_tours,
-        "skipped": tariff.skipped,  # AA-1477 (1.26): tours AA could not price right now (None: an older Booking)
+        "skipped": tariff.skipped,  # AA-1477 (1.27): tours AA could not price right now (None: an older Booking)
         "items": [
             {
                 "source_id": item.source_id,

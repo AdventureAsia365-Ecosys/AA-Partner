@@ -1,5 +1,5 @@
-// AA-1477 (booking.b2b.v1 1.26) — a tariff row without an end date reads "no end date" on the CRM AA prices page and
-// in the studio CSV, whether AA sends null (1.26) or the 9999-12-31 of an older AA; never "9999". The tours AA could
+// AA-1477 (booking.b2b.v1 1.27) — a tariff row without an end date reads "no end date" on the CRM AA prices page and
+// in the studio CSV, whether AA sends null (1.27) or the 9999-12-31 of an older AA; never "9999". The tours AA could
 // not price right now are said in one note. Invented tours only.
 import { describe, expect, it } from "vitest";
 import { isOpenEnded, tariffNotes, validToText } from "@/lib/aaTariff";

@@ -28,7 +28,7 @@ export interface TariffItem {
   duration_days: number | null;
   season: string | null;
   valid_from: string;
-  /** AA-1477 (booking.b2b.v1 1.26): null = no end date (shown "no end date"; an older AA sent 9999-12-31). */
+  /** AA-1477 (booking.b2b.v1 1.27): null = no end date (shown "no end date"; an older AA sent 9999-12-31). */
   valid_to: string | null;
   pax_min: number;
   pax_max: number | null;
@@ -87,14 +87,14 @@ export interface TariffView {
   early_booking_days?: number | null;
   tours_priced?: number | null;
   catalog_tours?: number | null;
-  /** AA-1477 (1.26): tours AA could not price right now and left out (null or absent: none, or an older AA). */
+  /** AA-1477 (1.27): tours AA could not price right now and left out (null or absent: none, or an older AA). */
   skipped?: number | null;
 }
 
 /** AA-1477: the stored end of a row without an end date at an older AA (booking.b2b.v1 1.25 and before). */
 export const OPEN_END = "9999-12-31";
 
-/** AA-1477: whether a row has no end date (null from 1.26, the 9999-12-31 of an older AA). */
+/** AA-1477: whether a row has no end date (null from 1.27, the 9999-12-31 of an older AA). */
 export function isOpenEnded(validTo: string | null | undefined): boolean {
   return validTo == null || validTo === "" || validTo.startsWith(OPEN_END);
 }

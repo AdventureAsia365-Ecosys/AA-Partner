@@ -155,7 +155,12 @@ async def publish_agency(
     addons: list[booking_addons.Addon] = []
     if settings.show_planner_prices:
         try:
-            tours = tour_bases(contract.tariff(await client.tariff(tenant_id, currency=currency), currency))
+            tariff = contract.tariff(await client.tariff(tenant_id, currency=currency), currency)
+            if tariff.skipped and not tariff.items:
+                # AA-1477: AA left every tour out (its side failed); an empty list would wipe the agency's published
+                # prices for the hour. Count an error and keep the last good list (a 1.27 Booking answers 503 here).
+                raise BookingUnavailable("tariff_all_skipped")
+            tours = tour_bases(tariff)
             addons = await booking_addons.load(client, tenant_id, currency=currency, pax=TWO)
         except BookingRefusal as exc:
             if exc.code not in ("unknown_partner", "forbidden"):

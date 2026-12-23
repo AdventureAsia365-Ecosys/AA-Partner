@@ -602,7 +602,7 @@ class TariffItem:
     duration_days: int | None
     season: str | None
     valid_from: dt.date
-    valid_to: dt.date | None  # 1.26 (AA-1477): None = no end date (null, or the 9999-12-31 of an older Booking)
+    valid_to: dt.date | None  # 1.27 (AA-1477): None = no end date (null, or the 9999-12-31 of an older Booking)
     pax_min: int
     pax_max: int | None
     priced_for_pax: int
@@ -642,7 +642,7 @@ class Tariff:
     early_booking_days: int | None = None
     tours_priced: int | None = None
     catalog_tours: int | None = None
-    skipped: int | None = None  # 1.26 (AA-1477): tours AA left out because building their rows failed (None: older)
+    skipped: int | None = None  # 1.27 (AA-1477): tours AA left out because building their rows failed (None: older)
 
 
 TARIFF_AVAILABILITY = frozenset({"available", "on_request"})
@@ -676,7 +676,7 @@ def _tariff_item(value: Any, currency: str) -> TariffItem:
     if pax_max is not None and pax_max < pax_min:
         raise ContractError("pax_max is below pax_min")
     valid_from = _day(item.get("valid_from"), "valid_from")
-    end = item.get("valid_to")  # 1.26 (AA-1477): null, or an older Booking's 9999-12-31 = no end date (None)
+    end = item.get("valid_to")  # 1.27 (AA-1477): null, or an older Booking's 9999-12-31 = no end date (None)
     valid_to = None if end is None or end == dt.date.max.isoformat() else _day(end, "valid_to")
     if valid_to is not None and valid_to < valid_from:
         raise ContractError("valid_to is before valid_from")

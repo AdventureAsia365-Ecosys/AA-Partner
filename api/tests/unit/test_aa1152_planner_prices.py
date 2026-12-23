@@ -487,6 +487,24 @@ async def test_an_agency_no_longer_served_gets_a_hidden_list_once(monkeypatch: p
 
 
 @pytest.mark.asyncio
+async def test_a_tariff_with_every_tour_left_out_keeps_the_last_published_list(monkeypatch: pytest.MonkeyPatch) -> None:
+    """AA-1477: Booking left every tour out (skipped, no row): nothing is sent to TripPlanner, an error is counted."""
+    from app.booking.client import BookingUnavailable
+
+    now = dt.datetime(2027, 2, 1, tzinfo=dt.UTC)
+    _publish_fakes(monkeypatch, routed=True)
+    empty = contract.Tariff("VND", DAY, "x", "T1", D("1"), DAY, False, (), skipped=3)
+    monkeypatch.setattr(prices.contract, "tariff", lambda data, currency: empty)
+    tp = FakeTripPlanner()
+    with pytest.raises(BookingUnavailable, match="tariff_all_skipped"):
+        await prices.publish_agency(object(), FakeBooking(_page(currency="VND"), {}), tp, TENANT, now, set())  # type: ignore[arg-type]
+    assert tp.sent == []
+    handler = prices.PricePublish(tp, FakeBooking(_page(currency="VND"), {}), now=lambda: now)  # type: ignore[arg-type]
+    out = await handler(object(), Job("j4", prices.TP_PRICE_PUBLISH, {"tenant_id": str(TENANT)}, 1, 1))  # type: ignore[arg-type]
+    assert (out["status"], out["error_count"], out["reason_code"], tp.sent) == ("partial", 1, "tariff_all_skipped", [])
+
+
+@pytest.mark.asyncio
 async def test_a_locked_or_deleted_crm_agency_is_hidden_by_the_sweep(monkeypatch: pytest.MonkeyPatch) -> None:
     from app.errors import Forbidden
 
