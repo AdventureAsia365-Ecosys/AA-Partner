@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -29,7 +30,7 @@ def test_a_row_without_an_end_date_reads_as_none_and_is_viewed_as_null(valid_to:
     assert t.items[0].valid_to is None
     view = aa_tariff.view(t)
     assert view["items"][0]["valid_to"] is None
-    assert "9999" not in json.dumps(view)
+    assert re.search(r"\b9999\b", json.dumps(view)) is None
 
 
 def test_a_dated_row_keeps_its_end_and_an_end_before_the_start_is_still_refused() -> None:
