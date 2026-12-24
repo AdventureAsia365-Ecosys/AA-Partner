@@ -248,16 +248,17 @@ jobs:
           aws ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_SERVICE" \
             --task-definition "$NEW_TD" >/dev/null
 
-      - name: Wait for the service to be stable
-        run: aws ecs wait services-stable --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE"
-
       # AA-1440: the CRM one-off read task (no task role, only DATABASE_URL; the agent's read-only checks run there
-      # instead of ECS exec into the API) runs the image the API now runs. Skipped with a notice while AA-CIS-Infra has
-      # not created the family; refuses a revision that gained a task role.
+      # instead of ECS exec into the API) runs the image the API now runs. Registered before the wait, which it does
+      # not depend on. Skipped with a notice while AA-CIS-Infra has not created the family; refuses a revision that
+      # gained a task role.
       - name: Register the one-off read task revision
         env:
           OPS_READ_FAMILY: ${{ vars.OPS_READ_TASK_FAMILY || 'aa-crm-dev-ops-read' }}
         run: bash .github/scripts/register-ops-read.sh
+
+      - name: Wait for the service to be stable
+        run: aws ecs wait services-stable --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE"
 
   # AA-993 V2 (ADR 0016 D3) — the post-deploy checks (running image, desired count, /crm/health and /crm/health/ready)
   # moved to post-deploy-verify.yml, which is also dispatchable on its own. It runs only when `deploy` succeeded;

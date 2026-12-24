@@ -115,9 +115,10 @@ def test_two_containers_are_refused(tmp_path: Path) -> None:
     assert not registered.exists()
 
 
-def test_the_deploy_runs_it_after_the_service_is_stable() -> None:
+def test_the_deploy_runs_it_after_the_api_revision_and_before_the_wait() -> None:
     text = WORKFLOW.read_text(encoding="utf-8")
-    stable = text.index("- name: Wait for the service to be stable")
+    api = text.index("- name: Register task definition and update service")
     step = text.index("- name: Register the one-off read task revision")
-    assert stable < step
+    stable = text.index("- name: Wait for the service to be stable")
+    assert api < step < stable  # the deploy job still ends with the wait (test_post_deploy_verify)
     assert "run: bash .github/scripts/register-ops-read.sh" in text[step:]
