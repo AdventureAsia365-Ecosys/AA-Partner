@@ -12,6 +12,7 @@ name: Deploy Dev
 #   ECS_CLUSTER           default aa-cis-dev-cluster
 #   ECS_SERVICE           default aa-crm-dev-api
 #   ECS_TASK_FAMILY       default aa-crm-dev-api (the Terraform task definition family)
+#   OPS_READ_TASK_FAMILY  default aa-crm-dev-ops-read (AA-1440: the one-off read task family; gets the same image)
 #   CRM_API_BASE_URL      default https://partner-dev.lumiguides.it.com (CloudFront -> VPC origin -> ALB /crm/* rule);
 #                         used by the deploy gate and the post-deploy verify
 # Give the `dev` environment a deployment-branch policy of `main` only (the OIDC role trusts environment:dev).
@@ -246,6 +247,15 @@ jobs:
           echo "registered: ${NEW_TD##*/}"
           aws ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_SERVICE" \
             --task-definition "$NEW_TD" >/dev/null
+
+      # AA-1440: the CRM one-off read task (no task role, only DATABASE_URL; the agent's read-only checks run there
+      # instead of ECS exec into the API) runs the image the API now runs. Registered before the wait, which it does
+      # not depend on. Skipped with a notice while AA-CIS-Infra has not created the family; refuses a revision that
+      # gained a task role.
+      - name: Register the one-off read task revision
+        env:
+          OPS_READ_FAMILY: ${{ vars.OPS_READ_TASK_FAMILY || 'aa-crm-dev-ops-read' }}
+        run: bash .github/scripts/register-ops-read.sh
 
       - name: Wait for the service to be stable
         run: aws ecs wait services-stable --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE"
