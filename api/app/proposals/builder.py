@@ -314,8 +314,7 @@ def _day_date(starts_on: dt.date | None, day_no: int) -> dt.date | None:
 
 
 async def _lock(ctx: TenantContext, proposal_id: uuid.UUID, seq: int | None, *, lock: bool = True) -> Any:
-    """The builder draft, locked; ``seq`` must be its current ``edit_seq`` (None only for internal callers).
-    ``lock=False`` (AA-1332, a read such as the AA quote preview) runs the same checks without the row lock."""
+    """The builder draft, locked (``lock=False``: AA-1332's preview reads it); ``seq`` = its ``edit_seq`` or None."""
     row = await ctx.conn.fetchrow(LOCK_SQL if lock else PROPOSAL_SQL, proposal_id)
     if row is None:
         raise NotFound("proposal_not_found")
@@ -1554,17 +1553,11 @@ async def delete_option(
 
 
 async def aa_plan(
-    ctx: TenantContext, proposal_id: uuid.UUID, seq: int, block_id: uuid.UUID, body: dict[str, Any]
+    ctx: TenantContext, proposal_id: uuid.UUID, seq: int | None, block_id: uuid.UUID, body: dict[str, Any]
 ) -> dict[str, Any]:
-    """Step 1, inside the transaction: what to quote (the served tour from the catalog cache, the day's date, the
-    party from the rooms). Nothing is written; Booking is asked after the transaction (no connection held)."""
-    row = await _lock(ctx, proposal_id, seq)
-    return await _aa_plan_of(ctx, row, proposal_id, seq, block_id, body)
-
-
-async def _aa_plan_of(
-    ctx: TenantContext, row: Any, proposal_id: uuid.UUID, seq: int | None, block_id: uuid.UUID, body: dict[str, Any]
-) -> dict[str, Any]:
+    """Step 1, in the transaction: what to quote (the served tour from the catalog cache, the day's date, the party
+    from the rooms); nothing is written, Booking is asked after it. AA-1332: ``seq`` None = the preview (no lock)."""
+    row = await _lock(ctx, proposal_id, seq, lock=seq is not None)
     s = await _structure(ctx, proposal_id)
     block = _block(s, block_id)
     if len([o for o in s["options"] if o["option_block_id"] == block_id]) >= MAX_OPTIONS_PER_BLOCK:
@@ -1596,57 +1589,6 @@ async def _aa_plan_of(
         "party": _party(row),
         "seq": seq,
     }
-
-
-async def aa_preview_plan(
-    ctx: TenantContext, proposal_id: uuid.UUID, block_id: uuid.UUID, body: dict[str, Any]
-) -> tuple[dict[str, Any], dict[str, Any]]:
-    """AA-1332 (S300 UI audit T6): what the drawer's quote preview asks Booking, read without a lock and without the
-    version's ``seq`` (nothing is written), with the same checks as an add (a served tour, a dated day, the nights of
-    a hotel room), and what the suggestion needs (the agency's markups, price rules, rounding: :func:`_retail_ctx`)."""
-    row = await _lock(ctx, proposal_id, None, lock=False)
-    plan = await _aa_plan_of(ctx, row, proposal_id, None, block_id, body)
-    return plan, await _retail_ctx(ctx, {"options": [{"source": "aa"}]}, row)
-
-
-def aa_preview(plan: dict[str, Any], rctx: dict[str, Any], quote: Any, *, role: str | None) -> dict[str, Any]:
-    """AA-1332: the drawer's figures before "Add AA item": the agency net (AA's B2B price for the party), AA's RRP
-    (the "from" price per traveller and for the party, a whole tour only), the selling price an add would suggest
-    (the agency markup or the RRP, then its price rules and rounding: the same :func:`_suggestion` as
-    :func:`add_aa_option`) and the margin of that price. Net, margin and the suggestion are built only for a role
-    that sees margin (owner, agent): the assistant adds without a sell, and the serializer strips margin keys anyway.
-    ``priced`` is False when AA has no agency price for the item (the add still works; the owner prices it)."""
-    net = rules.money(quote.b2b_price) if quote.b2b_price is not None else None
-    rrp = rules.money(quote.from_price) if quote.from_price is not None else None
-    party = int(plan["party"])
-    out: dict[str, Any] = {
-        "currency": plan["currency"],
-        "party": party,
-        "availability": quote.availability,
-        "valid_until": quote.valid_until.isoformat(),
-        "priced": net is not None,
-        "rrp_per_person": _amount(rrp),
-        "rrp_amount": _amount(rrp * party) if rrp is not None and party >= 1 else None,
-        "suggested_sell": None,
-        "suggested_basis": None,
-        "warnings": list(quote.warnings),
-        "simulated_label": quote.simulated_label,
-    }
-    if not sees_margin(role):
-        return out
-    new = {
-        "source": "aa", "aa_component_kind": plan["component_kind"], "aa_tour_source_id": plan["tour_source_id"],
-        "net_amount": net, "aa_from_price": rrp,
-    }  # fmt: skip
-    date = dt.date.fromisoformat(plan["service_date"]) if plan.get("service_date") else None
-    suggested = _suggestion(new, party=party, rctx=rctx, service_date=date) if net is not None else None
-    out["net_amount"] = _amount(net)
-    if suggested is not None:
-        out["suggested_sell"], out["suggested_basis"] = _amount(suggested[0]), suggested[1]
-        out["margin_amount"] = _amount(suggested[0] - net) if net is not None else None
-    else:
-        out["margin_amount"] = None
-    return out
 
 
 async def add_aa_option(

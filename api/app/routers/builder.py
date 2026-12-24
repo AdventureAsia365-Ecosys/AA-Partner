@@ -69,7 +69,7 @@ from app.catalog import currencies
 from app.db import request_pool
 from app.errors import ServiceError, Unavailable
 from app.permissions import Action, require
-from app.proposals import aa_addons, aa_options, builder
+from app.proposals import aa_addons, aa_options, aa_preview, builder
 from app.routers.agency import tenant_header
 from app.tenancy import TenantContext, tenant_tx
 from app.vault import Vault
@@ -466,9 +466,9 @@ async def get_aa_quote_preview(
         role = ctx.member_role
         body = {"tour_source_id": tour_source_id, "component_id": component_id, "component_kind": component_kind,
                 "departure_id": departure_id, "nights": nights}  # fmt: skip
-        plan, rctx = await builder.aa_preview_plan(ctx, proposal_id, block_id, body)
+        plan, rctx = await aa_preview.plan(ctx, proposal_id, block_id, body)
     quote = await aa_options.quote(client, tenant_id, plan)
-    return builder.aa_preview(plan, rctx, quote, role=role)
+    return aa_preview.figures(plan, rctx, quote, role=role)
 
 
 @router.get("/proposals/{proposal_id}/blocks/{block_id}/aa-addons")

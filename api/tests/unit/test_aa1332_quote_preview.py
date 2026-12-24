@@ -13,7 +13,7 @@ import pytest
 
 from app.booking import contract, products
 from app.booking.client import BookingUnavailable
-from app.proposals import aa_options, builder
+from app.proposals import aa_options, aa_preview, builder
 from app.routers import aa as aa_router
 from tests.tokens import LocalPools
 from tests.unit import test_builder_routes as routes
@@ -31,7 +31,9 @@ TODAY = dt.date(2026, 12, 1)
 
 
 def _quote(b2b: str | None, rrp: str | None = None) -> aa_options.AaQuote:
-    return aa_options.AaQuote("q1", Decimal(b2b) if b2b else None, "instant", UNTIL, Decimal(rrp) if rrp else None, ())
+    return aa_options.AaQuote(
+        "q1", Decimal(b2b) if b2b else None, "available", UNTIL, Decimal(rrp) if rrp else None, ()
+    )
 
 
 def _rctx(markups: dict[str, Decimal] | None = None) -> dict[str, Any]:
@@ -42,7 +44,7 @@ def _rctx(markups: dict[str, Decimal] | None = None) -> dict[str, Any]:
 
 
 def test_the_agent_sees_net_rrp_the_suggested_price_and_its_margin() -> None:
-    out = builder.aa_preview(PLAN, _rctx({"trip_plan": Decimal("20")}), _quote("800", "600"), role="agent")
+    out = aa_preview.figures(PLAN, _rctx({"trip_plan": Decimal("20")}), _quote("800", "600"), role="agent")
     assert out["priced"] is True and out["net_amount"] == "800.00"
     assert out["rrp_per_person"] == "600.00" and out["rrp_amount"] == "1200.00"
     figures = (out["suggested_sell"], out["suggested_basis"], out["margin_amount"])
@@ -51,19 +53,19 @@ def test_the_agent_sees_net_rrp_the_suggested_price_and_its_margin() -> None:
 
 
 def test_without_an_agency_markup_the_suggestion_is_the_rrp_for_the_party() -> None:
-    out = builder.aa_preview(PLAN, _rctx(), _quote("800", "600"), role="owner")
+    out = aa_preview.figures(PLAN, _rctx(), _quote("800", "600"), role="owner")
     assert (out["suggested_sell"], out["suggested_basis"], out["margin_amount"]) == ("1200.00", "aa_rrp", "400.00")
 
 
 def test_an_unpriced_item_says_so_instead_of_failing() -> None:
-    out = builder.aa_preview(PLAN, _rctx({"trip_plan": Decimal("20")}), _quote(None, "600"), role="agent")
+    out = aa_preview.figures(PLAN, _rctx({"trip_plan": Decimal("20")}), _quote(None, "600"), role="agent")
     assert out["priced"] is False and out["net_amount"] is None
     assert out["suggested_sell"] is None and out["margin_amount"] is None
     assert out["rrp_amount"] == "1200.00"  # AA's public price is still shown
 
 
 def test_the_assistant_gets_no_net_margin_or_suggestion() -> None:
-    out = builder.aa_preview(PLAN, _rctx({"trip_plan": Decimal("20")}), _quote("800", "600"), role="assistant")
+    out = aa_preview.figures(PLAN, _rctx({"trip_plan": Decimal("20")}), _quote("800", "600"), role="assistant")
     assert "net_amount" not in out and "margin_amount" not in out
     assert out["suggested_sell"] is None and out["rrp_amount"] == "1200.00"
 
@@ -76,7 +78,7 @@ def preview_calls(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, Any]]:
     out: list[tuple[str, Any]] = []
 
     async def plan(ctx: Any, proposal_id: Any, block_id: Any, body: dict[str, Any]) -> tuple[dict, dict]:
-        out.append(("aa_preview_plan", body))
+        out.append(("plan", body))
         return PLAN, _rctx({"trip_plan": Decimal("20")})
 
     async def quote(client: Any, tenant_id: Any, plan: dict[str, Any]) -> aa_options.AaQuote:
@@ -86,7 +88,7 @@ def preview_calls(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, Any]]:
     async def never(*_a: Any, **_kw: Any) -> Any:
         raise AssertionError("the preview writes nothing")
 
-    monkeypatch.setattr(builder, "aa_preview_plan", plan)
+    monkeypatch.setattr(aa_preview, "plan", plan)
     monkeypatch.setattr(aa_options, "quote", quote)
     monkeypatch.setattr(builder, "add_aa_option", never)
     monkeypatch.setattr(builder, "aa_plan", never)
@@ -107,7 +109,7 @@ def test_the_preview_plans_then_quotes_and_stores_nothing(
     client, h = routes._client(pools, monkeypatch, "agent", booking=object())
     r = client.get(f"{PATH}?tour_source_id=T-1&component_id=tp:1&component_kind=hotel_room&nights=2", headers=h)
     assert r.status_code == 200, r.text
-    assert [c[0] for c in preview_calls] == ["aa_preview_plan", "quote"]
+    assert [c[0] for c in preview_calls] == ["plan", "quote"]
     assert preview_calls[0][1] == {"tour_source_id": "T-1", "component_id": "tp:1", "component_kind": "hotel_room",
                                    "departure_id": None, "nights": 2}  # fmt: skip
     assert r.json()["net_amount"] == "800.00" and r.json()["margin_amount"] == "160.00"
