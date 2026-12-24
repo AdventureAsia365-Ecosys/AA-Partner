@@ -1969,7 +1969,7 @@
   },
   "components/proposals/BuilderAaDrawer.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 9
+      "count": 8
     },
     "aa-kit/no-raw-form-control": {
       "count": 11

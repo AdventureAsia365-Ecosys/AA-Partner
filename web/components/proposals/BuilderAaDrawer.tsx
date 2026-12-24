@@ -13,15 +13,15 @@
 // box and the bare <select>, and a live quote preview (agency net, AA's RRP, suggested selling price, margin) before
 // the selling price is asked; a tour or part AA cannot price says so with the next step, never the generic line.
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { Badge, Button, Field, Input, K, TEXT, useHydrated } from "@/app/_kit";
+import { useState } from "react";
+import { Badge, Button, K, useHydrated } from "@/app/_kit";
 import { AaFromPriceLine } from "@/components/AaFromPriceLine";
 import { AaSimulatedPill } from "@/components/AaSimulatedPill";
 import { BuilderCatalogueTab } from "@/components/catalogue/BuilderCatalogueTab";
 import { AgencyBlockNote } from "@/components/proposals/AgencyBlockNote";
 import { BuilderAddonTab } from "@/components/proposals/BuilderAddonTab";
 import { BuilderAiIdeasTab } from "@/components/proposals/BuilderAiIdeasTab";
-import { BuilderAaPreview } from "@/components/proposals/BuilderAaPreview";
+import { AaSellField, BuilderAaPreview, DrawerError, aaSoldOut, useAaQuotePreview } from "@/components/proposals/BuilderAaPreview";
 import { TourPicker, type PickerTour } from "@/components/proposals/TourPicker";
 import { type AaProduct } from "@/lib/aa";
 import { AGENCY_ITEM_CATEGORIES, bundledValue, canBundle, drawerTabs, type AgencyItemCategory } from "@/lib/agencyItems";
@@ -29,13 +29,12 @@ import { AA_TARIFF_PATH } from "@/lib/aaTariff";
 import { bffSend } from "@/lib/bffClient";
 import {
   aaAddProblem,
-  aaPreviewPath,
   builderErrorKey,
   dayOfBlock,
   moneyInput,
   nightsInput,
+  previewPathOf,
   TIERS,
-  type AaQuotePreview,
   type BlockType,
   type BuilderView,
   type Tier,
@@ -122,49 +121,23 @@ export function BuilderAaDrawer({
   const [busy, setBusy] = useState(false);
   const [offline, setOffline] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // AA-1332: the live figures before the add, with the preview path they answer
-  const [answer, setAnswer] = useState<{ key: string; data: AaQuotePreview | null } | null>(null);
   const part = product?.components.find((c) => c.component_id === componentId) ?? null;
   const isHotel = part?.kind === "hotel_room";
-  const nightsOk = !isHotel || nightsInput(nights) !== null;
 
   function fail(detail: string) {
     if (detail === "booking_unavailable" || detail === "booking_not_configured") setOffline(true);
     setError(tr(builderErrorKey(detail)));
   }
 
-  // AA-1332 (T6): the live quote of the part as picked (tour, part, departure, a hotel room's nights), shown before the
-  // selling price; nothing is stored. A refusal (no agency price, no date, sold out) is worded with its next step. The
-  // answer is kept with the path it answers, so a pick changed meanwhile never shows an older answer.
-  const previewKey =
-    tab === "aa" && tour && part && nightsOk
-      ? aaPreviewPath(view.proposal_id, blockId, {
-          tour_source_id: tour.source_id,
-          component_id: part.component_id,
-          component_kind: part.kind,
-          departure_id: departureId || undefined,
-          nights: isHotel ? (nightsInput(nights) ?? undefined) : undefined,
-        })
-      : null;
-  useEffect(() => {
-    if (!previewKey) return;
-    let live = true;
-    void bffSend<AaQuotePreview>("GET", previewKey).then((res) => {
-      if (!live) return;
-      setAnswer({ key: previewKey, data: res.ok ? res.data : null });
-      if (res.ok) {
-        setOffline(false);
-        setError(null);
-      } else fail(res.detail);
-    });
-    return () => {
-      live = false;
-    };
-    // fail() only words the refusal; the path is everything the quote depends on.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [previewKey]);
-  const preview = answer && answer.key === previewKey ? answer.data : null;
-  const previewing = previewKey !== null && answer?.key !== previewKey;
+  // AA-1332 (T6): the live quote of the part as picked, shown before the selling price (nothing stored).
+  const { preview, previewing } = useAaQuotePreview({
+    path: tab === "aa" ? previewPathOf(view.proposal_id, blockId, { tour, part, departureId, nights }) : null,
+    onAnswer: (detail) => {
+      if (detail) return fail(detail);
+      setOffline(false);
+      setError(null);
+    },
+  });
 
   async function pick(next: PickerTour) {
     setTour(next);
@@ -265,11 +238,7 @@ export function BuilderAaDrawer({
             onPick={(next) => void pick(next)}
             onError={fail}
           />
-          {error && (
-            <p role="status" style={{ margin: 0, ...TEXT.small, color: K.danger }} data-testid="builder-drawer-error">
-              {error}
-            </p>
-          )}
+          <DrawerError error={error} />
           {canTariff && (
             <p style={{ margin: 0, fontSize: 12.5 }}>
               <Link href={AA_TARIFF_PATH} target="_blank" rel="noopener" data-testid="builder-aa-tariff-link">
@@ -317,23 +286,12 @@ export function BuilderAaDrawer({
             </>
           )}
           {tierSelect}
-          {canMoney && (
-            <Field label={fmt(tr("builder.option.sellFor"), { currency: view.currency })} hint={preview?.suggested_sell ? tr("builder.preview.sellHint") : undefined}>
-              <Input
-                size="sm"
-                inputMode="decimal"
-                value={sell}
-                placeholder={preview?.suggested_sell ?? undefined}
-                onChange={(e) => setSell(e.target.value)}
-                data-testid="builder-aa-sell"
-              />
-            </Field>
-          )}
+          {canMoney && <AaSellField currency={view.currency} sell={sell} onSell={setSell} suggested={preview?.suggested_sell ?? null} tr={tr} />}
           <div style={{ display: "flex", gap: 8 }}>
             <Button
               size="sm"
               variant="primary"
-              disabled={!hydrated || busy || offline || !product || !componentId || preview?.availability === "sold_out"}
+              disabled={!hydrated || busy || offline || !part || aaSoldOut(preview)}
               onClick={addAa}
             >
               {tr("builder.aa.add")}
@@ -403,11 +361,7 @@ export function BuilderAaDrawer({
           </div>
         </div>
       )}
-      {error && tab !== "aa" && (
-        <p role="status" style={{ margin: 0, fontSize: 13, color: K.danger }} data-testid="builder-drawer-error">
-          {error}
-        </p>
-      )}
+      {tab !== "aa" && <DrawerError error={error} />}
     </div>
   );
 }

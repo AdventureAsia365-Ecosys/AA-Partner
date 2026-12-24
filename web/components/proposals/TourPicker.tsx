@@ -39,6 +39,29 @@ export function moveActive(current: number, key: "ArrowDown" | "ArrowUp", count:
   return current <= 0 ? count - 1 : current - 1;
 }
 
+export type KeyAction = "move" | "search" | "open" | "choose" | "close";
+
+/** What a key does in the picker: arrows move the active option (or open the list, searching first when nothing was
+ *  asked yet), Enter picks the active option, Escape closes; null = the key is the input's. ``count`` null = no list. */
+export function keyAction(key: string, open: boolean, count: number | null, active: number): KeyAction | null {
+  if (key === "ArrowDown" || key === "ArrowUp") return arrowAction(open, count);
+  const canChoose = open && count !== null && active >= 0 && active < count;
+  if (key === "Enter") return canChoose ? "choose" : null;
+  if (key === "Escape" && open) return "close";
+  return null;
+}
+
+function arrowAction(open: boolean, count: number | null): KeyAction {
+  if (open) return "move";
+  return count === null ? "search" : "open";
+}
+
+/** The live status line: searching, or how many tours the list shows. */
+export function pickerStatus(busy: boolean, tours: PickerTour[] | null, lang: Lang): string {
+  if (busy) return t(lang, "builder.picker.searching");
+  return tours ? plural(lang, "builder.picker.results", tours.length) : "";
+}
+
 export function TourPicker({
   lang,
   selected,
@@ -98,25 +121,21 @@ export function TourPicker({
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    const count = tours?.length ?? 0;
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      if (!open) {
-        if (tours) setOpen(true);
-        else void search(query);
-        return;
-      }
-      setActive((a) => moveActive(a, e.key as "ArrowDown" | "ArrowUp", count));
-    } else if (e.key === "Enter" && open && tours && active >= 0 && active < count) {
-      e.preventDefault();
-      choose(tours[active]);
-    } else if (e.key === "Escape" && open) {
-      e.preventDefault();
-      setOpen(false);
-    }
+    const action = keyAction(e.key, open, tours ? tours.length : null, active);
+    if (!action) return;
+    e.preventDefault();
+    if (action === "search") void search(query);
+    else if (action === "open") setOpen(true);
+    else if (action === "close") setOpen(false);
+    else if (action === "choose" && tours) choose(tours[active]);
+    else setActive((a) => moveActive(a, e.key as "ArrowDown" | "ArrowUp", tours?.length ?? 0));
   }
 
-  const status = busy ? tr("builder.picker.searching") : tours ? plural(lang, "builder.picker.results", tours.length) : "";
+  function onFocus() {
+    if (!tours) void search(query === selected?.title ? "" : query);
+    else setOpen(true);
+  }
+
   return (
     <div style={{ position: "relative", display: "grid", gap: SPACE.xs }} data-testid="builder-aa-picker">
       <Field label={tr("builder.picker.label")} hint={tr("builder.picker.hint")}>
@@ -135,17 +154,14 @@ export function TourPicker({
             setQuery(e.target.value);
             schedule(e.target.value);
           }}
-          onFocus={() => {
-            if (!tours) void search(query === selected?.title ? "" : query);
-            else setOpen(true);
-          }}
+          onFocus={onFocus}
           onBlur={() => setOpen(false)}
           onKeyDown={onKeyDown}
           data-testid="builder-aa-search"
         />
       </Field>
       <span role="status" aria-live="polite" style={{ ...TEXT.caption, color: K.muted }} data-testid="builder-aa-picker-status">
-        {status}
+        {pickerStatus(busy, tours, lang)}
       </span>
       {open && tours && (
         <ul
@@ -172,42 +188,73 @@ export function TourPicker({
             </li>
           )}
           {tours.map((tour, i) => (
-            <li
-              key={tour.source_id}
-              id={`${id}-opt-${i}`}
-              role="option"
-              aria-selected={i === active}
-              data-testid="builder-aa-tour-option"
-              data-priced={tour.aa_priced === true ? "yes" : tour.aa_priced === false ? "no" : "unknown"}
-              // mousedown, not click: the input's blur would close the list before a click lands
-              onMouseDown={(e) => {
-                e.preventDefault();
-                choose(tour);
-              }}
-              onMouseEnter={() => setActive(i)}
-              style={{
-                display: "grid",
-                gap: SPACE["2xs"],
-                padding: `${SPACE.xs} ${SPACE.sm}`,
-                borderRadius: RADIUS.sm,
-                cursor: "pointer",
-                background: i === active ? K.bg : "transparent",
-                outline: i === active ? `${HAIRLINE} solid ${K.line2}` : "none",
-              }}
-            >
-              <span style={{ ...TEXT.small, color: K.ink, fontWeight: 500, overflowWrap: "anywhere" }}>
-                {tour.title}
-                {simulatedSuffix(simulated, tour.source_id)}
-              </span>
-              <span style={{ display: "flex", gap: SPACE.sm, alignItems: "center", flexWrap: "wrap", ...TEXT.caption, color: K.muted }}>
-                {tourMeta(tour, lang)}
-                {tour.aa_priced === true && <Badge tone="success">{tr("builder.picker.priced")}</Badge>}
-                {tour.aa_priced === false && <Badge tone="warning">{tr("builder.picker.unpriced")}</Badge>}
-              </span>
-            </li>
+            <TourOption key={tour.source_id} id={`${id}-opt-${i}`} tour={tour} active={i === active} lang={lang}
+              suffix={simulatedSuffix(simulated, tour.source_id)} onChoose={() => choose(tour)} onHover={() => setActive(i)} />
           ))}
         </ul>
       )}
     </div>
+  );
+}
+
+function pricedState(tour: PickerTour): "yes" | "no" | "unknown" {
+  if (tour.aa_priced === true) return "yes";
+  return tour.aa_priced === false ? "no" : "unknown";
+}
+
+/** One tour of the list: its title (and a simulated-price mark), country and length, and the agency price badge. */
+function TourOption({
+  id,
+  tour,
+  active,
+  lang,
+  suffix,
+  onChoose,
+  onHover,
+}: {
+  id: string;
+  tour: PickerTour;
+  active: boolean;
+  lang: Lang;
+  suffix: string;
+  onChoose: () => void;
+  onHover: () => void;
+}) {
+  const priced = pricedState(tour);
+  const line = active ? `${HAIRLINE} solid ${K.line2}` : "none";
+  return (
+    <li
+      id={id}
+      role="option"
+      aria-selected={active}
+      data-testid="builder-aa-tour-option"
+      data-priced={priced}
+      // mousedown, not click: the input's blur would close the list before a click lands
+      onMouseDown={(e) => {
+        e.preventDefault();
+        onChoose();
+      }}
+      onMouseEnter={onHover}
+      style={{
+        display: "grid",
+        gap: SPACE["2xs"],
+        padding: `${SPACE.xs} ${SPACE.sm}`,
+        borderRadius: RADIUS.sm,
+        cursor: "pointer",
+        background: active ? K.bg : "transparent",
+        outline: line,
+      }}
+    >
+      <span style={{ ...TEXT.small, color: K.ink, fontWeight: 500, overflowWrap: "anywhere" }}>
+        {tour.title}
+        {suffix}
+      </span>
+      <span style={{ display: "flex", gap: SPACE.sm, alignItems: "center", flexWrap: "wrap", ...TEXT.caption, color: K.muted }}>
+        {tourMeta(tour, lang)}
+        {priced !== "unknown" && (
+          <Badge tone={priced === "yes" ? "success" : "warning"}>{t(lang, priced === "yes" ? "builder.picker.priced" : "builder.picker.unpriced")}</Badge>
+        )}
+      </span>
+    </li>
   );
 }

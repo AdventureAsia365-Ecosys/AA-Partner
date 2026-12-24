@@ -422,6 +422,26 @@ export function aaPreviewPath(proposalId: string, blockId: string, pick: AaPick)
   return `proposals/${proposalId}/blocks/${blockId}/aa-quote-preview?${q}`;
 }
 
+/** The preview path of the drawer's pick, or null while it is not complete (no tour or part, a hotel room without
+ *  readable nights): nothing is quoted then. */
+export function previewPathOf(
+  proposalId: string,
+  blockId: string,
+  pick: { tour: { source_id: string } | null; part: { component_id: string; kind: string } | null; departureId: string; nights: string },
+): string | null {
+  const { tour, part } = pick;
+  if (!tour || !part) return null;
+  const nights = part.kind === "hotel_room" ? nightsInput(pick.nights) : undefined;
+  if (nights === null) return null;
+  return aaPreviewPath(proposalId, blockId, {
+    tour_source_id: tour.source_id,
+    component_id: part.component_id,
+    component_kind: part.kind,
+    departure_id: pick.departureId || undefined,
+    nights,
+  });
+}
+
 /** A hotel room's nights as typed ("" = not yet): 1-60 whole nights, else null (the API answers invalid_nights). */
 export function nightsInput(raw: string): number | null {
   if (!/^\d{1,2}$/.test(raw.trim())) return null;

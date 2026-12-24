@@ -6,13 +6,15 @@ import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { BuilderAaPreview } from "@/components/proposals/BuilderAaPreview";
-import { TourPicker, moveActive, pickerSearchPath, tourMeta, SEARCH_DEBOUNCE_MS } from "@/components/proposals/TourPicker";
+import { TourPicker, keyAction, moveActive, pickerSearchPath, pickerStatus, tourMeta, SEARCH_DEBOUNCE_MS } from "@/components/proposals/TourPicker";
+import { aaSoldOut } from "@/components/proposals/BuilderAaPreview";
 import {
   aaAddProblem,
   aaPreviewPath,
   builderErrorKey,
   nightsInput,
   previewNote,
+  previewPathOf,
   previewRows,
   type AaQuotePreview,
 } from "@/lib/builder";
@@ -78,6 +80,16 @@ describe("AA-1332 quote preview", () => {
     expect(aaPreviewPath(P, B, { tour_source_id: "T-9", component_id: "tp:1", component_kind: "trip_plan", departure_id: "d-1" })).toContain("departure_id=d-1");
   });
 
+  it("asks nothing until the pick is complete", () => {
+    const tour = { source_id: "T-9" };
+    const hotel = { component_id: "hr:2", kind: "hotel_room" };
+    expect(previewPathOf(P, B, { tour: null, part: hotel, departureId: "", nights: "2" })).toBeNull();
+    expect(previewPathOf(P, B, { tour, part: hotel, departureId: "", nights: "" })).toBeNull();
+    expect(previewPathOf(P, B, { tour, part: hotel, departureId: "", nights: "2" })).toContain("nights=2");
+    expect(previewPathOf(P, B, { tour, part: { component_id: "tp:1", kind: "trip_plan" }, departureId: "", nights: "9" })).not.toContain("nights");
+    expect([aaSoldOut(null), aaSoldOut({ ...PREVIEW, availability: "sold_out" })]).toEqual([false, true]);
+  });
+
   it("lists net, RRP, suggested price and margin for owner / agent, RRP only for the assistant", () => {
     const rows = previewRows(PREVIEW, true);
     expect(rows.map((r) => r.key)).toEqual(["net", "rrp", "suggested", "margin"]);
@@ -121,6 +133,17 @@ describe("AA-1332 tour picker", () => {
     expect(tourMeta({ source_id: "T-1", title: "Lantern Valley", country_code: "VN", duration_days: 5 }, "en")).toBe("VN · 5 days");
     expect(tourMeta({ source_id: "T-1", title: "Lantern Valley", country_code: null, duration_days: null }, "en")).toBe("");
     expect([moveActive(-1, "ArrowDown", 3), moveActive(2, "ArrowDown", 3), moveActive(0, "ArrowUp", 3), moveActive(1, "ArrowUp", 0)]).toEqual([0, 0, 2, -1]);
+  });
+
+  it("maps keys to actions and words the status", () => {
+    expect(keyAction("ArrowDown", false, null, -1)).toBe("search");
+    expect(keyAction("ArrowUp", false, 3, 0)).toBe("open");
+    expect(keyAction("ArrowDown", true, 3, 0)).toBe("move");
+    expect([keyAction("Enter", true, 3, 1), keyAction("Enter", true, 0, -1), keyAction("Enter", false, 3, 1)]).toEqual(["choose", null, null]);
+    expect([keyAction("Escape", true, 3, 0), keyAction("Escape", false, 3, 0), keyAction("a", true, 3, 0)]).toEqual(["close", null, null]);
+    const tour = { source_id: "T-1", title: "Lantern Valley", country_code: "VN", duration_days: 5 };
+    expect([pickerStatus(true, null, "en"), pickerStatus(false, [tour], "en"), pickerStatus(false, [tour, tour], "en"), pickerStatus(false, null, "en")])
+      .toEqual(["Searching AA tours...", "1 tour", "2 tours", ""]);
   });
 
   it("renders an ARIA combobox", () => {
