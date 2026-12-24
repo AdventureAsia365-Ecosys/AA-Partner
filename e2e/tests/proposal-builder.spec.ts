@@ -13,7 +13,10 @@
 //      stale page offers Reload;
 //   6. (optional) the AA drawer: with E2ECRMAATOUR set and the AA-947 Booking partner row in place, an AA item is added
 //      from a live quote with the owner's sell (net = Booking's b2b price, availability badge), then "Refresh AA
-//      prices" from the page reports the prices it checked; else a note;
+//      prices" from the page reports the prices it checked; else a note. AA-1332 (S300 UI audit T5/T6): first the
+//      drawer's TourPicker finds the tour (an "Agency price" badge when AA prices it for agencies) and the live quote
+//      preview shows agency net, AA's RRP, the suggested selling price and the margin before "Add AA item"; the drawer
+//      never shows the generic "Something went wrong";
 //   7. Settings: day 1 date + balance date; Publish v1 -> "Published"; a write to it -> 409 proposal_not_draft;
 //   8. "New version from this" -> working copy v2 (lineage) -> Publish v2 -> v1 replaced;
 //   9. clean-up: the trip goes to the trash (proposals block nothing).
@@ -267,7 +270,40 @@ test.describe("CRM-21a proposal builder on Dev", () => {
       if (product.status === 200) {
         const component = (product.body.components as { component_id: string; kind: string }[]).find((c) => c.kind === "trip_plan") ?? product.body.components[0];
         v = await builder(page, proposalId);
-        const added = await bff(page, "POST", `proposals/${proposalId}/blocks/${v.days[1].blocks[0].option_block_id}/aa-options`, {
+        const lodgingId = v.days[1].blocks[0].option_block_id;
+        // AA-1332 (T6): the quote preview answers the figures before the add, and stores nothing.
+        const previewPath = `proposals/${proposalId}/blocks/${lodgingId}/aa-quote-preview?${new URLSearchParams({
+          tour_source_id: AA_TOUR,
+          component_id: component.component_id,
+          component_kind: component.kind,
+          ...(component.kind === "hotel_room" ? { nights: "2" } : {}),
+        })}`;
+        const preview = await bff(page, "GET", previewPath);
+        expect([200, 409], `AA quote preview answered ${preview.status} ${preview.body?.detail ?? ""}`).toContain(preview.status);
+        if (preview.status === 200) {
+          expect(preview.body.currency).toBe("USD");
+          expect(typeof preview.body.priced).toBe("boolean");
+          expect("net_amount" in preview.body, "the owner sees the agency net").toBe(true);
+          expect((await builder(page, proposalId)).edit_seq, "a preview writes nothing").toBe(v.edit_seq);
+        }
+        // AA-1332 (T5): the drawer's TourPicker finds the tour by its title; picking it shows the preview panel.
+        const title = String(product.body.tour?.title ?? "");
+        if (title) {
+          const lodging = page.getByTestId("builder-block").first();
+          await lodging.getByRole("button", { name: /^\+ add$/i }).click({ timeout: 15_000 });
+          const drawer = lodging.getByTestId("builder-drawer");
+          await drawer.getByTestId("builder-aa-search").fill(title.split(" ").slice(0, 2).join(" "));
+          const option = drawer.getByTestId("builder-aa-tour-option").filter({ hasText: title }).first();
+          await expect(option, "the picker lists the AA tour").toBeVisible({ timeout: 30_000 });
+          await option.click({ timeout: 15_000 });
+          if (component.kind === "trip_plan") {
+            await expect(drawer.getByTestId("builder-aa-preview").or(drawer.getByTestId("builder-drawer-error"))).toBeVisible({ timeout: 60_000 });
+          }
+          await expect(drawer, "never the generic error line").not.toContainText(/something went wrong/i);
+          await shot(page, "2a-aa-picker-preview");
+          await drawer.getByRole("button", { name: /^close$/i }).first().click({ timeout: 15_000 });
+        }
+        const added = await bff(page, "POST", `proposals/${proposalId}/blocks/${lodgingId}/aa-options`, {
           seq: v.edit_seq,
           tour_source_id: AA_TOUR,
           component_id: component.component_id,

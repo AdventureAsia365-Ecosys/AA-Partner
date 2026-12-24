@@ -236,6 +236,8 @@ export const BFF_ROUTES: readonly BffRoute[] = [
   // AA-1152: the builder's "AA add-on" drawer tab (the day's AA add-ons from Booking; add one with a live quote).
   { method: "GET", pattern: new RegExp(`^proposals/${UUID}/blocks/${UUID}/aa-addons$`), tenant: true, card: "AA-1152" },
   { method: "POST", pattern: new RegExp(`^proposals/${UUID}/blocks/${UUID}/aa-addons$`), tenant: true, card: "AA-1152" },
+  // AA-1332: the AA drawer's live quote preview before "Add AA item" (agency net, RRP, suggested price, margin).
+  { method: "GET", pattern: new RegExp(`^proposals/${UUID}/blocks/${UUID}/aa-quote-preview$`), tenant: true, card: "AA-1332" },
   // AA-1066: the price per traveller type of an option, the discount request and the owner's decision.
   { method: "PUT", pattern: new RegExp(`^proposals/${UUID}/options/${UUID}/prices$`), tenant: true, card: "AA-1066" },
   { method: "POST", pattern: new RegExp(`^proposals/${UUID}/discount-approval(/${UUID})?$`), tenant: true, card: "AA-1066" },

@@ -9,6 +9,9 @@
 // AA-1086: a whole AA tour fills the empty day titles and places from the tour's days (the hint says so; editable).
 // AA-965 (R40): a fourth source, "AI ideas": AA options for the block's day from the trip's notes (closed list only).
 // AA-1152: a fifth, "AA add-on": the optional activities AA sells on the block's day (BuilderAddonTab).
+// AA-1332 (S300 UI audit T5/T6): one searchable TourPicker (country, length, "Agency price" badge) in place of the search
+// box and the bare <select>, and a live quote preview (agency net, AA's RRP, suggested selling price, margin) before
+// the selling price is asked; a tour or part AA cannot price says so with the next step, never the generic line.
 import Link from "next/link";
 import { useState } from "react";
 import { Badge, Button, K, useHydrated } from "@/app/_kit";
@@ -18,12 +21,24 @@ import { BuilderCatalogueTab } from "@/components/catalogue/BuilderCatalogueTab"
 import { AgencyBlockNote } from "@/components/proposals/AgencyBlockNote";
 import { BuilderAddonTab } from "@/components/proposals/BuilderAddonTab";
 import { BuilderAiIdeasTab } from "@/components/proposals/BuilderAiIdeasTab";
-import { simulatedSuffix, useAaSimulatedLabels } from "@/components/useAaSimulatedLabels";
-import { type AaProduct, type CatalogTour } from "@/lib/aa";
+import { AaSellField, BuilderAaPreview, DrawerError, aaSoldOut, useAaQuotePreview } from "@/components/proposals/BuilderAaPreview";
+import { TourPicker, type PickerTour } from "@/components/proposals/TourPicker";
+import { type AaProduct } from "@/lib/aa";
 import { AGENCY_ITEM_CATEGORIES, bundledValue, canBundle, drawerTabs, type AgencyItemCategory } from "@/lib/agencyItems";
 import { AA_TARIFF_PATH } from "@/lib/aaTariff";
 import { bffSend } from "@/lib/bffClient";
-import { builderErrorKey, dayOfBlock, moneyInput, TIERS, type BlockType, type BuilderView, type Tier } from "@/lib/builder";
+import {
+  aaAddProblem,
+  builderErrorKey,
+  dayOfBlock,
+  moneyInput,
+  nightsInput,
+  previewPathOf,
+  TIERS,
+  type BlockType,
+  type BuilderView,
+  type Tier,
+} from "@/lib/builder";
 import type { DateLocale } from "@/lib/dates";
 import { fmt, plural, t, type Lang, type MessageKey } from "@/lib/i18n";
 
@@ -90,9 +105,7 @@ export function BuilderAaDrawer({
   const hydrated = useHydrated();
   const tr = (key: string) => t(lang, key as MessageKey);
   const [tab, setTab] = useState<"aa" | "addon" | "agency" | "catalogue" | "ai">("aa");
-  const [query, setQuery] = useState("");
-  const [tours, setTours] = useState<CatalogTour[] | null>(null);
-  const [tour, setTour] = useState<CatalogTour | null>(null);
+  const [tour, setTour] = useState<PickerTour | null>(null);
   const [product, setProduct] = useState<AaProduct | null>(null);
   const [componentId, setComponentId] = useState("");
   const [departureId, setDepartureId] = useState("");
@@ -108,23 +121,25 @@ export function BuilderAaDrawer({
   const [busy, setBusy] = useState(false);
   const [offline, setOffline] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const simulated = useAaSimulatedLabels(tours?.map((x) => x.source_id)); // AA-1471
+  const part = product?.components.find((c) => c.component_id === componentId) ?? null;
+  const isHotel = part?.kind === "hotel_room";
 
   function fail(detail: string) {
     if (detail === "booking_unavailable" || detail === "booking_not_configured") setOffline(true);
     setError(tr(builderErrorKey(detail)));
   }
 
-  async function search() {
-    setBusy(true);
-    setError(null);
-    const res = await bffSend<{ tours: CatalogTour[] }>("GET", `aa/catalog?${new URLSearchParams({ q: query.trim() })}`);
-    setBusy(false);
-    if (res.ok) setTours(res.data.tours);
-    else fail(res.detail);
-  }
+  // AA-1332 (T6): the live quote of the part as picked, shown before the selling price (nothing stored).
+  const { preview, previewing } = useAaQuotePreview({
+    path: tab === "aa" ? previewPathOf(view.proposal_id, blockId, { tour, part, departureId, nights }) : null,
+    onAnswer: (detail) => {
+      if (detail) return fail(detail);
+      setOffline(false);
+      setError(null);
+    },
+  });
 
-  async function pick(next: CatalogTour) {
+  async function pick(next: PickerTour) {
     setTour(next);
     setProduct(null);
     setBusy(true);
@@ -142,15 +157,12 @@ export function BuilderAaDrawer({
   }
 
   async function addAa() {
-    const component = product?.components.find((c) => c.component_id === componentId);
+    const component = part;
     const money = moneyInput(sell);
-    if (!tour || !component || money === undefined) {
-      setError(tr("builder.err.generic"));
-      return;
-    }
-    // A hotel room is quoted for its nights (the API answers 422 invalid_nights otherwise, as AA-947 lines do).
-    if (component.kind === "hotel_room" && !(nights && /^\d{1,2}$/.test(nights) && Number(nights) >= 1 && Number(nights) <= 60)) {
-      setError(tr("aa.error.nights"));
+    // AA-1332: what is missing is named (a part, a hotel room's nights, a selling price that reads), never the generic line.
+    const problem = aaAddProblem({ hasPart: !!tour && !!component, isHotel, nights, sell: canMoney ? sell : "" });
+    if (problem || !tour || !component || money === undefined) {
+      setError(tr(problem ?? "builder.err.pick_part"));
       return;
     }
     const body: Record<string, unknown> = {
@@ -159,7 +171,7 @@ export function BuilderAaDrawer({
       component_kind: component.kind,
     };
     if (departureId) body.departure_id = departureId;
-    if (nights && /^\d{1,2}$/.test(nights)) body.nights = Number(nights);
+    if (isHotel) body.nights = nightsInput(nights);
     if (tier) body.tier = tier;
     if (canMoney && money !== null) body.sell_amount = money;
     setBusy(true);
@@ -219,45 +231,20 @@ export function BuilderAaDrawer({
               <Badge tone="warning">{tr("builder.aa.offline")}</Badge>
             </p>
           )}
-          <div style={{ display: "flex", gap: 8, alignItems: "end", flexWrap: "wrap" }}>
-            <label style={{ ...label, flex: "1 1 200px" }}>
-              {tr("aa.add.search")}
-              <input style={field} value={query} maxLength={80} onChange={(e) => setQuery(e.target.value)} data-testid="builder-aa-search" />
-            </label>
-            <Button size="sm" disabled={!hydrated || busy} onClick={search}>
-              {tr("aa.add.find")}
-            </Button>
-          </div>
+          <TourPicker
+            lang={lang}
+            selected={tour}
+            disabled={!hydrated}
+            onPick={(next) => void pick(next)}
+            onError={fail}
+          />
+          <DrawerError error={error} />
           {canTariff && (
             <p style={{ margin: 0, fontSize: 12.5 }}>
               <Link href={AA_TARIFF_PATH} target="_blank" rel="noopener" data-testid="builder-aa-tariff-link">
                 {tr("tariff.drawerLink")}
               </Link>
             </p>
-          )}
-          {tours && tours.length === 0 && <p style={{ margin: 0, fontSize: 12.5 }}>{tr("aa.add.noTours")}</p>}
-          {tours && tours.length > 0 && (
-            <label style={label}>
-              {tr("aa.add.tour")}
-              <select
-                style={field}
-                value={tour?.source_id ?? ""}
-                onChange={(e) => {
-                  const next = tours.find((x) => x.source_id === e.target.value);
-                  if (next) void pick(next);
-                }}
-                data-testid="builder-aa-tour"
-              >
-                <option value="">{tr("plan.choose")}</option>
-                {tours.map((x) => (
-                  <option key={x.source_id} value={x.source_id}>
-                    {x.title}
-                    {x.duration_days ? ` · ${plural(lang, "aa.add.days", x.duration_days)}` : ""}
-                    {simulatedSuffix(simulated, x.source_id)}
-                  </option>
-                ))}
-              </select>
-            </label>
           )}
           {product && (
             <>
@@ -295,17 +282,18 @@ export function BuilderAaDrawer({
               <AaSimulatedPill label={product.simulated_label} />
               <p style={{ margin: 0, fontSize: 12.5, color: K.muted }}>{tr("builder.aa.quoteHint")}</p>
               <p style={{ margin: 0, fontSize: 12.5, color: K.muted }} data-testid="builder-aa-days-hint">{tr("builder.aa.daysHint")}</p>
+              <BuilderAaPreview preview={preview} loading={previewing} canMoney={canMoney} lang={lang} locale={locale} />
             </>
           )}
           {tierSelect}
-          {canMoney && (
-            <label style={label}>
-              {fmt(tr("builder.option.sellFor"), { currency: view.currency })}
-              <input style={field} inputMode="decimal" value={sell} onChange={(e) => setSell(e.target.value)} data-testid="builder-aa-sell" />
-            </label>
-          )}
+          {canMoney && <AaSellField currency={view.currency} sell={sell} onSell={setSell} suggested={preview?.suggested_sell ?? null} tr={tr} />}
           <div style={{ display: "flex", gap: 8 }}>
-            <Button size="sm" variant="primary" disabled={!hydrated || busy || offline || !product || !componentId} onClick={addAa}>
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={!hydrated || busy || offline || !part || aaSoldOut(preview)}
+              onClick={addAa}
+            >
               {tr("builder.aa.add")}
             </Button>
             <Button size="sm" variant="ghost" onClick={onClose}>
@@ -373,11 +361,7 @@ export function BuilderAaDrawer({
           </div>
         </div>
       )}
-      {error && (
-        <p role="status" style={{ margin: 0, fontSize: 13, color: K.danger }} data-testid="builder-drawer-error">
-          {error}
-        </p>
-      )}
+      {tab !== "aa" && <DrawerError error={error} />}
     </div>
   );
 }

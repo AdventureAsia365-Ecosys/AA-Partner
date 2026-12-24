@@ -4,6 +4,7 @@
 Route                                          What                                           Who
 =============================================  =============================================  ======================
 ``GET  /aa/catalog``                           served AA tours from the catalog cache         every role
+                                               (AA-1332 ``priced=true``: ``aa_priced`` each)
 ``GET  /aa/products/{source_id}``              components, departures, "from" price (live)    every role
 ``GET  /aa/simulated-labels``                  which of these tours have a simulated price    every role
 ``POST /trips/{id}/aa-lines``                  a new AA line from a quote ("AA pending")      every role (a sell
@@ -142,13 +143,21 @@ async def get_catalog(
     q: Annotated[str | None, Query(max_length=80)] = None,
     country: Annotated[str | None, Query(pattern=r"^[A-Z]{2}$")] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    priced: bool = False,
 ) -> dict[str, Any]:
     pool = await request_pool(request)
     # AA-1189 D2: the cache is the same for every agency; the search keeps only the tours this agency's AA assortment
     # offers (Booking's rules, read after the membership check and outside the transaction).
     offer = await member_offer(request, pool, caller, tenant_id, Action.TRIP_VIEW, tx=tenant_tx)
     async with tenant_tx(pool, caller, tenant_id, action=Action.TRIP_VIEW) as ctx:
-        return {"tours": await catalog.search(ctx, (q or "").strip() or None, country, limit, offer)}
+        tours = await catalog.search(ctx, (q or "").strip() or None, country, limit, offer)
+    if not priced:
+        return {"tours": tours}
+    # AA-1332 (S300 UI audit T5, the builder's tour picker): each tour says whether AA has an agency price for it now
+    # (Booking's product list, kept per agency, read after the transaction); None when AA cannot be reached.
+    cache = getattr(request.app.state, "aa_products", None)
+    ids = await products.priced_ids(cache, tenant_id) if cache is not None else None
+    return {"tours": [{**t, "aa_priced": None if ids is None else t["source_id"] in ids} for t in tours]}
 
 
 @router.get("/aa/products/{source_id}")

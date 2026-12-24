@@ -1969,13 +1969,13 @@
   },
   "components/proposals/BuilderAaDrawer.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 10
+      "count": 8
     },
     "aa-kit/no-raw-form-control": {
-      "count": 14
+      "count": 11
     },
     "aa-kit/no-raw-spacing": {
-      "count": 13
+      "count": 12
     }
   },
   "components/proposals/BuilderAaFinal.tsx": {

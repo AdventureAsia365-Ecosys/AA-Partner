@@ -221,6 +221,12 @@ export function builderErrorKey(detail: string): MessageKey {
     booking_not_configured: "builder.err.booking_unavailable",
     aa_partner_not_active: "aa.error.aa_partner_not_active",
     aa_tour_not_served: "builder.err.aa_tour_not_served",
+    // AA-1332 (S300 UI audit T5/T6): a tour AA has no agency price for, a part AA cannot price for the date and party,
+    // a tour outside the agency's assortment, a full block: each says what to do next (never the generic line).
+    aa_product_not_found: "builder.err.aa_product_not_found",
+    aa_quote_refused: "builder.err.aa_quote_refused",
+    aa_tour_not_offered: "builder.err.aa_tour_not_offered",
+    too_many_options: "builder.err.too_many_options",
     aa_addon_needs_tour: "builder.err.aa_addon_needs_tour", // AA-1152
     aa_addon_not_offered: "builder.err.aa_addon_not_offered", // AA-1152
     aa_addon_not_on_tour: "builder.err.aa_addon_not_on_tour", // AA-1152 follow-up (S291)
@@ -373,3 +379,113 @@ export function noteBody(typed: string | null, current: string | null | undefine
   const line = typed.split(/\s+/).filter(Boolean).join(" ");
   return line === (current ?? "") ? null : { display_note: line };
 }
+
+// ── AA-1332 (S300 UI audit T6): the AA drawer's quote preview before "Add AA item" ─────────────────────────────────
+
+/** ``GET /proposals/{id}/blocks/{block}/aa-quote-preview``: the live quote of the AA item the drawer would add. Net,
+ *  margin and the suggestion come only for owner / agent (absent or null for the assistant); amounts are decimal
+ *  strings in ``currency``; ``priced`` false = AA has no agency price for the item yet. */
+export interface AaQuotePreview {
+  currency: string;
+  party: number;
+  availability: "instant" | "on_request" | "sold_out";
+  valid_until: string;
+  priced: boolean;
+  rrp_per_person: string | null;
+  rrp_amount: string | null;
+  suggested_sell: string | null;
+  suggested_basis: "agency_markup" | "aa_rrp" | null;
+  net_amount?: string | null;
+  margin_amount?: string | null;
+  warnings: AaWarning[];
+  simulated_label: string | null;
+}
+
+/** What the drawer would add, as the preview's query (the same fields as the add's body). */
+export interface AaPick {
+  tour_source_id: string;
+  component_id: string;
+  component_kind: string;
+  departure_id?: string;
+  nights?: number;
+}
+
+/** The BFF path of the preview (``bffSend("GET", …)``). */
+export function aaPreviewPath(proposalId: string, blockId: string, pick: AaPick): string {
+  const q = new URLSearchParams({
+    tour_source_id: pick.tour_source_id,
+    component_id: pick.component_id,
+    component_kind: pick.component_kind,
+  });
+  if (pick.departure_id) q.set("departure_id", pick.departure_id);
+  if (pick.nights !== undefined) q.set("nights", String(pick.nights));
+  return `proposals/${proposalId}/blocks/${blockId}/aa-quote-preview?${q}`;
+}
+
+/** The preview path of the drawer's pick, or null while it is not complete (no tour or part, a hotel room without
+ *  readable nights): nothing is quoted then. */
+export function previewPathOf(
+  proposalId: string,
+  blockId: string,
+  pick: { tour: { source_id: string } | null; part: { component_id: string; kind: string } | null; departureId: string; nights: string },
+): string | null {
+  const { tour, part } = pick;
+  if (!tour || !part) return null;
+  const nights = part.kind === "hotel_room" ? nightsInput(pick.nights) : undefined;
+  if (nights === null) return null;
+  return aaPreviewPath(proposalId, blockId, {
+    tour_source_id: tour.source_id,
+    component_id: part.component_id,
+    component_kind: part.kind,
+    departure_id: pick.departureId || undefined,
+    nights,
+  });
+}
+
+/** A hotel room's nights as typed ("" = not yet): 1-60 whole nights, else null (the API answers invalid_nights). */
+export function nightsInput(raw: string): number | null {
+  if (!/^\d{1,2}$/.test(raw.trim())) return null;
+  const n = Number(raw.trim());
+  return n >= 1 && n <= 60 ? n : null;
+}
+
+export type PreviewRowKey = "net" | "rrp" | "suggested" | "margin";
+
+/** One line of the preview panel: a label key, the amount (null = not known) and, for the margin, its share. */
+export interface PreviewRow {
+  key: PreviewRowKey;
+  amount: string | null;
+  pct?: string | null;
+}
+
+/** The panel's lines in reading order: agency net, AA's RRP, the suggested selling price, the margin. A role without
+ *  money fields (the assistant) sees AA's RRP only: the API never sends her net, margin or suggestion. */
+export function previewRows(p: AaQuotePreview, canMoney: boolean): PreviewRow[] {
+  const rrp: PreviewRow = { key: "rrp", amount: p.rrp_amount };
+  if (!canMoney) return [rrp];
+  return [
+    { key: "net", amount: p.net_amount ?? null },
+    rrp,
+    { key: "suggested", amount: p.suggested_sell },
+    { key: "margin", amount: p.margin_amount ?? null, pct: marginPct(p.suggested_sell, p.margin_amount) },
+  ];
+}
+
+/** The note under the figures (a message key), or null: sold out, no agency price yet, or who sets the price. */
+export function previewNote(p: AaQuotePreview, canMoney: boolean): MessageKey | null {
+  if (p.availability === "sold_out") return "builder.err.aa_sold_out";
+  if (!p.priced) return "builder.preview.unpriced";
+  if (!canMoney) return "builder.preview.assistant";
+  return null;
+}
+
+/** What the drawer says when "Add AA item" is pressed with something missing (never the generic line). */
+export function aaAddProblem(
+  pick: { hasPart: boolean; isHotel: boolean; nights: string; sell: string },
+): MessageKey | null {
+  if (!pick.hasPart) return "builder.err.pick_part";
+  if (pick.isHotel && nightsInput(pick.nights) === null) return "aa.error.nights";
+  if (moneyInput(pick.sell) === undefined) return "builder.err.sell_format";
+  return null;
+}
+

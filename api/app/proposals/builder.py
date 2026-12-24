@@ -313,9 +313,9 @@ def _day_date(starts_on: dt.date | None, day_no: int) -> dt.date | None:
     return starts_on + dt.timedelta(days=day_no - 1)
 
 
-async def _lock(ctx: TenantContext, proposal_id: uuid.UUID, seq: int | None) -> Any:
-    """The builder draft, locked; ``seq`` must be its current ``edit_seq`` (None only for internal callers)."""
-    row = await ctx.conn.fetchrow(LOCK_SQL, proposal_id)
+async def _lock(ctx: TenantContext, proposal_id: uuid.UUID, seq: int | None, *, lock: bool = True) -> Any:
+    """The builder draft, locked (``lock=False``: AA-1332's preview reads it); ``seq`` = its ``edit_seq`` or None."""
+    row = await ctx.conn.fetchrow(LOCK_SQL if lock else PROPOSAL_SQL, proposal_id)
     if row is None:
         raise NotFound("proposal_not_found")
     if row["kind"] != KIND:
@@ -1553,11 +1553,11 @@ async def delete_option(
 
 
 async def aa_plan(
-    ctx: TenantContext, proposal_id: uuid.UUID, seq: int, block_id: uuid.UUID, body: dict[str, Any]
+    ctx: TenantContext, proposal_id: uuid.UUID, seq: int | None, block_id: uuid.UUID, body: dict[str, Any]
 ) -> dict[str, Any]:
-    """Step 1, inside the transaction: what to quote (the served tour from the catalog cache, the day's date, the
-    party from the rooms). Nothing is written; Booking is asked after the transaction (no connection held)."""
-    row = await _lock(ctx, proposal_id, seq)
+    """Step 1, in the transaction: what to quote (the served tour from the catalog cache, the day's date, the party
+    from the rooms); nothing is written, Booking is asked after it. AA-1332: ``seq`` None = the preview (no lock)."""
+    row = await _lock(ctx, proposal_id, seq, lock=seq is not None)
     s = await _structure(ctx, proposal_id)
     block = _block(s, block_id)
     if len([o for o in s["options"] if o["option_block_id"] == block_id]) >= MAX_OPTIONS_PER_BLOCK:
