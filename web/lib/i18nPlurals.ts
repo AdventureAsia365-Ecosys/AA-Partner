@@ -6,7 +6,6 @@
 
 export const pluralsEn = {
   "money.bookings.trips.one": "{n} trip",
-  "money.bookings.lines.one": "{n} line",
   "money.aa.openInvoices.one": "{n} open invoice",
   "commissions.total.count.one": "{n} commission",
   "commissions.otherBase.one": "{n} commission in an earlier base currency is left out of the totals.",
@@ -44,7 +43,6 @@ export const pluralsEn = {
 
 export const pluralsVi: Record<keyof typeof pluralsEn, string> = {
   "money.bookings.trips.one": "{n} chuyến",
-  "money.bookings.lines.one": "{n} dịch vụ",
   "money.aa.openInvoices.one": "{n} hoá đơn chưa trả",
   "commissions.total.count.one": "{n} khoản hoa hồng",
   "commissions.otherBase.one": "{n} khoản tính theo đơn vị tiền gốc cũ không được cộng vào tổng.",

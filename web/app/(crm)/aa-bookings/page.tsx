@@ -1,4 +1,4 @@
-// web/app/(crm)/aa-bookings/page.tsx — AA-1068 (crm-26): "Bookings with AA". The agency's AA bookings (its AA lines with
+// web/app/(crm)/aa-bookings/page.tsx — AA-1068 (crm-26): "My account with AA" (once "Bookings with AA"). The agency's AA bookings (its AA lines with
 // a hold or booking: trip, status, the quoted B2B price and what AA invoiced, with a flag when AA billed a booking in full
 // at another amount than the quotes of its lines; several lines of one proposal share one AA booking, so the invoiced
 // amount is the booking's and the row says what the whole booking was quoted), AA's invoices to the agency (software fee and tours: status, total, balance, due day, overdue) and

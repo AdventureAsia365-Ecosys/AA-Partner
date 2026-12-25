@@ -212,6 +212,12 @@ Design v3 group F (M7), §4.6 (refund approval), §6.3 (BYO providers), A-10; mi
 - **Web**: `components/invoices/InvoiceMoney.tsx` (record payment, payments, request refund) and `RefundActions.tsx`
   (approve / reject / mark refunded) on the trip's Invoices card; `RefundsPanel.tsx` on A-10 `/payments`;
   `PaymentMethodsForm.tsx` on Settings > Payments; BFF lines card AA-952 in `lib/bff.ts`.
+- **Money pages as worklists** (AA-1334): `/payments` opens with "Needs a decision" (`RefundsPanel.tsx`), then the
+  receivables in aging tabs (`?bucket=<key>`, the days from the API's `aging`) with what each still owes per currency.
+  Every money decision on these pages and on the trip (approve / reject / mark refunded, record payment, void, not
+  received, supplier bill paid / void, commission received / written off, partner paid) goes through the kit confirm
+  (`components/useConfirm.tsx`), names the amount, the currency and the client, supplier or partner, and shows a refusal
+  beside its button.
 
 ## CRM-23 claim, hold extension, re-hold and reminders (AA-952 slice 4)
 

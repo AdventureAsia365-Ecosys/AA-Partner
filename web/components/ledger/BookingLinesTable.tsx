@@ -1,14 +1,14 @@
 "use client";
 // web/components/ledger/BookingLinesTable.tsx — the A-11 Bookings list (AA-944, card CRM-16) on the kit DataTable
 // (AA-1008, S6f: no raw <table> in page code). AA-1334: one group per trip, headed by the trip (a link to its Bookings
-// tab), how many lines it shows and what they sell for; then one row a booking line: service day, item, supplier,
+// tab) and what its lines sell for (the kit adds how many); then one row a booking line: service day, item, supplier,
 // confirmation number, status and sell. The rate and "who collects" columns are drawn only when a row has something to
 // say there, and the money columns only when the API sent money (never to an assistant). Cards on a phone.
 import type { ColumnDef } from "@tanstack/react-table";
 import Link from "next/link";
 import { Badge, DataTable, K, formatMoney, SPACE, TYPE } from "@/app/_kit";
 import { formatDate, type DateLocale } from "@/lib/dates";
-import { fmt, plural, t, type Lang, type MessageKey } from "@/lib/i18n";
+import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { fxReading, type Line, sellTotals } from "@/lib/ledger";
 import { moneyLang } from "@/lib/money";
 import { tripHref } from "@/lib/tripTabs";
@@ -61,11 +61,10 @@ export function BookingLinesTable({ lines, lang, locale }: { lines: Line[]; lang
   const tripHead = (tripId: string, rows: Line[]) => {
     const sells = sellTotals(rows);
     return (
-      <span data-testid="bookings-trip" style={{ display: "flex", flexWrap: "wrap", gap: `${SPACE["2xs"]} ${SPACE.sm}`, alignItems: "baseline", minWidth: 0 }}>
+      <span data-testid="bookings-trip" style={{ display: "inline-flex", flexWrap: "wrap", gap: `${SPACE["2xs"]} ${SPACE.sm}`, alignItems: "baseline", minWidth: 0 }}>
         <Link href={tripHref(tripId, "bookings")} style={{ ...words, fontSize: TYPE.small }}>
           {rows[0]?.trip_title}
         </Link>
-        <span style={{ color: K.muted, fontWeight: 400 }}>{plural(lang, "money.bookings.lines", rows.length)}</span>
         {sells.length > 0 && (
           <span style={{ color: K.muted, fontWeight: 400 }}>
             {fmt(t(lang, "money.bookings.sell"), { amounts: sells.map((x) => formatMoney(x.amount, x.currency, moneyLang(locale))).join(" · ") })}

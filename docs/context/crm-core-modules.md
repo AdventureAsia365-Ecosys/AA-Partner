@@ -227,6 +227,10 @@ Design v3 M13, C12 (§2.7, §3.5 "Cancellation"), R17, R21, A-12; lane §2.7 `co
   (`components/pipeline/StageDialogs.tsx`: fees, supplier bookings, refunds, commissions to keep, "Ask AA again"),
   the pending badge on the trip and the board, the supplier form field "Commission paid after (days)". Strings in
   `lib/i18nCommission.ts` (EN / VI), BFF lines card AA-957.
+- **Web, AA-1334**: `/commissions` and `/partners` are two link tabs under one header
+  (`components/commissions/CommissionsHeader.tsx`; a member who may open one of them sees no tabs). A commission row
+  shows one button, the next step of its status; the rest is in the kit row menu and the forms open in a drawer.
+  `/bookings` lists the lines by trip (`GET /bookings/by-trip`), a page of trips at a time, active lines by default.
 - **Not built (paid vendor)**: Stripe Checkout session expiry and Stripe refunds wait for the BYO Stripe provider.
 
 ## CRM finance: trip P&L, supplier bills, Bookings with AA, departure costs, profit cube (AA-1068)
@@ -271,6 +275,9 @@ invoice reads), `app/ledger/lines.py` (the line's actual cost); web `components/
   booking is billed in full at another amount than the sum of the quotes of its confirmed lines: several lines of one
   proposal share one AA booking, so the comparison and the P&L's AA cost are per booking), the invoices, and a **past-due banner** from Booking's credit status (holds paused while
   past_due), or from the copy's overdue invoices when Booking is down (`source = cache`).
+  The page is titled **My account with AA** since AA-1334: a billing strip (standing, owed per currency, paid through),
+  then the live bookings (`?status=cancelled|all` for the others) and the invoices. A cancelled booking says whether AA
+  invoiced it, never "Not invoiced yet" (`lib/finance.ts` `aaCheck`).
 - **Group departures** (`crm.departure_cost`, `crm.v_departure_trip`, `crm.trip.group_code`): a departure ref is an AA
   `departure_id` of a confirmed AA line or the agency's own group code (`PUT /trips/{id}/group-code`); only booked
   trips (booked, pre_departure, travelling, completed) are on a departure, so a lead with only a quote takes no share;
