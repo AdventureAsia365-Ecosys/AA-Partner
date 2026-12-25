@@ -13,7 +13,7 @@
 import { Download, Loader2, Pencil, Save, X } from "lucide-react";
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { type ContentItem } from "./reviewListApi";
-import { AiNotice, Button, K, WriteOnly, sans, useT, type Translator } from "@/app/_kit";
+import { AiNotice, Button, K, TYPE, WriteOnly, sans, useT, type Translator } from "@/app/_kit";
 import { REVIEW_DRAWER_MESSAGES } from "./publish.messages";
 import { MarkdownBody } from "./markdownText";
 
@@ -45,7 +45,7 @@ export function ReviewDrawer({
   onExport: (item: ContentItem, format: "text" | "html", mode?: "document" | "fragment") => void;
   saving: boolean;
   onCopyAttempt: () => void;
-  /** AA-1338: the piece's publish state and action (PublishState), above its text. */
+  /** AA-1338: the piece's publish state and action (PublishState), above its text; not offered while an edit is open. */
   publishState?: ReactNode;
 }) {
   const t = useT(REVIEW_DRAWER_MESSAGES);
@@ -62,7 +62,10 @@ export function ReviewDrawer({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14, fontFamily: sans }}>
-      {publishState}
+      {/* Publish sends the saved text, never the open draft, so it waits until the edit is saved or cancelled. */}
+      {editing && publishState ? (
+        <span data-testid="publish-after-edit" style={{ fontSize: TYPE.small, color: K.muted }}>{t("finishEditFirst")}</span>
+      ) : publishState}
       {/* content */}
       {editing ? (
         <textarea

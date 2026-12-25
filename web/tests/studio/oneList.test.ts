@@ -203,6 +203,39 @@ describe("My Content: publish and unpublish on the piece", () => {
     expect(writes).toEqual([{ url: "/api/tenant/v1/publish-log/p-1", method: "DELETE", body: undefined }]);
   });
 
+  it("the drawer offers no publish while an edit is open or being saved, and offers it again after", async () => {
+    let saved: () => void = () => {};
+    const writes = stubApi({ items: [piece()] });
+    const answerNow = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method && init.method !== "GET") await new Promise<void>((r) => { saved = r; });
+      return answerNow(url, init);
+    }));
+    await mount(createElement(MyContent));
+    await click([...document.querySelectorAll<HTMLElement>("tbody td")].find((td) => td.textContent?.includes("Lantern Mornings")) ?? null);
+    const drawer = () => document.querySelector<HTMLElement>('[role="dialog"]')!;
+    const inDrawer = (id: string) => drawer().querySelector<HTMLElement>(`[data-testid="${id}"]`);
+    const button = (label: string) => [...drawer().querySelectorAll("button")].find((b) => b.textContent?.trim() === label) ?? null;
+    expect(inDrawer("piece-publish")).not.toBeNull();
+
+    await click(button("Edit"));
+    expect(drawer().querySelector("textarea")).not.toBeNull();
+    expect(inDrawer("piece-publish")).toBeNull();
+    expect(inDrawer("publish-after-edit")).not.toBeNull();
+    await click(button("Cancel"));
+    expect(inDrawer("piece-publish")).not.toBeNull();
+    expect(inDrawer("publish-after-edit")).toBeNull();
+
+    await click(button("Edit"));
+    await click(button("Save"));
+    expect(button("Saving…")).not.toBeNull();
+    expect(inDrawer("piece-publish")).toBeNull();
+    await act(async () => { saved(); });
+    await flush();
+    expect(writes).toHaveLength(1);
+    expect(inDrawer("piece-publish")).not.toBeNull();
+  });
+
   it("a viewer reads every state and gets no publish, unpublish or connect control", async () => {
     stubApi({ role: "viewer", items: [piece(), piece({ piece_id: "c-2", request_id: "r-2", published_at: "2026-10-02T08:00:00Z" })], log: [post({ piece_id: "c-2", request_id: "r-2" })], wordpress: false });
     await mount(createElement(MyContent));
