@@ -77,26 +77,7 @@ export function ClientHeader({
           </div>
         }
       />
-      <div style={{ display: "flex", flexWrap: "wrap", gap: SPACE.sm, alignItems: "center", fontSize: TYPE.small, color: K.muted }}>
-        {traveler.archived && <Badge tone="neutral">{t(lang, "clients.archivedBadge")}</Badge>}
-        <span>
-          {t(lang, "clients.owner")}: <span style={{ color: K.ink }}>{owner ? memberLabel(lang, owner) : t(lang, "pipeline.unassigned")}</span>
-        </span>
-        {traveler.lead_source && (
-          <span>
-            {t(lang, "clients.source")}: <span style={{ color: K.ink }}>{leadSourceLabel(lang, traveler.lead_source)}</span>
-          </span>
-        )}
-        {tags.length > 0 && (
-          <span data-testid="client-header-tags" style={{ display: "inline-flex", flexWrap: "wrap", gap: SPACE.xs }}>
-            {tags.map((x) => (
-              <Badge key={x.tag_link_id} tone={x.tone} dot={false}>
-                {tagLabel(lang, x)}
-              </Badge>
-            ))}
-          </span>
-        )}
-      </div>
+      <Facts traveler={traveler} owner={owner} tags={tags} lang={lang} />
       {traveler.archived && <p style={{ margin: 0, fontSize: TYPE.small, color: K.muted }}>{t(lang, "client.archivedNote")}</p>}
       {error && (
         <p role="alert" style={{ margin: 0, color: K.danger, fontSize: TYPE.small }}>
@@ -104,5 +85,31 @@ export function ClientHeader({
         </p>
       )}
     </header>
+  );
+}
+
+/** Under the name: archived or not, who looks after the client, where they came from, their tags. */
+function Facts({ traveler, owner, tags, lang }: { traveler: ClientProfile["traveler"]; owner: Member | undefined; tags: TagLink[]; lang: Lang }) {
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: SPACE.sm, alignItems: "center", fontSize: TYPE.small, color: K.muted }}>
+      {traveler.archived && <Badge tone="neutral">{t(lang, "clients.archivedBadge")}</Badge>}
+      <span>
+        {t(lang, "clients.owner")}: <span style={{ color: K.ink }}>{owner ? memberLabel(lang, owner) : t(lang, "pipeline.unassigned")}</span>
+      </span>
+      {traveler.lead_source && (
+        <span>
+          {t(lang, "clients.source")}: <span style={{ color: K.ink }}>{leadSourceLabel(lang, traveler.lead_source)}</span>
+        </span>
+      )}
+      {tags.length > 0 && (
+        <span data-testid="client-header-tags" style={{ display: "inline-flex", flexWrap: "wrap", gap: SPACE.xs }}>
+          {tags.map((x) => (
+            <Badge key={x.tag_link_id} tone={x.tone} dot={false}>
+              {tagLabel(lang, x)}
+            </Badge>
+          ))}
+        </span>
+      )}
+    </div>
   );
 }

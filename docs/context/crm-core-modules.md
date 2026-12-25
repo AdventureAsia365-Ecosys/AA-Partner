@@ -29,6 +29,11 @@
   on the kit Tabs with the open tab in `?tab=` (read on the server; `tripHref` links to a tab). The header is the kit
   PageHeader with the stage stepper and ONE primary action, the nearest forward move the API allows; moves back, Mark
   as lost, Cancel trip and Delete trip sit under More. Every tab stays mounted (`hidden`), so drafts survive a switch.
+- **Client record in four tabs** (AA-1337, `web/components/clients/ClientProfileView.tsx`, rules in
+  `web/lib/clientRecord.ts`): Overview, Travel profile, Relationships, Documents (`?tab=`, every tab mounted, so one
+  `view` event per load), one header with ONE primary (New trip; Bring back when archived) and the kit RowMenu. Edit
+  sends a hidden field only when a real value was typed; health codes on file are revealed before they can be edited.
+  The directory (`ClientsTable`) is the kit DataTable; its sort is client-side and offered only on a one-page list.
 - **New trip by a member** (AA-1262, S300 audit journey T4): `POST /crm/v1/trips` (`app/intake/member_trip.py`,
   action `trip_edit`, every role) for an existing client (`traveler_id`, an archived one is unarchived) or a new one by
   name (e-mail and phone optional; a known e-mail or phone is 409 `duplicate_traveler` with that client's id, R6).
