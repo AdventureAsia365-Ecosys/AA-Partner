@@ -41,7 +41,8 @@ export function InvoiceMoney({
   readOnly?: boolean;
   /** AA-1334: who paid (the trip lead), named by the confirm steps. */
   client?: string | null;
-  onMessage: (tone: "danger" | "success", text: string) => void;
+  /** What the card above says; null clears an earlier line when a new action starts. */
+  onMessage: (tone: "danger" | "success", text: string | null) => void;
 }) {
   const router = useRouter();
   const hydrated = useHydrated();
@@ -76,6 +77,7 @@ export function InvoiceMoney({
   async function post(at: string, path: string, body: unknown, done: string): Promise<boolean> {
     setBusy(true);
     setError(null);
+    onMessage("success", null);
     const res = await bffSend("POST", path, body);
     setBusy(false);
     if (!res.ok) {

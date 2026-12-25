@@ -3,6 +3,8 @@
 // default, with a search and a counted status filter. Only confirmed lines count in the totals (base currency, frozen
 // amounts); planning sell shows as pipeline value. Totals, cost and margin come only for owner and agent (the API
 // decides) and cover every line, whatever the filter.
+import { redirect } from "next/navigation";
+
 import { EmptyState, ErrorState, K, KpiTile, formatMoney, SPACE, TYPE } from "@/app/_kit";
 import { BookingFilters } from "@/components/ledger/BookingFilters";
 import { BookingLinesTable } from "@/components/ledger/BookingLinesTable";
@@ -37,6 +39,8 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
   if (!view.ok) return <ErrorState message={tr("error.api")} />;
   const { lines, totals, base_currency: base, counts, trips } = view.data;
   const pages = Math.max(1, Math.ceil(trips / view.data.page_size));
+  // A saved link past the last page (trips were cancelled since) opens the last page, not "no line matches".
+  if (page > pages) redirect(ledgerHref({ status, q, page: pages }));
   const filtered = q !== "" || counts.all > 0;
   return (
     <div data-testid="crm-bookings" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: SPACE.lg, maxWidth: 1200 }}>

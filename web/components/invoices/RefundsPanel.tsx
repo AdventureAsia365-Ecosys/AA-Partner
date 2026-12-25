@@ -49,7 +49,7 @@ export function RefundsPanel({
               {r.trip_id && <Link href={tripHref(r.trip_id, "money")}>{r.trip_title}</Link>}
               <span style={{ color: K.muted }}> · {r.invoice_number ?? tr("invoice.draftNumber")}</span>
             </span>
-            <RefundActions refund={r} role={role} lang={lang} locale={locale} onMessage={(tone, text) => setMessage({ tone, text })} />
+            <RefundActions refund={r} role={role} lang={lang} locale={locale} onMessage={(tone, text) => setMessage(text === null ? null : { tone, text })} />
           </div>
         ))}
       </div>

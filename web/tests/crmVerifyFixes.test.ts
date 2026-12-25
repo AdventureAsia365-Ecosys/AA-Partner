@@ -15,7 +15,7 @@ import type { LedgerByTrip, Line } from "@/lib/ledger";
 const asked: { path: string; query: string | null }[] = [];
 const state: { view: LedgerByTrip | null } = { view: null };
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, push: () => {}, replace: () => {} }), usePathname: () => "/bookings", useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({ redirect: (to: string) => { throw new Error(`redirect ${to}`); }, useRouter: () => ({ refresh: () => {}, push: () => {}, replace: () => {} }), usePathname: () => "/bookings", useSearchParams: () => new URLSearchParams() }));
 // AA-1433: the tab list pages read their context through tabContext (the same answer here).
 vi.mock("@/lib/crmContext", () => {
   const crmContext = async () => ({ apiDown: false, lang: "en", locale: "en-AU", role: "owner", cfg: {}, me: {} });
@@ -71,6 +71,11 @@ describe("Bookings page status filter (AA-1069)", () => {
       lines: [line()], base_currency: "USD", truncated: false, status: "requested", trips: 60, page: 1, page_size: 25,
       counts: { planning: 2, requested: 1, confirmed: 3, cancelled: 4, active: 6, all: 10 },
     };
+  });
+
+  it("opens the last page for a saved link past it (AA-1334)", async () => {
+    state.view = { ...state.view!, lines: [], page: 9 };
+    await expect(BookingsPage({ searchParams: Promise.resolve({ status: "requested", page: "9" }) })).rejects.toThrow("redirect /bookings?status=requested&page=3");
   });
 
   it("asks the API for the requested lines and lists them", async () => {

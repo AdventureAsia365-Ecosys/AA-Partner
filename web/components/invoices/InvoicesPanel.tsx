@@ -209,7 +209,7 @@ export function InvoicesPanel({
               )}
             </div>
             <Refusal text={message?.at === inv.invoice_id ? message.text : null} testId="invoice-error" />
-            <InvoiceMoney invoice={inv} client={client} role={role} lang={lang} locale={locale} closed={closed} readOnly={updating} onMessage={(tone, text) => setMessage({ tone, text })} />
+            <InvoiceMoney invoice={inv} client={client} role={role} lang={lang} locale={locale} closed={closed} readOnly={updating} onMessage={(tone, text) => setMessage(text === null ? null : { tone, text })} />
           </div>
         ))}
 

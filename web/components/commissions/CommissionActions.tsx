@@ -65,7 +65,7 @@ export function CommissionActions({ commission, lang, locale }: { commission: Co
   async function close(kind: "receive" | "writeOff", amount: string, body: unknown) {
     const vars = { amount, supplier: commission.supplier_name, trip: commission.trip_title };
     const ok = await confirm({
-      title: fmt(tr(`money.commission.${kind}Title`), vars),
+      title: fmt(tr(amount ? `money.commission.${kind}Title` : "money.commission.writeOffUnknownTitle"), vars),
       body: fmt(tr(`money.commission.${kind}Body`), vars),
       confirmLabel: tr(`commission.${kind}`),
       destructive: kind === "writeOff",

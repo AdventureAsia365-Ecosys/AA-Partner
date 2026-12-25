@@ -37,7 +37,8 @@ export function RefundActions({
   /** Who gets the money back, for the confirm step (AA-1334): the refund's own client name first, then this. */
   client?: string | null;
   /** Success only: a refusal stays beside the button that was pressed. */
-  onMessage: (tone: "danger" | "success", text: string) => void;
+  /** What the card above says; null clears an earlier line when a new action starts. */
+  onMessage: (tone: "danger" | "success", text: string | null) => void;
   /** S262 round 3: the trip's cancel run is being applied (TripClosed "updating"): the status only, no next step. */
   readOnly?: boolean;
 }) {
@@ -82,6 +83,7 @@ export function RefundActions({
   async function send(path: string, body: unknown, done: string) {
     setBusy(true);
     setError(null);
+    onMessage("success", null);
     const res = await bffSend("POST", `refund-requests/${refund.refund_id}/${path}`, body);
     setBusy(false);
     if (!res.ok) {

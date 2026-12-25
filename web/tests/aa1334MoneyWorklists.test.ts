@@ -243,4 +243,12 @@ describe("commissions and partners", () => {
     await confirmed("commission-write-off-confirm", "25.00 EUR", "Pine Lodge", "Reef week");
     expect(sent[0].path).toBe(`commissions/${ID}/write-off`);
   });
+  it("says that a written-off commission has no known amount", async () => {
+    const c = { commission_id: ID, trip_id: TRIP, trip_title: "Reef week", supplier_name: "Pine Lodge", status: "expected", due_on: "2031-03-01", commission_expected: null } as unknown as Commission;
+    const host = await mount(createElement(CommissionActions, { commission: c, lang: "en", locale: "en-AU" }));
+    await click(host.querySelectorAll("button")[1]);
+    await press("Write off");
+    await act(async () => (q("commission-write-off-form") as HTMLFormElement).requestSubmit());
+    await confirmed("commission-write-off-confirm", "Pine Lodge (amount not known)");
+  });
 });
