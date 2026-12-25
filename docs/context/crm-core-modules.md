@@ -148,6 +148,9 @@ Design v3 §6.3 CRM-16 (M6 non-AA, M15, R17, R18), lane §2.7 / §3.1 / §3.2; m
 - **Ledger** (`GET /crm/v1/bookings`, A-11): every live line of live trips (filters status, from, to; 500 max), one
   `list_view` event; owner / agent also get base-currency totals: confirmed sell, cost, margin, expected commission from
   frozen amounts, planning sell as pipeline value at today's rate (lines without a rate counted apart).
+- **Ledger by trip** (AA-1334, `GET /crm/v1/bookings/by-trip`, `app/ledger/by_trip.py`): the same lines a page of trips
+  at a time (`page`, `page_size` = trips), `status` active (default: not cancelled) / all / one status, `q` over trip
+  title, item, supplier and confirmation number, `counts` per status within the search. Trips still to run come first.
 - **FX** (`app/ledger/fx.py`): `crm.fx_resolve` decides (override of the day -> platform of the day -> latest earlier
   day within 30 days, `stale_days`; 409 `fx_rate_missing` on a confirm without any). Settings > Payments
   (`/crm/v1/settings/payments`, owner): base currency (default USD), validation level, FX mode (manual = overrides

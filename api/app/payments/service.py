@@ -111,10 +111,15 @@ SELECT refund_id, invoice_id, payment_id, amount, currency, reason, status, requ
 REFUND_LIST_SQL = """
 SELECT r.refund_id, r.invoice_id, r.payment_id, r.amount, r.currency, r.reason, r.status, r.requested_by,
        r.decided_by, r.decided_at, r.decision_note, r.executed_at, r.refund_payment_id, r.created_at, r.trip_id,
-       i.number, t.title AS trip_title
+       i.number, t.title AS trip_title, lead.traveler_id AS lead_traveler_id, lead.display_name_enc AS lead_name_enc
   FROM crm.refund_request r
   JOIN crm.invoice i ON i.invoice_id = r.invoice_id
   JOIN crm.trip t ON t.trip_id = r.trip_id
+  LEFT JOIN LATERAL (SELECT tr.traveler_id, tr.display_name_enc
+                       FROM crm.trip_traveler tt JOIN crm.traveler tr ON tr.traveler_id = tt.traveler_id
+                      WHERE tt.trip_id = r.trip_id AND tt.role = 'lead' AND tt.deleted_at IS NULL
+                        AND tr.deleted_at IS NULL
+                      LIMIT 1) lead ON true
  WHERE r.deleted_at IS NULL AND r.status = ANY($1::text[])
  ORDER BY r.created_at DESC
  LIMIT $2
@@ -482,8 +487,9 @@ async def execute_refund(
     return await _refund(ctx, refund_id)
 
 
-async def list_refunds(ctx: TenantContext, status: str | None) -> dict[str, Any]:
-    """The refund requests to act on (default: proposed and approved), newest first."""
+async def list_refunds(ctx: TenantContext, status: str | None, vault: Vault | None = None) -> dict[str, Any]:
+    """The refund requests to act on (default: proposed and approved), newest first. AA-1334: ``client_name`` is the
+    trip lead's display name (as on the pipeline board), so the decision names the client; null without the keys."""
     if status is None:
         wanted = ["proposed", "approved"]
     elif status in REFUND_STATUSES:
@@ -491,7 +497,18 @@ async def list_refunds(ctx: TenantContext, status: str | None) -> dict[str, Any]
     else:
         raise Invalid("invalid_status", ", ".join(REFUND_STATUSES))
     rows = await ctx.conn.fetch(REFUND_LIST_SQL, wanted, MAX_LIST)
+    names: dict[uuid.UUID, str | None] = {}
+    if vault is not None:
+        for r in rows:
+            lead = r["lead_traveler_id"]
+            if lead is not None and lead not in names and r["lead_name_enc"] is not None:
+                names[lead] = await vault.decrypt(
+                    "traveler", "display_name_enc", lead, r["lead_name_enc"], tenant_id=ctx.tenant_id
+                )
     ctx.audit("list_view", "allowed", "refund_request", None, object_ids=tuple(str(r["refund_id"]) for r in rows))
+    if names:
+        ctx.audit("list_view", "allowed", "traveler", None, fields=("display_name",),
+                  object_ids=tuple(str(i) for i in names))  # fmt: skip
     return {
         "status": status,
         "refund_requests": [
@@ -500,6 +517,7 @@ async def list_refunds(ctx: TenantContext, status: str | None) -> dict[str, Any]
                 "trip_id": str(r["trip_id"]),
                 "trip_title": r["trip_title"],
                 "invoice_number": r["number"],
+                "client_name": names.get(r["lead_traveler_id"]),
             }  # fmt: skip
             for r in rows
         ],

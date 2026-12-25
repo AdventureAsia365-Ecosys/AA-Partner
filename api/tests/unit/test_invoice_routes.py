@@ -73,6 +73,7 @@ def test_every_route_reaches_its_helper(pools: LocalPools, monkeypatch: pytest.M
         ("POST", f"/crm/v1/trips/{ID}/invoices", {"schedule_id": ID}, 201),
         ("POST", f"/crm/v1/trips/{ID}/invoices", {"kind": "service_fee", "currency": "USD", "lines": LINES}, 201),
         ("GET", "/crm/v1/invoices?status=paid", None, 200),
+        ("GET", "/crm/v1/invoices?bucket=d31", None, 200),
         ("GET", f"/crm/v1/invoices/{ID}", None, 200),
         ("PATCH", f"/crm/v1/invoices/{ID}", {"memo": "Thanks", "lines": LINES}, 200),
         ("POST", f"/crm/v1/invoices/{ID}/issue", None, 200),
@@ -89,7 +90,7 @@ def test_every_route_reaches_its_helper(pools: LocalPools, monkeypatch: pytest.M
     typed = by_name["create_typed"][1]
     assert typed["kind"] == "service_fee" and str(typed["lines"][0]["unit_amount"]) == "50"
     assert str(typed["lines"][0]["quantity"]) == "1"
-    assert by_name["receivables"][0][1] == "paid"
+    assert [c[1][1:] for c in calls if c[0] == "receivables"] == [("paid", None), (None, "d31")]
     patch = by_name["update_draft"][0][2]
     assert patch["memo"] == "Thanks" and patch["lines"][0]["description"] == "Planning fee"
     assert by_name["void"][0][2] == "Raised twice"

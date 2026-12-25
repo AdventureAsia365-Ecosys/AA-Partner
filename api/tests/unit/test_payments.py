@@ -353,7 +353,7 @@ async def test_execute_refund() -> None:
 async def test_list_refunds() -> None:
     with _raises(Invalid, "invalid_status"):
         await pay.list_refunds(tenant_ctx(), "maybe")
-    row = {**_refund(), "trip_title": "Laos", "number": "INV-000001"}
+    row = {**_refund(), "trip_title": "Laos", "number": "INV-000001", "lead_traveler_id": None, "lead_name_enc": None}
     conn = ScriptedConn().on("FROM crm.refund_request r JOIN", [row])
     out = await pay.list_refunds(tenant_ctx(conn), None)
     assert out["refund_requests"][0]["invoice_number"] == "INV-000001"

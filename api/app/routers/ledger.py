@@ -78,7 +78,7 @@ from app.booking import extra_nights
 from app.cancel_policy import service as cancel_policy
 from app.catalog import currencies
 from app.db import request_pool
-from app.ledger import fx, lines, requests, suppliers
+from app.ledger import by_trip, fx, lines, requests, suppliers
 from app.lifecycle import trash
 from app.payments import schedule_settings
 from app.permissions import Action, require
@@ -537,6 +537,26 @@ async def get_bookings(
     pool = await request_pool(request)
     async with tenant_tx(pool, caller, tenant_id, action=Action.REPORTS_VIEW) as ctx:
         return await lines.ledger(ctx, status=status, date_from=date_from, date_to=date_to)
+
+
+@router.get("/bookings/by-trip")
+async def get_bookings_by_trip(
+    request: Request,
+    caller: CallerDep,
+    tenant_id: TenantDep,
+    status: Annotated[Literal["active", "all", "planning", "requested", "confirmed", "cancelled"], Query()] = "active",
+    q: Annotated[str | None, Query(max_length=120)] = None,
+    date_from: Annotated[dt.date | None, Query(alias="from")] = None,
+    date_to: Annotated[dt.date | None, Query(alias="to")] = None,
+    page: Annotated[int, Query(ge=1, le=10_000)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 25,
+) -> dict[str, Any]:
+    """AA-1334: the A-11 ledger grouped by trip, a page of trips at a time, searched and counted by the database."""
+    pool = await request_pool(request)
+    async with tenant_tx(pool, caller, tenant_id, action=Action.REPORTS_VIEW) as ctx:
+        return await by_trip.page(
+            ctx, status=status, q=q, date_from=date_from, date_to=date_to, number=page, size=page_size
+        )
 
 
 # ── Settings > Payments ──────────────────────────────────────────────────────────────────────────

@@ -6,7 +6,7 @@ Route                                           What                            
 ==============================================  ===============================================  =====================
 ``GET  /trips/{id}/invoices``                   the trip's invoices (newest first)               every role
 ``POST /trips/{id}/invoices``                   a draft: from a schedule row, or typed lines     owner, agent
-``GET  /invoices``                              receivables (default: issued, unpaid)            every role
+``GET  /invoices``                              receivables (default: issued, unpaid), aging     every role
 ``GET  /invoices/{id}``                         one invoice with its lines                       every role
 ``PATCH /invoices/{id}``                        edit a draft                                     owner, agent
 ``POST /invoices/{id}/issue``                   number, issue date, sealed                       owner, agent
@@ -137,10 +137,11 @@ async def get_invoices(
     caller: CallerDep,
     tenant_id: TenantDep,
     status: Annotated[str | None, Query(max_length=24)] = None,
+    bucket: Annotated[str | None, Query(max_length=24)] = None,
 ) -> dict[str, Any]:
     pool = await request_pool(request)
     async with tenant_tx(pool, caller, tenant_id, action=Action.TRIP_VIEW) as ctx:
-        return await service.receivables(ctx, status)
+        return await service.receivables(ctx, status, bucket)
 
 
 @router.get("/invoices/{invoice_id}")
