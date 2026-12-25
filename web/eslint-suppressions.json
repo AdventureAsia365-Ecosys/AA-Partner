@@ -164,63 +164,12 @@
       "count": 1
     }
   },
-  "app/(crm)/settings/access-log/page.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 1
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 2
-    }
-  },
-  "app/(crm)/settings/add-ons/page.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 1
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 1
-    }
-  },
   "app/(crm)/settings/add-ons/trip-planner/page.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 2
-    },
-    "aa-kit/no-raw-spacing": {
       "count": 1
     }
   },
   "app/(crm)/settings/agreements/page.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 2
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 2
-    }
-  },
-  "app/(crm)/settings/ai/page.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 1
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 1
-    }
-  },
-  "app/(crm)/settings/cancellation/page.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 1
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 1
-    }
-  },
-  "app/(crm)/settings/channels/page.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 1
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 1
-    }
-  },
-  "app/(crm)/settings/connections/page.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 1
     },
@@ -229,102 +178,6 @@
     }
   },
   "app/(crm)/settings/data/page.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 2
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 2
-    }
-  },
-  "app/(crm)/settings/forms/page.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 1
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 1
-    }
-  },
-  "app/(crm)/settings/import/page.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 1
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 1
-    }
-  },
-  "app/(crm)/settings/inclusions/page.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 1
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 1
-    }
-  },
-  "app/(crm)/settings/mailbox/page.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 1
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 1
-    }
-  },
-  "app/(crm)/settings/page.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 28
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 18
-    }
-  },
-  "app/(crm)/settings/payments/page.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 1
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 2
-    }
-  },
-  "app/(crm)/settings/pricing/page.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 1
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 2
-    }
-  },
-  "app/(crm)/settings/saved-replies/page.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 1
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 1
-    }
-  },
-  "app/(crm)/settings/tags/page.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 1
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 1
-    }
-  },
-  "app/(crm)/settings/team/page.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 1
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 2
-    }
-  },
-  "app/(crm)/settings/templates/page.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 1
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 1
-    }
-  },
-  "app/(crm)/settings/travel/page.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 1
     },
@@ -1435,28 +1288,12 @@
       "count": 8
     }
   },
-  "components/invoices/InvoiceSettingsForm.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 2
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 2
-    }
-  },
   "components/invoices/InvoicesPanel.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 8
     },
     "aa-kit/no-raw-spacing": {
       "count": 11
-    }
-  },
-  "components/invoices/PaymentMethodsForm.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 4
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 4
     }
   },
   "components/invoices/ReceivablesTable.tsx": {
@@ -1516,17 +1353,6 @@
     },
     "aa-kit/no-raw-spacing": {
       "count": 37
-    }
-  },
-  "components/ledger/PaymentsView.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 16
-    },
-    "aa-kit/no-raw-form-control": {
-      "count": 6
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 19
     }
   },
   "components/ledger/SuppliersView.tsx": {
@@ -1739,7 +1565,7 @@
       "count": 13
     },
     "aa-kit/no-raw-spacing": {
-      "count": 31
+      "count": 29
     }
   },
   "components/pipeline/NewTripDrawer.tsx": {
@@ -2024,10 +1850,10 @@
   },
   "components/proposals/PricingSettingsForm.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 6
+      "count": 4
     },
     "aa-kit/no-raw-spacing": {
-      "count": 11
+      "count": 10
     }
   },
   "components/proposals/ProposalPage.tsx": {
@@ -2050,14 +1876,6 @@
     },
     "aa-kit/no-raw-spacing": {
       "count": 32
-    }
-  },
-  "components/proposals/RetailMarkupForm.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 2
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 2
     }
   },
   "components/proposals/ScheduleEditor.tsx": {
@@ -2239,39 +2057,12 @@
       "count": 15
     }
   },
-  "components/settings/OnlineBookingForm.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 6
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 2
-    }
-  },
-  "components/settings/OnlinePaymentForm.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 3
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 2
-    }
-  },
-  "components/settings/PlannerPricesForm.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 5
-    },
-    "aa-kit/no-raw-form-control": {
-      "count": 2
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 4
-    }
-  },
   "components/settings/ScheduleTemplateForm.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 6
+      "count": 2
     },
     "aa-kit/no-raw-spacing": {
-      "count": 6
+      "count": 2
     }
   },
   "components/settings/SupportAccessView.tsx": {
@@ -2399,7 +2190,7 @@
       "count": 5
     },
     "aa-kit/no-raw-spacing": {
-      "count": 7
+      "count": 6
     }
   },
   "components/team/RecoveryBanner.tsx": {
@@ -2431,7 +2222,7 @@
   },
   "components/travelOps/TravelSettingsView.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 9
+      "count": 8
     },
     "aa-kit/no-raw-spacing": {
       "count": 9

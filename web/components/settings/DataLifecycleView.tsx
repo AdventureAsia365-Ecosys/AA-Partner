@@ -11,6 +11,7 @@ import { Badge, Button, DataTable, K, LoadError, useToast } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import { OffboardingPanel } from "@/components/settings/OffboardingPanel";
 import { useConfirm } from "@/components/useConfirm";
+import { useUnsaved, useUnsavedFlag } from "@/components/settings/UnsavedGuard";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, MESSAGES, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -64,8 +65,10 @@ export function DataLifecycleView({
   const archiveInput = inputRange(ranges.auto_archive_months, view.settings.auto_archive_months);
   const [trashDays, setTrashDays] = useState(String(view.settings.trash_days));
   const [archiveMonths, setArchiveMonths] = useState(String(view.settings.auto_archive_months));
+  const { markSaved } = useUnsaved({ trashDays, archiveMonths });
   const [holdScope, setHoldScope] = useState<Hold["scope"]>("tenant");
   const [holdSubject, setHoldSubject] = useState("");
+  useUnsavedFlag(holdSubject.trim() !== "");
   const [holdReason, setHoldReason] = useState(view.hold_reasons[0] ?? "other");
   const tr = (key: string) => t(lang, key as MessageKey);
   const toast = useToast();
@@ -139,10 +142,11 @@ export function DataLifecycleView({
           onSubmit={async (e) => {
             e.preventDefault();
             if (!owner) return;
-            await send("PATCH", "lifecycle/settings", {
+            const saved = await send("PATCH", "lifecycle/settings", {
               trash_days: Number(trashDays),
               auto_archive_months: Number(archiveMonths),
             });
+            if (saved) markSaved();
           }}
           style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}
         >

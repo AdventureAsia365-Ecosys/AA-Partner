@@ -87,7 +87,7 @@ export function RefundActions({
     const res = await bffSend("POST", `refund-requests/${refund.refund_id}/${path}`, body);
     setBusy(false);
     if (!res.ok) {
-      // AA-1096 S280: an agent's refusal names the limit it is held to (the owner sets it on Settings > Payments)
+      // AA-1096 S280: an agent's refusal names the limit it is held to (the owner sets it on Settings > Currency and exchange rates)
       const limit = thresholdLimit(res.body);
       setError(
         res.detail === "above_threshold" && limit

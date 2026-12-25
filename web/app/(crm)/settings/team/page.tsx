@@ -3,13 +3,12 @@
 // lock note (AA-1240) instead of the page. Members, invitations, the plan and the reassign queue come from /crm/v1.
 // AA-1395: the owner's "AA prices for every member" switch (components/team/AaPricesSwitch.tsx) under the members.
 // AA-1433: the owner's "Tabs by role" (components/team/RoleTabsMatrix.tsx): which tabs the agent and the assistant see.
-import Link from "next/link";
 import { ErrorState, RoleLockNote } from "@/app/_kit";
-import { PageTitle } from "@/components/PageTitle";
 import { ReadSection } from "@/components/ReadSection";
 import { AaPricesSwitch } from "@/components/team/AaPricesSwitch";
 import { RoleTabsMatrix } from "@/components/team/RoleTabsMatrix";
 import { TeamAdmin } from "@/components/team/TeamAdmin";
+import { SettingsPage } from "@/components/settings/SettingsPage";
 import { AA_PRICES_SETTING_PATH } from "@/lib/agencyToday";
 import { crmCall } from "@/lib/crmApi";
 import { crmContext } from "@/lib/crmContext";
@@ -24,18 +23,11 @@ export const dynamic = "force-dynamic";
 export default async function TeamSettingsPage() {
   const ctx = await crmContext();
   if (ctx.apiDown) return null;
-  const back = (
-    <Link href="/settings" style={{ fontSize: 13 }}>
-      ← {t(ctx.lang, "settings.title")}
-    </Link>
-  );
   if (ctx.role !== "owner") {
     return (
-      <div data-testid="crm-settings-team" style={{ display: "grid", gap: 14, maxWidth: 900 }}>
-        {back}
-        <PageTitle title={t(ctx.lang, "team.title")} />
+      <SettingsPage testId="crm-settings-team" title={t(ctx.lang, "team.title")}>
         <RoleLockNote need="see" role={t(ctx.lang, "roleGate.agencyOwner")} testId="team-owner-only" />
-      </div>
+      </SettingsPage>
     );
   }
   const { session } = await serverContext();
@@ -49,9 +41,7 @@ export default async function TeamSettingsPage() {
     : [null, null, null, null];
   const planHref = await agencyPlanHref(ctx.cfg, session);
   return (
-    <div data-testid="crm-settings-team" style={{ display: "grid", gap: 14, maxWidth: 980 }}>
-      {back}
-      <PageTitle title={t(ctx.lang, "team.title")} subtitle={t(ctx.lang, "team.subtitle")} />
+    <SettingsPage testId="crm-settings-team" title={t(ctx.lang, "team.title")} subtitle={t(ctx.lang, "team.subtitle")}>
       {!page || !page.ok ? (
         <ErrorState message={t(ctx.lang, "error.api")} />
       ) : (
@@ -63,6 +53,6 @@ export default async function TeamSettingsPage() {
       <ReadSection result={tabs} what={t(ctx.lang, "loadError.roleTabs")} testId="role-tabs-setting-error">
         {(data) => <RoleTabsMatrix view={data} lang={ctx.lang} />}
       </ReadSection>
-    </div>
+    </SettingsPage>
   );
 }

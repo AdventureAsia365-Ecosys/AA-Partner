@@ -1,5 +1,5 @@
 // web/lib/aaAddons.ts — AA-1152 (S285 advisory PR-29 T6, B2 option C): the builder's "AA add-on" drawer tab and the
-// Settings > Payments "Prices on my planner" panel. The API computes every price (the agency's markup on AA's B2B
+// Settings > Markup and rounding "Prices on my planner" panel. The API computes every price (the agency's markup on AA's B2B
 // price, else AA's suggested retail price, rounded up per traveller to its step); this file only shapes and words.
 
 export interface AaAddonPlace {

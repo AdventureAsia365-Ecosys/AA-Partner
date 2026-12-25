@@ -7,7 +7,9 @@
 import { useState } from "react";
 import { Badge, Button, CountrySelect, CurrencySelect, Field, Input, K, Select, Textarea, isCountryCode, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
+import { SectionResult, type SectionMessage } from "@/components/settings/SettingsSection";
 import { useConfirm } from "@/components/useConfirm";
+import { useUnsaved } from "@/components/settings/UnsavedGuard";
 import { bffSend } from "@/lib/bffClient";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { VISA_TYPES, travelErrorKey, type VisaTemplate, type VisaType } from "@/lib/travelOps";
@@ -30,7 +32,10 @@ export function TravelSettingsView({
   const [months, setMonths] = useState(String(initialMonths));
   const [templates, setTemplates] = useState(initial);
   const [form, setForm] = useState(EMPTY);
-  const [notice, setNotice] = useState<{ tone: "danger" | "success"; text: string } | null>(null);
+  const [monthsNotice, setMonthsNotice] = useState<SectionMessage>(null);
+  const [visasNotice, setVisasNotice] = useState<SectionMessage>(null);
+  const monthsForm = useUnsaved(months);
+  useUnsaved(form);
   const [busy, setBusy] = useState(false);
   const { confirm, dialog } = useConfirm();
 
@@ -48,6 +53,8 @@ export function TravelSettingsView({
   }
 
   async function send<T>(method: "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T | null> {
+    // AA-1335: each section says what became of its own save
+    const setNotice = path === "settings/travel" ? setMonthsNotice : setVisasNotice;
     setBusy(true);
     const res = await bffSend<T>(method, path, body);
     setBusy(false);
@@ -61,8 +68,8 @@ export function TravelSettingsView({
 
   async function saveMonths() {
     const n = Number(months);
-    if (!Number.isInteger(n) || n < 0 || n > 24) return setNotice({ tone: "danger", text: tr("travel.settings.monthsRange") });
-    await send("PUT", "settings/travel", { passport_valid_months: n });
+    if (!Number.isInteger(n) || n < 0 || n > 24) return setMonthsNotice({ tone: "danger", text: tr("travel.settings.monthsRange") });
+    if (await send("PUT", "settings/travel", { passport_valid_months: n })) monthsForm.markSaved();
   }
 
   async function addTemplate() {
@@ -85,11 +92,6 @@ export function TravelSettingsView({
   const disabled = busy || !hydrated || !isOwner;
   return (
     <div style={{ display: "grid", gap: 16 }}>
-      {notice && (
-        <p role="status" style={{ margin: 0, fontSize: 13, color: notice.tone === "danger" ? K.danger : K.success }}>
-          {notice.text}
-        </p>
-      )}
       <Panel title={tr("travel.settings.passport")} testId="travel-settings-passport">
         <p style={{ margin: "0 0 8px", fontSize: 13, color: K.muted }}>{tr("travel.settings.passportIntro")}</p>
         <div style={{ display: "flex", gap: 8, alignItems: "end", flexWrap: "wrap" }}>
@@ -102,6 +104,7 @@ export function TravelSettingsView({
             </Button>
           )}
         </div>
+        <SectionResult message={monthsNotice} />
       </Panel>
       <Panel title={tr("travel.settings.visas")} testId="travel-settings-visas">
         <p style={{ margin: "0 0 8px", fontSize: 13, color: K.muted }}>{tr("travel.settings.visasIntro")}</p>
@@ -186,6 +189,7 @@ export function TravelSettingsView({
             </div>
           </div>
         )}
+        <SectionResult message={visasNotice} />
       </Panel>
       {dialog}
     </div>

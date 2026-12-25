@@ -14,6 +14,7 @@ import {
   aiErrorKey, budgetError, meterTone, meterWidth, notOnPlan, planUpgradeHref, rateLimitLine, testModeNote,
   type AiSettings,
 } from "@/lib/ai";
+import { useUnsaved } from "@/components/settings/UnsavedGuard";
 import { bffSend } from "@/lib/bffClient";
 import { moneyLang } from "@/lib/money";
 import type { DateLocale } from "@/lib/dates";
@@ -28,6 +29,7 @@ export function AiSettingsView({ settings, lang, locale }: { settings: AiSetting
   const tr = (key: string) => t(lang, key as MessageKey);
   const [enabled, setEnabled] = useState(settings.ai_enabled);
   const [budget, setBudget] = useState(settings.ai_budget_usd);
+  const { markSaved } = useUnsaved({ enabled, budget });
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: "danger" | "success"; text: string } | null>(null);
   const tone = meterTone(settings.budget_used_pct);
@@ -54,6 +56,7 @@ export function AiSettingsView({ settings, lang, locale }: { settings: AiSetting
       setMessage({ tone: "danger", text: fmt(tr(aiErrorKey(res.detail)), { max: ceiling }) });
       return;
     }
+    markSaved();
     setMessage({ tone: "success", text: tr("ai.saved") });
     router.refresh();
   }

@@ -10,6 +10,7 @@ import { Button, K, LoadError, useHydrated } from "@/app/_kit";
 import { MailImport } from "@/components/mail/MailImport";
 import { Panel } from "@/components/PageTitle";
 import { useConfirm } from "@/components/useConfirm";
+import { useTouched } from "@/components/settings/UnsavedGuard";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -64,6 +65,7 @@ export function MailboxSettings({
     oauth && "error" in oauth ? { ok: false, text: tr(`mail.oauthError.${oauth.error}`) } : null,
   );
   const [busy, setBusy] = useState(false);
+  const smtp = useTouched();
   const { confirm, dialog } = useConfirm();
   const [smtpFor, setSmtpFor] = useState<Scope | null>(null);
   const completed = useRef(false);
@@ -178,6 +180,7 @@ export function MailboxSettings({
             {smtpFor === scope && (
               <form
                 data-testid={`mailbox-${scope}-smtp`}
+                onChange={smtp.onChange}
                 action={async (data) => {
                   const ok = await call(
                     "PUT",
@@ -193,6 +196,7 @@ export function MailboxSettings({
                     },
                     "mail.connected",
                   );
+                  smtp.clear(); // the fields are empty again either way (React resets an action's form)
                   if (ok) {
                     setSmtpFor(null);
                     router.refresh();

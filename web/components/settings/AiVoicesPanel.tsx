@@ -10,6 +10,7 @@ import { Badge, Button, Field, Input, K, Select, useHydrated } from "@/app/_kit"
 import { Panel } from "@/components/PageTitle";
 import { useConfirm } from "@/components/useConfirm";
 import { aiExtraErrorKey, canAddVoice, type Descriptors, type Voice, type VoicesView } from "@/lib/aiExtras";
+import { useUnsavedFlag } from "@/components/settings/UnsavedGuard";
 import { bffSend } from "@/lib/bffClient";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 
@@ -32,6 +33,8 @@ export function AiVoicesPanel({ view, lang }: { view: VoicesView; lang: Lang }) 
   const tr = (key: string) => t(lang, key as MessageKey);
   const [editing, setEditing] = useState<string | "new" | null>(null);
   const [form, setForm] = useState<Form>(() => blank(view));
+  const [opened, setOpened] = useState<Form>(form); // the form as its editor opened
+  useUnsavedFlag(editing !== null && JSON.stringify(form) !== JSON.stringify(opened));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { confirm, dialog } = useConfirm();
@@ -39,11 +42,11 @@ export function AiVoicesPanel({ view, lang }: { view: VoicesView; lang: Lang }) 
   function start(voice: Voice | null) {
     setError(null);
     setEditing(voice ? voice.voice_profile_id : "new");
-    setForm(
-      voice
-        ? { name: voice.name, locale: voice.locale, channel: voice.channel, descriptors: { ...blank(view).descriptors, ...voice.descriptors } }
-        : blank(view),
-    );
+    const next = voice
+      ? { name: voice.name, locale: voice.locale, channel: voice.channel, descriptors: { ...blank(view).descriptors, ...voice.descriptors } }
+      : blank(view);
+    setForm(next);
+    setOpened(next);
   }
 
   async function save(event: React.FormEvent<HTMLFormElement>) {

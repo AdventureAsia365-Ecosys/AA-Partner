@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Button, K, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import { useConfirm } from "@/components/useConfirm";
+import { useTouched } from "@/components/settings/UnsavedGuard";
 import { bffSend } from "@/lib/bffClient";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { mailErrorKey, type SavedReply } from "@/lib/mail";
@@ -29,6 +30,23 @@ export function SavedReplies({ replies, role, lang }: { replies: SavedReply[]; r
   const tr = (key: string) => t(lang, key as MessageKey);
   const [notice, setNotice] = useState<string | null>(null);
   const { confirm, dialog } = useConfirm();
+  const typed = useTouched();
+
+  // AA-1335: the form is cleared when its save went through (a refused one keeps what was typed)
+  async function add(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const ok = await run("POST", "saved-replies", {
+      scope: String(data.get("scope") ?? "own"),
+      locale: String(data.get("locale") ?? "en"),
+      title: String(data.get("title") ?? "").trim(),
+      body: String(data.get("body") ?? ""),
+    });
+    if (!ok) return;
+    form.reset();
+    typed.clear();
+  }
 
   // AA-1218: a delete names the saved reply and waits for a confirm (an agency reply is gone for every member).
   async function remove(r: SavedReply) {
@@ -46,6 +64,7 @@ export function SavedReplies({ replies, role, lang }: { replies: SavedReply[]; r
     const res = await bffSend(method, path, body);
     setNotice(res.ok ? null : tr(mailErrorKey(res.detail)));
     if (res.ok) router.refresh();
+    return res.ok;
   }
 
   return (
@@ -81,14 +100,8 @@ export function SavedReplies({ replies, role, lang }: { replies: SavedReply[]; r
       </Panel>
       <Panel title={tr("replies.new")} testId="saved-replies-new">
         <form
-          action={(data) =>
-            void run("POST", "saved-replies", {
-              scope: String(data.get("scope") ?? "own"),
-              locale: String(data.get("locale") ?? "en"),
-              title: String(data.get("title") ?? "").trim(),
-              body: String(data.get("body") ?? ""),
-            })
-          }
+          onSubmit={add}
+          onChange={typed.onChange}
           style={{ display: "grid", gap: 8, maxWidth: 560 }}
         >
           <label style={{ display: "grid", gap: 2, fontSize: 12.5 }}>

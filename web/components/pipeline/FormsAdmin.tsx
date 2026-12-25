@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Badge, Button, EmptyState, ErrorState, K, RoleLockNote, mono, useToast } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
+import { useUnsaved, useUnsavedFlag } from "@/components/settings/UnsavedGuard";
 import { bffSend } from "@/lib/bffClient";
 import { fmt, type Lang, type MessageKey, t } from "@/lib/i18n";
 import {
@@ -69,6 +70,7 @@ export function FormsAdmin({
 }) {
   const router = useRouter();
   const [label, setLabel] = useState("");
+  useUnsavedFlag(label.trim() !== "");
   // AA-1096 S280: a refusal is shown in the panel of the form being edited ("new" = the create row), with its reason
   const [notes, setNotes] = useState<Record<string, Note | undefined>>({});
 
@@ -191,8 +193,7 @@ function FormCard({
         </span>
       </div>
       {url && <FormLinks url={url} label={f.label} lang={lang} />}
-      <FormOrigins form={f} isOwner={isOwner} lang={lang} send={send} />
-      <FormDetails form={f} isOwner={isOwner} lang={lang} team={team} send={send} />
+      <FormSettings form={f} isOwner={isOwner} lang={lang} team={team} send={send} />
       {note && (
         <div style={{ marginTop: 8 }}>
           <NoteLine note={note} />
@@ -238,30 +239,7 @@ function FormLinks({ url, label, lang }: { url: string; label: string; lang: Lan
   );
 }
 
-type FormPartProps = { form: FormRow; isOwner: boolean; lang: Lang; send: (body: Record<string, unknown>) => Promise<boolean> };
-
-function FormOrigins({ form: f, isOwner, lang, send }: FormPartProps) {
-  const [origins, setOrigins] = useState(f.allowed_origins.join("\n"));
-  const helpId = `forms-origins-help-${f.intake_form_id}`;
-  return (
-    <>
-      <label style={{ display: "grid", gap: 4, fontSize: 12.5, color: K.muted, marginTop: 10 }}>
-        {t(lang, "forms.origins")}
-        <textarea rows={2} readOnly={!isOwner} value={origins} onChange={(e) => setOrigins(e.target.value)} style={field} aria-describedby={helpId} />
-        <span id={helpId}>{t(lang, "forms.originsHelp")}</span>
-      </label>
-      {isOwner && (
-        <div style={{ marginTop: 8 }}>
-          <Button size="sm" variant="secondary" onClick={() => void send({ allowed_origins: origins.split(/\s+/).filter(Boolean) })}>
-            {t(lang, "forms.saveOrigins")}
-          </Button>
-        </div>
-      )}
-    </>
-  );
-}
-
-/** The PATCH body of "Save privacy link and owner". ``owner`` is undefined when no owner list is shown. The owner goes
+/** The privacy link and owner of a form's save. ``owner`` is undefined when no owner list is shown. The owner goes
  * out only when it changed: a form whose owner has since left keeps them (the list still shows them), and resending
  * that inactive member would refuse a privacy-link-only save with invalid_owner. */
 export function formDetailsBody(
@@ -273,16 +251,41 @@ export function formDetailsBody(
   return { privacy_notice_url: privacy.trim() || null, ...(changed ? { default_owner_member_id: owner || null } : {}) };
 }
 
-/** The form's privacy link (empty: the agency's own, from Connections) and, for the owner, who gets its new inquiries. */
-function FormDetails({ form: f, isOwner, lang, team, send }: FormPartProps & { team: TeamMember[] }) {
+/** What the owner sets on a form, saved together by one PATCH (AA-1335; the websites had a Save of their own): the
+ *  websites it runs on, its privacy link (empty: the agency's own, from Connections) and who gets its new inquiries. */
+function FormSettings({ form: f, isOwner, lang, team, send }: {
+  form: FormRow;
+  isOwner: boolean;
+  lang: Lang;
+  team: TeamMember[];
+  send: (body: Record<string, unknown>) => Promise<boolean>;
+}) {
+  const [origins, setOrigins] = useState(f.allowed_origins.join("\n"));
   const [privacy, setPrivacy] = useState(f.privacy_notice_url ?? "");
   const [owner, setOwner] = useState(f.default_owner_member_id ?? "");
+  const { markSaved } = useUnsaved({ origins, privacy, owner });
+  const [busy, setBusy] = useState(false);
   const owners = isOwner ? team.filter((m) => m.status === "active" || m.member_id === f.default_owner_member_id) : [];
   const seq = roleSeq(team); // AA-1129 (S283 audit row 15): "Agent 2", never "#a78e8cf1"
   const helpId = `forms-privacy-help-${f.intake_form_id}`;
-  const body = () => formDetailsBody(f, privacy, owners.length > 0 ? owner : undefined);
+  const originsHelpId = `forms-origins-help-${f.intake_form_id}`;
+  async function save() {
+    setBusy(true);
+    const sites = origins.split(/\s+/).filter(Boolean);
+    const saved = await send({
+      ...(sites.join(" ") === f.allowed_origins.join(" ") ? {} : { allowed_origins: sites }),
+      ...formDetailsBody(f, privacy, owners.length > 0 ? owner : undefined),
+    });
+    setBusy(false);
+    if (saved) markSaved();
+  }
   return (
     <div style={{ display: "grid", gap: 8, marginTop: 12 }}>
+      <label style={{ display: "grid", gap: 4, fontSize: 12.5, color: K.muted }}>
+        {t(lang, "forms.origins")}
+        <textarea rows={2} readOnly={!isOwner} value={origins} onChange={(e) => setOrigins(e.target.value)} style={field} aria-describedby={originsHelpId} data-testid="forms-origins" />
+        <span id={originsHelpId}>{t(lang, "forms.originsHelp")}</span>
+      </label>
       <label style={{ display: "grid", gap: 4, fontSize: 12.5, color: K.muted }}>
         {t(lang, "forms.privacy")}
         <input
@@ -313,8 +316,8 @@ function FormDetails({ form: f, isOwner, lang, team, send }: FormPartProps & { t
       )}
       {isOwner && (
         <div>
-          <Button size="sm" variant="secondary" onClick={() => void send(body())}>
-            {t(lang, "forms.saveDetails")}
+          <Button size="sm" variant="primary" disabled={busy} onClick={() => void save()} testId="forms-save">
+            {t(lang, "forms.saveForm")}
           </Button>
         </div>
       )}
@@ -332,6 +335,7 @@ export function PipelineSettingsPanel({ settings, isOwner, lang }: { settings: P
   const [windows, setWindows] = useState<SlotWindow[]>(rules.windows ?? []);
   const [duration, setDuration] = useState(rules.duration_min ?? SLOT_DEFAULTS.duration_min);
   const [horizon, setHorizon] = useState(rules.horizon_days ?? SLOT_DEFAULTS.horizon_days);
+  const { markSaved } = useUnsaved({ timezone, autoSend, windows, duration, horizon });
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -369,6 +373,7 @@ export function PipelineSettingsPanel({ settings, isOwner, lang }: { settings: P
     setBusy(false);
     if (res.ok) {
       setSaved(true);
+      markSaved();
       router.refresh();
     } else {
       const known = res.detail === "invalid_timezone" || res.detail === "invalid_call_slot_rules";

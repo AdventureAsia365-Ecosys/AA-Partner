@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Badge, Button, Checkbox, K, RADIUS, SPACE, TYPE, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
+import { useUnsavedFlag } from "@/components/settings/UnsavedGuard";
 import { bffSend } from "@/lib/bffClient";
 import { t, type Lang, type MessageKey } from "@/lib/i18n";
 import { SECTIONS } from "@/lib/nav";
@@ -25,6 +26,7 @@ export function RoleTabsMatrix({ view, lang }: { view: RoleTabsView; lang: Lang 
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: "danger" | "success"; text: string } | null>(null);
   const body = bodyOf(view, draft);
+  useUnsavedFlag(body !== null);
 
   async function save() {
     if (!body) return;

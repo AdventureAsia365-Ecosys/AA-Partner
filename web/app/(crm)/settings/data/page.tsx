@@ -7,13 +7,12 @@
 // AA-970: links to the public pages "How we handle your data" and "Sub-processors" (rendered from the root DPA Annex 3).
 // AA-1240: the other roles read the page under one kit lock note at its top (the lifecycle settings and support access
 // both draw their read-only state below it).
-import Link from "next/link";
 import { ErrorState, RoleLockNote } from "@/app/_kit";
 import { ReadSection } from "@/components/ReadSection";
-import { PageTitle } from "@/components/PageTitle";
 import { DataLifecycleView } from "@/components/settings/DataLifecycleView";
 import { DataPortabilityView } from "@/components/settings/DataPortabilityView";
 import { SupportAccessView } from "@/components/settings/SupportAccessView";
+import { SettingsPage } from "@/components/settings/SettingsPage";
 import { crmCall } from "@/lib/crmApi";
 import { crmContext } from "@/lib/crmContext";
 import { t } from "@/lib/i18n";
@@ -46,11 +45,7 @@ export default async function DataSettingsPage() {
         ])
       : [null, null];
   return (
-    <div data-testid="crm-data-settings" style={{ display: "grid", gap: 14, maxWidth: 980 }}>
-      <Link href="/settings" style={{ fontSize: 13 }}>
-        ← {t(ctx.lang, "settings.title")}
-      </Link>
-      <PageTitle title={t(ctx.lang, "data.title")} subtitle={t(ctx.lang, "data.subtitle")} />
+    <SettingsPage testId="crm-data-settings" title={t(ctx.lang, "data.title")} subtitle={t(ctx.lang, "data.subtitle")}>
       <p data-testid="data-public-pages" style={{ margin: 0, fontSize: 13, display: "flex", flexWrap: "wrap", gap: 12 }}>
         <span>{t(ctx.lang, "data.publicPages")}</span>
         <a href={DATA_PATH}>{t(ctx.lang, "help.data.page")}</a>
@@ -81,6 +76,6 @@ export default async function DataSettingsPage() {
           locale={ctx.locale}
         />
       )}
-    </div>
+    </SettingsPage>
   );
 }

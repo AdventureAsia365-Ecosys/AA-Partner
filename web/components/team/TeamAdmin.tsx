@@ -10,6 +10,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Badge, Button, DataTable, EmptyState, K, LoadError, SPACE, space, TYPE, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import { useConfirm } from "@/components/useConfirm";
+import { useUnsavedFlag } from "@/components/settings/UnsavedGuard";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, type Lang, type MessageKey, t } from "@/lib/i18n";
@@ -53,6 +54,7 @@ export function TeamAdmin({ page, queue, lang, locale, planHref }: {
 }) {
   const router = useRouter();
   const [email, setEmail] = useState("");
+  useUnsavedFlag(email.trim() !== "");
   const [role, setRole] = useState<Role>("agent");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);

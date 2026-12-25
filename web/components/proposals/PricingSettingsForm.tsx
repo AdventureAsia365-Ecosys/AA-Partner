@@ -8,7 +8,9 @@ import { useState } from "react";
 import { Badge, Button, Field, Input, K, Select, useHydrated } from "@/app/_kit";
 import { DateInput } from "@/components/DateInput";
 import { Panel } from "@/components/PageTitle";
+import { SectionResult, SettingsSection, type SectionMessage } from "@/components/settings/SettingsSection";
 import { useConfirm } from "@/components/useConfirm";
+import { useUnsaved } from "@/components/settings/UnsavedGuard";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -24,6 +26,10 @@ import {
   type RuleForm,
 } from "@/lib/retailPricing";
 
+const within = (n: number, min: number, max: number) => Number.isInteger(n) && n >= min && n <= max;
+const agesOk = (infant: number, child: number) => within(infant, 0, 5) && within(child, 1, 17) && infant < child;
+const limitOk = (pct: string) => /^\d{1,3}(\.\d{1,2})?$/.test(pct) && Number(pct) <= 100;
+
 export function PricingSettingsForm({ view, lang, locale }: { view: PricingSettings; lang: Lang; locale: DateLocale }) {
   const router = useRouter();
   const hydrated = useHydrated();
@@ -36,7 +42,10 @@ export function PricingSettingsForm({ view, lang, locale }: { view: PricingSetti
   });
   const [rule, setRule] = useState<RuleForm>(EMPTY_RULE);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ tone: "danger" | "success"; text: string } | null>(null);
+  const [bandsMessage, setBandsMessage] = useState<SectionMessage>(null);
+  const [rulesMessage, setRulesMessage] = useState<SectionMessage>(null);
+  const bandsForm = useUnsaved(bands);
+  useUnsaved(rule);
   const { confirm, dialog } = useConfirm();
 
   // AA-1218: a price rule changes what clients are charged; deleting one names it and waits for a confirm.
@@ -58,6 +67,8 @@ export function PricingSettingsForm({ view, lang, locale }: { view: PricingSetti
   }
 
   async function call(method: "PUT" | "POST" | "PATCH" | "DELETE", path: string, body?: unknown, failKey = "pricingSettings.error") {
+    // AA-1335: each section says what became of its own save
+    const setMessage = path === "settings/pricing" ? setBandsMessage : setRulesMessage;
     setBusy(true);
     setMessage(null);
     const res = await bffSend<PricingSettings>(method, path, body);
@@ -78,18 +89,19 @@ export function PricingSettingsForm({ view, lang, locale }: { view: PricingSetti
     const infant = Number(bands.infant);
     const child = Number(bands.child);
     const limit = bands.limit.trim().replace(",", ".");
-    if (!Number.isInteger(infant) || !Number.isInteger(child) || infant < 0 || infant > 5 || child < 1 || child > 17 || infant >= child || !/^\d{1,3}(\.\d{1,2})?$/.test(limit) || Number(limit) > 100) {
-      setMessage({ tone: "danger", text: tr("pricingSettings.error") });
+    if (!agesOk(infant, child) || !limitOk(limit)) {
+      setBandsMessage({ tone: "danger", text: tr("pricingSettings.error") });
       return;
     }
-    await call("PUT", "settings/pricing", { infant_age_max: infant, child_age_max: child, discount_owner_limit_pct: limit });
+    const saved = await call("PUT", "settings/pricing", { infant_age_max: infant, child_age_max: child, discount_owner_limit_pct: limit });
+    if (saved) bandsForm.markSaved();
   }
 
   async function addRule(form: HTMLFormElement) {
     const fd = new FormData(form);
     const body = ruleBody({ ...rule, date_from: String(fd.get("date_from") ?? ""), date_to: String(fd.get("date_to") ?? "") });
     if (!body) {
-      setMessage({ tone: "danger", text: tr("pricingSettings.ruleError") });
+      setRulesMessage({ tone: "danger", text: tr("pricingSettings.ruleError") });
       return;
     }
     if (await call("POST", "settings/price-rules", body, "pricingSettings.ruleError")) setRule(EMPTY_RULE);
@@ -100,21 +112,8 @@ export function PricingSettingsForm({ view, lang, locale }: { view: PricingSetti
 
   return (
     <div style={{ display: "grid", gap: 14 }}>
-      {message && (
-        <p role="status" data-testid="pricing-message" style={{ margin: 0, fontSize: 13, color: message.tone === "danger" ? K.danger : K.success }}>
-          {message.text}
-        </p>
-      )}
-      <Panel title={tr("pricingSettings.bands")} testId="pricing-bands">
-        <form
-          data-hydrated={hydrated ? "true" : undefined}
-          onSubmit={(e) => {
-            e.preventDefault();
-            void saveBands();
-          }}
-          style={{ display: "grid", gap: 10 }}
-        >
-          <p style={{ margin: 0, fontSize: 12.5, color: K.muted }}>{tr("pricingSettings.bandsHelp")}</p>
+      <SettingsSection title={tr("pricingSettings.bands")} help={tr("pricingSettings.bandsHelp")} testId="pricing-bands"
+        saveLabel={tr("pricingSettings.save")} busy={busy} message={bandsMessage} onSave={saveBands}>
           <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))" }}>
             <Field label={tr("pricingSettings.infantMax")}>
               <Input size="sm" inputMode="numeric" value={bands.infant} onChange={(e) => setBands({ ...bands, infant: e.target.value })} />
@@ -126,13 +125,7 @@ export function PricingSettingsForm({ view, lang, locale }: { view: PricingSetti
               <Input size="sm" inputMode="decimal" value={bands.limit} onChange={(e) => setBands({ ...bands, limit: e.target.value })} />
             </Field>
           </div>
-          <div>
-            <Button type="submit" size="sm" disabled={!hydrated || busy}>
-              {tr("pricingSettings.save")}
-            </Button>
-          </div>
-        </form>
-      </Panel>
+      </SettingsSection>
 
       <Panel title={tr("pricingSettings.rules")} testId="pricing-rules">
         <p style={{ margin: "0 0 8px", fontSize: 12.5, color: K.muted }}>{tr("pricingSettings.rulesHelp")}</p>
@@ -207,6 +200,7 @@ export function PricingSettingsForm({ view, lang, locale }: { view: PricingSetti
               <DateInput locale={locale} name="date_to" label={tr("pricingSettings.rule.to")} readAs={tr("settings.readAs")} invalid={tr("settings.invalidDate")} />
             </div>
           )}
+          <SectionResult message={rulesMessage} />
           <div>
             <span data-testid="pricing-rule-save">
               <Button type="submit" size="sm" variant="primary" disabled={!hydrated || busy || data.rules.length >= data.max_rules}>

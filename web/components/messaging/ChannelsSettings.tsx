@@ -11,6 +11,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Badge, Button, ConfirmModal, Field, Input, K, RoleLockNote, Select, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
+import { useUnsaved } from "@/components/settings/UnsavedGuard";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -59,6 +60,7 @@ export function ChannelsSettings({
     sms_sender: conn?.sms_sender ?? "",
     whatsapp_sender: conn?.whatsapp_sender ?? "",
   });
+  const { markSaved } = useUnsaved(form);
   const [testTo, setTestTo] = useState("");
   const [testChannel, setTestChannel] = useState<TextChannel>(conn?.whatsapp_sender ? "whatsapp" : "sms");
   const approved = testTemplates(view.templates);
@@ -101,7 +103,9 @@ export function ChannelsSettings({
       whatsapp_sender: blank(form.whatsapp_sender),
     });
     if (done) {
-      setForm((f) => ({ ...f, auth_token: "", api_key_secret: "" }));
+      const saved = { ...form, auth_token: "", api_key_secret: "" };
+      setForm(saved);
+      markSaved(saved);
       setNotice({ ok: true, text: tr("msg.connected") });
       router.refresh();
     }

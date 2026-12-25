@@ -2,7 +2,7 @@
 //   1. Suppliers (A-13): Adventure Asia is listed once and built in; the owner adds a run-unique own flight supplier
 //      (AA-1144: own suppliers are flight, visa, insurance or other) and deletes it at the end.
 //   2. Bookings (A-11): the ledger page renders, with the totals panel for the owner.
-//   3. Settings > Payments: the owner's form and the exchange-rate overrides render.
+//   3. Settings > Currency and exchange rates: the owner's form and the exchange-rate overrides render.
 // The R / E checks of the card run against the API in the integration tests (api/tests/integration/test_ledger_api.py)
 // and in the plan's live verify (API calls with the synthetic agency's token).
 // Environment: as slice1.spec.ts (E2ECRM, E2ECRMPARTNER, E2ECRMEMAIL, E2ECRMPASSWORD, E2ECRMTOTP).
@@ -68,7 +68,7 @@ test.describe("CRM-16 ledger and suppliers on Dev", () => {
     await expect(page.getByTestId("aa-billing-strip")).toBeVisible({ timeout: 30_000 });
     await shot(page, "02-bookings");
 
-    await page.goto(`${PARTNER}/settings/payments`);
+    await page.goto(`${PARTNER}/settings/payments/currency`);
     await expect(page.getByTestId("payments-settings")).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId("payments-overrides")).toBeVisible();
     await shot(page, "03-payments");

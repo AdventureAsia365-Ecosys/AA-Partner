@@ -1,6 +1,6 @@
 // web/lib/i18nBookNow.ts
 // AA-1072 (crm-057) — the EN / VI words of "Book now" on the public tour page, "Pay online" on the client's proposal
-// page, Settings > Payments "Online payment (VNPay)" and "Online booking", and the new task kind, stage reason and lead
+// page, Settings > How clients pay "Online payment (VNPay)" and "Online booking", and the new task kind, stage reason and lead
 // source. Spread into lib/i18n.ts (every key exists in both languages: tests/i18n.test.ts).
 
 export const bookNowEn = {
@@ -62,7 +62,7 @@ export const bookNowEn = {
   "client.error.card_not_offered": "This agency takes payment by bank transfer. Use the details shown.",
   "client.error.currency_not_supported": "Online payment is not available for this amount. Use the bank details shown.",
   "client.error.provider_not_available": "Online payment is not available right now. Use the bank details shown.",
-  // Settings > Payments
+  // Settings > How clients pay
   "gateway.title": "Online payment (VNPay)",
   "gateway.hint": "Clients pay deposits and instalments on your own VNPay merchant account. Money goes straight to you; card details never reach the CRM.",
   "gateway.connected": "Connected ({mode})",

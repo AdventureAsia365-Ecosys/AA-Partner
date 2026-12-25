@@ -155,7 +155,7 @@ export const BFF_ROUTES: readonly BffRoute[] = [
   { method: "GET", pattern: /^settings\/pipeline$/, tenant: true, card: "AA-943" },
   { method: "PUT", pattern: /^settings\/pipeline$/, tenant: true, card: "AA-943" },
   // AA-944 (CRM-16): suppliers (A-13, contact reveal with a reason), a trip's booking lines (add, edit, confirm,
-  // cancel, delete a planning one, money), the A-11 ledger, Settings > Payments and FX overrides (owner; the API
+  // cancel, delete a planning one, money), the A-11 ledger, Settings > Currency and exchange rates and FX overrides (owner; the API
   // checks the roles and strips margins for the assistant).
   { method: "GET", pattern: /^suppliers$/, tenant: true, card: "AA-944" },
   { method: "POST", pattern: /^suppliers$/, tenant: true, card: "AA-944" },
@@ -304,7 +304,7 @@ export const BFF_ROUTES: readonly BffRoute[] = [
   { method: "POST", pattern: new RegExp(`^proposals/${UUID}/(send|withdraw)$`), tenant: true, card: "AA-946" },
   { method: "POST", pattern: new RegExp(`^schedule/${UUID}/(mark-paid|void)$`), tenant: true, card: "AA-946" },
   // AA-952 (CRM-23 slice 2): invoices (the trip's list and new drafts, A-10 receivables, one invoice, edit a draft,
-  // issue, void, the printable document) and Settings > Payments "Invoices" (owner; the API checks the roles).
+  // issue, void, the printable document) and Settings > Invoices and payment schedule (owner; the API checks the roles).
   { method: "GET", pattern: new RegExp(`^trips/${UUID}/invoices$`), tenant: true, card: "AA-952" },
   { method: "POST", pattern: new RegExp(`^trips/${UUID}/invoices$`), tenant: true, card: "AA-952" },
   { method: "GET", pattern: /^invoices$/, tenant: true, card: "AA-952" },
@@ -314,7 +314,7 @@ export const BFF_ROUTES: readonly BffRoute[] = [
   { method: "GET", pattern: /^settings\/invoices$/, tenant: true, card: "AA-952" },
   { method: "PUT", pattern: /^settings\/invoices$/, tenant: true, card: "AA-952" },
   // AA-952 (CRM-23 slice 3): payments on an invoice, refund requests (ask, list, approve / reject, mark refunded) and
-  // Settings > Payments "How clients pay you" (owner; the API checks the roles and the refund threshold).
+  // Settings > How clients pay (owner; the API checks the roles and the refund threshold).
   { method: "POST", pattern: new RegExp(`^invoices/${UUID}/payments$`), tenant: true, card: "AA-952" },
   { method: "POST", pattern: new RegExp(`^payments/${UUID}/refund-requests$`), tenant: true, card: "AA-952" },
   { method: "GET", pattern: /^refund-requests$/, tenant: true, card: "AA-952" },

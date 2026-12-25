@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // AA-1116: the CRM plan gates in the web. The Reports CSV export is locked when the plan has no insights_export (an
-// older API without the field keeps it open), and Settings > Payments marks a provider the plan lacks (Stripe without
+// older API without the field keeps it open), and Settings > How clients pay marks a provider the plan lacks (Stripe without
 // stripe_connect) "Not on your plan" with the ask, in English and in Vietnamese.
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
@@ -47,7 +47,7 @@ function methods(onPlan: boolean | undefined): PaymentMethodsView {
   };
 }
 
-describe("Settings > Payments: providers off the plan", () => {
+describe("Settings > How clients pay: providers off the plan", () => {
   it("marks Stripe not on the plan, with the ask", () => {
     const html = renderToString(createElement(PaymentMethodsForm, { view: methods(false), lang: "en" }));
     expect(html).toContain('data-testid="payment-provider-stripe"');
