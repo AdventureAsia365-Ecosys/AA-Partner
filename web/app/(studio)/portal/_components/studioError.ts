@@ -106,14 +106,18 @@ export function plainError(e: unknown, fallback: string, lang: UiLang): string {
   return isStudioRoleForbidden(e) ? translator(ERROR_MESSAGES, lang)("studioRoleForbidden") : errorText(e, fallback, lang);
 }
 
+function apiErrorText(e: ApiError, lang: UiLang): string {
+  const say = translator(ERROR_MESSAGES, lang);
+  if (CHANNEL_CALL_FAILED.test(e.detail)) return say(channelFailure(e.detail.replace(CHANNEL_CALL_FAILED, "")));
+  return e.detail || say("requestFailed", e.status);
+}
+
 function errorText(e: unknown, fallback: string, lang: UiLang): string {
   let msg: string;
   if (e instanceof StudioError) {
     msg = e.detail || (translator(ERROR_MESSAGES, lang) as (k: string, ...a: unknown[]) => string)(e.code, e.status);
   } else if (e instanceof ApiError) {
-    const say = translator(ERROR_MESSAGES, lang);
-    msg = CHANNEL_CALL_FAILED.test(e.detail) ? say(channelFailure(e.detail.replace(CHANNEL_CALL_FAILED, "")))
-      : e.detail || say("requestFailed", e.status);
+    msg = apiErrorText(e, lang);
   } else if (e instanceof TypeError) {
     msg = "";
   } else {
