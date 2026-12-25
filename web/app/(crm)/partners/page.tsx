@@ -3,19 +3,22 @@
 // commissions of booked trips (a cost in each trip's P&L). Every member sees the partner names; owner and agent see
 // the terms, the amounts and the commissions; only the owner manages partners, links and approvals (the API and the
 // database refuse anyone else). The commission filter is its own URL (/partners?status=...).
-import { ErrorState, K, KpiTile, RoleLockNote, Tabs, formatMoney } from "@/app/_kit";
-import { PageTitle } from "@/components/PageTitle";
+import { EmptyState, ErrorState, K, KpiTile, RoleLockNote, Tabs, formatMoney } from "@/app/_kit";
+import { CommissionsHeader } from "@/components/commissions/CommissionsHeader";
 import type { FormRow } from "@/components/pipeline/FormsAdmin";
 import { PartnerCommissionsTable } from "@/components/partners/PartnerCommissionsTable";
 import { PartnersTable } from "@/components/partners/PartnersTable";
 import { crmCall } from "@/lib/crmApi";
 import { tabContext } from "@/lib/crmContext";
 import { fmt, t, type MessageKey } from "@/lib/i18n";
-import { canManage, FILTERS, isFilter, type PartnerCommissionList, type PartnerList, seesMoney } from "@/lib/partners";
+import { canManage, FILTERS, isFilter, type PartnerCommissionList, type PartnerList, seesMoney, totalsOf } from "@/lib/partners";
 import { serverContext } from "@/lib/serverContext";
 import { moneyLang } from "@/lib/money";
 
 export const dynamic = "force-dynamic";
+
+/** An agent cannot approve or pay, so the empty list says who does. */
+const emptyKey = (owner: boolean) => (owner ? "partners.commissions.empty" : "money.partner.noneAgent");
 
 export default async function PartnersPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
   const ctx = await tabContext("partners"); // AA-1433: a hidden tab stops here
@@ -40,7 +43,7 @@ export default async function PartnersPage({ searchParams }: { searchParams: Pro
   const activeForms = forms?.ok ? forms.data.forms.filter((f) => f.status === "active").map((f) => ({ intake_form_id: f.intake_form_id, label: f.label })) : [];
   return (
     <div data-testid="crm-partners" data-crm-toast-room="" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 14, maxWidth: 1200 }}>
-      <PageTitle title={tr("partners.title")} subtitle={tr("partners.subtitle")} />
+      <CommissionsHeader active="partners" ctx={ctx} lang={ctx.lang} />
       <PartnersTable
         partners={partners.data.items}
         base={base}
@@ -58,9 +61,10 @@ export default async function PartnersPage({ searchParams }: { searchParams: Pro
           ) : (
             <>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
-                <KpiTile size="sm" testId="partner-total-accrued" label={tr("partners.commissions.total.accrued")} value={amount(commissions.data.totals.accrued, base)} />
-                <KpiTile size="sm" testId="partner-total-approved" label={tr("partners.commissions.total.approved")} value={amount(commissions.data.totals.approved, base)} />
-                <KpiTile size="sm" testId="partner-total-paid" label={tr("partners.commissions.total.paid")} value={amount(commissions.data.totals.paid, base)} />
+                {/* The API totals cover the listed rows only, so a tile the filter leaves out would read a false 0.00. */}
+                {totalsOf(status).map((k) => (
+                  <KpiTile key={k} size="sm" testId={`partner-total-${k}`} label={tr(`partners.commissions.total.${k}`)} value={amount(commissions.data.totals[k], base)} />
+                ))}
               </div>
               {commissions.data.unconverted > 0 && (
                 <p style={{ margin: 0, fontSize: 12.5, color: K.muted }}>{fmt(tr("partners.commissions.unconverted"), { n: commissions.data.unconverted })}</p>
@@ -75,9 +79,9 @@ export default async function PartnersPage({ searchParams }: { searchParams: Pro
                 tabs={FILTERS.map((f) => ({ key: f, label: tr(`partners.filter.${f}`), href: f === "open" ? "/partners" : `/partners?status=${f}` }))}
               />
               {commissions.data.items.length === 0 ? (
-                <p style={{ margin: 0, fontSize: 13, color: K.muted }} data-testid="partner-commissions-empty">
-                  {tr("partners.commissions.empty")}
-                </p>
+                <div data-testid="partner-commissions-empty">
+                  <EmptyState title={tr("money.commissions.nothing")} description={tr(emptyKey(owner))} />
+                </div>
               ) : (
                 <PartnerCommissionsTable items={commissions.data.items} names={names} owner={owner} lang={ctx.lang} locale={ctx.locale} />
               )}

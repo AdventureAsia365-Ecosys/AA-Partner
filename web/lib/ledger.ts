@@ -105,6 +105,41 @@ export interface LedgerView {
   totals?: LedgerTotals;
 }
 
+/** AA-1334 (GET /bookings/by-trip): the ledger a page of trips at a time; the lines come in trip order. */
+export type LedgerFilter = "active" | "all" | LineStatus;
+export const LEDGER_FILTERS: readonly LedgerFilter[] = ["active", "planning", "requested", "confirmed", "cancelled", "all"];
+
+export interface LedgerByTrip extends LedgerView {
+  status: LedgerFilter;
+  /** Lines per status within the search. */
+  counts: Record<LedgerFilter, number>;
+  /** Trips the filter leaves, over every page. */
+  trips: number;
+  page: number;
+  page_size: number;
+}
+
+/** The address of one page of the ledger; the defaults (active, page 1) stay out of it. */
+export function ledgerHref(f: { status: LedgerFilter; q: string; page: number }): string {
+  const query = new URLSearchParams();
+  if (f.status !== "active") query.set("status", f.status);
+  if (f.q) query.set("q", f.q);
+  if (f.page > 1) query.set("page", String(f.page));
+  const text = query.toString();
+  return text ? `/bookings?${text}` : "/bookings";
+}
+
+/** What the live lines of a trip sell for, per currency (a cancelled line sells nothing; currencies are never added). */
+export function sellTotals(lines: readonly Line[]): { currency: string; amount: string }[] {
+  const cents = new Map<string, number>();
+  for (const l of lines) {
+    const sell = l.money?.sell;
+    if (!sell || l.status === "cancelled") continue;
+    cents.set(sell.currency, (cents.get(sell.currency) ?? 0) + Math.round(Number(sell.amount) * 100));
+  }
+  return [...cents].map(([currency, c]) => ({ currency, amount: (c / 100).toFixed(2) }));
+}
+
 export interface Supplier {
   agency_supplier_id: string;
   kind: "aa" | "own";

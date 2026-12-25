@@ -36,6 +36,7 @@ import { workflowsEn, workflowsVi } from "./i18nWorkflows";
 import { retailPricingEn, retailPricingVi } from "./i18nRetailPricing";
 import { retailPaymentsEn, retailPaymentsVi } from "./i18nRetailPayments";
 import { financeEn, financeVi } from "./i18nFinance";
+import { moneyPagesEn, moneyPagesVi } from "./i18nMoneyPages";
 import { agencyItemsEn, agencyItemsVi } from "./i18nAgencyItems";
 import { catalogueEn, catalogueVi } from "./i18nCatalogue";
 import { travelOpsEn, travelOpsVi } from "./i18nTravelOps";
@@ -109,6 +110,7 @@ const en = {
   ...workflowsEn, // AA-959: Tasks, Automations, the trip's automations panel, workflow task kinds (lib/i18nWorkflows.ts)
   ...retailPricingEn, // AA-1066: traveller prices, price rules, the discount and its approval (lib/i18nRetailPricing.ts)
   ...retailPaymentsEn, // AA-1067: instalments, reminders, the cancellation policy and charge (lib/i18nRetailPayments.ts)
+  ...moneyPagesEn, // AA-1334: the money worklists (lib/i18nMoneyPages.ts)
   ...financeEn, // AA-1068: trip Money card, supplier bills, Bookings with AA, departures, profit, Home today (lib/i18nFinance.ts)
   ...catalogueEn, // AA-1069: the Services catalogue, From catalogue in the builder, supplier requests (lib/i18nCatalogue.ts)
   ...agencyItemsEn, // AA-1144: the agency's own items, the AA-only blocks, Ask AA for extra nights (lib/i18nAgencyItems.ts)
@@ -3076,6 +3078,7 @@ const vi: Record<MessageKey, string> = {
   ...workflowsVi,
   ...retailPricingVi,
   ...retailPaymentsVi,
+  ...moneyPagesVi,
   ...financeVi,
   ...catalogueVi,
   ...agencyItemsVi,

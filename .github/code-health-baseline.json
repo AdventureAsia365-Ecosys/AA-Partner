@@ -112,7 +112,6 @@
   "tools/docs/check_adr_index.py::find_status": 11
  },
  "typescript": {
-  "web/app/(crm)/aa-bookings/page.tsx::AaBookingsPage": 17,
   "web/app/(crm)/automations/page.tsx::AutomationsPage": 14,
   "web/app/(crm)/bookings/page.tsx::BookingsPage": 19,
   "web/app/(crm)/calendar/page.tsx::CalendarPage": 19,
@@ -220,7 +219,6 @@
   "web/components/messaging/TextMessagesPanel.tsx::TextMessagesPanel": 49,
   "web/components/onboarding/ImportWizard.tsx::ImportWizard": 25,
   "web/components/onboarding/OnboardingChecklist.tsx::OnboardingChecklist.row": 16,
-  "web/components/partners/PartnerCommissionsTable.tsx::Actions": 11,
   "web/components/partners/PartnerForm.tsx::draftOf": 18,
   "web/components/partners/PartnerView.tsx::PartnerView": 17,
   "web/components/partners/TripPartnerPicker.tsx::TripPartnerPicker": 11,

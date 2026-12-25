@@ -68,6 +68,8 @@ export interface RefundRequest {
   /** The A-10 list adds where it belongs. */
   trip_id?: string;
   trip_title?: string;
+  /** AA-1334: the trip lead, so a decision names the client (null: the name could not be read). */
+  client_name?: string | null;
   invoice_number?: string | null;
 }
 
@@ -162,6 +164,30 @@ export interface ReceivablesView {
   timezone?: string;
   status: InvoiceStatus | null;
   invoices: Receivable[];
+  /** AA-1334 (absent from an API older than it): the bucket listed, every aging bucket, invoices per status. */
+  bucket?: string | null;
+  aging?: AgingBucket[];
+  counts?: Partial<Record<InvoiceStatus | "unpaid", number>>;
+  truncated?: boolean;
+}
+
+/** AA-1334: unpaid invoices by days late; the days come from the platform setting, never from this page. */
+export interface AgingBucket {
+  key: string;
+  from_day: number;
+  to_day: number | null;
+  count: number;
+  totals: { currency: string; amount: string }[];
+}
+
+/** What the open list still owes per currency: one bucket's totals, or every bucket's added up. Two currencies are never added. */
+export function owedTotals(aging: readonly AgingBucket[], bucket: string | null): { currency: string; amount: string }[] {
+  const sums = new Map<string, number>();
+  for (const b of aging) {
+    if (bucket !== null && b.key !== bucket) continue;
+    for (const x of b.totals) sums.set(x.currency, (sums.get(x.currency) ?? 0) + Math.round(Number(x.amount) * 100));
+  }
+  return [...sums].map(([currency, cents]) => ({ currency, amount: (cents / 100).toFixed(2) })).sort((a, b) => a.currency.localeCompare(b.currency));
 }
 
 export interface InvoiceSettings {

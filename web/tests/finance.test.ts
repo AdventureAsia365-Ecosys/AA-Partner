@@ -91,7 +91,7 @@ describe("words and navigation", () => {
   it("has every finance word in English and Vietnamese", () => {
     expect(Object.keys(financeVi).sort()).toEqual(Object.keys(financeEn).sort());
     for (const v of Object.values(financeVi)) expect(v.trim()).not.toBe("");
-    expect(t("vi", "nav.aaBookings")).toBe("Đặt chỗ với AA");
+    expect(t("vi", "nav.aaBookings")).toBe("Tài khoản với AA");
   });
   it("lists Bookings with AA for owner and agent, not the assistant", () => {
     expect(visibleSections("owner").map((s) => s.key)).toContain("aa-bookings");
@@ -166,14 +166,26 @@ describe("SupplierBills", () => {
     expect(host.textContent).toContain("This supplier already has a bill with this number.");
   });
 
-  it("shows a bill and marks it paid or void", async () => {
+  // AA-1334: both name the amount and the supplier first; a refusal stays on the bill.
+  it("shows a bill and marks it paid or void after a confirm", async () => {
     const host = await render([BILL]);
     expect(host.textContent).toContain("PH-9");
     expect(host.textContent).toContain("Not on this trip's lines");
     const paid = [...host.querySelectorAll("button")].find((b) => b.textContent === "Mark paid")!;
+    const confirm = async (testId: string) => {
+      const dialog = document.querySelector(`[data-testid=${testId}]`)!;
+      expect(dialog.textContent).toContain("120.00 EUR");
+      expect(dialog.textContent).toContain("Pine Hill Lodge");
+      await act(async () => [...dialog.querySelectorAll("button")].at(-1)!.click());
+    };
     await act(async () => paid.click());
+    expect(sent).toHaveLength(0);
+    await confirm("supplier-bill-paid-confirm");
     const voided = [...host.querySelectorAll("button")].find((b) => b.textContent === "Void")!;
+    answer = { ok: false, status: 409, detail: "bill_void" };
     await act(async () => voided.click());
+    await confirm("supplier-bill-void-confirm");
+    expect(host.querySelector("[data-testid=supplier-bill] [role=alert]")).not.toBeNull();
     expect(sent.map((s) => [s.method, s.path, s.body])).toEqual([
       ["PATCH", `supplier-bills/${UUID}`, { status: "paid" }],
       ["PATCH", `supplier-bills/${UUID}`, { status: "void" }],

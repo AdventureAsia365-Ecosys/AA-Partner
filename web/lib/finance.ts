@@ -296,3 +296,28 @@ export function sumAmounts(values: readonly string[]): string {
   const cents = values.reduce((acc, v) => acc + Math.round(Number(v) * 100), 0);
   return (cents / 100).toFixed(2);
 }
+
+/** AA-1334: which AA bookings /aa-bookings lists: the live ones (default), the cancelled ones, or both. */
+export type AaBookingFilter = "active" | "cancelled" | "all";
+export const AA_BOOKING_FILTERS: readonly AaBookingFilter[] = ["active", "cancelled", "all"];
+
+export function filterAaBookings(rows: readonly AaBookingRow[], filter: AaBookingFilter): AaBookingRow[] {
+  return rows.filter((b) => filter === "all" || (b.status === "cancelled") === (filter === "cancelled"));
+}
+
+/** What the page says about AA's invoice of a booking (an i18n key). A cancelled booking is never "Not invoiced yet". */
+export function aaCheck(b: Pick<AaBookingRow, "status" | "invoiced_b2b" | "mismatch">): { key: string; warn: boolean } {
+  if (b.status === "cancelled") {
+    return b.invoiced_b2b ? { key: "money.aa.cancelledInvoiced", warn: true } : { key: "money.aa.cancelledNoInvoice", warn: false };
+  }
+  if (!b.invoiced_b2b) return { key: "aaBookings.notInvoiced", warn: false };
+  if (b.mismatch) return { key: "aaBookings.mismatch", warn: true };
+  return { key: b.invoiced_b2b.complete ? "aaBookings.match" : "aaBookings.partial", warn: false };
+}
+
+/** What the agency still owes AA on issued invoices, per currency (two currencies are never added). */
+export function owedToAa(invoices: readonly AaInvoiceRow[]): { open: number; amounts: { currency: string; amount: string }[] } {
+  const open = invoices.filter((i) => i.status === "issued" && Number(i.b2b_balance) > 0);
+  const currencies = [...new Set(open.map((i) => i.currency))].sort();
+  return { open: open.length, amounts: currencies.map((c) => ({ currency: c, amount: sumAmounts(open.filter((i) => i.currency === c).map((i) => i.b2b_balance)) })) };
+}

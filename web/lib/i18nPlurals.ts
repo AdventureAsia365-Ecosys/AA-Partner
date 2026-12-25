@@ -5,6 +5,8 @@
 // tests/i18n.test.ts; tests/closedTripRound3.test.ts checks each `.one` has its counted key and the same slots).
 
 export const pluralsEn = {
+  "money.bookings.trips.one": "{n} trip",
+  "money.aa.openInvoices.one": "{n} open invoice",
   "commissions.total.count.one": "{n} commission",
   "commissions.otherBase.one": "{n} commission in an earlier base currency is left out of the totals.",
   "commission.overdueDays.one": "{n} day overdue",
@@ -40,6 +42,8 @@ export const pluralsEn = {
 } as const;
 
 export const pluralsVi: Record<keyof typeof pluralsEn, string> = {
+  "money.bookings.trips.one": "{n} chuyến",
+  "money.aa.openInvoices.one": "{n} hoá đơn chưa trả",
   "commissions.total.count.one": "{n} khoản hoa hồng",
   "commissions.otherBase.one": "{n} khoản tính theo đơn vị tiền gốc cũ không được cộng vào tổng.",
   "commission.overdueDays.one": "Quá hạn {n} ngày",

@@ -56,6 +56,16 @@ test.describe("CRM-16 ledger and suppliers on Dev", () => {
     await page.goto(`${PARTNER}/bookings`);
     await expect(page.getByTestId("crm-bookings")).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId("bookings-totals")).toBeVisible();
+    // AA-1334: lines by trip with a search and a counted status filter; the money pages keep their addresses.
+    await expect(page.getByTestId("bookings-filters")).toBeVisible();
+    await page.goto(`${PARTNER}/payments`);
+    await expect(page.getByTestId("refund-requests")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("receivables-filters").locator('a[aria-current="page"]')).toHaveAttribute("href", "/payments");
+    await page.goto(`${PARTNER}/commissions`);
+    await page.getByTestId("commissions-sections").locator('a[href="/partners"]').click({ timeout: 15_000 });
+    await expect(page.getByTestId("crm-partners")).toBeVisible({ timeout: 15_000 });
+    await page.goto(`${PARTNER}/aa-bookings`);
+    await expect(page.getByTestId("aa-billing-strip")).toBeVisible({ timeout: 30_000 });
     await shot(page, "02-bookings");
 
     await page.goto(`${PARTNER}/settings/payments`);

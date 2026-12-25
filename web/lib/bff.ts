@@ -185,6 +185,7 @@ export const BFF_ROUTES: readonly BffRoute[] = [
   { method: "DELETE", pattern: new RegExp(`^services/${UUID}$`), tenant: true, card: "AA-1069" },
   { method: "PUT", pattern: new RegExp(`^lines/${UUID}/money$`), tenant: true, card: "AA-944" },
   { method: "GET", pattern: /^bookings$/, tenant: true, card: "AA-944" },
+  { method: "GET", pattern: /^bookings\/by-trip$/, tenant: true, card: "AA-1334" },
   // AA-964 (CRM-33a): Settings > AI (every role reads, the owner changes) and one AI draft for a trip (a suggestion,
   // never sent from here).
   { method: "GET", pattern: /^settings\/ai$/, tenant: true, card: "AA-964" },

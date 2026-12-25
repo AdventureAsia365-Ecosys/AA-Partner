@@ -37,6 +37,9 @@ export { Section } from "./core/Section";
 export { LoadError, type LoadErrorProps } from "./core/LoadError";
 // AA-1337: the "more actions" menu of a record's header (client record).
 export { RowMenu, type RowMenuItem } from "./core/RowMenu";
+// AA-1334: the money worklists: a list's filters kept in the URL (Bookings) and the billing note (My account with AA).
+export { FilterBar } from "./core/FilterBar";
+export { Callout } from "./core/Callout";
 // AA-952: the kit form controls (Field, Input, Select, Textarea, Checkbox, Radio) for new forms (lint no-raw-form-control).
 export * from "./core/FormControls";
 // AA-1219: the enabled currencies (CIS setting, AA-1191): one picker for every currency field, a mark for old values.

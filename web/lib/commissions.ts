@@ -87,6 +87,11 @@ export const STATUS_TONE: Record<CommissionStatus, "neutral" | "info" | "success
   cancelled: "neutral",
 };
 
+/** The address of one filter (in lib, so the server page links its tiles with it). */
+export function filterHref(f: CommissionFilter): string {
+  return f === "open" ? "/commissions" : `/commissions?status=${f}`;
+}
+
 export function isFilter(value: unknown): value is CommissionFilter {
   return typeof value === "string" && (FILTERS as readonly string[]).includes(value);
 }
