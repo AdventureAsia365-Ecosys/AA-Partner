@@ -25,6 +25,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import fs from "node:fs";
 import { submitIntake } from "../helpers/intake";
+import { letRateWindowPass } from "../helpers/rate";
 import { landOnPartner, signIn } from "../helpers/signin";
 import { openTripTab, tripMove, tripOpenCancel } from "../helpers/trip";
 
@@ -106,6 +107,8 @@ test.describe("CRM-18 thin full lifecycle on Dev", () => {
     }
     if (!CLIENT.startsWith("https://") || !PARTNER.startsWith("https://")) throw new Error("origins must be https");
   });
+  // This test fills the owner's requests-per-minute allowance; the next spec signs in as the same owner.
+  test.afterAll(letRateWindowPass);
 
   test("proposal accept, mark paid, portal, Stage 3 lock, e-sign v0", async ({ page, context }) => {
     // 1. Agreements.
