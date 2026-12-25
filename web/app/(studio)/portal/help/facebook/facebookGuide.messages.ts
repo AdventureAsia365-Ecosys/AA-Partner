@@ -3,6 +3,7 @@
 // (runs of plain, bold, code, links; numbered and bulleted lists; notes). Meta's own button and menu names stay in
 // English in both languages: Meta's developer tools show them in English.
 import { defineMessages, type Lang } from "@/app/_kit/core/i18n";
+import { ROUTES } from "@/app/_kit/local/studio/portalNav";
 
 export const META = {
   apps: "https://developers.facebook.com/apps",
@@ -95,7 +96,7 @@ const EN: FacebookGuide = {
       { p: ["The ", { c: "id" }, " next to your Page in step 5 is your Page ID. You can also find it on Facebook: open your Page, then ", { b: "About → Page transparency" }, ". It is a number such as ", { c: "104123456789012" }, "."] },
     ] },
     { title: "Test & Connect in the portal", blocks: [
-      { p: ["Go to ", { link: "Publish", href: "/portal/content/publish" }, ". In the ", { b: "Connect Facebook Page" }, " card, paste the Page ID and the Page Access Token, then click ", { b: "Test & Connect" }, "."] },
+      { p: ["Go to ", { link: "My Content", href: ROUTES.publish }, ". In the ", { b: "Connect Facebook Page" }, " card, paste the Page ID and the Page Access Token, then click ", { b: "Test & Connect" }, "."] },
       { p: ["The test checks that the token can open your Page; it does not post anything. After your first post, open it in a private browser window to confirm that people who are not logged in can see it."] },
     ] },
   ],
@@ -179,7 +180,7 @@ const VI: FacebookGuide = {
       { p: ["Giá trị ", { c: "id" }, " cạnh Trang của bạn ở bước 5 chính là Page ID. Bạn cũng có thể tìm trên Facebook: mở Trang, rồi vào ", { b: "Giới thiệu → Tính minh bạch của Trang" }, ". Đó là một dãy số, ví dụ ", { c: "104123456789012" }, "."] },
     ] },
     { title: "Thử và kết nối trong cổng", blocks: [
-      { p: ["Vào ", { link: "Đăng bài", href: "/portal/content/publish" }, ". Trong thẻ ", { b: "Kết nối Trang Facebook" }, ", dán Page ID và Page Access Token, rồi bấm ", { b: "Thử và kết nối" }, "."] },
+      { p: ["Vào ", { link: "Nội dung của tôi", href: ROUTES.publish }, ". Trong thẻ ", { b: "Kết nối Trang Facebook" }, ", dán Page ID và Page Access Token, rồi bấm ", { b: "Thử và kết nối" }, "."] },
       { p: ["Bước thử chỉ kiểm tra token có mở được Trang của bạn; không đăng gì cả. Sau bài đăng đầu tiên, hãy mở bài trong cửa sổ ẩn danh để chắc chắn người chưa đăng nhập cũng xem được."] },
     ] },
   ],

@@ -11,11 +11,33 @@
 // AA-1240: Edit is an owner / editor action (a kit WriteOnly under My Content's StudioRoleGate); a viewer reads and exports.
 
 import { Download, Loader2, Pencil, Save, X } from "lucide-react";
-import { useState } from "react";
-import { type ReviewItem } from "./reviewListApi";
-import { AiNotice, Button, K, WriteOnly, sans, useT } from "@/app/_kit";
+import { useState, type CSSProperties, type ReactNode } from "react";
+import { type ContentItem } from "./reviewListApi";
+import { AiNotice, Button, K, TYPE, WriteOnly, sans, useT, type Translator } from "@/app/_kit";
 import { REVIEW_DRAWER_MESSAGES } from "./publish.messages";
 import { MarkdownBody } from "./markdownText";
+
+/** What stands in for the text of a piece that has none to show (null = show the text). */
+function noTextNote(item: ContentItem, t: Translator<typeof REVIEW_DRAWER_MESSAGES.en>): ReactNode {
+  const box: CSSProperties = { padding: "14px 16px", borderRadius: 10, border: `1px solid ${K.line}`, background: K.bg, fontSize: 13, color: K.muted, lineHeight: 1.5 };
+  if (item.other_post) return <div style={box}>{t("otherPost")}</div>;
+  if (item.ready_state === "in_progress") {
+    return (
+      <div style={{ ...box, display: "flex", alignItems: "center", gap: 8 }}>
+        <Loader2 size={14} style={{ animation: "spin 1s linear infinite" }} /> {t("stillWriting")}
+      </div>
+    );
+  }
+  if (item.ready_state === "not_ready" && !item.content_text) return <div style={box}>{t("didntFinish")}</div>;
+  return null;
+}
+
+/** Publish sends the saved text, never the open draft, so it waits until the edit is saved or cancelled. */
+function PublishLine({ editing, children }: { editing: boolean; children?: ReactNode }) {
+  const t = useT(REVIEW_DRAWER_MESSAGES);
+  if (!editing || !children) return children;
+  return <span data-testid="publish-after-edit" style={{ fontSize: TYPE.small, color: K.muted }}>{t("finishEditFirst")}</span>;
+}
 
 export function ReviewDrawer({
   item,
@@ -23,17 +45,22 @@ export function ReviewDrawer({
   onExport,
   saving,
   onCopyAttempt,
+  publishState,
 }: {
-  item: ReviewItem;
+  item: ContentItem;
   onSave: (pieceId: string, text: string) => Promise<void>;
-  onExport: (item: ReviewItem, format: "text" | "html", mode?: "document" | "fragment") => void;
+  onExport: (item: ContentItem, format: "text" | "html", mode?: "document" | "fragment") => void;
   saving: boolean;
   onCopyAttempt: () => void;
+  /** AA-1338: the piece's publish state and action (PublishState), above its text; not offered while an edit is open. */
+  publishState?: ReactNode;
 }) {
   const t = useT(REVIEW_DRAWER_MESSAGES);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(item.content_text ?? "");
   const editable = item.content_text !== null;
+
+  const note = noTextNote(item, t);
 
   async function doSave() {
     await onSave(item.piece_id, draft);
@@ -42,6 +69,7 @@ export function ReviewDrawer({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14, fontFamily: sans }}>
+      <PublishLine editing={editing}>{publishState}</PublishLine>
       {/* content */}
       {editing ? (
         <textarea
@@ -63,14 +91,8 @@ export function ReviewDrawer({
             boxSizing: "border-box",
           }}
         />
-      ) : item.ready_state === "in_progress" ? (
-        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "14px 16px", borderRadius: 10, border: `1px solid ${K.line}`, background: K.bg, fontSize: 13, color: K.muted }}>
-          <Loader2 size={14} style={{ animation: "spin 1s linear infinite" }} /> {t("stillWriting")}
-        </div>
-      ) : item.ready_state === "not_ready" && !item.content_text ? (
-        <div style={{ padding: "14px 16px", borderRadius: 10, border: `1px solid ${K.line}`, background: K.bg, fontSize: 13, color: K.muted, lineHeight: 1.5 }}>
-          {t("didntFinish")}
-        </div>
+      ) : note ? (
+        note
       ) : (
         <div
           onCopy={(e) => { e.preventDefault(); onCopyAttempt(); }}

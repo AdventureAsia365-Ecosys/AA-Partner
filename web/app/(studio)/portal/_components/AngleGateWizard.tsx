@@ -66,6 +66,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Badge, Button, EmptyState, Eyebrow, LinkButton, LoadingScreen, Modal, K, Section, Spinner, WriteOnly, mono, sans, serif, useLang, useT, Pressable } from "@/app/_kit";
+import { ROUTES } from "@/app/_kit/local/studio/portalNav";
 import { StudioRoleGate } from "./StudioRoleGate";
 import { ANGLE_MESSAGES } from "./writer.messages";
 import Link from "next/link";
@@ -649,7 +650,7 @@ export default function AngleGateWizard({ requestId, embedded = false, onPieceCh
       )}
 
       {req && replaced && (
-        <AtomReplacedNotice req={req} onNewPost={() => router.push("/portal/create/social")} />
+        <AtomReplacedNotice req={req} onNewPost={() => router.push(ROUTES.createSocial)} />
       )}
 
       <WizardRefusal refusal={error} />
@@ -661,7 +662,7 @@ export default function AngleGateWizard({ requestId, embedded = false, onPieceCh
           {/* AA-576: every piece starts from a topic picked in Social Posts or Articles. */}
           <EmptyState icon={<Compass size={32} strokeWidth={1.5} color={K.accent} />} title={t("nothingToWrite")}
             description={t("nothingToWriteSub")}
-            action={<Button variant="primary" onClick={() => router.push("/portal/create/social")}>{t("goToSocial")}</Button>} />
+            action={<Button variant="primary" onClick={() => router.push(ROUTES.createSocial)}>{t("goToSocial")}</Button>} />
         </Section>
       )}
 

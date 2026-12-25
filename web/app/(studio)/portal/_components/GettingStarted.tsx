@@ -8,6 +8,7 @@ import { Check, ArrowRight, X } from "lucide-react";
 import { K, useT, IconButton } from "@/app/_kit";
 import { COMMON_MESSAGES } from "./common.messages";
 import { Card, CardHead } from "@/app/_kit/local/studio/StudioCard";
+import { ROUTES } from "@/app/_kit/local/studio/portalNav";
 
 type ItemKey = "brand" | "tour" | "post" | "wp";
 type Item = { key: ItemKey; href: string; done: boolean };
@@ -46,8 +47,8 @@ export default function GettingStarted({ catalogCount }: { catalogCount: number 
       setItems([
         { key: "brand", href: "/portal/brand", done: brandDone },
         { key: "tour", href: "/portal/tours", done: catalogCount > 0 },
-        { key: "post", href: "/portal/create/social", done: postsDone },
-        { key: "wp", href: "/portal/content/publish", done: !!wp?.connected },
+        { key: "post", href: ROUTES.createSocial, done: postsDone },
+        { key: "wp", href: ROUTES.publish, done: !!wp?.connected },
       ]);
     });
   }, [catalogCount]);

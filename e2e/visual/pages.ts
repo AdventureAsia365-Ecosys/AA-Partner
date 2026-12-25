@@ -30,7 +30,8 @@ export interface VisualPage {
 }
 
 const crm = (slug: string, route: string): VisualPage => ({ slug, route, path: route, auth: "signed" });
-const studio = (slug: string, route: string): VisualPage => ({ slug, route, path: route, auth: "signed" });
+/** `path` may carry a query (a state of the page); the route is the page itself. */
+const studio = (slug: string, path: string): VisualPage => ({ slug, route: path.split("?")[0], path, auth: "signed" });
 
 export const PAGES: VisualPage[] = [
   // Public (no session).
@@ -104,9 +105,9 @@ export const PAGES: VisualPage[] = [
   studio("portal-tours-mine", "/portal/tours/mine"),
   studio("portal-aa-prices", "/portal/aa-prices"), // AA-1189 D1 (agency AA prices, Content plan)
   studio("portal-content", "/portal/content"),
-  studio("portal-content-publish", "/portal/content/publish"),
-  studio("portal-create-article", "/portal/create/article"),
-  studio("portal-create-social", "/portal/create/social"),
+  studio("portal-content-publish", "/portal/content?view=ready-to-publish&channels=open"),
+  studio("portal-create-article", "/portal/content/create?type=article"),
+  studio("portal-create-social", "/portal/content/create?type=social"),
   studio("portal-create-write", "/portal/create/write"),
   studio("portal-brand", "/portal/brand"),
   studio("portal-facts", "/portal/facts"),
@@ -138,7 +139,6 @@ export const EXCLUDED: Record<string, string> = {
   "/[section]": "the CRM's placeholder route for a section not built yet (an unknown section answers 404)",
   "/portal": "redirects to /portal/dashboard (listed)",
   "/portal/account": "redirects to the first account tab (the tabs are listed)",
-  "/portal/create": "redirects to the first create tab (the tabs are listed)",
   "/portal-access/none": "a sign-in step shown only to a person with no studio membership (the e2e user has one)",
   "/portal-access/select": "redirects to the shared agency chooser /select-agency (AA-1261)",
   "/select-agency": "the shared agency chooser (CRM and studio): shown only to a person with several agencies and none remembered (e2e/tests/one-entry.spec.ts)",

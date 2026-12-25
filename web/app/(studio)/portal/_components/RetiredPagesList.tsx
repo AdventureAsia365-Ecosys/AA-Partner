@@ -1,7 +1,7 @@
 "use client";
 // web/app/(studio)/portal/_components/RetiredPagesList.tsx — AA-1039 follow-up (tech lead decision S276)
 //
-// Publish page: "Posts about tours no longer offered". When Adventure Asia stops offering a tour, the agency's live
+// My Content (AA-1338, was the Publish page): "Posts about tours no longer offered". When Adventure Asia stops offering a tour, the agency's live
 // posts about it stay online (nothing changes on its site by default); this section lists them. A WordPress page has
 // one "Move to draft" button (retiredPagesApi.ts, one CIS call, one WordPress call); a Facebook post says to edit or
 // remove it on Facebook. A page of an agency that turned automatic drafts on (Settings) shows its draft date. The
@@ -10,7 +10,7 @@
 // API: GET /api/tenant/v1/publish-log/retired-pages, POST /api/tenant/v1/publish-log/{publish_id}/move-to-draft.
 // UI kit: Section + Button + Badge + Toast; react-query key ["publish-log", "retired-pages"].
 // AA-1240: Move to draft is an owner / editor action: a kit WriteOnly, hidden under the
-// Publish page's StudioRoleGate for a viewer, who reads the list.
+// My Content's StudioRoleGate for a viewer, who reads the list.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, FileDown } from "lucide-react";

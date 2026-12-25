@@ -89,7 +89,7 @@ describe("agency menu", () => {
   });
 
   it("uses the kit's fold ids and one fold scope for both sides", () => {
-    for (const g of ["Overview", "Tours", "Brand", "Create", "Content", "Account"]) expect(studioGroupId(g)).toBe(navGroupId(g));
+    for (const g of ["Overview", "Tours", "Brand", "Content", "Account"]) expect(studioGroupId(g)).toBe(navGroupId(g));
     expect(AGENCY_NAV_SCOPE).toBe("agency");
   });
 

@@ -25,6 +25,7 @@ import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Bell, Check, FileDown, X, RefreshCw, RotateCcw, UploadCloud } from "lucide-react";
 import { Button, IconButton, apiGet, apiSend, K, sans, useLang, useT, type Translator } from "@/app/_kit";
+import { ROUTES } from "@/app/_kit/local/studio/portalNav";
 import { BELL_MESSAGES } from "./account.messages";
 import { PUT_BACK_MESSAGES } from "./putBack.messages";
 import { PUT_BACK_ANCHOR, PUT_BACK_QUERY_KEY, isOnline, outcomeText, putBack, type PutBackResult } from "./putBackApi";
@@ -171,7 +172,7 @@ export function PutBackNote({ note, onNavigate }: { note: TenantNotification; on
         <UploadCloud size={14} strokeWidth={2.2} />
       </span>
       <span style={{ minWidth: 0 }}>
-        <Link href={`/portal/content/publish#${PUT_BACK_ANCHOR}`} onClick={onNavigate}
+        <Link href={`${ROUTES.publish}#${PUT_BACK_ANCHOR}`} onClick={onNavigate}
           style={{ display: "block", fontSize: 12.5, color: K.ink, lineHeight: 1.4, textDecoration: "none" }}>
           <strong style={{ fontWeight: 600 }}>{note.title}</strong> · {note.message}
         </Link>
@@ -242,7 +243,7 @@ export function ReviewPagesNote({ note, onNavigate }: { note: TenantNotification
         <AlertTriangle size={14} strokeWidth={2.2} />
       </span>
       <span style={{ minWidth: 0 }}>
-        <Link href={`/portal/content/publish#${RETIRED_PAGES_ANCHOR}`} onClick={onNavigate}
+        <Link href={`${ROUTES.publish}#${RETIRED_PAGES_ANCHOR}`} onClick={onNavigate}
           style={{ display: "block", fontSize: 12.5, color: K.ink, lineHeight: 1.4, textDecoration: "none" }}>
           <strong style={{ fontWeight: 600 }}>{t("bellTitle")}</strong> · {t("bellBody", note.tour_name || t("aTour"), pages.length)}
           {pages.some(p => p.draft_on) ? ` ${t("bellDated")}` : ""}
@@ -348,7 +349,7 @@ export default function NotificationsBell({ activity }: { activity: Activity[] }
             const gone = n.event_type === "tour.discontinued";
             const Icon = gone ? AlertTriangle : RotateCcw;
             return (
-              <Link key={`n-${n.id}`} href={n.live_posts > 0 ? "/portal/content/publish" : "/portal/tours/mine"}
+              <Link key={`n-${n.id}`} href={n.live_posts > 0 ? ROUTES.published : "/portal/tours/mine"}
                 onClick={() => setOpen(false)} style={{
                   display: "grid", gridTemplateColumns: "30px minmax(0,1fr)", gap: 10, padding: "11px 16px",
                   textDecoration: "none", borderBottom: `1px solid ${K.line2}`,
