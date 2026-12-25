@@ -150,12 +150,6 @@ SELECT i.invoice_id, i.trip_id, i.kind, i.status, i.number, i.currency, i.total_
  ORDER BY i.due_on NULLS LAST, i.created_at
  LIMIT $2
 """
-STATUS_COUNTS_SQL = """
-SELECT i.status, count(*) AS n
-  FROM crm.trip t JOIN crm.invoice i ON i.trip_id = t.trip_id
- WHERE i.deleted_at IS NULL AND t.deleted_at IS NULL
- GROUP BY i.status
-"""
 TOTALS_SQL = """
 UPDATE crm.invoice SET subtotal_amount = $2, tax_amount = $3, total_amount = $4 WHERE invoice_id = $1
 """
@@ -565,9 +559,6 @@ async def receivables(ctx: TenantContext, status: str | None, bucket: str | None
     since, until = (None, None) if chosen is None else chosen.due_range(today)
     undated = chosen is not None and chosen.key == aging.NOT_DUE
     rows = await ctx.conn.fetch(AGENCY_LIST_SQL, wanted, MAX_LIST, since, until, undated)
-    counts = {s: 0 for s in STATUSES}
-    for r in await ctx.conn.fetch(STATUS_COUNTS_SQL):
-        counts[r["status"]] = r["n"]
     ctx.audit("list_view", "allowed", "invoice", None, object_ids=tuple(str(r["invoice_id"]) for r in rows))
     return {
         "today": today.isoformat(),
@@ -575,7 +566,7 @@ async def receivables(ctx: TenantContext, status: str | None, bucket: str | None
         "status": status,
         "bucket": bucket,
         "aging": await aging.summary(ctx, list(RECEIVABLE), today),
-        "counts": {**counts, "unpaid": sum(counts[s] for s in RECEIVABLE)},
+        "counts": await aging.status_counts(ctx, STATUSES, RECEIVABLE),
         "truncated": len(rows) == MAX_LIST,
         "invoices": [
             {

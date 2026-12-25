@@ -13,6 +13,7 @@ currencies.
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
@@ -34,6 +35,13 @@ SELECT width_bucket(o.days, $3::int[]) AS bucket, o.currency, count(*) AS n, sum
          WHERE t.deleted_at IS NULL AND i.deleted_at IS NULL AND i.status = ANY($1::text[])) o
  GROUP BY 1, 2
  ORDER BY 1, 2
+"""
+
+STATUS_COUNTS_SQL = """
+SELECT i.status, count(*) AS n
+  FROM crm.trip t JOIN crm.invoice i ON i.trip_id = t.trip_id
+ WHERE i.deleted_at IS NULL AND t.deleted_at IS NULL
+ GROUP BY i.status
 """
 
 
@@ -84,3 +92,11 @@ async def summary(ctx: TenantContext, statuses: list[str], today: dt.date) -> li
         target["count"] += r["n"]
         target["totals"].append({"currency": r["currency"], "amount": f"{Decimal(r['balance']):.2f}"})
     return out
+
+
+async def status_counts(ctx: TenantContext, statuses: Sequence[str], unpaid: Sequence[str]) -> dict[str, int]:
+    """How many invoices each status has, and the ``unpaid`` ones together."""
+    counts = {s: 0 for s in statuses}
+    for r in await ctx.conn.fetch(STATUS_COUNTS_SQL):
+        counts[r["status"]] = r["n"]
+    return {**counts, "unpaid": sum(counts[s] for s in unpaid)}
