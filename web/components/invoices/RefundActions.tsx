@@ -5,8 +5,9 @@
 // (it moved outside the CRM, from the agency's own account). Used on the trip's Invoices card and on A-10 Payments.
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, Field, Input, K, Select, useHydrated, formatMoney, TYPE } from "@/app/_kit";
+import { Badge, Button, Field, Input, K, Select, useHydrated, formatMoney } from "@/app/_kit";
 import { DateInput } from "@/components/DateInput";
+import { Refusal } from "@/components/Refusal";
 import { useConfirm } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
@@ -14,6 +15,11 @@ import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { invoiceErrorKey, REFUND_TONE, refundStep, thresholdLimit, type RefundRequest } from "@/lib/invoices";
 import { PAY_METHODS } from "@/lib/proposals";
 import { moneyLang } from "@/lib/money";
+
+/** Who gets the money back: the refund's own client, the trip's, else the trip by name. */
+function whoIsPaid(refund: RefundRequest, client: string | null | undefined, fallback: string): string {
+  return refund.client_name || client || refund.trip_title || fallback;
+}
 
 export function RefundActions({
   refund,
@@ -45,7 +51,7 @@ export function RefundActions({
   const [method, setMethod] = useState("bank_transfer");
   const { confirm, dialog } = useConfirm();
   const amount = formatMoney(refund.amount, refund.currency, moneyLang(locale));
-  const who = refund.client_name || client || refund.trip_title || tr("money.client");
+  const who = whoIsPaid(refund, client, tr("money.client"));
 
   // AA-1218: a refund decision names the amount and waits for a confirm; a rejection needs its reason (it becomes the
   // decision note the requester reads).
@@ -149,11 +155,7 @@ export function RefundActions({
           </div>
         </form>
       )}
-      {error && (
-        <p role="alert" data-testid="refund-error" style={{ margin: 0, fontSize: TYPE.caption, color: K.danger }}>
-          {error}
-        </p>
-      )}
+      <Refusal text={error} testId="refund-error" />
       {dialog}
     </div>
   );

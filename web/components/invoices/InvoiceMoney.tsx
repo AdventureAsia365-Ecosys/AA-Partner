@@ -6,9 +6,10 @@
 // next step (RefundActions). Owner and agent move money; the assistant reads.
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Button, Field, Input, K, Select, useHydrated, formatMoney, TYPE } from "@/app/_kit";
+import { Button, Field, Input, K, Select, useHydrated, formatMoney } from "@/app/_kit";
 import { DateInput } from "@/components/DateInput";
 import { RefundActions } from "@/components/invoices/RefundActions";
+import { Refusal } from "@/components/Refusal";
 import { useConfirm } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
@@ -86,6 +87,16 @@ export function InvoiceMoney({
     return true;
   }
 
+  async function confirmPayment(amount: string): Promise<boolean> {
+    const ok = await confirm({
+      title: fmt(tr("money.payment.confirmTitle"), { amount: money(amount), client: client || tr("money.client") }),
+      body: fmt(tr("money.payment.confirmBody"), { number: invoice.number ?? tr("invoice.draftNumber") }),
+      confirmLabel: tr("payment.confirm"),
+      testId: "payment-confirm",
+    });
+    return ok !== null;
+  }
+
   async function recordPayment(form: HTMLFormElement) {
     const data = new FormData(form);
     const amount = amountOf(String(data.get("amount") ?? ""));
@@ -96,13 +107,7 @@ export function InvoiceMoney({
     const day = String(data.get("received_on") ?? "");
     const reference = String(data.get("reference") ?? "").trim();
     const body = { amount, method, received_on: day || null, reference: reference || null };
-    const ok = await confirm({
-      title: fmt(tr("money.payment.confirmTitle"), { amount: money(amount), client: client || tr("money.client") }),
-      body: fmt(tr("money.payment.confirmBody"), { number: invoice.number ?? tr("invoice.draftNumber") }),
-      confirmLabel: tr("payment.confirm"),
-      testId: "payment-confirm",
-    });
-    if (ok === null) return;
+    if (!(await confirmPayment(amount))) return;
     if (await post(PAY, `invoices/${invoice.invoice_id}/payments`, body, "payment.recorded")) setPaying(false);
   }
 
@@ -117,12 +122,7 @@ export function InvoiceMoney({
     if (await post(paymentId, `payments/${paymentId}/refund-requests`, { amount, reason }, "refund.requested")) setRefunding(null);
   }
 
-  const refusal = (at: string) =>
-    error?.at === at && (
-      <p role="alert" data-testid="invoice-money-error" style={{ margin: 0, flexBasis: "100%", fontSize: TYPE.caption, color: K.danger }}>
-        {error.text}
-      </p>
-    );
+  const refusal = (at: string) => <Refusal text={error?.at === at ? error.text : null} testId="invoice-money-error" />;
 
   if (invoice.status === "draft" || invoice.status === "void") return null;
   return (

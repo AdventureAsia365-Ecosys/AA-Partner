@@ -17,6 +17,9 @@ import { moneyLang } from "@/lib/money";
 
 export const dynamic = "force-dynamic";
 
+/** An agent cannot approve or pay, so the empty list says who does. */
+const emptyKey = (owner: boolean) => (owner ? "partners.commissions.empty" : "money.partner.noneAgent");
+
 export default async function PartnersPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
   const ctx = await tabContext("partners"); // AA-1433: a hidden tab stops here
   if (ctx.apiDown) return null;
@@ -77,7 +80,7 @@ export default async function PartnersPage({ searchParams }: { searchParams: Pro
               />
               {commissions.data.items.length === 0 ? (
                 <div data-testid="partner-commissions-empty">
-                  <EmptyState title={tr("money.commissions.nothing")} description={tr(owner ? "partners.commissions.empty" : "money.partner.noneAgent")} />
+                  <EmptyState title={tr("money.commissions.nothing")} description={tr(emptyKey(owner))} />
                 </div>
               ) : (
                 <PartnerCommissionsTable items={commissions.data.items} names={names} owner={owner} lang={ctx.lang} locale={ctx.locale} />

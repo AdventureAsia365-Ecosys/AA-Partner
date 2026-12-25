@@ -13,11 +13,12 @@
 // (no Void, Record payment or refund step on an invoice the run is voiding), with a short note.
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, Checkbox, CurrencySelect, Field, Input, K, Select, Textarea, useEnabledCurrencies, useHydrated, formatMoney, TYPE } from "@/app/_kit";
+import { Badge, Button, Checkbox, CurrencySelect, Field, Input, K, Select, Textarea, useEnabledCurrencies, useHydrated, formatMoney } from "@/app/_kit";
 import { defaultCurrency } from "@/app/_kit/core/currency";
 import { InvoiceMoney } from "@/components/invoices/InvoiceMoney";
 import { useTripClosed, useTripUpdating } from "@/components/pipeline/TripClosed";
 import { Panel } from "@/components/PageTitle";
+import { Refusal } from "@/components/Refusal";
 import { useConfirm } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, formatInstant, type DateLocale } from "@/lib/dates";
@@ -207,11 +208,7 @@ export function InvoicesPanel({
                 </Button>
               )}
             </div>
-            {message?.at === inv.invoice_id && (
-              <p role="alert" data-testid="invoice-error" style={{ margin: 0, fontSize: TYPE.caption, color: K.danger }}>
-                {message.text}
-              </p>
-            )}
+            <Refusal text={message?.at === inv.invoice_id ? message.text : null} testId="invoice-error" />
             <InvoiceMoney invoice={inv} client={client} role={role} lang={lang} locale={locale} closed={closed} readOnly={updating} onMessage={(tone, text) => setMessage({ tone, text })} />
           </div>
         ))}

@@ -6,8 +6,9 @@
 // (at the bill date's rate) instead of the planned one. Owner and agent only.
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
-import { Badge, Button, Field, Input, K, Select, useHydrated, useToast, formatMoney, TYPE } from "@/app/_kit";
+import { Badge, Button, Field, Input, K, Select, useHydrated, useToast, formatMoney } from "@/app/_kit";
 import { DateInput } from "@/components/DateInput";
+import { Refusal } from "@/components/Refusal";
 import { useConfirm } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
@@ -145,11 +146,7 @@ export function SupplierBills({
               </Button>
             </div>
           )}
-          {refused?.bill === b.supplier_bill_id && (
-            <p role="alert" data-testid="supplier-bill-error" style={{ margin: 0, fontSize: TYPE.caption, color: K.danger }}>
-              {refused.text}
-            </p>
-          )}
+          <Refusal text={refused?.bill === b.supplier_bill_id ? refused.text : null} testId="supplier-bill-error" />
         </div>
       ))}
       {lines.length === 0 && <p style={{ margin: 0, fontSize: 12.5, color: K.muted }}>{tr("finance.bills.noLines")}</p>}

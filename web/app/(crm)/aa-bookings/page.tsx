@@ -12,9 +12,9 @@ import { AaBookingsTable, AaInvoicesTable } from "@/components/finance/AaAccount
 import { PageTitle } from "@/components/PageTitle";
 import { crmCall } from "@/lib/crmApi";
 import { tabContext } from "@/lib/crmContext";
-import { formatDate } from "@/lib/dates";
+import { formatDate, type DateLocale } from "@/lib/dates";
 import { AA_BOOKING_FILTERS, type AaBookingFilter, type AaBookingsView, canSeeMoney, filterAaBookings, owedToAa } from "@/lib/finance";
-import { fmt, plural, t, type MessageKey } from "@/lib/i18n";
+import { fmt, plural, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { serverContext } from "@/lib/serverContext";
 import { moneyLang } from "@/lib/money";
 
@@ -40,58 +40,14 @@ export default async function AaBookingsPage({ searchParams }: { searchParams: P
   if (!view.ok) return <ErrorState message={tr("error.api")} />;
   const v = view.data;
   const { locale } = ctx;
-  const money = (amount: string | null | undefined, cur: string) => formatMoney(amount, cur, moneyLang(locale));
   const { status: raw } = await searchParams;
   const filter: AaBookingFilter = AA_BOOKING_FILTERS.includes(raw as AaBookingFilter) ? (raw as AaBookingFilter) : "active";
   const shown = filterAaBookings(v.bookings, filter);
-  const overdue = v.invoices.filter((i) => i.overdue);
-  const owed = owedToAa(v.invoices);
-  const standing = v.billing_status?.status ?? null;
-  const paidThrough = v.billing_status?.paid_through;
   return (
     <div data-testid="crm-aa-bookings" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 14, maxWidth: 1200 }}>
       <PageTitle title={tr("aaBookings.title")} subtitle={tr("aaBookings.subtitle")} />
-      <Section title={tr("money.aa.status")} testId="aa-billing-strip" bodyStyle={{ display: "grid", gap: SPACE.md }}>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: SPACE.md, alignItems: "center", fontSize: TYPE.small }}>
-          <Badge tone={standing ? STANDING_TONE[standing] : "neutral"}>{tr(`money.aa.status.${standing ?? "unknown"}`)}</Badge>
-          {v.billing_status?.holds_paused && <Badge tone="danger">{tr("money.aa.holdsPaused")}</Badge>}
-          {paidThrough && <span style={{ color: K.muted }}>{fmt(tr("aaBookings.paidThrough"), { date: formatDate(paidThrough, locale) })}</span>}
-        </div>
-        {v.banner && (
-          <Callout
-            testId="aa-billing-banner"
-            role="status"
-            tone={v.banner.level === "past_due" ? "danger" : "warning"}
-            title={
-              v.banner.level === "overdue"
-                ? fmt(tr("aaBookings.banner.overdue"), { n: v.banner.overdue_invoices, days: v.banner.oldest_overdue_days })
-                : tr(`aaBookings.banner.${v.banner.level}`)
-            }
-          >
-            {v.banner.overdue_b2b.length > 0 && fmt(tr("aaBookings.banner.amount"), { amounts: v.banner.overdue_b2b.map((a) => money(a.amount, a.currency)).join(", ") })}
-          </Callout>
-        )}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: SPACE.md }}>
-          <KpiTile
-            size="sm"
-            testId="aa-owed"
-            label={tr("money.aa.owed")}
-            value={owed.amounts.map((a) => money(a.amount, a.currency)).join(" · ") || tr("money.aa.owedNothing")}
-            hint={owed.open > 0 ? plural(ctx.lang, "money.aa.openInvoices", owed.open) : undefined}
-          />
-          <KpiTile size="sm" testId="aa-bookings-overdue" label={tr("agenda.aaOverdue")} value={String(overdue.length)} valueTone={overdue.length > 0 ? "danger" : undefined} />
-          <KpiTile size="sm" testId="aa-bookings-mismatch" label={tr("aaBookings.mismatch")} value={String(v.mismatches)} valueTone={v.mismatches > 0 ? "warning" : undefined} />
-        </div>
-      </Section>
-      {v.source === "cache" && (
-        <p style={{ margin: 0, fontSize: 12.5, color: K.muted }} data-testid="aa-bookings-cache">
-          {v.booking_error === "aa_partner_not_active"
-            ? tr("aaBookings.source.notActive")
-            : v.refreshed_at
-              ? fmt(tr("aaBookings.source.cache"), { when: formatDate(v.refreshed_at.slice(0, 10), locale) })
-              : tr("aaBookings.source.never")}
-        </p>
-      )}
+      <BillingStrip v={v} lang={ctx.lang} locale={locale} />
+      <CacheNote v={v} lang={ctx.lang} locale={locale} />
       <section data-testid="aa-bookings-table" style={{ display: "grid", gap: SPACE.md, minWidth: 0 }}>
         <h2 style={{ margin: `${SPACE.sm} 0 0`, fontSize: TYPE.h3, color: K.ink }}>{tr("aaBookings.bookings")}</h2>
         <Tabs
@@ -117,5 +73,80 @@ export default async function AaBookingsPage({ searchParams }: { searchParams: P
         {v.invoices.length === 0 ? <EmptyState title={tr("aaBookings.noInvoices")} /> : <AaInvoicesTable invoices={v.invoices} lang={ctx.lang} locale={locale} />}
       </section>
     </div>
+  );
+}
+
+type Part = { lang: Lang; locale: DateLocale };
+
+/** Where the agency stands with AA: the standing, what is owed per currency, the software fee's day, what is overdue. */
+function BillingStrip({ v, lang, locale }: Part & { v: AaBookingsView }) {
+  const tr = (key: string) => t(lang, key as MessageKey);
+  const standing = v.billing_status?.status ?? null;
+  const paidThrough = v.billing_status?.paid_through;
+  return (
+      <Section title={tr("money.aa.status")} testId="aa-billing-strip" bodyStyle={{ display: "grid", gap: SPACE.md }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: SPACE.md, alignItems: "center", fontSize: TYPE.small }}>
+          <Badge tone={standing ? STANDING_TONE[standing] : "neutral"}>{tr(`money.aa.status.${standing ?? "unknown"}`)}</Badge>
+          {v.billing_status?.holds_paused && <Badge tone="danger">{tr("money.aa.holdsPaused")}</Badge>}
+          {paidThrough && <span style={{ color: K.muted }}>{fmt(tr("aaBookings.paidThrough"), { date: formatDate(paidThrough, locale) })}</span>}
+        </div>
+        {v.banner && <Banner banner={v.banner} lang={lang} locale={locale} />}
+        <AccountTiles v={v} lang={lang} locale={locale} />
+      </Section>
+  );
+}
+
+function AccountTiles({ v, lang, locale }: Part & { v: AaBookingsView }) {
+  const tr = (key: string) => t(lang, key as MessageKey);
+  const money = (amount: string | null | undefined, cur: string) => formatMoney(amount, cur, moneyLang(locale));
+  const overdue = v.invoices.filter((i) => i.overdue);
+  const owed = owedToAa(v.invoices);
+  return (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: SPACE.md }}>
+          <KpiTile
+            size="sm"
+            testId="aa-owed"
+            label={tr("money.aa.owed")}
+            value={owed.amounts.map((a) => money(a.amount, a.currency)).join(" · ") || tr("money.aa.owedNothing")}
+            hint={owed.open > 0 ? plural(lang, "money.aa.openInvoices", owed.open) : undefined}
+          />
+          <KpiTile size="sm" testId="aa-bookings-overdue" label={tr("agenda.aaOverdue")} value={String(overdue.length)} valueTone={overdue.length > 0 ? "danger" : undefined} />
+          <KpiTile size="sm" testId="aa-bookings-mismatch" label={tr("aaBookings.mismatch")} value={String(v.mismatches)} valueTone={v.mismatches > 0 ? "warning" : undefined} />
+        </div>
+  );
+}
+
+function Banner({ banner, lang, locale }: Part & { banner: NonNullable<AaBookingsView["banner"]> }) {
+  const tr = (key: string) => t(lang, key as MessageKey);
+  const money = (amount: string | null | undefined, cur: string) => formatMoney(amount, cur, moneyLang(locale));
+  return (
+          <Callout
+            testId="aa-billing-banner"
+            role="status"
+            tone={banner.level === "past_due" ? "danger" : "warning"}
+            title={
+              banner.level === "overdue"
+                ? fmt(tr("aaBookings.banner.overdue"), { n: banner.overdue_invoices, days: banner.oldest_overdue_days })
+                : tr(`aaBookings.banner.${banner.level}`)
+            }
+          >
+            {banner.overdue_b2b.length > 0 && fmt(tr("aaBookings.banner.amount"), { amounts: banner.overdue_b2b.map((a) => money(a.amount, a.currency)).join(", ") })}
+          </Callout>
+  );
+}
+
+/** AA did not answer: which copy the page shows, and since when. */
+function CacheNote({ v, lang, locale }: Part & { v: AaBookingsView }) {
+  if (v.source !== "cache") return null;
+  const text =
+    v.booking_error === "aa_partner_not_active"
+      ? t(lang, "aaBookings.source.notActive")
+      : v.refreshed_at
+        ? fmt(t(lang, "aaBookings.source.cache"), { when: formatDate(v.refreshed_at.slice(0, 10), locale) })
+        : t(lang, "aaBookings.source.never");
+  return (
+    <p style={{ margin: 0, fontSize: TYPE.caption, color: K.muted }} data-testid="aa-bookings-cache">
+      {text}
+    </p>
   );
 }

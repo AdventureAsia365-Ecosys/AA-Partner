@@ -10,8 +10,9 @@
 // amount and supplier. A refusal shows beside the button that was pressed. The forms wrap at phone width (every field min-width 0, the amount and currency side by side only when they fit).
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Button, Drawer, Field, Input, K, RowMenu, Select, formatMoney, useHydrated, useToast, SPACE, TYPE } from "@/app/_kit";
+import { Button, Drawer, Field, Input, K, RowMenu, type RowMenuItem, Select, formatMoney, useHydrated, useToast, SPACE, TYPE } from "@/app/_kit";
 import { DateInput } from "@/components/DateInput";
+import { Refusal } from "@/components/Refusal";
 import { useConfirm } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
 import { type Commission, commissionActions, commissionErrorKey, WRITE_OFF_REASONS } from "@/lib/commissions";
@@ -20,6 +21,18 @@ import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { moneyLang } from "@/lib/money";
 
 type Form = null | "claim" | "receive" | "write_off" | "due";
+
+const FORM_TITLE = { claim: "commission.claim", receive: "commission.receive", write_off: "commission.writeOff", due: "commission.saveDue" } as const;
+
+/** The row menu: every action the status allows besides the one on the button. */
+function moreActions(actions: string[], primary: string, busy: boolean, tr: (key: string) => string, open: (form: Form) => void, unclaim: () => void): RowMenuItem[] {
+  const items: RowMenuItem[] = [];
+  if (primary !== "receive" && actions.includes("receive")) items.push({ label: tr("commission.receive"), onSelect: () => open("receive") });
+  if (actions.includes("unclaim")) items.push({ label: tr("commission.unclaim"), disabled: busy, onSelect: unclaim });
+  if (actions.includes("due")) items.push({ label: tr("commission.saveDue"), onSelect: () => open("due") });
+  if (actions.includes("write_off")) items.push({ label: tr("commission.writeOff"), danger: true, divider: true, onSelect: () => open("write_off") });
+  return items;
+}
 
 export function CommissionActions({ commission, lang, locale }: { commission: Commission; lang: Lang; locale: DateLocale }) {
   const router = useRouter();
@@ -71,11 +84,6 @@ export function CommissionActions({ commission, lang, locale }: { commission: Co
   if (actions.length === 0) return null;
   const primary = actions[0] === "claim" ? "claim" : "receive";
   const expected = commission.commission_expected;
-  const refusal = error && (
-    <p role="alert" data-testid="commission-error" style={{ margin: 0, fontSize: TYPE.caption, color: K.danger }}>
-      {error}
-    </p>
-  );
   const cancel = (
     <Button type="button" size="sm" variant="ghost" onClick={() => setForm(null)}>
       {tr("commission.close")}
@@ -90,18 +98,13 @@ export function CommissionActions({ commission, lang, locale }: { commission: Co
         <RowMenu
           label={`${tr("money.more")}: ${commission.supplier_name}, ${commission.trip_title}`}
           testId="commission-menu"
-          items={[
-            ...(primary !== "receive" && actions.includes("receive") ? [{ label: tr("commission.receive"), onSelect: () => open("receive") }] : []),
-            ...(actions.includes("unclaim") ? [{ label: tr("commission.unclaim"), disabled: busy, onSelect: () => void send("POST", `${base}/unclaim`, undefined, "commission.unclaimed") }] : []),
-            ...(actions.includes("due") ? [{ label: tr("commission.saveDue"), onSelect: () => open("due") }] : []),
-            ...(actions.includes("write_off") ? [{ label: tr("commission.writeOff"), danger: true, divider: true, onSelect: () => open("write_off") }] : []),
-          ]}
+          items={moreActions(actions, primary, busy, tr, open, () => void send("POST", `${base}/unclaim`, undefined, "commission.unclaimed"))}
         />
       </div>
       <Drawer
         open={form !== null}
         onClose={() => setForm(null)}
-        title={form ? tr({ claim: "commission.claim", receive: "commission.receive", write_off: "commission.writeOff", due: "commission.saveDue" }[form]) : ""}
+        title={form && tr(FORM_TITLE[form])}
         width={420}
         testId="commission-drawer"
       >
@@ -210,10 +213,10 @@ export function CommissionActions({ commission, lang, locale }: { commission: Co
           </div>
         </form>
       )}
-      {form !== null && refusal}
+      <Refusal text={error} testId="commission-error" />
       </div>
       </Drawer>
-      {form === null && refusal}
+      <Refusal text={form === null ? error : null} testId="commission-error" />
       {dialog}
     </div>
   );

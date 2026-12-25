@@ -19,7 +19,7 @@ import type { DateLocale } from "@/lib/dates";
 export const dynamic = "force-dynamic";
 
 /** As long as the API reads (longer text is cut, never refused). */
-const SEARCH_MAX = 120;
+const SEARCH_MAX = 120; // technical-constant: the max_length of the route's q
 
 export default async function BookingsPage({ searchParams }: { searchParams: Promise<{ status?: string; q?: string; page?: string }> }) {
   const ctx = await tabContext("bookings"); // AA-1433: a hidden tab stops here

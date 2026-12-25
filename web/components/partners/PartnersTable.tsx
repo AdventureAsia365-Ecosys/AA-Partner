@@ -7,8 +7,9 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, DataTable, EmptyState, Field, K, Modal, RowMenu, Select, useHydrated, useToast, formatMoney, SPACE, TYPE } from "@/app/_kit";
+import { Badge, Button, DataTable, EmptyState, Field, K, Modal, RowMenu, Select, useHydrated, useToast, formatMoney, SPACE } from "@/app/_kit";
 import { PartnerForm } from "@/components/partners/PartnerForm";
+import { Refusal } from "@/components/Refusal";
 import { useConfirm } from "@/components/useConfirm";
 import { bffDownload, bffSend } from "@/lib/bffClient";
 import type { DateLocale } from "@/lib/dates";
@@ -176,11 +177,7 @@ export function PartnersTable({
                       </Button>
                     )}
                   </span>
-                  {error?.at === p.sales_partner_id && (
-                    <span role="alert" data-testid="partner-error" style={{ fontSize: TYPE.caption, color: K.danger }}>
-                      {error.text}
-                    </span>
-                  )}
+                  <Refusal text={error?.at === p.sales_partner_id ? error.text : null} testId="partner-error" />
                 </span>
               );
             },

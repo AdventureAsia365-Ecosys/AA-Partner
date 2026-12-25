@@ -1,8 +1,5 @@
 {
   "app/(crm)/aa-bookings/page.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 1
-    },
     "aa-kit/no-raw-spacing": {
       "count": 1
     }

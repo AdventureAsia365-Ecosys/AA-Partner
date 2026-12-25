@@ -9,6 +9,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Badge, Button, DataTable, DateField, Drawer, Field, Input, K, RowMenu, useHydrated, useToast, formatMoney, SPACE, TYPE } from "@/app/_kit";
+import { Refusal } from "@/components/Refusal";
 import { useConfirm } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
 import { type DateLocale, formatDate } from "@/lib/dates";
@@ -17,6 +18,11 @@ import { commissionActions, type PartnerCommission, partnerErrorKey, STATUS_TONE
 import { moneyLang } from "@/lib/money";
 
 const small: React.CSSProperties = { display: "block", fontSize: 12, color: K.muted, overflowWrap: "anywhere" };
+
+/** The trip by its title; its short reference when the API sends none. */
+function tripName(c: PartnerCommission): string {
+  return c.trip_title ?? c.trip_ref;
+}
 
 function Actions({ c, lang, locale, partner }: { c: PartnerCommission; lang: Lang; locale: DateLocale; partner: string }) {
   const router = useRouter();
@@ -28,12 +34,13 @@ function Actions({ c, lang, locale, partner }: { c: PartnerCommission; lang: Lan
   const [ref, setRef] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const trip = tripName(c);
   const base = `partner-commissions/${c.partner_commission_id}`;
   const { confirm, dialog } = useConfirm();
 
   // AA-1218: approve, send back and cancel name the amount, the partner and the trip before they post.
   async function confirmed(action: "approve" | "unapprove" | "cancel", done: MessageKey) {
-    const vars = { amount: formatMoney(c.amount, c.currency, moneyLang(locale)), partner: partner || "-", trip: c.trip_title ?? c.trip_ref };
+    const vars = { amount: formatMoney(c.amount, c.currency, moneyLang(locale)), partner: partner || "-", trip };
     const ok = await confirm({
       title: fmt(tr(`partners.confirm.${action}Title`), vars),
       body: fmt(tr(`partners.confirm.${action}Body`), vars),
@@ -61,7 +68,7 @@ function Actions({ c, lang, locale, partner }: { c: PartnerCommission; lang: Lan
 
   // AA-1334: money that left the agency is recorded for good, so "paid" names the amount, the partner and the trip too.
   async function pay() {
-    const vars = { amount: formatMoney(c.amount, c.currency, moneyLang(locale)), partner: partner || "-", trip: c.trip_title ?? c.trip_ref, date: formatDate(paidOn, locale) };
+    const vars = { amount: formatMoney(c.amount, c.currency, moneyLang(locale)), partner: partner || "-", trip, date: formatDate(paidOn, locale) };
     const ok = await confirm({
       title: fmt(tr("money.partner.payTitle"), vars),
       body: fmt(tr("money.partner.payBody"), vars),
@@ -73,11 +80,6 @@ function Actions({ c, lang, locale, partner }: { c: PartnerCommission; lang: Lan
 
   const actions = commissionActions(c.status);
   if (actions.length === 0) return null;
-  const refusal = error && (
-    <span role="alert" data-testid="partner-commission-error" style={{ fontSize: TYPE.caption, color: K.danger }}>
-      {error}
-    </span>
-  );
   return (
     <span data-testid="partner-commission-actions" style={{ display: "grid", gap: 6, minWidth: 0 }}>
       <span style={{ display: "flex", gap: SPACE.sm, flexWrap: "wrap", alignItems: "center" }}>
@@ -100,7 +102,7 @@ function Actions({ c, lang, locale, partner }: { c: PartnerCommission; lang: Lan
           </Button>
         )}
         <RowMenu
-          label={`${tr("money.more")}: ${partner}, ${c.trip_title ?? c.trip_ref}`}
+          label={`${tr("money.more")}: ${partner}, ${trip}`}
           testId="partner-commission-menu"
           items={[
             ...(actions.includes("unapprove") ? [{ label: tr("partners.unapprove"), disabled: busy, onSelect: () => void confirmed("unapprove", "partners.unapproved") }] : []),
@@ -127,7 +129,7 @@ function Actions({ c, lang, locale, partner }: { c: PartnerCommission; lang: Lan
       >
         <div style={{ display: "grid", gap: SPACE.lg, minWidth: 0, fontSize: TYPE.small }}>
           <p style={{ margin: 0, overflowWrap: "anywhere" }}>
-            <strong>{partner}</strong> · {c.trip_title ?? c.trip_ref} · {formatMoney(c.amount, c.currency, moneyLang(locale))}
+            <strong>{partner}</strong> · {trip} · {formatMoney(c.amount, c.currency, moneyLang(locale))}
           </p>
           <Field label={tr("partners.payDate")}>
             <DateField size="sm" value={paidOn} onChange={setPaidOn} />
@@ -135,10 +137,10 @@ function Actions({ c, lang, locale, partner }: { c: PartnerCommission; lang: Lan
           <Field label={tr("partners.payRef")}>
             <Input size="sm" value={ref} maxLength={120} onChange={(e) => setRef(e.target.value)} />
           </Field>
-          {paying && refusal}
+          <Refusal text={error} testId="partner-commission-error" />
         </div>
       </Drawer>
-      {!paying && refusal}
+      <Refusal text={paying ? null : error} testId="partner-commission-error" />
       {dialog}
     </span>
   );
@@ -166,7 +168,7 @@ export function PartnerCommissionsTable({
       accessorFn: (c) => c.start_date ?? "",
       cell: ({ row }) => (
         <span data-testid="partner-commission-row" data-status={row.original.status} style={{ display: "block", minWidth: 0, overflowWrap: "anywhere" }}>
-          <Link href={`/pipeline/${row.original.trip_id}`}>{row.original.trip_title ?? row.original.trip_ref}</Link>
+          <Link href={`/pipeline/${row.original.trip_id}`}>{tripName(row.original)}</Link>
           <span style={small}>{names[row.original.sales_partner_id] ?? ""}</span>
           {row.original.start_date && <span style={small}>{formatDate(row.original.start_date, locale)}</span>}
         </span>
