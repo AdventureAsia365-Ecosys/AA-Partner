@@ -88,6 +88,8 @@ RATE_RESET_PER_IP = "crm.rate.password_reset_per_ip_per_hour"
 REFUND_THRESHOLD_DEFAULT = "crm.payments.refund_owner_threshold_default"
 INVOICE_REMINDER_EVERY_DAYS = "crm.payments.invoice_reminder_every_days"
 INVOICE_REMINDER_MAX = "crm.payments.invoice_reminder_max"
+# AA-1334 (crm-110): the last day of each overdue bucket on Payments; read by app/invoices/aging.py.
+AGING_BUCKET_DAYS = "crm.payments.aging_bucket_days"
 DISCOUNT_LIMIT_DEFAULT = "crm.agency_defaults.discount_owner_limit_pct"
 MARKUP_MAX = "crm.agency_defaults.markup_max_pct"
 # AA-1152 (crm-087, S285 B2 option C): the rounding step of every suggested price per currency, and the steps an owner

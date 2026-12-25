@@ -135,7 +135,7 @@ only); migration crm-056 (contract). Code: `app/partners/` (`service`, `public`)
   the trash or another partner cancels an accrued row; approved and paid rows stay. The trip cancel cancels the open
   ones unless the member keeps them (`keep_partner_commission`). The commission is a cost in `crm.v_trip_pnl`
   (`partner_commission_base`) and the profit cube's `sales_partner` dimension.
-- **Commissions** (`GET /partner-commissions`, owner / agent; `POST .../approve|unapprove|pay|cancel`, owner only:
+- **Commissions** (`GET /partner-commissions`, owner / agent, with the trip title since AA-1334; `POST .../approve|unapprove|pay|cancel`, owner only:
   `partner_commission_approve`); approve recalculates first; `POST /trips/{id}/partner-commission/sync` refreshes an
   accrued row; `GET /sales-partners/{id}/statement` is the partner's CSV (trip reference, never a name).
 - **Partner links** (`POST /sales-partners/{id}/links`, owner): the intake link `/c/r/<token>` (an agency inquiry

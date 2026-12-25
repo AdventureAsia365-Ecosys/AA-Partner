@@ -38,7 +38,7 @@ import asyncpg
 
 from app import cancellation, stages
 from app.errors import Conflict, Invalid, NotFound
-from app.invoices import included, render
+from app.invoices import aging, included, render
 from app.invoices.bill_to import bill_to, invoice_bill_to, seal_bill_to  # noqa: F401 (the module's API)
 from app.ledger import agency_extras, fx
 from app.payments import claims, reminders
@@ -145,6 +145,8 @@ SELECT i.invoice_id, i.trip_id, i.kind, i.status, i.number, i.currency, i.total_
   FROM crm.invoice i JOIN crm.trip t ON t.trip_id = i.trip_id AND t.deleted_at IS NULL
   LEFT JOIN crm.proposal p ON p.proposal_id = i.proposal_id
  WHERE i.deleted_at IS NULL AND i.status = ANY($1::text[])
+   AND ($3::date IS NULL OR i.due_on >= $3 OR ($5::boolean AND i.due_on IS NULL))
+   AND ($4::date IS NULL OR i.due_on <= $4)
  ORDER BY i.due_on NULLS LAST, i.created_at
  LIMIT $2
 """
@@ -539,8 +541,13 @@ async def list_for_trip(ctx: TenantContext, trip_id: uuid.UUID) -> dict[str, Any
     }
 
 
-async def receivables(ctx: TenantContext, status: str | None) -> dict[str, Any]:
-    """A-10 Receivables: the agency's invoices by due date (default: the issued, unpaid ones)."""
+async def receivables(ctx: TenantContext, status: str | None, bucket: str | None = None) -> dict[str, Any]:
+    """A-10 Receivables: the agency's invoices by due date (default: the issued, unpaid ones). AA-1334: the unpaid ones
+    of one aging ``bucket``; ``aging`` (count and what is owed per currency of every bucket) and ``counts`` (invoices
+    per status) cover every invoice, whatever the filter and the list's cap (``truncated``)."""
+    if bucket is not None and status is not None:
+        raise Invalid("status_or_bucket", "an aging bucket holds unpaid invoices: a status or a bucket, not both")
+    chosen = None if bucket is None else aging.pick(bucket)
     if status is None:
         wanted = list(RECEIVABLE)
     elif status in STATUSES:
@@ -549,12 +556,18 @@ async def receivables(ctx: TenantContext, status: str | None) -> dict[str, Any]:
         raise Invalid("invalid_status", ", ".join(STATUSES))
     today = await fx.agency_today(ctx)
     now = dt.datetime.now(dt.UTC)
-    rows = await ctx.conn.fetch(AGENCY_LIST_SQL, wanted, MAX_LIST)
+    since, until = (None, None) if chosen is None else chosen.due_range(today)
+    undated = chosen is not None and chosen.key == aging.NOT_DUE
+    rows = await ctx.conn.fetch(AGENCY_LIST_SQL, wanted, MAX_LIST, since, until, undated)
     ctx.audit("list_view", "allowed", "invoice", None, object_ids=tuple(str(r["invoice_id"]) for r in rows))
     return {
         "today": today.isoformat(),
         "timezone": await agency_timezone(ctx),
         "status": status,
+        "bucket": bucket,
+        "aging": await aging.summary(ctx, list(RECEIVABLE), today),
+        "counts": await aging.status_counts(ctx, STATUSES, RECEIVABLE),
+        "truncated": len(rows) == MAX_LIST,
         "invoices": [
             {
                 "invoice_id": str(r["invoice_id"]),
