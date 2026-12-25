@@ -17,6 +17,7 @@ Element.prototype.scrollIntoView = () => {}; // jsdom has none (the kit RowMenu 
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push: () => {} }) }));
 const { ClientProfileView } = await import("@/components/clients/ClientProfileView");
+const { ClientIdentity } = await import("@/components/clients/ClientIdentity");
 const { RevealField } = await import("@/components/clients/RevealField");
 
 const ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
@@ -204,6 +205,88 @@ describe("Edit shows the current values", () => {
     expect(writes()).toEqual([{ method: "PUT", path: `travelers/${ID}/health`, body: { dietary: ["vegan"], mobility: [], medical: ["asthma"], consent_recorded: false } }]);
     expect(document.activeElement).toBe(q("[data-testid=show-health] button"));
     expect(byText("Edit", health).disabled).toBe(true); // masked again
+  });
+});
+
+describe("the forms are independent of each other", () => {
+  const profileCard = () => q("[data-testid=client-profile]");
+  const menuItem = async (item: string) => {
+    await click(q("[data-testid=client-menu] button"));
+    await click([...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((b) => b.textContent === item)!);
+  };
+
+  it("opening the travel profile form, from its card or the menu, keeps what was typed in the identity form", async () => {
+    await mount(record(client()));
+    await click(byText("Edit", identity()));
+    await type(labelled(identity(), "Passport number"), "X0000000");
+    await click(q("[data-testid=client-tab-travel]"));
+    await click(byText("Edit", profileCard()));
+    await type(labelled(profileCard(), "Interests"), "food");
+    await menuItem("Edit identity and contact");
+    expect(labelled(identity(), "Passport number").value).toBe("X0000000");
+    await menuItem("Edit travel profile");
+    expect(labelled(profileCard(), "Interests").value).toBe("food");
+    // Closing one leaves the other open.
+    await click(byText("Cancel", profileCard()));
+    expect(labelled(identity(), "Passport number").value).toBe("X0000000");
+  });
+
+  it("a value shown as masked is never prefilled, whatever was opened in between", async () => {
+    await mount(record(client()));
+    await reveal("email", "mira@example.test");
+    await click(byText("Edit", identity()));
+    await menuItem("Edit travel profile");
+    await click(byText("Cancel", identity()));
+    expect(document.querySelector("[data-testid=revealed-email]")).toBeNull();
+    await click(byText("Edit", identity()));
+    expect(labelled(identity(), "E-mail").value).toBe("");
+  });
+
+  it("masks a revealed value again when the parent closes the form without its Cancel", async () => {
+    const card = (editing: boolean) =>
+      createElement(ToastProvider, null, createElement(ClientIdentity, { traveler: client().traveler, editing, onEditing: () => {}, send: async () => ({ ok: true, error: null }), busy: false, lang: "en" }));
+    const box = document.createElement("div");
+    document.body.appendChild(box);
+    const root = createRoot(box);
+    roots.push(root);
+    await act(async () => root.render(card(false)));
+    await reveal("email", "mira@example.test");
+    await act(async () => root.render(card(true)));
+    expect(labelled(identity(), "E-mail").value).toBe("mira@example.test");
+    await act(async () => root.render(card(false)));
+    await act(async () => root.render(card(true)));
+    expect(labelled(identity(), "E-mail").value).toBe("");
+  });
+
+  it("a reveal answered after the form opened is not handed to a later Edit", async () => {
+    await mount(record(client()));
+    let answer!: (r: Response) => void;
+    answers[`POST travelers/${ID}/reveal`] = () => new Promise<Response>((r) => (answer = r)) as unknown as Response;
+    await click(q("[data-testid=show-email] button"));
+    await type(q<HTMLSelectElement>("[data-testid=reveal-reason-email]"), "client_request");
+    await click(q("[data-testid=reveal-show-email] button"));
+    await click(byText("Edit", identity()));
+    await click(byText("Cancel", identity()));
+    await act(async () => answer(json({ value: "mira@example.test" })));
+    await click(byText("Edit", identity()));
+    expect(labelled(identity(), "E-mail").value).toBe("");
+  });
+
+  it("a refused then cancelled identity save leaves no alert in any other form or in a reopened one", async () => {
+    answers[`PATCH travelers/${ID}`] = () => json({ detail: "duplicate_traveler" }, 409);
+    await mount(record(client()));
+    await menuItem("Edit travel profile");
+    await click(byText("Edit", q("[data-testid=client-health]")));
+    await click(byText("Edit", identity()));
+    await type(labelled(identity(), "E-mail"), "abel@example.test");
+    await submit(q<HTMLFormElement>("form", identity()));
+    // Every form is open: only the refused one says so.
+    expect(document.querySelectorAll("[role=alert]")).toHaveLength(1);
+    expect(identity().querySelectorAll("[role=alert]")).toHaveLength(1);
+    await click(byText("Cancel", identity()));
+    expect(document.querySelectorAll("[role=alert]")).toHaveLength(0);
+    await click(byText("Edit", identity()));
+    expect(document.querySelectorAll("[role=alert]")).toHaveLength(0);
   });
 });
 

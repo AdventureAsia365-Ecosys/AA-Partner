@@ -55,16 +55,23 @@ export function ClientProfileView({
   const { traveler } = view;
   const id = traveler.traveler_id;
   const [tab, setTab] = useState<ClientTab>(initialTab);
-  const [editing, setEditing] = useState<"identity" | "profile" | null>(null);
+  // One flag per form: opening one never closes another, so nothing typed is lost.
+  const [editingIdentity, setEditingIdentity] = useState(false);
+  const [editingProfile, setEditingProfile] = useState(false);
   const [tags, setTags] = useState<TagLink[]>([]);
   const { root, focusLater } = useFocusAfterEdit();
-  const { busy, error, formError, send, archive } = useClientWrites(traveler, lang);
+  const { busy, error, send, archive, bringBack } = useClientWrites(traveler, lang);
   const canArchive = role !== "assistant";
 
-  function edit(form: "identity" | "profile" | null) {
-    if (form) setTab(form === "identity" ? "overview" : "travel");
-    else focusLater(editing === "profile" ? "travel" : "overview");
-    setEditing(form);
+  function editIdentity(on: boolean) {
+    if (on) setTab("overview");
+    else focusLater("overview");
+    setEditingIdentity(on);
+  }
+  function editProfile(on: boolean) {
+    if (on) setTab("travel");
+    else focusLater("travel");
+    setEditingProfile(on);
   }
 
   return (
@@ -77,10 +84,10 @@ export function ClientProfileView({
         busy={busy}
         error={error}
         lang={lang}
-        onEditIdentity={() => edit("identity")}
-        onEditProfile={() => edit("profile")}
+        onEditIdentity={() => editIdentity(true)}
+        onEditProfile={() => editProfile(true)}
         onArchive={archive}
-        onBringBack={() => void send("POST", `travelers/${id}/unarchive`)}
+        onBringBack={bringBack}
       />
       <Tabs
         variant="underline"
@@ -97,7 +104,7 @@ export function ClientProfileView({
       />
       <TabPanel tab="overview" open={tab} lang={lang}>
         <div style={GRID}>
-          <ClientIdentity traveler={traveler} editing={editing === "identity"} onEditing={(on) => edit(on ? "identity" : null)} send={send} busy={busy} error={formError} lang={lang} />
+          <ClientIdentity traveler={traveler} editing={editingIdentity} onEditing={editIdentity} send={send} busy={busy} lang={lang} />
           <div style={STACK}>
             <ClientTrips view={view} newTrip={canArchive && traveler.archived} lang={lang} locale={locale} />
             {/* AA-960: the client's tags (agency tags, and the app's "ready to travel again" with its reasons). */}
@@ -108,8 +115,8 @@ export function ClientProfileView({
       </TabPanel>
       <TabPanel tab="travel" open={tab} lang={lang}>
         <div style={GRID}>
-          <ClientTravelProfile travelerId={id} profile={view.profile} editing={editing === "profile"} onEditing={(on) => edit(on ? "profile" : null)} send={send} busy={busy} error={formError} lang={lang} />
-          <ClientHealth travelerId={id} onFile={traveler.has_health} send={send} busy={busy} error={formError} lang={lang} />
+          <ClientTravelProfile travelerId={id} profile={view.profile} editing={editingProfile} onEditing={editProfile} send={send} busy={busy} lang={lang} />
+          <ClientHealth travelerId={id} onFile={traveler.has_health} send={send} busy={busy} lang={lang} />
         </div>
       </TabPanel>
       <TabPanel tab="relations" open={tab} lang={lang}>
@@ -144,33 +151,39 @@ function useFocusAfterEdit() {
   return { root, focusLater: (card: ClientTab) => void (next.current = card) };
 }
 
-/** The record's writes: one at a time, the page re-read after each, a refusal in words; and Archive with Undo. */
+/** The record's writes: one at a time, the page re-read after each, a refusal in words for the caller
+ * to show (a form beside its Save); and Archive with Undo and Bring back, whose refusal shows under the header. */
 function useClientWrites(traveler: ClientProfile["traveler"], lang: Lang) {
   const router = useRouter();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  const [refused, setRefused] = useState<{ text: string; form: boolean } | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const id = traveler.traveler_id;
   const named = (key: MessageKey) => fmt(t(lang, key), { name: traveler.display_name });
 
   const send: ClientSend = async (method, path, body) => {
     setBusy(true);
-    setRefused(null);
+    setError(null);
     const res = await bffSend(method, path, body);
     setBusy(false);
     if (!res.ok) {
-      if (!res.redirecting) setRefused({ text: t(lang, errorKey(res.status, res.detail)), form: method !== "POST" });
       if (res.detail === "already_archived") router.refresh();
-      return false;
+      return { ok: false, error: res.redirecting ? null : t(lang, errorKey(res.status, res.detail)) };
     }
     router.refresh();
-    return true;
+    return { ok: true, error: null };
   };
+
+  async function fromHeader(path: string, body?: unknown): Promise<boolean> {
+    const res = await send("POST", path, body);
+    setError(res.error);
+    return res.ok;
+  }
 
   // AA-1218, AA-1337: archiving stops every message to the client, so it is stored at once (nothing waits for the toast
   // to close); the kit's Undo brings the client back. The outcome of Undo is a toast: the member may be on another page.
   async function archive() {
-    if (!(await send("POST", `travelers/${id}/archive`, { reason: "agent" }))) return;
+    if (!(await fromHeader(`travelers/${id}/archive`, { reason: "agent" }))) return;
     undoableToast(toast, named("client.archivedToast"), { undoLabel: t(lang, "confirm.undo"), onCommit: () => {}, onUndo: () => void undoArchive() });
   }
 
@@ -186,6 +199,5 @@ function useClientWrites(traveler: ClientProfile["traveler"], lang: Lang) {
     router.refresh();
   }
 
-  // A form's refusal shows next to its Save button, an archive's under the header.
-  return { busy, error: refused?.form ? null : (refused?.text ?? null), formError: refused?.form ? refused.text : null, send, archive };
+  return { busy, error, send, archive, bringBack: () => void fromHeader(`travelers/${id}/unarchive`) };
 }

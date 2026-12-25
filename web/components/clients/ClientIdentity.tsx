@@ -2,12 +2,12 @@
 // web/components/clients/ClientIdentity.tsx — identity and contact of the client record (AA-937, card CRM-09; design v3
 // §4.4). Split out of ClientProfileView (AA-1337). Every value is masked until the member reveals it with a reason. Edit
 // starts from what the member may see: the display name, and any value revealed on this page; a hidden field stays
-// empty, says it is unchanged unless typed, and is never sent empty or as mask characters (lib/clientRecord). Closing
-// the form masks everything again.
+// empty, says it is unchanged unless typed, and is never sent empty or as mask characters (lib/clientRecord). A form
+// that closes, by any path, masks everything again.
 import { useEffect, useRef, useState } from "react";
 import { Button, Field, Input, K, SPACE, TYPE } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
-import { FormActions, type ClientSend } from "@/components/clients/clientParts";
+import { FormActions, useFormSave, type ClientSend, type SendResult } from "@/components/clients/clientParts";
 import { RevealField } from "@/components/clients/RevealField";
 import { IDENTITY_FIELDS, identityChanges, type IdentityField, type KnownIdentity } from "@/lib/clientRecord";
 import { REVEAL_FIELDS, type ClientProfile } from "@/lib/clients";
@@ -17,8 +17,14 @@ type Traveler = ClientProfile["traveler"];
 const MASKED = REVEAL_FIELDS.filter((f): f is Exclude<typeof f, "health"> => f !== "health");
 const inputType = (f: IdentityField) => (f === "dob" || f === "passport_expiry" ? "date" : f === "email" ? "email" : "text");
 
-export function ClientIdentity({ traveler, editing, onEditing, send, busy, error, lang }: { traveler: Traveler; editing: boolean; onEditing: (on: boolean) => void; send: ClientSend; busy: boolean; error: string | null; lang: Lang }) {
+export function ClientIdentity({ traveler, editing, onEditing, send, busy, lang }: { traveler: Traveler; editing: boolean; onEditing: (on: boolean) => void; send: ClientSend; busy: boolean; lang: Lang }) {
   const [revealed, setRevealed] = useState<KnownIdentity>({});
+  const [wasEditing, setWasEditing] = useState(editing);
+  if (wasEditing !== editing) {
+    // The form closed: the card shows every value masked again, so the next Edit must not know them either.
+    setWasEditing(editing);
+    if (!editing) setRevealed({});
+  }
   const id = traveler.traveler_id;
   return (
     <Panel title={t(lang, "clients.identity")} testId="client-identity">
@@ -28,11 +34,7 @@ export function ClientIdentity({ traveler, editing, onEditing, send, busy, error
           filled={traveler.filled}
           lang={lang}
           busy={busy}
-          error={error}
-          onClose={() => {
-            setRevealed({});
-            onEditing(false);
-          }}
+          onClose={() => onEditing(false)}
           onSave={(changes) => send("PATCH", `travelers/${id}`, changes)}
         />
       ) : (
@@ -63,7 +65,8 @@ export function ClientIdentity({ traveler, editing, onEditing, send, busy, error
   );
 }
 
-function IdentityForm({ known, filled, lang, busy, error, onClose, onSave }: { known: KnownIdentity; filled: Traveler["filled"]; lang: Lang; busy: boolean; error: string | null; onClose: () => void; onSave: (changes: ReturnType<typeof identityChanges>) => Promise<boolean> }) {
+function IdentityForm({ known, filled, lang, busy, onClose, onSave }: { known: KnownIdentity; filled: Traveler["filled"]; lang: Lang; busy: boolean; onClose: () => void; onSave: (changes: ReturnType<typeof identityChanges>) => Promise<SendResult> }) {
+  const { error, save } = useFormSave(onClose);
   const [start] = useState(known); // what was shown when the form opened
   const [draft, setDraft] = useState<KnownIdentity>(known);
   const [nameless, setNameless] = useState(false);
@@ -80,7 +83,8 @@ function IdentityForm({ known, filled, lang, busy, error, onClose, onSave }: { k
           return;
         }
         const changes = identityChanges(start, draft);
-        if (!Object.keys(changes).length || (await onSave(changes))) onClose();
+        if (!Object.keys(changes).length) onClose();
+        else await save(() => onSave(changes));
       }}
       style={{ display: "grid", gap: SPACE.md }}
     >

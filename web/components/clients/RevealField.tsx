@@ -76,6 +76,7 @@ export function RevealField({
     setBusy(true);
     setError(false);
     const res = await bffSend<{ value: unknown }>("POST", `travelers/${travelerId}/reveal`, { field, reason });
+    if (!box.current) return; // the card opened its edit form meanwhile: nobody was shown the value, so nobody is handed it
     setBusy(false);
     if (!res.ok) {
       setError(true);

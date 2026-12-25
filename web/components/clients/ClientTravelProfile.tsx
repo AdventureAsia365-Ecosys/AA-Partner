@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button, Field, Input, K, Select, SPACE, TYPE } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
-import { dl, FormActions, FragmentRow, yesNo, type ClientSend } from "@/components/clients/clientParts";
+import { dl, FormActions, FragmentRow, useFormSave, yesNo, type ClientSend, type SendResult } from "@/components/clients/clientParts";
 import { label, PROFILE_CHOICES, type ClientProfile, type ProfileChoice } from "@/lib/clients";
 import { type Lang, type MessageKey, t } from "@/lib/i18n";
 
@@ -25,11 +25,11 @@ const PREFIX_OF_FLAG = { dietary_flags: "dietary", mobility_flags: "mobility" } 
 
 type Profile = ClientProfile["profile"];
 
-export function ClientTravelProfile({ travelerId, profile, editing, onEditing, send, busy, error, lang }: { travelerId: string; profile: Profile; editing: boolean; onEditing: (on: boolean) => void; send: ClientSend; busy: boolean; error: string | null; lang: Lang }) {
+export function ClientTravelProfile({ travelerId, profile, editing, onEditing, send, busy, lang }: { travelerId: string; profile: Profile; editing: boolean; onEditing: (on: boolean) => void; send: ClientSend; busy: boolean; lang: Lang }) {
   return (
     <Panel title={t(lang, "clients.profile")} testId="client-profile">
       {editing ? (
-        <ProfileForm profile={profile} lang={lang} busy={busy} error={error} onClose={() => onEditing(false)} onSave={(changes) => send("PATCH", `travelers/${travelerId}/profile`, changes)} />
+        <ProfileForm profile={profile} lang={lang} busy={busy} onClose={() => onEditing(false)} onSave={(changes) => send("PATCH", `travelers/${travelerId}/profile`, changes)} />
       ) : (
         <>
           <ProfileList profile={profile} lang={lang} />
@@ -64,7 +64,8 @@ function ProfileList({ profile, lang }: { profile: Profile; lang: Lang }) {
   );
 }
 
-function ProfileForm({ profile, lang, busy, error, onClose, onSave }: { profile: Profile; lang: Lang; busy: boolean; error: string | null; onClose: () => void; onSave: (changes: Record<string, unknown>) => Promise<boolean> }) {
+function ProfileForm({ profile, lang, busy, onClose, onSave }: { profile: Profile; lang: Lang; busy: boolean; onClose: () => void; onSave: (changes: Record<string, unknown>) => Promise<SendResult> }) {
+  const { error, save } = useFormSave(onClose);
   const [bands, setBands] = useState<Record<string, string>>({});
   const set = (key: string, value: string) => setBands((s) => ({ ...s, [key]: value }));
   const form = useRef<HTMLFormElement>(null);
@@ -80,7 +81,8 @@ function ProfileForm({ profile, lang, busy, error, onClose, onSave }: { profile:
           else if (k === "altitude_ok" || k === "competing_quotes") changes[k] = v === "" ? null : v === "yes";
           else changes[k] = v === "" ? null : k === "residence_country" ? v.toUpperCase() : v;
         }
-        if (!Object.keys(changes).length || (await onSave(changes))) onClose();
+        if (!Object.keys(changes).length) onClose();
+        else await save(() => onSave(changes));
       }}
       style={{ display: "grid", gap: SPACE.sm }}
     >
