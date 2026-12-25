@@ -3,9 +3,9 @@
 // headers (session cookie forwarded by the proxy). Keeps the exact ReviewItem shape AA-501/AA-519
 // established and the tenant-safe projection (never gate_ledger/held_reason/repair_log).
 
-import { apiGet } from "@/app/_kit";
+import { apiGet, apiSend } from "@/app/_kit";
 import type { ServedFields } from "./ServedBadge";
-import { exportFileStem, withDocumentTitle, type AtomReplacement } from "@/lib/studio/myContent";
+import { exportFileStem, withDocumentTitle, type AtomReplacement, type WithPost } from "@/lib/studio/myContent";
 import { StudioError, allowanceError, detailOf } from "./studioError";
 import { finalCheckRefusal, publishRequestInit } from "@/lib/studio/publishCheck";
 
@@ -58,6 +58,53 @@ export interface ReviewItem extends ServedFields {
   atom_replacement?: AtomReplacement | null;
 }
 
+/** One row of GET /v1/publish-log: a post of this workspace, live or taken down (newest first). */
+export interface PublishedRow extends ServedFields {
+  publish_id: string;
+  piece_id: string;
+  request_id?: string | null;
+  title: string;
+  channel: string;
+  status: "published" | "unpublished";
+  external_url: string | null;
+  published_at: string | null;
+  unpublished_at: string | null;
+  /** AA-986 L3 (ADR 0015 Q3): a post still live about a tour AA no longer serves. AA never removes it on its own;
+   *  the tenant's Unpublish does (the real WordPress / Facebook removal). */
+  live_post_of_discontinued_tour?: boolean;
+}
+
+/** AA-1338 — a row of My Content: the piece with its live post (joinPublishLog). `other_post` marks a live post that
+ *  no piece of the list stands for; it has no text here, only its Unpublish. */
+export type ContentItem = WithPost<ReviewItem, PublishedRow> & { other_post?: boolean };
+
+/** The key of a list row (an extra live post may share its piece with a row). */
+export const contentRowId = (r: ContentItem): string => (r.other_post && r.post ? `post:${r.post.publish_id}` : r.piece_id);
+
+/** A live post outside the list as a row of its own. */
+export function otherPostRow(p: PublishedRow): ContentItem {
+  return {
+    request_id: p.request_id ?? "", piece_id: p.piece_id, channel: p.channel, ready_state: "ready", content_text: null,
+    goal: null, angle: { name: p.title, why_it_works: "", formula_fit: "", best_final_style: "" }, atom: null, tour: null,
+    dfs_paa_snapshot: null, cta: null, created_at: null, route_hub_name: null, route_segment_count: null,
+    published_at: p.published_at, published_url: p.external_url, published_piece_id: p.piece_id,
+    served_status: p.served_status, served_reason: p.served_reason, discontinued_at: p.discontinued_at,
+    served_notice: p.served_notice, post: p, other_post: true,
+  };
+}
+
+/** Also the prefix of the put-back and retired-pages keys: refreshing it refreshes them. */
+export const PUBLISH_LOG_QUERY_KEY = ["publish-log"] as const;
+
+/** `limit=200` is the most the API gives in one answer, so every live post keeps its Unpublish. */
+export function fetchPublishLog(): Promise<PublishedRow[]> {
+  return apiGet<{ data?: PublishedRow[] }>("/api/tenant/v1/publish-log?limit=200").then((d) => d.data ?? []);
+}
+
+export function unpublishPost(publishId: string): Promise<{ status: string }> {
+  return apiSend<{ status: string }>(`/api/tenant/v1/publish-log/${publishId}`, { method: "DELETE" });
+}
+
 export function fetchReviews(): Promise<ReviewItem[]> {
   return apiGet<{ data?: ReviewItem[] }>(`/api/tenant/v1/content-writing/reviews`).then(
     (d) => d.data ?? [],
@@ -79,6 +126,7 @@ export interface PublishResult {
   status: string;
   external_url: string | null;
   replayed?: boolean;
+  last_error?: string | null;
 }
 
 /** Channels the publish endpoint supports (api/routers/v1_publish.py _SUPPORTED_CHANNELS). */
@@ -100,7 +148,7 @@ export async function publishPiece(pieceId: string, opts: { publishAnyway?: bool
     throw new StudioError("publishFailed", r.status, detailOf(body));
   }
   const d: PublishResult = await r.json();
-  if (d.success === false) throw new StudioError("postNotThrough", r.status);
+  if (d.success === false) throw new StudioError("postNotThrough", r.status, d.last_error?.trim() ?? "");
   return d;
 }
 

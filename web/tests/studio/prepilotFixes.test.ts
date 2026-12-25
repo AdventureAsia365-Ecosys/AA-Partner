@@ -12,7 +12,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { PublishPendingList } from "@/app/(studio)/portal/_components/PublishPendingList";
 import { ReviewDrawer } from "@/app/(studio)/portal/_components/ReviewDrawer";
 import { ERROR_MESSAGES } from "@/app/(studio)/portal/_components/errors.messages";
 import { publishPiece, type ReviewItem } from "@/app/(studio)/portal/_components/reviewListApi";
@@ -61,15 +60,6 @@ const PENDING = {
 };
 const EN = ERROR_MESSAGES.en;
 
-/** AA-1218: Publish waits for the kit confirm; press its action button (the last one of the dialog). */
-async function confirmPublish(el: HTMLElement) {
-  const dialog = el.querySelector('[data-testid="publish-confirm"]');
-  expect(dialog).not.toBeNull();
-  const buttons = [...dialog!.querySelectorAll("button")];
-  await act(async () => { buttons[buttons.length - 1].click(); });
-  await flush();
-}
-
 describe("publishCheck helpers", () => {
   it("reads the final-check refusal from the body, and nothing else", () => {
     expect(finalCheckRefusal(409, REFUSAL(true))).toEqual({ canPublishAnyway: true });
@@ -96,51 +86,6 @@ describe("publishCheck helpers", () => {
         }
       }
     }
-  });
-});
-
-describe("Publish page: a piece that needs a final read", () => {
-  function stub(refusal: ReturnType<typeof REFUSAL>) {
-    const posts: (RequestInit | undefined)[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
-      if (url.endsWith("/pending")) return json(200, PENDING);
-      posts.push(init);
-      if (posts.length === 1) return json(409, refusal);
-      return json(200, { success: true, status: "published", external_url: "https://willowmere.example/p/1" });
-    }));
-    return posts;
-  }
-
-  it("owner: shows the reason (not a status code) and Publish anyway sends publish_anyway", async () => {
-    const posts = stub(REFUSAL(true));
-    const el = await mount(createElement(PublishPendingList, { connected: { blog: true } }));
-    await flush();
-    const publish = [...el.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Publish")!;
-    await act(async () => { publish.click(); });
-    await flush();
-    await confirmPublish(el);
-    expect(el.textContent).toContain(String(EN.needsFinalCheckOwner));
-    expect(el.textContent).not.toMatch(/Publish failed|\(409\)/);
-    expect(posts[0]).toEqual({ method: "POST" });
-    const anyway = el.querySelector('[data-testid="publish-anyway"]')!.querySelector("button")!;
-    expect(anyway.textContent).toBe("Publish anyway");
-    await act(async () => { anyway.click(); });
-    await flush();
-    await confirmPublish(el);
-    expect(JSON.parse(String(posts[1]?.body))).toEqual({ publish_anyway: true });
-    expect(el.textContent).toContain("Published.");
-  });
-
-  it("editor: shows the hand-to-owner reason and no Publish anyway button", async () => {
-    stub(REFUSAL(false));
-    const el = await mount(createElement(PublishPendingList, { connected: { blog: true } }));
-    await flush();
-    const publish = [...el.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Publish")!;
-    await act(async () => { publish.click(); });
-    await flush();
-    await confirmPublish(el);
-    expect(el.textContent).toContain(String(EN.needsFinalCheckEditor));
-    expect(el.querySelector('[data-testid="publish-anyway"]')).toBeNull();
   });
 });
 

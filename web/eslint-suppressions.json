@@ -576,22 +576,6 @@
       "count": 6
     }
   },
-  "app/(studio)/portal/_components/PublishPendingList.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 9
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 27
-    }
-  },
-  "app/(studio)/portal/_components/PublishedList.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 4
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 7
-    }
-  },
   "app/(studio)/portal/_components/PutBackList.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 3
@@ -798,19 +782,6 @@
   "app/(studio)/portal/account/trip-planner/page.tsx": {
     "aa-kit/no-raw-spacing": {
       "count": 1
-    }
-  },
-  "app/(studio)/portal/content/page.tsx": {
-    "aa-kit/no-raw-spacing": {
-      "count": 2
-    }
-  },
-  "app/(studio)/portal/content/publish/page.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 1
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 3
     }
   },
   "app/(studio)/portal/help/facebook/page.tsx": {

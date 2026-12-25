@@ -145,7 +145,7 @@ describe("Bell › restore notice with drafted pages", () => {
     const calls = stubApi([], () => Response.json(result({ outcome: "already_online", replayed: true })));
     const { q, text } = await mount(createElement(PutBackNote, { note }));
     expect(text()).toContain(PAGE.external_url);
-    expect(q("a")?.getAttribute("href")).toBe("/portal/content/publish#put-back");
+    expect(q("a")?.getAttribute("href")).toBe("/portal/content?view=ready-to-publish&channels=open#put-back");
     await click(q("[data-testid=bell-put-back-button-p-1]"));
     // AA-1218: the bell asks like the Publish page (the dialog is portalled to the body).
     expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);

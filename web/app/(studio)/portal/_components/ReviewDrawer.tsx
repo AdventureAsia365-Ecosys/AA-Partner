@@ -11,9 +11,9 @@
 // AA-1240: Edit is an owner / editor action (a kit WriteOnly under My Content's StudioRoleGate); a viewer reads and exports.
 
 import { Download, Loader2, Pencil, Save, X } from "lucide-react";
-import { useState } from "react";
-import { type ReviewItem } from "./reviewListApi";
-import { AiNotice, Button, K, WriteOnly, sans, useT } from "@/app/_kit";
+import { useState, type ReactNode } from "react";
+import { type ContentItem } from "./reviewListApi";
+import { AiNotice, Button, K, TYPE, WriteOnly, sans, useT } from "@/app/_kit";
 import { REVIEW_DRAWER_MESSAGES } from "./publish.messages";
 import { MarkdownBody } from "./markdownText";
 
@@ -23,12 +23,15 @@ export function ReviewDrawer({
   onExport,
   saving,
   onCopyAttempt,
+  publishState,
 }: {
-  item: ReviewItem;
+  item: ContentItem;
   onSave: (pieceId: string, text: string) => Promise<void>;
-  onExport: (item: ReviewItem, format: "text" | "html", mode?: "document" | "fragment") => void;
+  onExport: (item: ContentItem, format: "text" | "html", mode?: "document" | "fragment") => void;
   saving: boolean;
   onCopyAttempt: () => void;
+  /** AA-1338: the piece's publish state and action (PublishState), above its text. */
+  publishState?: ReactNode;
 }) {
   const t = useT(REVIEW_DRAWER_MESSAGES);
   const [editing, setEditing] = useState(false);
@@ -42,6 +45,7 @@ export function ReviewDrawer({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14, fontFamily: sans }}>
+      {publishState}
       {/* content */}
       {editing ? (
         <textarea
@@ -63,6 +67,8 @@ export function ReviewDrawer({
             boxSizing: "border-box",
           }}
         />
+      ) : item.other_post ? (
+        <div style={{ fontSize: TYPE.small, color: K.muted, lineHeight: 1.5 }}>{t("otherPost")}</div>
       ) : item.ready_state === "in_progress" ? (
         <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "14px 16px", borderRadius: 10, border: `1px solid ${K.line}`, background: K.bg, fontSize: 13, color: K.muted }}>
           <Loader2 size={14} style={{ animation: "spin 1s linear infinite" }} /> {t("stillWriting")}

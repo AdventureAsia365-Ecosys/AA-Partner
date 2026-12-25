@@ -3,7 +3,8 @@
 // the ⌘K palette (Pages group) and the phone bottom bar. Routes carry no T-number slug any more;
 // the old slugs answer 308 in next.config.ts (OLD_SLUG_REDIRECTS there mirrors ROUTES here).
 //
-// Groups follow the tenant's workflow: Tours → Brand → Create → Content → Account.
+// Groups follow the tenant's workflow: Tours → Brand → Content → Account. AA-1338: Create and Publish are parts of My
+// Content (the Create workspace; a state and an action of each piece), so they have no menu entry of their own.
 // AA-1036 (R3): labels are keys of the studio messages (studio.messages.ts), shown in the UI language; `id` is the
 // group's stable English name (the persisted fold state and the test ids use it).
 
@@ -25,11 +26,16 @@ export const ROUTES = {
   brand: "/portal/brand",
   // AA-814 — the agency's own sourced facts (prices, seasons, terms) the writer may cite.
   facts: "/portal/facts",
-  createSocial: "/portal/create/social",
-  createArticle: "/portal/create/article",
-  createWrite: "/portal/create/write",
   content: "/portal/content",
-  publish: "/portal/content/publish",
+  // AA-1338 — the Create workspace of My Content and its choices; the writer keeps its own address (a deep link).
+  create: "/portal/content/create",
+  createSocial: "/portal/content/create?type=social",
+  createArticle: "/portal/content/create?type=article",
+  createWrite: "/portal/create/write",
+  // AA-1338 — the state of My Content that was the Publish page (what is ready, with the channels open), and every
+  // published piece. The view ids are lib/studio/myContent.ts builtInViews.
+  publish: "/portal/content?view=ready-to-publish&channels=open",
+  published: "/portal/content?view=published",
   billing: "/portal/account/billing",
   activity: "/portal/account/activity",
   settings: "/portal/account/settings",
@@ -78,12 +84,8 @@ export const NAV_GROUPS: NavGroup[] = [
     { href: ROUTES.brand, label: "navBrand", icon: <Sparkles size={16} />, keywords: "brand voice tone cta rules" },
     { href: ROUTES.facts, label: "navFacts", icon: <Quote size={16} />, keywords: "facts price season visa transfer booking terms source writer cite" },
   ] },
-  { id: "Create", label: "groupCreate", items: [
-    { href: ROUTES.createSocial, label: "navSocial", icon: <Share2 size={16} />, keywords: "social slate linkedin facebook instagram tiktok email ads write", also: [ROUTES.createWrite] },
-    { href: ROUTES.createArticle, label: "navArticles", icon: <FileText size={16} />, keywords: "blog article write seo" },
-  ] },
   { id: "Content", label: "groupContent", items: [
-    { href: ROUTES.content, label: "navMyContent", icon: <Eye size={16} />, keywords: "written posts review publish wordpress", also: [ROUTES.publish] },
+    { href: ROUTES.content, label: "navMyContent", icon: <Eye size={16} />, keywords: "written posts review publish wordpress", also: [ROUTES.createWrite] },
   ] },
   { id: "Account", label: "groupAccount", items: [
     { href: ROUTES.billing, label: "navBilling", icon: <CreditCard size={16} />, keywords: "plan invoice upgrade quota" },
@@ -99,6 +101,9 @@ export const NAV_GROUPS: NavGroup[] = [
 
 /** Pages reachable by link only (not in the sidebar) — still titled and searchable. */
 const EXTRA_PAGES: NavEntry[] = [
+  { href: ROUTES.create, label: "navCreate", icon: <Sparkles size={16} />, paletteHidden: true },
+  { href: ROUTES.createSocial, label: "navSocial", icon: <Share2 size={16} />, keywords: "create social slate linkedin facebook instagram tiktok email ads write" },
+  { href: ROUTES.createArticle, label: "navArticles", icon: <FileText size={16} />, keywords: "create blog article write seo" },
   { href: ROUTES.publish, label: "navPublish", icon: <Eye size={16} />, keywords: "publish wordpress facebook unpublish" },
   { href: ROUTES.createWrite, label: "navWrite", icon: <Share2 size={16} />, paletteHidden: true },
   { href: ROUTES.helpFacebook, label: "navHelpFacebook", icon: <Plug size={16} />, keywords: "help facebook guide token" },
@@ -114,7 +119,7 @@ export function navActive(entry: Pick<NavEntry, "href" | "also">, pathname: stri
   return targets.some((t) => pathname === t || (t !== ROUTES.tours && pathname.startsWith(t + "/")));
 }
 
-/** Topbar title for a path (a message key, null outside the nav): the most specific entry wins (Publish over My
+/** Topbar title for a path (a message key, null outside the nav): the most specific entry wins (Create over My
  *  Content). */
 export function pageTitle(pathname: string): StudioKey | null {
   const exact = allEntries().find((e) => e.href === pathname);
@@ -131,10 +136,9 @@ export function pageGroup(pathname: string): StudioKey {
   return pathname.startsWith("/portal/help/") ? "groupHelp" : "groupWorkspace";
 }
 
-/** Phone bottom bar: the 4 daily destinations; "More" opens the drawer with everything. */
+/** Phone bottom bar: the 3 daily destinations (Create is the first action of My Content); "More" opens the drawer with everything. */
 export const BOTTOM_ITEMS: NavEntry[] = [
   NAV_GROUPS[0].items[0],
   { ...NAV_GROUPS[1].items[0], label: "navBottomTours", also: [ROUTES.myTours] },
-  { ...NAV_GROUPS[3].items[0], label: "navBottomCreate", also: [ROUTES.createArticle, ROUTES.createWrite] },
-  { ...NAV_GROUPS[4].items[0], label: "navBottomContent" },
+  { ...NAV_GROUPS[3].items[0], label: "navBottomContent" },
 ];

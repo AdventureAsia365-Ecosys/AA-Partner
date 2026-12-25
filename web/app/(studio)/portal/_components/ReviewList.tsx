@@ -3,11 +3,14 @@
 // AA-669: the shared UI-kit DataTable over GET /v1/content-writing/reviews (react-query).
 //   - columns: title (+ the angle's name under it when it differs from the title), channel, place / topic, goal,
 //     status (published / ready / writing / not ready), words, created, published at, actions (view in the drawer,
-//     export HTML / fragment / text, publish, write again)
+//     export HTML / fragment / text, write again)
+//   - AA-1338: the one piece list. The Status cell carries the publish state and its action (PublishState: Publish with
+//     its confirm, Unpublish, Connect), from this list joined with the publish log (lib/myContent.ts joinPublishLog); the
+//     drawer shows the same on top. It was the separate Publish page.
 //   - S251 D1/D2: the table fits a 1440 px screen without a sideways scroll (kit `compact` cells, no separate Angle
 //     column, titles wrap between words only); the angle's writing brief (formula_fit) is never shown in the list
 //   - filters: channel, status, goal, date range (created or published), place search, plus the table's own search
-//   - sort: any column; views: "All content", "Ready to publish", "Published this month" and the tenant's own saved
+//   - sort: any column; views: "All content", "Ready to publish", "Published", "Published this month" and the tenant's own saved
 //     views (filters + sort, localStorage through the kit's savedViews store)
 //   - bulk: export selected (blog as HTML, other channels as text), publish selected (blog pieces, WordPress
 //     connected only)
@@ -27,11 +30,13 @@ import { ServedBadge } from "./ServedBadge";
 import { StudioRoleGate } from "./StudioRoleGate";
 import { plainError } from "./studioError";
 import {
-  AiNotice, Badge, Button, ConfirmModal, type ColumnDef, DataTable, Drawer, IconButton, LinkButton, ListButton, StatusBadge,
+  AiNotice, Badge, Button, ConfirmModal, type ColumnDef, DataTable, Drawer, IconButton, LinkButton, ListButton, LoadError,
   ToastProvider, WriteOnly, deleteView, listViews, saveView, useFormat, useHydrated, useIsPhone, useLang, useT, useToast, K, sans,
   type Translator, type UiLang,
 } from "@/app/_kit";
-import { REVIEW_LIST_MESSAGES } from "./publish.messages";
+import { PUBLISH_MESSAGES, REVIEW_LIST_MESSAGES } from "./publish.messages";
+import { PublishState, type PublishContext } from "./PublishState";
+import { usePublishing } from "./usePublishing";
 import { DateField } from "@/app/_kit";
 
 type ListT = Translator<typeof REVIEW_LIST_MESSAGES.en>;
@@ -41,12 +46,16 @@ import { useWordPressStatus } from "./WordPressConnect";
 import { useFacebookStatus } from "./FacebookConnect";
 import { usePortalShell } from "./PortalShellContext";
 import {
+  PUBLISH_LOG_QUERY_KEY,
+  contentRowId,
   exportPiece,
+  fetchPublishLog,
   fetchReviews,
+  otherPostRow,
   publishPiece,
   regeneratePiece,
   savePieceText,
-  type ReviewItem,
+  type ContentItem,
 } from "./reviewListApi";
 import { activePollInterval, pieceWorkStatus } from "./workStatus";
 import { AllowanceRefusalBanner, useAllowanceRefusal } from "./AllowanceHeld";
@@ -59,35 +68,53 @@ import {
   exportFormat,
   angleLabel,
   hasFilters,
+  joinPublishLog,
   liveIsEarlierVersion,
   matchesFilters,
   NO_FILTERS,
   pieceTitle,
   placeTopic,
-  publishBlock,
   regenerateBlock,
   sanitizeView,
   wordCount,
   type ContentFilters,
-  type ContentStatus,
   type ContentView,
   type SortRule,
 } from "@/lib/studio/myContent";
 
 const VIEWS_TABLE = "my-content-views";
-/** Kit Badge tone per status (writing uses the spinning StatusBadge instead). */
-const STATUS_TONE: Record<Exclude<ContentStatus, "writing">, "accent" | "success" | "danger"> = {
-  published: "accent",
-  ready: "success",
-  not_ready: "danger",
-};
-
 type Confirm =
-  | { kind: "publish"; rows: ReviewItem[]; skipped: number }
-  | { kind: "regenerate"; row: ReviewItem }
+  | { kind: "publish"; rows: ContentItem[]; skipped: number }
+  | { kind: "regenerate"; row: ContentItem }
   | null;
 
-function ReviewListInner() {
+/** The rows of the list: every piece with its live post, then the live posts no piece stands for. */
+function useContentRows() {
+  const reviews = useQuery({
+    queryKey: ["content-reviews"],
+    queryFn: fetchReviews,
+    // AA-760 — shared work-status model: poll while a piece is writing, stop once all settled.
+    refetchInterval: (query) => activePollInterval((query.state.data ?? []).map(pieceWorkStatus)),
+  });
+  const log = useQuery({ queryKey: PUBLISH_LOG_QUERY_KEY, queryFn: fetchPublishLog });
+  const items = useMemo<ContentItem[]>(() => {
+    if (!reviews.data) return [];
+    const { rows, others } = joinPublishLog(reviews.data, log.data ?? []);
+    return [...rows, ...others.map(otherPostRow)];
+  }, [reviews.data, log.data]);
+  return { items, reviews, log };
+}
+
+/** Said above the list when the publish log could not be read: the published rows then have no Unpublish. */
+function PostsUnavailable({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
+  const t = useT(PUBLISH_MESSAGES);
+  if (!failed) return null;
+  return (
+    <LoadError message={t("postsLoadError")} onRetry={onRetry} testId="published-posts-error" />
+  );
+}
+
+function ReviewListInner({ onConnect }: { onConnect: () => void }) {
   const t = useT(REVIEW_LIST_MESSAGES);
   const lang = useLang();
   const { formatDate } = useFormat();
@@ -119,21 +146,16 @@ function ReviewListInner() {
     [hydrated, viewsUser, viewsRev],
   );
 
-  const { data: items = [], isLoading, isError, error, refetch } = useQuery({
-    queryKey: ["content-reviews"],
-    queryFn: fetchReviews,
-    refetchInterval: (query) => {
-      const rows = query.state.data ?? [];
-      // AA-760 — shared work-status model: poll while a piece is writing, stop once all settled.
-      return activePollInterval(rows.map(pieceWorkStatus));
-    },
-  });
+  const { items, reviews, log } = useContentRows();
+  const { isLoading, isError, error, refetch } = reviews;
   const wp = useWordPressStatus();
   const fb = useFacebookStatus();
   const connections = useMemo(
     () => ({ wordpress: !!wp.status?.connected, facebook: !!fb.status?.connected }),
     [wp.status, fb.status],
   );
+  const publishing = usePublishing();
+  const publishCtx: PublishContext = { publishing, connections, connectionsKnown: !wp.loading && !fb.loading, onConnect };
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ["content-reviews"] });
 
@@ -153,7 +175,7 @@ function ReviewListInner() {
   );
   const visible = useMemo(() => items.filter((it) => matchesFilters(it, filters)), [items, filters]);
   const openItem = useMemo(
-    () => (openPieceId ? items.find((i) => i.piece_id === openPieceId) ?? null : null),
+    () => (openPieceId ? items.find((i) => contentRowId(i) === openPieceId) ?? null : null),
     [items, openPieceId],
   );
 
@@ -189,7 +211,7 @@ function ReviewListInner() {
   }
 
   // ── actions ──
-  async function onExport(item: ReviewItem, format: "text" | "html", mode?: "document" | "fragment") {
+  async function onExport(item: ContentItem, format: "text" | "html", mode?: "document" | "fragment") {
     try {
       // S251 D5: name the file and the page <title> from the same title the list and the drawer show.
       await exportPiece({ ...item, title: pieceTitle(item, lang) }, format, mode);
@@ -198,7 +220,7 @@ function ReviewListInner() {
     }
   }
 
-  async function bulkExport(rows: ReviewItem[]) {
+  async function bulkExport(rows: ContentItem[]) {
     const exportable = rows.filter((r) => exportFormat(r) !== null);
     if (exportable.length === 0) {
       toast.info(t("nothingToExport"));
@@ -210,7 +232,7 @@ function ReviewListInner() {
     toast.success(t("exported", exportable.length));
   }
 
-  function askBulkPublish(rows: ReviewItem[]) {
+  function askBulkPublish(rows: ContentItem[]) {
     if (!connections.wordpress) {
       toast.info(t("connectWpFirst"));
       return;
@@ -220,11 +242,11 @@ function ReviewListInner() {
       toast.info(t("onlyReadyBlog"));
       return;
     }
-    setConfirm({ kind: "publish", rows: plan.eligible as ReviewItem[], skipped: plan.skipped });
+    setConfirm({ kind: "publish", rows: plan.eligible as ContentItem[], skipped: plan.skipped });
   }
 
   const publishM = useMutation({
-    mutationFn: async (rows: ReviewItem[]) => {
+    mutationFn: async (rows: ContentItem[]) => {
       let ok = 0;
       const failures: string[] = [];
       for (const r of rows) {
@@ -249,7 +271,7 @@ function ReviewListInner() {
 
   const allowance = useAllowanceRefusal();
   const regenerateM = useMutation({
-    mutationFn: (row: ReviewItem) => regeneratePiece(row.request_id),
+    mutationFn: (row: ContentItem) => regeneratePiece(row.request_id),
     onSuccess: () => {
       toast.success(t("writingNew"));
       invalidate();
@@ -262,7 +284,7 @@ function ReviewListInner() {
     },
   });
 
-  const columns = useMemo<ColumnDef<ReviewItem, unknown>[]>(
+  const columns = useMemo<ColumnDef<ContentItem, unknown>[]>(
     () => [
       {
         id: "title",
@@ -335,13 +357,8 @@ function ReviewListInner() {
         id: "status",
         accessorFn: (r) => contentStatusLabel(contentStatus(r), lang),
         header: t("colStatus"),
-        cell: (c) => {
-          const s = contentStatus(c.row.original);
-          // "writing" spins (StatusBadge running); the others are plain tones: published = gold, ready = green.
-          return s === "writing"
-            ? <StatusBadge status="running" label={contentStatusLabel(s, lang)} />
-            : <Badge tone={STATUS_TONE[s]} dot>{contentStatusLabel(s, lang)}</Badge>;
-        },
+        // Its buttons stop the click, so the row does not also open the drawer.
+        cell: (c) => <div onClick={(e) => e.stopPropagation()}><PublishState item={c.row.original} ctx={publishCtx} /></div>,
       },
       {
         id: "words",
@@ -395,13 +412,11 @@ function ReviewListInner() {
         cell: (c) => (
           <RowActions
             item={c.row.original}
-            menuOpen={menuFor === c.row.original.piece_id}
-            onMenu={(open) => setMenuFor(open ? c.row.original.piece_id : null)}
-            publishReason={publishBlock(c.row.original, connections, lang)}
+            menuOpen={menuFor === contentRowId(c.row.original)}
+            onMenu={(open) => setMenuFor(open ? contentRowId(c.row.original) : null)}
             lang={lang}
-            onView={() => setOpenPieceId(c.row.original.piece_id)}
+            onView={() => setOpenPieceId(contentRowId(c.row.original))}
             onExport={(format, mode) => { setMenuFor(null); void onExport(c.row.original, format, mode); }}
-            onPublish={() => setConfirm({ kind: "publish", rows: [c.row.original], skipped: 0 })}
             onRegenerate={() => setConfirm({ kind: "regenerate", row: c.row.original })}
           />
         ),
@@ -409,7 +424,7 @@ function ReviewListInner() {
     ],
     // onExport is stable in behaviour (reads nothing from render state but the toast).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [menuFor, connections, t, lang, formatDate],
+    [menuFor, connections, publishCtx.connectionsKnown, publishing.refusals, publishing.publishingId, publishing.unpublishingId, t, lang, formatDate],
   );
 
   const sel: React.CSSProperties = isPhone ? { ...selectStyle, flex: "1 1 140px", minWidth: 0 } : selectStyle;
@@ -418,11 +433,12 @@ function ReviewListInner() {
   return (
     <>
       <AllowanceRefusalBanner refusal={allowance.refusal} onClose={allowance.clear} />
-      <DataTable<ReviewItem>
+      <PostsUnavailable failed={log.isError} onRetry={() => void log.refetch()} />
+      <DataTable<ContentItem>
         data={visible}
         columns={columns}
         tableId="my-content-pieces"
-        getRowId={(r) => r.piece_id}
+        getRowId={contentRowId}
         loading={isLoading}
         error={isError ? plainError(error, t("loadError"), lang) : null}
         onRetry={() => refetch()}
@@ -441,7 +457,7 @@ function ReviewListInner() {
         emptyAction={filtered ? (
           <LinkButton onClick={() => applyView("all")}>{t("showAll")}</LinkButton>
         ) : undefined}
-        onRowClick={(r) => setOpenPieceId(r.piece_id)}
+        onRowClick={(r) => setOpenPieceId(contentRowId(r))}
         toolbarExtra={
           // AA-836 / AA-760 — the controls wrap inside their own row on a phone and share it evenly.
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", maxWidth: "100%", minWidth: 0, ...(isPhone ? { flex: "1 1 100%" } : {}) }}>
@@ -546,8 +562,9 @@ function ReviewListInner() {
       >
         {openItem && (
           <ReviewDrawer
-            key={openItem.piece_id}
+            key={contentRowId(openItem)}
             item={openItem}
+            publishState={<PublishState item={openItem} ctx={publishCtx} />}
             saving={saveM.isPending}
             onSave={(pieceId, text) => saveM.mutateAsync({ pieceId, text }).then(() => undefined)}
             onExport={onExport}
@@ -561,13 +578,11 @@ function ReviewListInner() {
         onClose={() => !publishM.isPending && setConfirm(null)}
         onConfirm={() => confirm?.kind === "publish" && publishM.mutate(confirm.rows)}
         busy={publishM.isPending}
-        title={confirm?.kind === "publish" && confirm.rows.length > 1 ? t("publishPosts", confirm.rows.length) : t("publishOne")}
+        title={confirm?.kind === "publish" ? t("publishPosts", confirm.rows.length) : ""}
         confirmLabel={publishM.isPending ? t("publishing") : t("publish")}
         body={confirm?.kind === "publish" ? (
           <div style={{ fontSize: 13, color: K.body, lineHeight: 1.55 }}>
-            {confirm.rows.length === 1
-              ? <>{confirm.rows[0].channel === "blog" ? t("goesLiveWp", pieceTitle(confirm.rows[0], lang)) : t("goesLiveFb", pieceTitle(confirm.rows[0], lang))}</>
-              : <>{t("goLiveMany", confirm.rows.length)}</>}
+            {t("goLiveMany", confirm.rows.length)}
             {confirm.skipped > 0 && (
               <div style={{ marginTop: 8, color: K.muted }}>
                 {t("leftOut", confirm.skipped)}
@@ -591,6 +606,8 @@ function ReviewListInner() {
         ) : null}
       />
 
+      {publishing.dialog}
+
       {/* StatusBadge "running" uses animation: spin */}
       <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
     </>
@@ -605,16 +622,14 @@ function readUserViews(user: string): ContentView[] {
 
 /** One row's actions. Every control stops the click so the row does not also open the drawer. */
 function RowActions({
-  item, menuOpen, onMenu, publishReason, onView, onExport, onPublish, onRegenerate, lang,
+  item, menuOpen, onMenu, onView, onExport, onRegenerate, lang,
 }: {
-  item: ReviewItem;
+  item: ContentItem;
   lang: UiLang;
   menuOpen: boolean;
   onMenu: (open: boolean) => void;
-  publishReason: string | null;
   onView: () => void;
   onExport: (format: "text" | "html", mode?: "document" | "fragment") => void;
-  onPublish: () => void;
   onRegenerate: () => void;
 }) {
   const t: ListT = useT(REVIEW_LIST_MESSAGES);
@@ -629,7 +644,6 @@ function RowActions({
   }, [menuOpen, onMenu]);
   const canExport = exportFormat(item) !== null;
   const stop = (fn: () => void) => (e: React.MouseEvent) => { e.stopPropagation(); fn(); };
-  const status = contentStatus(item);
   const regenReason = regenerateBlock(item, lang);
   return (
     <div ref={ref} style={{ display: "inline-flex", gap: 4, alignItems: "center", position: "relative" }} onClick={(e) => e.stopPropagation()}>
@@ -639,12 +653,6 @@ function RowActions({
         <FileDown size={13} />
       </IconButton>
       <WriteOnly>
-        {status !== "published" && (
-          <IconButton size="sm" disabled={!!publishReason} onClick={stop(onPublish)}
-                  title={publishReason ?? t("publish")} label={t("publish")}>
-            <Send size={13} />
-          </IconButton>
-        )}
         <IconButton size="sm" disabled={!!regenReason} onClick={stop(onRegenerate)}
                 title={regenReason ?? t("writeAgain")} label={t("writeAgain")}>
           <RefreshCw size={13} />
@@ -680,9 +688,6 @@ const selectStyle: React.CSSProperties = {
   boxSizing: "border-box",
 };
 
-
-
-
 const menuStyle: React.CSSProperties = {
   position: "absolute",
   top: 32,
@@ -698,13 +703,11 @@ const menuStyle: React.CSSProperties = {
   flexDirection: "column",
 };
 
-
-
-export function ReviewList() {
+export function ReviewList({ onConnect }: { onConnect: () => void }) {
   return (
     <ToastProvider>
       <StudioRoleGate testId="my-content-gate">
-        <ReviewListInner />
+        <ReviewListInner onConnect={onConnect} />
       </StudioRoleGate>
     </ToastProvider>
   );

@@ -30,7 +30,7 @@ export interface PutBackResult {
   message: string;
 }
 
-/** The Publish page anchor of the section (the bell's restore notice links to /portal/content/publish#put-back). */
+/** My Content's anchor of the section (the bell's restore notice links to ROUTES.publish#put-back). */
 export const PUT_BACK_ANCHOR = "put-back";
 
 /** Under the publish-log key: an Unpublish / publish refresh of ["publish-log"] refreshes this list too. */
