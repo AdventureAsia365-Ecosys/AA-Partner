@@ -6,7 +6,7 @@
 import { apiGet, apiSend } from "@/app/_kit";
 import type { ServedFields } from "./ServedBadge";
 import { exportFileStem, withDocumentTitle, type AtomReplacement, type WithPost } from "@/lib/studio/myContent";
-import { StudioError, allowanceError, detailOf } from "./studioError";
+import { channelFailure, StudioError, allowanceError, detailOf } from "./studioError";
 import { finalCheckRefusal, publishRequestInit } from "@/lib/studio/publishCheck";
 
 export interface ReviewGoal { key: string; label: string }
@@ -148,7 +148,10 @@ export async function publishPiece(pieceId: string, opts: { publishAnyway?: bool
     throw new StudioError("publishFailed", r.status, detailOf(body));
   }
   const d: PublishResult = await r.json();
-  if (d.success === false) throw new StudioError("postNotThrough", r.status, d.last_error?.trim() ?? "");
+  if (d.success === false) {
+    const raw = d.last_error?.trim();
+    throw new StudioError(raw ? channelFailure(raw) : "postNotThrough", r.status);
+  }
   return d;
 }
 
