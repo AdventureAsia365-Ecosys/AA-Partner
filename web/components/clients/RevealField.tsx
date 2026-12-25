@@ -52,6 +52,7 @@ export function RevealField({
   lang,
   label,
   onValue,
+  onRefused,
 }: {
   travelerId: string;
   field: Field;
@@ -60,6 +61,8 @@ export function RevealField({
   label?: string;
   /** The raw value the member just revealed; null when they hide it again. */
   onValue?: (value: unknown) => void;
+  /** The API's reason for a refused reveal. True: the caller explains it, so the general message is not shown. */
+  onRefused?: (detail: string) => boolean;
 }) {
   const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState("");
@@ -79,6 +82,7 @@ export function RevealField({
     if (!box.current) return; // the card opened its edit form meanwhile: nobody was shown the value, so nobody is handed it
     setBusy(false);
     if (!res.ok) {
+      if (onRefused?.(res.detail)) return;
       setError(true);
       focusNext(`reveal-show-${field}`);
       return;

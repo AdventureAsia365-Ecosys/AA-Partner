@@ -6,6 +6,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/app/_kit";
+import { identityChanges } from "@/lib/clientRecord";
 import type { ClientProfile } from "@/lib/clients";
 import type { Member } from "@/lib/pipeline";
 import type { Role } from "@/lib/nav";
@@ -205,6 +206,41 @@ describe("Edit shows the current values", () => {
     expect(writes()).toEqual([{ method: "PUT", path: `travelers/${ID}/health`, body: { dietary: ["vegan"], mobility: [], medical: ["asthma"], consent_recorded: false } }]);
     expect(document.activeElement).toBe(q("[data-testid=show-health] button"));
     expect(byText("Edit", health).disabled).toBe(true); // masked again
+  });
+
+  it("a client who withdrew the health consent can have a new consent recorded: Edit opens empty and says why", async () => {
+    await mount(record(client({ has_health: true }), "owner", { initialTab: "travel" }));
+    const health = q("[data-testid=client-health]");
+    answers[`POST travelers/${ID}/reveal`] = () => json({ detail: "health_consent_withdrawn" }, 409);
+    await click(q("[data-testid=show-health] button"));
+    await type(q<HTMLSelectElement>("[data-testid=reveal-reason-health]"), "client_request");
+    await click(q("[data-testid=reveal-show-health] button"));
+    expect(q("[role=alert]", health).textContent).toContain("withdrew the consent");
+    expect(health.textContent).not.toContain("Could not save");
+    expect(byText("Edit", health).disabled).toBe(false);
+    expect(document.activeElement).toBe(byText("Edit", health));
+    await click(byText("Edit", health));
+    expect(health.querySelectorAll("fieldset input:checked").length).toBe(0);
+    await click(q("[data-testid=health-consent]", health));
+    sent = [];
+    await submit(q<HTMLFormElement>("form", health));
+    expect(writes()).toEqual([{ method: "PUT", path: `travelers/${ID}/health`, body: { dietary: [], mobility: [], medical: [], consent_recorded: true } }]);
+    expect(byText("Edit", health).disabled).toBe(true); // consent is back: the codes are revealed first again
+  });
+
+  it("any other refused reveal keeps the health codes locked", async () => {
+    await mount(record(client({ has_health: true }), "owner", { initialTab: "travel" }));
+    const health = q("[data-testid=client-health]");
+    answers[`POST travelers/${ID}/reveal`] = () => json({ detail: "error" }, 500);
+    await click(q("[data-testid=show-health] button"));
+    await type(q<HTMLSelectElement>("[data-testid=reveal-reason-health]"), "client_request");
+    await click(q("[data-testid=reveal-show-health] button"));
+    expect(byText("Edit", health).disabled).toBe(true);
+  });
+
+  it("a pasted masked value is never sent, also with its last digits", () => {
+    expect(identityChanges({}, { passport_no: "•••• 123", phone: "●●●12", email: "****" })).toEqual({});
+    expect(identityChanges({}, { emergency_contact: "Ana · sister *" })).toEqual({ emergency_contact: "Ana · sister *" });
   });
 });
 

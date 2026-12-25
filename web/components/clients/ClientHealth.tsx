@@ -2,7 +2,8 @@
 // web/components/clients/ClientHealth.tsx — the health codes of the client record (AA-937, card CRM-09; codes only, with
 // the traveller's consent). Split out of ClientProfileView (AA-1337). Saving replaces the whole list, so codes already
 // on file are revealed first (with a reason, one logged reveal) and the form opens with them ticked: a form that
-// started empty used to wipe the hidden list.
+// started empty used to wipe the hidden list. When the client withdrew the consent the API never reveals the codes: the
+// card says so and Edit opens empty, so a new consent can be recorded with new codes.
 import { useEffect, useRef, useState } from "react";
 import { Button, Checkbox, K, SPACE, TYPE } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
@@ -17,31 +18,46 @@ const HEALTH_GROUP = { dietary: "clients.healthDietary", mobility: "clients.heal
 export function ClientHealth({ travelerId, onFile, send, busy, lang }: { travelerId: string; onFile: boolean; send: ClientSend; busy: boolean; lang: Lang }) {
   const [known, setKnown] = useState<HealthCodes | null>(null);
   const [editing, setEditing] = useState(false);
-  const locked = onFile && known === null;
+  const [withdrawn, setWithdrawn] = useState(false);
+  const locked = onFile && known === null && !withdrawn;
   const card = useRef<HTMLDivElement>(null);
   const wasEditing = useRef(false);
   useEffect(() => {
-    // A closed form had the focus: give it to the card's first live control (Reveal, else Edit).
-    if (wasEditing.current && !editing) card.current?.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
+    // A closed form, or a Reveal that went away, had the focus: give it to the card's first live control.
+    if ((wasEditing.current && !editing) || (withdrawn && !editing)) card.current?.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
     wasEditing.current = editing;
-  }, [editing]);
+  }, [editing, withdrawn]);
   function close() {
     setEditing(false);
     setKnown(null); // the codes are masked again, as after any edit
+  }
+  function refused(detail: string) {
+    const gone = detail === "health_consent_withdrawn";
+    if (gone) setWithdrawn(true);
+    return gone;
+  }
+  async function store(body: HealthCodes & { consent_recorded: boolean }) {
+    const res = await send("PUT", `travelers/${travelerId}/health`, body);
+    if (res.ok) setWithdrawn(false); // the API stores codes only with a consent, so there is one now
+    return res;
   }
   return (
     <Panel title={t(lang, "clients.health")} testId="client-health">
       <div ref={card}>
         {!onFile ? (
           <p style={{ margin: 0, fontSize: TYPE.small, color: K.muted }}>{t(lang, "clients.noHealth")}</p>
+        ) : withdrawn ? (
+          <p role="alert" style={{ margin: 0, fontSize: TYPE.small, color: K.ink }}>
+            {t(lang, "clientRecord.healthWithdrawn")}
+          </p>
         ) : (
           !editing && (
-            <RevealField travelerId={travelerId} field="health" filled lang={lang} label={t(lang, "clients.healthOnFile")} onValue={(v) => setKnown(v === null ? null : healthCodes(v))} />
+            <RevealField travelerId={travelerId} field="health" filled lang={lang} label={t(lang, "clients.healthOnFile")} onValue={(v) => setKnown(v === null ? null : healthCodes(v))} onRefused={refused} />
           )
         )}
         <p style={{ margin: `${SPACE.sm} 0`, fontSize: TYPE.caption, color: K.muted }}>{t(lang, "clients.healthNote")}</p>
         {editing ? (
-          <HealthForm start={known ?? healthCodes(null)} lang={lang} busy={busy} onClose={close} onSave={(body) => send("PUT", `travelers/${travelerId}/health`, body)} />
+          <HealthForm start={known ?? healthCodes(null)} lang={lang} busy={busy} onClose={close} onSave={store} />
         ) : (
           <>
             {locked && (
