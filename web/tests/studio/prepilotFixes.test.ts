@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 // AA-1088 (S278 audit, pre-pilot fixes) in the Content studio:
-//   M3 — a piece CIS could not fully confirm against the trip is refused with a 409 (content_needs_final_check). The
-//        Publish page shows the reason in the UI language, never "Publish failed (409)"; only the account owner
-//        (can_publish_anyway) gets "Publish anyway", which sends {"publish_anyway": true}; My Content's helper throws
-//        the same reason.
+//   M3 — a piece CIS could not fully confirm against the trip is refused with a 409 (content_needs_final_check). My
+//        Content's publish helper throws the reason in the UI language, never "Publish failed (409)", and sends
+//        {"publish_anyway": true} when asked (the row's own flow: oneList.test.ts).
 //   M6 — the piece drawer shows only the agency's own text and the AI notice: no writer brief (angle formula / style,
 //        source fact), no search context.
 // Invented names and places only.
@@ -44,7 +43,6 @@ async function mount(element: ReturnType<typeof createElement>): Promise<HTMLEle
   return container;
 }
 
-const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
@@ -52,12 +50,6 @@ const REFUSAL = (canPublishAnyway: boolean) => ({
   detail: "Before this piece goes live, please read it through once more.",
   code: NEEDS_FINAL_CHECK, can_publish_anyway: canPublishAnyway,
 });
-const PENDING = {
-  data: [{
-    piece_id: "piece-1", title: "Lanterns over Willowmere", content_preview: "Paddle out at dawn.", channel: "blog",
-    created_at: "2026-11-10T08:00:00Z", route_hub_name: null, route_segment_count: null,
-  }],
-};
 const EN = ERROR_MESSAGES.en;
 
 describe("publishCheck helpers", () => {

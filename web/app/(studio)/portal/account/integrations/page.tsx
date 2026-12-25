@@ -4,7 +4,7 @@
 //
 // The standalone "manage connections" half of Option 3+2 (AA-456 STEP0 §9): re-test, change
 // credentials or disconnect each publish channel after the first inline connect on
-// /portal/content/publish. Shares the connect forms / status cards with that page.
+// My Content (its channels panel). Shares the connect forms / status cards with that page.
 // AA-815: Facebook Page next to WordPress, and Disconnect (confirm step) on both cards.
 // AA-761: each channel's health next to its title (the last test's result) — the "Test connection" lives here now,
 // Publish only shows a summary that links back. AA-1036 R3 slice 3: the API key card went with the tenant API keys.

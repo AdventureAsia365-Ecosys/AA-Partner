@@ -30,7 +30,8 @@ export interface PublishContext {
   onConnect: () => void;
 }
 
-export function PublishState({ item, ctx }: { item: ContentItem; ctx: PublishContext }) {
+/** `inline`: the drawer's line (state and action side by side); default: the list's narrow Status cell. */
+export function PublishState({ item, ctx, inline = false }: { item: ContentItem; ctx: PublishContext; inline?: boolean }) {
   const t = useT(PUBLISH_MESSAGES);
   const lang = useLang();
   const { formatDate } = useFormat();
@@ -38,7 +39,8 @@ export function PublishState({ item, ctx }: { item: ContentItem; ctx: PublishCon
   const label = contentStatusLabel(status, lang);
   return (
     <div data-testid="publish-state" data-state={status} style={{
-      display: "flex", flexDirection: "column", alignItems: "flex-start", gap: SPACE.sm, maxWidth: 240,
+      display: "flex", gap: SPACE.sm,
+      ...(inline ? { flexWrap: "wrap", alignItems: "center" } : { flexDirection: "column", alignItems: "flex-start", maxWidth: 240 }),
     }}>
       {status === "writing" ? <StatusBadge status="running" label={label} /> : <Badge tone={STATUS_TONE[status]} dot>{label}</Badge>}
       {item.unpublished_at && <Small>{t("unpublishedOn", formatDate(item.unpublished_at))}</Small>}
@@ -100,7 +102,10 @@ function Refusal({ item, ctx }: { item: ContentItem; ctx: PublishContext }) {
   const refusal = ctx.publishing.refusals[item.piece_id];
   if (!refusal) return null;
   return (
-    <div role="alert" data-testid="publish-refusal" style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: SPACE.sm }}>
+    <div role="alert" data-testid="publish-refusal" style={{
+      // A width of its own, so the reason does not stretch the row of a narrow Status column.
+      minWidth: 150, textAlign: "left", display: "flex", flexDirection: "column", alignItems: "flex-start", gap: SPACE.sm,
+    }}>
       <Small tone={K.danger}>{refusal.text}</Small>
       {refusal.canPublishAnyway && !workClosed(item) && (
         <WriteOnly>

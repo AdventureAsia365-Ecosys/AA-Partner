@@ -239,13 +239,13 @@
   shows the angle cards the agency picks from). CIS refuses the first publish of a piece it could not fully confirm
   against the trip (409, body `code` `content_needs_final_check`, `can_publish_anyway`; the BFF drops headers, so the
   code is read from the body: `web/lib/studio/publishCheck.ts`). The studio shows its own EN / VI sentence
-  (`errors.messages.ts` `needsFinalCheckOwner` / `needsFinalCheckEditor`); on Publish the account owner gets
-  **Publish anyway**, which sends `{"publish_anyway": true}` (CIS audits it). The draft legal pages (Draft v0.7)
+  (`errors.messages.ts` `needsFinalCheckOwner` / `needsFinalCheckEditor`); on the refused piece the account
+  owner gets **Publish anyway**, which asks again and sends `{"publish_anyway": true}` (CIS audits it). The draft legal pages (Draft v0.7)
   describe the partner sign-in (each person's own sign-in with a second step, roles set by the owner), never an API key;
   `tests/studio/studioLegalProviders.test.ts` keeps "API key" out. Tests: `tests/studio/prepilotFixes.test.ts`.
 - **AI-content mark (AA-1040, EU AI Act Art. 50)**: Content studio shows the kit badge form
   (`<AiNotice variant="publisher" form="badge" />`, "AI-assisted", the publisher sentence as its accessible name) under
-  the channel of each My Content and Published row, in the piece drawer title and on each publish card. The
+  the channel of each My Content row and in the piece drawer title. The
   machine-readable mark of a piece lives in CIS (`content_piece.writer_input -> 'ai_provenance'`, `piece["ai"]`,
   `data-ai-*` / `<meta name="ai-*">` in the WordPress post). The studio BFF (`/api/tenant/*`) passes the CIS
   `X-AI-Generated` / `X-AI-Generator` / `X-AI-Model` headers and a checked `Content-Disposition` on top of
@@ -351,6 +351,17 @@ studio rules. Deploy Web Dev verifies the studio paths and runs the studio smoke
   a slot (CRM `BellMenu`, studio `NotificationsBell`), so are the crumb and the search trigger. The layout rules are
   `app/globals.css` (`data-agency` hooks, loaded on both route groups); `studio.css` keeps only the studio's main
   padding, search pill and phone bottom bar. The fold state is one scope, `aa_nav_groups:agency`.
+- **One piece list, one Create workspace** (AA-1338): Create and Publish live inside My Content; the studio menu has no
+  entry of their own for them. `/portal/content` lists every piece once: `GET /v1/content-writing/reviews` joined with
+  `GET /v1/publish-log` (`lib/studio/myContent.ts` `joinPublishLog`; a live post no piece stands for is a row of its own,
+  so it can always be unpublished). The Status cell and the drawer show the state with its action (`PublishState`,
+  `usePublishing`): Publish with its confirm, Unpublish with its confirm, Connect, the reason of a refusal. The channels
+  panel (`PublishChannels`), Pages to put back online and Posts about tours no longer offered sit above the list. The
+  Create workspace is `/portal/content/create?type=social|article` (`CreateWorkspace`); `/portal/create/write` is still a
+  page, the writer's deep link (`?resume_request_id=`), and opens the workspace on its Write choice. Old addresses answer
+  308 (`next.config.ts`): `/portal/create`, `/portal/create/social`, `/portal/create/article`, and
+  `/portal/content/publish` to `?view=ready-to-publish&channels=open`. Links use `ROUTES` (`portalNav.tsx`). An agency
+  never sees a score. Tests: `tests/studio/oneList.test.ts`.
 - **Add-on requests** (AA-1036 R3, root ADR 0019 d7): the Add-ons page shows each add-on's state, the pending request
   and the last decision (a decline with its reason), and lets the Content studio **owner** send a request with an
   optional note (`POST /api/tenant/v1/account/add-on-requests` → CIS; CIS refuses editors and viewers, and the page

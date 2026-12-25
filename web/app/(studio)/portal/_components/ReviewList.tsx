@@ -564,7 +564,7 @@ function ReviewListInner({ onConnect }: { onConnect: () => void }) {
           <ReviewDrawer
             key={contentRowId(openItem)}
             item={openItem}
-            publishState={<PublishState item={openItem} ctx={publishCtx} />}
+            publishState={<PublishState item={openItem} ctx={publishCtx} inline />}
             saving={saveM.isPending}
             onSave={(pieceId, text) => saveM.mutateAsync({ pieceId, text }).then(() => undefined)}
             onExport={onExport}

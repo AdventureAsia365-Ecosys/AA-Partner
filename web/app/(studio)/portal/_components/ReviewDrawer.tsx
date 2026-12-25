@@ -11,11 +11,26 @@
 // AA-1240: Edit is an owner / editor action (a kit WriteOnly under My Content's StudioRoleGate); a viewer reads and exports.
 
 import { Download, Loader2, Pencil, Save, X } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { type ContentItem } from "./reviewListApi";
-import { AiNotice, Button, K, TYPE, WriteOnly, sans, useT } from "@/app/_kit";
+import { AiNotice, Button, K, WriteOnly, sans, useT, type Translator } from "@/app/_kit";
 import { REVIEW_DRAWER_MESSAGES } from "./publish.messages";
 import { MarkdownBody } from "./markdownText";
+
+/** What stands in for the text of a piece that has none to show (null = show the text). */
+function noTextNote(item: ContentItem, t: Translator<typeof REVIEW_DRAWER_MESSAGES.en>): ReactNode {
+  const box: CSSProperties = { padding: "14px 16px", borderRadius: 10, border: `1px solid ${K.line}`, background: K.bg, fontSize: 13, color: K.muted, lineHeight: 1.5 };
+  if (item.other_post) return <div style={box}>{t("otherPost")}</div>;
+  if (item.ready_state === "in_progress") {
+    return (
+      <div style={{ ...box, display: "flex", alignItems: "center", gap: 8 }}>
+        <Loader2 size={14} style={{ animation: "spin 1s linear infinite" }} /> {t("stillWriting")}
+      </div>
+    );
+  }
+  if (item.ready_state === "not_ready" && !item.content_text) return <div style={box}>{t("didntFinish")}</div>;
+  return null;
+}
 
 export function ReviewDrawer({
   item,
@@ -37,6 +52,8 @@ export function ReviewDrawer({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(item.content_text ?? "");
   const editable = item.content_text !== null;
+
+  const note = noTextNote(item, t);
 
   async function doSave() {
     await onSave(item.piece_id, draft);
@@ -67,16 +84,8 @@ export function ReviewDrawer({
             boxSizing: "border-box",
           }}
         />
-      ) : item.other_post ? (
-        <div style={{ fontSize: TYPE.small, color: K.muted, lineHeight: 1.5 }}>{t("otherPost")}</div>
-      ) : item.ready_state === "in_progress" ? (
-        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "14px 16px", borderRadius: 10, border: `1px solid ${K.line}`, background: K.bg, fontSize: 13, color: K.muted }}>
-          <Loader2 size={14} style={{ animation: "spin 1s linear infinite" }} /> {t("stillWriting")}
-        </div>
-      ) : item.ready_state === "not_ready" && !item.content_text ? (
-        <div style={{ padding: "14px 16px", borderRadius: 10, border: `1px solid ${K.line}`, background: K.bg, fontSize: 13, color: K.muted, lineHeight: 1.5 }}>
-          {t("didntFinish")}
-        </div>
+      ) : note ? (
+        note
       ) : (
         <div
           onCopy={(e) => { e.preventDefault(); onCopyAttempt(); }}

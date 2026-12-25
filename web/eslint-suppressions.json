@@ -602,13 +602,13 @@
   },
   "app/(studio)/portal/_components/ReviewDrawer.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 4
+      "count": 3
     },
     "aa-kit/no-raw-form-control": {
       "count": 1
     },
     "aa-kit/no-raw-spacing": {
-      "count": 8
+      "count": 7
     }
   },
   "app/(studio)/portal/_components/ReviewList.tsx": {

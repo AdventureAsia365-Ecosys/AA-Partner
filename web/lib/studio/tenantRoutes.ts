@@ -72,7 +72,7 @@ export const TENANT_ROUTES: readonly TenantRoute[] = [
   r("GET", `v1/content-writing/pieces/${ID}/export`),
   r("GET", "v1/content-writing/ai-disclosure"),
   r("POST", "v1/content-writing/cta-check"),
-  // Publishing (Publish*List, PublishedList, PutBackList, RetiredPagesList).
+  // Publishing (ReviewList, usePublishing, PutBackList, RetiredPagesList).
   r("GET", "v1/publish-log"),
   r("GET", "v1/publish-log/pending"),
   r("GET", "v1/publish-log/put-back"),
