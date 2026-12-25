@@ -13,7 +13,8 @@ import { CreateWorkspace } from "@/app/(studio)/portal/_components/CreateWorkspa
 import { MyContent } from "@/app/(studio)/portal/_components/MyContent";
 import { ERROR_MESSAGES } from "@/app/(studio)/portal/_components/errors.messages";
 import type { PublishedRow, ReviewItem } from "@/app/(studio)/portal/_components/reviewListApi";
-import { ToastProvider } from "@/app/_kit";
+import { plainError } from "@/app/(studio)/portal/_components/studioError";
+import { ApiError, ToastProvider } from "@/app/_kit";
 import { BOTTOM_ITEMS, NAV_GROUPS, ROUTES, allEntries, navActive, pageGroup, pageTitle } from "@/app/_kit/local/studio/portalNav";
 import { createKind } from "@/lib/studio/createKind";
 import { builtInViews, joinPublishLog } from "@/lib/studio/myContent";
@@ -184,12 +185,27 @@ describe("My Content: publish and unpublish on the piece", () => {
     expect(q("publish-anyway")).toBeNull();
   });
 
-  it("a post the channel did not take shows the channel's reason on the piece", async () => {
-    stubApi({ items: [piece()], publish: [() => Response.json({ success: false, status: "failed", external_url: null, last_error: "The site did not answer." })] });
+  it.each([
+    ["Cannot connect to host blog.example.test:443 ssl:default [Name or service not known]", "channelUnreachable"],
+    ['WordPress API 401: {"code":"incorrect_password"}', "channelRefused"],
+    ["Facebook Graph API error (190): Error validating access token", "channelRefused"],
+    ["WordPress API 500: <html>", "channelFailed"],
+    ["", "postNotThrough"],
+  ] as const)("a post the channel did not take says what to do, never the raw error: %s", async (raw, key) => {
+    stubApi({ items: [piece()], publish: [() => Response.json({ success: false, status: "failed", external_url: null, last_error: raw })] });
     await mount(createElement(MyContent));
     await click(q("piece-publish"));
     await answer("publish-confirm", "go");
-    expect(q("publish-refusal")?.textContent).toContain("The site did not answer.");
+    expect(q("publish-refusal")?.textContent).toContain(ERROR_MESSAGES.en[key]);
+    if (raw) expect(document.body.textContent).not.toContain(raw);
+  });
+
+  it("an unpublish or a put-back the channel did not confirm reads the same way; any other refusal keeps CIS's sentence", () => {
+    const told = (detail: string) => plainError(new ApiError("failed", 502, detail), "x", "vi");
+    expect(told("Could not remove the post from WordPress: Cannot connect to host blog.example.test:443")).toBe(ERROR_MESSAGES.vi.channelUnreachable);
+    expect(told("Could not remove the post from Facebook: Facebook API delete 403: {}")).toBe(ERROR_MESSAGES.vi.channelRefused);
+    expect(told("Could not put the page back online: Connection timeout. It is still in draft; try again in a minute.")).toBe(ERROR_MESSAGES.vi.channelUnreachable);
+    expect(told("Could not read saved credentials")).toBe("Could not read saved credentials");
   });
 
   it("unpublishes the live post after a confirm", async () => {
