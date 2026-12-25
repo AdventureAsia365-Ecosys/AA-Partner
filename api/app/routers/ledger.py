@@ -549,7 +549,7 @@ async def get_bookings_by_trip(
     date_from: Annotated[dt.date | None, Query(alias="from")] = None,
     date_to: Annotated[dt.date | None, Query(alias="to")] = None,
     page: Annotated[int, Query(ge=1, le=10_000)] = 1,
-    page_size: Annotated[int, Query(ge=1, le=100)] = 25,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 25,  # technical-constant: trips per page
 ) -> dict[str, Any]:
     """AA-1334: the A-11 ledger grouped by trip, a page of trips at a time, searched and counted by the database."""
     pool = await request_pool(request)

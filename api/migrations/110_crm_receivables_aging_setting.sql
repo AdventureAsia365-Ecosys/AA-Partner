@@ -18,7 +18,7 @@
 -- approved).
 --
 -- Class: contract (INSERT of a config row into an existing table; no migrate directive line). Shipped with its reader
--- in the API PR like crm-106 and crm-110: the reader falls back to the compiled default and readiness does not wait
+-- in the API PR like crm-106 and crm-108: the reader falls back to the compiled default and readiness does not wait
 -- for crm-110 (root ADR 0017a). No new table (no DM-7.1 row), no personal data, no crm.erase_subject change.
 --
 -- Rollback (a new forward migration, after the code is reverted): remove the setting_value and setting_definition rows
