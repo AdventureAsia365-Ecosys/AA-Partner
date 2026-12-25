@@ -122,7 +122,7 @@ export function SavedReplies({ replies, role, lang }: { replies: SavedReply[]; r
             </label>
             {role === "owner" && (
               <label style={{ display: "grid", gap: 2, fontSize: 12.5 }}>
-                &nbsp;
+                {tr("replies.scopeLabel")}
                 <select name="scope" defaultValue="own" style={field}>
                   <option value="own">{tr("replies.scope.own")}</option>
                   <option value="agency">{tr("replies.scope.agency")}</option>

@@ -5,7 +5,7 @@
 // app/globals.css, so the first paint is already right). Takes words and links only (AA-1238: a kit part later).
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button, K, RADIUS, SPACE, TYPE } from "@/app/_kit";
 import { currentEntry } from "@/lib/settingsNav";
 
@@ -30,8 +30,17 @@ export function SettingsNav({ groups, label, menuLabel, menuOnLabel }: {
   // The address the list was opened on: another page folds it again without an effect.
   const [openOn, setOpenOn] = useState<string | null>(null);
   const open = openOn === pathname;
+  // On a low window the list scrolls on its own: bring the open page's link into its view (the page itself stays put).
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const box = nav.current;
+    const link = box?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!box || !link) return;
+    const hidden = link.offsetTop < box.scrollTop || link.offsetTop + link.offsetHeight > box.scrollTop + box.clientHeight;
+    if (hidden) box.scrollTop = link.offsetTop - box.clientHeight / 2;
+  }, [current]);
   return (
-    <nav aria-label={label} data-settings="nav" data-open={open ? "true" : undefined} data-testid="settings-nav">
+    <nav ref={nav} aria-label={label} data-settings="nav" data-open={open ? "true" : undefined} data-testid="settings-nav">
       <div data-settings="nav-toggle">
         <Button size="md" aria-expanded={open} aria-controls={listId} onClick={() => setOpenOn(open ? null : pathname)} testId="settings-nav-toggle" style={{ maxWidth: "100%" }}>
           <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{page ? menuOnLabel.replace("{page}", page) : menuLabel}</span>

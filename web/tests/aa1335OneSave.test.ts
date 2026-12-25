@@ -62,7 +62,7 @@ async function type(el: HTMLInputElement | HTMLTextAreaElement, value: string) {
 
 describe("SettingsSection", () => {
   it("has one submit button and its own result line", async () => {
-    const box = await mount(createElement(SettingsSection, { title: "Rates", testId: "rates", saveLabel: "Save", busy: false, message: { tone: "danger", text: "No" }, onSave: () => {}, children: null }));
+    const box = await mount(createElement(SettingsSection, { title: "Rates", testId: "rates", saveLabel: "Save", busy: false, message: { tone: "danger", text: "No" }, onSave: () => {} } as never));
     expect(box.querySelectorAll('button[type="submit"]')).toHaveLength(1);
     expect(q('[data-testid="rates-save"]')).not.toBeNull();
     expect(q('[role="alert"]').textContent).toBe("No");
@@ -194,7 +194,7 @@ describe("leaving a page with unsaved changes", () => {
     return createElement("form", { onChange: typed.onChange }, createElement("input", { name: "x" }));
   }
   const app = (child: React.ReactNode) =>
-    createElement(UnsavedGuard, { words: WORDS, children: [createElement("a", { key: "a", href: "/clients", id: "out" }, "Clients"), createElement("a", { key: "b", href: "#part", id: "anchor" }, "Part"), createElement("div", { key: "c" }, child)] });
+    createElement(UnsavedGuard, { words: WORDS } as never, createElement("a", { href: "/clients", id: "out" }, "Clients"), createElement("a", { href: "#part", id: "anchor" }, "Part"), createElement("div", null, child));
   const leave = async (id = "out") => {
     const event = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
     let passed = false;

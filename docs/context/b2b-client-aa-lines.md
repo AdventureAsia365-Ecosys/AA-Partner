@@ -41,7 +41,7 @@ hold / feed only, "from"-price warning, AA-aware Lost reasons, outage queue); mi
 - **Suggested retail price** (AA-1030, crm-046; root ADR 0019 b15): Booking's quote already carries the agency's tier
   or contract rate card (the `b2b_price`). The builder suggests a sell for every AA option (`aa.suggested_sell`,
   `aa.suggested_basis`, `app/proposals/retail.py`): the owner's markup for the product type
-  (`tenant_settings.retail_markup_pct`, Settings > Payments, `GET` / `PUT /crm/v1/settings/retail-markup`, owner only)
+  (`tenant_settings.retail_markup_pct`, Settings > Markup and rounding, `GET` / `PUT /crm/v1/settings/retail-markup`, owner only)
   on the B2B price, rounded up to the cent; else, for a tour, AA's RRP ("from" price) x party; else none. A markup-based
   suggestion is derived from the B2B price, so only owner / agent see it. An owner or agent who adds an AA option
   without a sell gets the suggestion as the sell (an assistant's option still waits at 0); "Use" on the option sets
@@ -50,7 +50,7 @@ hold / feed only, "from"-price warning, AA-aware Lost reasons, outage queue); mi
   ADR 0019 b5 as amended; `app/proposals/rounding.py`): every price the CRM suggests is rounded **up** per traveller to
   the agency's step of the currency, then times the party (`rounding.suggested_total`, applied once at the end of the
   builder's suggestion, after the price rules; 82.18 for 2 at step 1 suggests 84). The step is the owner's choice
-  (`tenant_settings.price_round_step`, `GET` / `PUT /crm/v1/settings/planner-prices`, owner only, Settings > Payments
+  (`tenant_settings.price_round_step`, `GET` / `PUT /crm/v1/settings/planner-prices`, owner only, Settings > Markup and rounding
   "Prices on my planner and rounding") among the platform list `crm.agency_defaults.price_round_steps`, else the
   platform default `crm.agency_defaults.price_round_step` (USD 1, VND 10,000), else 1. An AA add-on without a markup
   takes AA's RRP like a tour (`retail.suggest`: the add-on's quote carries its RRP as `aa_from_price`).
@@ -110,7 +110,7 @@ hold / feed only, "from"-price warning, AA-aware Lost reasons, outage queue); mi
   `app/cancel_policy/`; decisions in `docs/implementation-notes/AA-1067.md`):
   - *Instalments*: a builder version carries `proposal.schedule_plan` (deposit first, at accept; 0..10 instalments,
     each a share and a date; at most one balance, last, the rest); `deposit_pct` / `balance_due_on` mirror its deposit
-    and last line. A new version starts from `tenant_settings.schedule_template` (Settings > Payments, `GET` / `PUT
+    and last line. A new version starts from `tenant_settings.schedule_template` (Settings > Invoices and payment schedule, `GET` / `PUT
     /settings/payment-schedule`, owner; NULL = the AA default 30 % now, 40 % at T-60, the rest at T-30), dated from day
     1 (a line keeps `days_before` while it follows the template). `PATCH /proposals/{id}/builder` `schedule` (lines,
     `null` = the deposit / balance pair), `schedule_reset` (a money field each). Publish blocks on
@@ -147,7 +147,7 @@ hold / feed only, "from"-price warning, AA-aware Lost reasons, outage queue); mi
   - *Book now*: the public AA tour page books for the agency whose **inquiry form key** its link carries
     (`/trip/<tourId>?f=<key>`), so `/crm/public/v1/book/{key}` opens `intake_tx` like the inquiry form (unknown,
     disabled, locked = 404 `form_not_found`; the form's honeypot, page origins and default owner apply). The owner's
-    switch `tenant_settings.public_booking_enabled` (Settings > Payments "Online booking", `GET` / `PUT
+    switch `tenant_settings.public_booking_enabled` (Settings > How clients pay "Online booking", `GET` / `PUT
     /settings/online-booking`, `PAYMENT_SETTINGS`) is **off by default** (404 `booking_not_offered`). The AA tour is
     the link's `p` catalogue key, else the page id when it is a catalogue key (a tour without versions); CIS adding
     `source_id` to `GET /v1/trip/{id}` is a follow-up the web already reads. Only fixed departures from today + 1,
@@ -184,12 +184,12 @@ hold / feed only, "from"-price warning, AA-aware Lost reasons, outage queue); mi
     on the existing client page; **a web booking's deposit invoice is issued at the accept** (actor the client link).
     A booking also takes one of the agency's hourly ceiling (AA-1092: setting `crm.rate.intake_form_per_hour` per form key,
     its own bucket `book:<key>`, charged after the origin, honeypot and answers): 429 `form_rate_limited`.
-  - *Online payment (BYO VNPay)*: Settings > Payments "Online payment (VNPay)" (`GET` / `PUT
+  - *Online payment (BYO VNPay)*: Settings > How clients pay "Online payment (VNPay)" (`GET` / `PUT
     /settings/payment-methods/vn-gateway`, owner): the merchant code on the agency's `payment_provider_account`
     (`external_account_id`, `charges_enabled`, VND) and the hash secret + mode in its `vn_gateway`
     `integration_credential` (sealed; never answered back); modes `sandbox`, `live`, `stub` (dev / test / local only, 422
     `mode_not_allowed` elsewhere). Connected = an **active** `vn_gateway` account with its credential: a disconnect
-    (Settings > Payments) keeps the credential for the webhooks of sessions already started, but the status reads
+    (Settings > How clients pay) keeps the credential for the webhooks of sessions already started, but the status reads
     "Not connected" and the client page offers no "Pay online"; a reconnect reactivates the agency's last
     `vn_gateway` account row (never a second row). The client page offers "Pay online" (`pay_online`) on a payable
     invoice in the gateway's currency; the card button creates a `crm.payment_session` for the invoice's **open amount computed on the

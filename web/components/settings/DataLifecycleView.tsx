@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Badge, Button, DataTable, K, LoadError, useToast } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
+import { SectionResult, type SectionMessage } from "@/components/settings/SettingsSection";
 import { OffboardingPanel } from "@/components/settings/OffboardingPanel";
 import { useConfirm } from "@/components/useConfirm";
 import { useUnsaved, useUnsavedFlag } from "@/components/settings/UnsavedGuard";
@@ -66,6 +67,7 @@ export function DataLifecycleView({
   const [trashDays, setTrashDays] = useState(String(view.settings.trash_days));
   const [archiveMonths, setArchiveMonths] = useState(String(view.settings.auto_archive_months));
   const { markSaved } = useUnsaved({ trashDays, archiveMonths });
+  const [settingsMessage, setSettingsMessage] = useState<SectionMessage>(null); // AA-1335: beside its own Save
   const [holdScope, setHoldScope] = useState<Hold["scope"]>("tenant");
   const [holdSubject, setHoldSubject] = useState("");
   useUnsavedFlag(holdSubject.trim() !== "");
@@ -96,12 +98,12 @@ export function DataLifecycleView({
     });
   }
 
-  async function send(method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown) {
+  async function send(method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown, refused: (text: string) => void = setError) {
     setError(null);
     setBusy(true);
     const res = await bffSend(method, path, body);
     setBusy(false);
-    if (!res.ok) setError(res.detail === "deletion_dry_run" ? t(lang, "data.dryRun") : t(lang, "data.error"));
+    if (!res.ok) refused(res.detail === "deletion_dry_run" ? t(lang, "data.dryRun") : t(lang, "data.error"));
     else router.refresh();
     return res.ok;
   }
@@ -142,11 +144,14 @@ export function DataLifecycleView({
           onSubmit={async (e) => {
             e.preventDefault();
             if (!owner) return;
+            setSettingsMessage(null);
             const saved = await send("PATCH", "lifecycle/settings", {
               trash_days: Number(trashDays),
               auto_archive_months: Number(archiveMonths),
-            });
-            if (saved) markSaved();
+            }, (text) => setSettingsMessage({ tone: "danger", text }));
+            if (!saved) return;
+            markSaved();
+            setSettingsMessage({ tone: "success", text: t(lang, "data.settingsSaved") });
           }}
           style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}
         >
@@ -164,6 +169,7 @@ export function DataLifecycleView({
             </Button>
           )}
         </form>
+        <SectionResult message={settingsMessage} />
       </Panel>
 
       {owner && (
@@ -203,7 +209,7 @@ export function DataLifecycleView({
             }}
             style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}
           >
-            <select value={holdScope} onChange={(e) => setHoldScope(e.target.value as Hold["scope"])} style={field} aria-label={t(lang, "data.holds")}>
+            <select value={holdScope} onChange={(e) => setHoldScope(e.target.value as Hold["scope"])} style={field} aria-label={t(lang, "data.hold.scopeLabel")}>
               {(["tenant", "trip", "traveler"] as const).map((s) => (
                 <option key={s} value={s}>
                   {tr(`data.hold.scope.${s}`)}
@@ -213,7 +219,7 @@ export function DataLifecycleView({
             {holdScope !== "tenant" && (
               <input value={holdSubject} onChange={(e) => setHoldSubject(e.target.value)} placeholder={t(lang, "data.hold.subject")} style={{ ...field, minWidth: 280 }} />
             )}
-            <select value={holdReason} onChange={(e) => setHoldReason(e.target.value)} style={field}>
+            <select value={holdReason} onChange={(e) => setHoldReason(e.target.value)} style={field} aria-label={t(lang, "data.hold.reasonLabel")}>
               {view.hold_reasons.map((r) => (
                 <option key={r} value={r}>
                   {tr(`data.hold.reason.${r}`)}
