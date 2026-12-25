@@ -169,6 +169,11 @@ Design v3 group F (M7, R27), A-10 Receivables, the trip's Invoices card; migrati
 - **Receivables** (`GET /invoices`, every role): issued and unpaid by default, by due date, overdue flagged; status
   filter. Settings: `GET / PUT /settings/invoices` (owner `PAYMENT_SETTINGS`): prefix, tax label / rate / inclusive,
   due days, service fees.
+- **Aging** (AA-1334): the same answer carries `aging` (not due, then the overdue buckets of the platform setting
+  `crm.payments.aging_bucket_days`, crm-110: count and what is still owed per currency, never two currencies added) and
+  `counts` (invoices per status), both over every invoice; `?bucket=<key>` lists one bucket (`app/invoices/aging.py`).
+  The list itself stops at 200 rows and says so (`truncated`). `GET /refund-requests` names the trip lead
+  (`client_name`, audited as a list view), so a refund decision names the client.
 - **Web**: the trip's Invoices card (`components/invoices/InvoicesPanel.tsx`), A-10 `/payments`
   (`app/(crm)/payments/page.tsx`), Settings > Payments "Invoices" (`components/invoices/InvoiceSettingsForm.tsx`);
   helpers and refusal wording in `lib/invoices.ts`; BFF lines card AA-952 in `lib/bff.ts`. New forms use the kit form

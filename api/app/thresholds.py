@@ -6,6 +6,8 @@ is an admin-editable setting) and the small pure helpers their readers share.
   into the list (sorted, no repeats), so the page always offers the window it opens with. The choices are what the
   page offers as chips; the API still serves any window inside the route's bounds (as before this change), so a link
   with another ``days`` keeps working.
+- ``crm.payments.aging_bucket_days`` (AA-1334, crm-110): 1 to :data:`MAX_AGING` whole numbers of days that go up, the
+  last day of each overdue bucket on Payments.
 - ``crm.reports.success_targets``: ``{target id: number}`` over the measures of ``app.reports.service.SUCCESS`` that
   have a comparator; a percentage measure is 0 to 100. A measure missing from the object has no target. The target id
   is the measure key except where ``app.reports.service.TARGET_IDS`` names another one: the whole value is served on
@@ -27,6 +29,7 @@ from app import platform_settings as ps
 log = logging.getLogger(__name__)
 
 MAX_CHOICES = 6  # technical-constant: one row of window chips on a phone
+MAX_AGING = 5  # technical-constant: with "not due" and "and more", one strip of tabs
 
 
 def _whole(value: Any) -> bool:
@@ -56,6 +59,27 @@ def window_choices(raw: Any, default: int, key: str) -> list[int]:
         log.warning("crm_setting_shape_refused key=%s", key)
         raw = ps.definition(key).default_value
     return sorted({int(v) for v in raw} | {int(default)})
+
+
+def aging_problem(value: Any) -> str | None:
+    """AA-1334: why ``value`` is not a list of aging bucket ends; None when it is."""
+    d = ps.definition(ps.AGING_BUCKET_DAYS)
+    lo, hi = int(d.min_value or 1), int(d.max_value or 1)
+    if not isinstance(value, list) or not 1 <= len(value) <= MAX_AGING:
+        return f"a list of 1 to {MAX_AGING} numbers of days"
+    if not all(_whole(v) and lo <= v <= hi for v in value):
+        return f"each number is a whole number of days from {lo} to {hi}"
+    if any(b <= a for a, b in zip(value, value[1:], strict=False)):
+        return "the numbers go up, each one once"
+    return None
+
+
+def aging_days(raw: Any) -> list[int]:
+    """The ends of the overdue buckets, or the seeded ones when the stored list breaks its shape."""
+    if aging_problem(raw) is not None:
+        log.warning("crm_setting_shape_refused key=%s", ps.AGING_BUCKET_DAYS)
+        raw = ps.definition(ps.AGING_BUCKET_DAYS).default_value
+    return [int(v) for v in raw]
 
 
 def _measures_by_target_id() -> dict[str, str]:
@@ -103,4 +127,5 @@ SHAPE_CHECKS = {
     ps.DUTY_WINDOW_CHOICES: choices_problem(ps.DUTY_WINDOW_CHOICES),
     ps.STAFF_BOARD_WINDOW_CHOICES: choices_problem(ps.STAFF_BOARD_WINDOW_CHOICES),
     ps.REPORTS_SUCCESS_TARGETS: targets_problem,
+    ps.AGING_BUCKET_DAYS: aging_problem,
 }

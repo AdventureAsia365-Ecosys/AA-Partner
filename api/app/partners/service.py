@@ -127,7 +127,8 @@ BASE_SQL = "SELECT COALESCE((SELECT base_currency::text FROM crm.tenant_settings
 COMMISSION_COLUMNS = """
 SELECT c.partner_commission_id, c.trip_id, c.sales_partner_id, c.commission_type, c.rate, c.basis, c.basis_amount,
        c.pax, c.amount, c.currency, c.base_currency, c.amount_base, c.computed_at, c.due_on, c.approved_at, c.paid_on,
-       c.payout_ref, c.cancel_reason, c.status, c.created_at, t.start_date, t.end_date, t.stage
+       c.payout_ref, c.cancel_reason, c.status, c.created_at, t.start_date, t.end_date, t.stage,
+       t.title AS trip_title
   FROM crm.partner_commission c JOIN crm.trip t ON t.trip_id = c.trip_id
 """
 COMMISSIONS_SQL = (
@@ -503,7 +504,8 @@ async def list_commissions(
         else:
             unconverted += 1
     return {
-        "items": [commission_view(r) for r in rows],
+        # AA-1334: the agency's own list names the trip; commission_view (shared with the statement CSV) never does.
+        "items": [{**commission_view(r), "trip_title": r["trip_title"]} for r in rows],
         "base_currency": base,
         "totals": {s: money(v) for s, v in totals.items()},
         "unconverted": unconverted,
