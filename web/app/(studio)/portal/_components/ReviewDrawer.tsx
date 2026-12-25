@@ -32,6 +32,13 @@ function noTextNote(item: ContentItem, t: Translator<typeof REVIEW_DRAWER_MESSAG
   return null;
 }
 
+/** Publish sends the saved text, never the open draft, so it waits until the edit is saved or cancelled. */
+function PublishLine({ editing, children }: { editing: boolean; children?: ReactNode }) {
+  const t = useT(REVIEW_DRAWER_MESSAGES);
+  if (!editing || !children) return children;
+  return <span data-testid="publish-after-edit" style={{ fontSize: TYPE.small, color: K.muted }}>{t("finishEditFirst")}</span>;
+}
+
 export function ReviewDrawer({
   item,
   onSave,
@@ -62,10 +69,7 @@ export function ReviewDrawer({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14, fontFamily: sans }}>
-      {/* Publish sends the saved text, never the open draft, so it waits until the edit is saved or cancelled. */}
-      {editing && publishState ? (
-        <span data-testid="publish-after-edit" style={{ fontSize: TYPE.small, color: K.muted }}>{t("finishEditFirst")}</span>
-      ) : publishState}
+      <PublishLine editing={editing}>{publishState}</PublishLine>
       {/* content */}
       {editing ? (
         <textarea
