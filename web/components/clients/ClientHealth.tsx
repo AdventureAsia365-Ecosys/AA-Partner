@@ -1,0 +1,95 @@
+"use client";
+// web/components/clients/ClientHealth.tsx — the health codes of the client record (AA-937, card CRM-09; codes only, with
+// the traveller's consent). Split out of ClientProfileView (AA-1337). Saving replaces the whole list, so codes already
+// on file are revealed first (with a reason, one logged reveal) and the form opens with them ticked: a form that
+// started empty used to wipe the hidden list.
+import { useEffect, useRef, useState } from "react";
+import { Button, Checkbox, K, SPACE, TYPE } from "@/app/_kit";
+import { Panel } from "@/components/PageTitle";
+import { FormActions, type ClientSend } from "@/components/clients/clientParts";
+import { RevealField } from "@/components/clients/RevealField";
+import { healthCodes, type HealthCodes } from "@/lib/clientRecord";
+import { DIETARY, label, MEDICAL, MOBILITY } from "@/lib/clients";
+import { type Lang, t } from "@/lib/i18n";
+
+const HEALTH_GROUP = { dietary: "clients.healthDietary", mobility: "clients.healthMobility", medical: "clients.healthMedical" } as const;
+
+export function ClientHealth({ travelerId, onFile, send, busy, lang }: { travelerId: string; onFile: boolean; send: ClientSend; busy: boolean; lang: Lang }) {
+  const [known, setKnown] = useState<HealthCodes | null>(null);
+  const [editing, setEditing] = useState(false);
+  const locked = onFile && known === null;
+  const card = useRef<HTMLDivElement>(null);
+  const wasEditing = useRef(false);
+  useEffect(() => {
+    // A closed form had the focus: give it to the card's first live control (Reveal, else Edit).
+    if (wasEditing.current && !editing) card.current?.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
+    wasEditing.current = editing;
+  }, [editing]);
+  function close() {
+    setEditing(false);
+    setKnown(null); // the codes are masked again, as after any edit
+  }
+  return (
+    <Panel title={t(lang, "clients.health")} testId="client-health">
+      <div ref={card}>
+        {!onFile ? (
+          <p style={{ margin: 0, fontSize: TYPE.small, color: K.muted }}>{t(lang, "clients.noHealth")}</p>
+        ) : (
+          !editing && (
+            <RevealField travelerId={travelerId} field="health" filled lang={lang} label={t(lang, "clients.healthOnFile")} onValue={(v) => setKnown(v === null ? null : healthCodes(v))} />
+          )
+        )}
+        <p style={{ margin: `${SPACE.sm} 0`, fontSize: TYPE.caption, color: K.muted }}>{t(lang, "clients.healthNote")}</p>
+        {editing ? (
+          <HealthForm start={known ?? healthCodes(null)} lang={lang} busy={busy} onClose={close} onSave={(body) => send("PUT", `travelers/${travelerId}/health`, body)} />
+        ) : (
+          <>
+            {locked && (
+              <p id="client-health-locked" style={{ margin: `0 0 ${SPACE.sm}`, fontSize: TYPE.caption, color: K.muted }}>
+                {t(lang, "clientRecord.healthHidden")}
+              </p>
+            )}
+            <Button size="sm" variant="secondary" disabled={locked} aria-describedby={locked ? "client-health-locked" : undefined} onClick={() => setEditing(true)}>
+              {t(lang, "clients.edit")}
+            </Button>
+          </>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
+function HealthForm({ start, lang, busy, onClose, onSave }: { start: HealthCodes; lang: Lang; busy: boolean; onClose: () => void; onSave: (body: HealthCodes & { consent_recorded: boolean }) => Promise<boolean> }) {
+  const [codes, setCodes] = useState(start);
+  const [consentNow, setConsentNow] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => form.current?.querySelector<HTMLElement>("input")?.focus(), []);
+  return (
+    <form
+      ref={form}
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (await onSave({ ...codes, consent_recorded: consentNow })) onClose();
+      }}
+      style={{ display: "grid", gap: SPACE.sm }}
+    >
+      {([["dietary", DIETARY], ["mobility", MOBILITY], ["medical", MEDICAL]] as const).map(([group, list]) => (
+        <fieldset key={group} style={{ border: `1px solid ${K.line}`, borderRadius: 8, padding: SPACE.sm, margin: 0 }}>
+          <legend style={{ fontSize: TYPE.caption, color: K.muted }}>{t(lang, HEALTH_GROUP[group])}</legend>
+          <span style={{ display: "flex", flexWrap: "wrap", gap: `${SPACE.xs} ${SPACE.md}` }}>
+            {list.map((code) => (
+              <Checkbox
+                key={code}
+                label={label(lang, group, code)}
+                checked={codes[group].includes(code)}
+                onChange={(e) => setCodes((c) => ({ ...c, [group]: e.target.checked ? [...c[group], code] : c[group].filter((x) => x !== code) }))}
+              />
+            ))}
+          </span>
+        </fieldset>
+      ))}
+      <Checkbox label={t(lang, "clients.healthConsent")} checked={consentNow} onChange={(e) => setConsentNow(e.target.checked)} data-testid="health-consent" />
+      <FormActions lang={lang} busy={busy} onCancel={onClose} save={t(lang, "clients.saveHealth")} />
+    </form>
+  );
+}

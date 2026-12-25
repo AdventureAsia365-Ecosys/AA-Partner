@@ -35,6 +35,8 @@ export type { NeedsBand, NeedsQueue, NeedsRow, NeedsSource } from "./core/needsY
 export { Section } from "./core/Section";
 // AA-1221 (S300 audit P0-11): the card-level "could not load" with Retry; a failed read never looks empty or all clear.
 export { LoadError, type LoadErrorProps } from "./core/LoadError";
+// AA-1337: the "more actions" menu of a record's header (client record).
+export { RowMenu, type RowMenuItem } from "./core/RowMenu";
 // AA-952: the kit form controls (Field, Input, Select, Textarea, Checkbox, Radio) for new forms (lint no-raw-form-control).
 export * from "./core/FormControls";
 // AA-1219: the enabled currencies (CIS setting, AA-1191): one picker for every currency field, a mark for old values.

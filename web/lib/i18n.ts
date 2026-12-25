@@ -43,6 +43,7 @@ import { aaCancelEn, aaCancelVi } from "./i18nAaCancel";
 import { tourRetiredEn, tourRetiredVi } from "./i18nTourRetired";
 import { builderMapEn, builderMapVi } from "./i18nBuilderMap";
 import { tripSourceEn, tripSourceVi } from "./i18nTripSource";
+import { clientRecordEn, clientRecordVi } from "./i18nClientRecord";
 import { tripTabsEn, tripTabsVi } from "./i18nTripTabs";
 import { partnersEn, partnersVi } from "./i18nPartners";
 import { bookNowEn, bookNowVi } from "./i18nBookNow";
@@ -116,6 +117,7 @@ const en = {
   ...tourRetiredEn, // AA-1093: an AA tour Adventure Asia no longer offers (lib/i18nTourRetired.ts)
   ...builderMapEn, // AA-948: the proposal builder's map and its empty states (lib/i18nBuilderMap.ts)
   ...tripSourceEn, // AA-1089: the AA tour and departure the trip came from, on the trip header (lib/i18nTripSource.ts)
+  ...clientRecordEn, // AA-1337: the client directory table and the client record in tabs (lib/i18nClientRecord.ts)
   ...tripTabsEn, // AA-1329: the trip page in five tabs, its stage stepper, More menu and Quote frame (lib/i18nTripTabs.ts)
   ...partnersEn, // AA-1071: Partners, partner commissions, the trip's partner, the partner's own pages (lib/i18nPartners.ts)
   ...bookNowEn, // AA-1072: Book now on the tour page, Pay online, Settings > online payment and booking
@@ -3082,6 +3084,7 @@ const vi: Record<MessageKey, string> = {
   ...tourRetiredVi,
   ...builderMapVi,
   ...tripSourceVi,
+  ...clientRecordVi,
   ...tripTabsVi,
   ...partnersVi,
   ...bookNowVi,

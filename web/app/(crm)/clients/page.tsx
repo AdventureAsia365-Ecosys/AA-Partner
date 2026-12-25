@@ -2,20 +2,20 @@
 // display names only (no e-mail, no phone, no partial digits) and the API writes one list_view audit event per load
 // with the ids shown. Search is exact (blind indexes, R35) and never in a URL: the form POSTs the term to
 // /clients/search (sealed short-lived cookie, lib/clientSearch.ts) and the page searches with POST
-// /crm/v1/travelers/search. Filters and pages are links, so the list is a server render; adding a client is the one
-// client-side form.
+// /crm/v1/travelers/search. Filters and pages are links, so each load is one server read (one audit event). AA-1337: the
+// rows are the kit DataTable (cards on a phone, ClientsTable) and New client opens a drawer.
 import { cookies } from "next/headers";
 import Link from "next/link";
-import { Badge, EmptyState, ErrorState, K, Button } from "@/app/_kit";
+import { EmptyState, ErrorState, K, Button } from "@/app/_kit";
 import { BulkTagButton } from "@/components/tags/BulkTagButton";
+import { ClientsTable } from "@/components/clients/ClientsTable";
 import { NewClientForm } from "@/components/clients/NewClientForm";
 import { PageTitle } from "@/components/PageTitle";
-import { directoryHref, leadSourceLabel, parseDirectory, SEARCH_MAX, tripsCount, type Directory } from "@/lib/clients";
+import { directoryHref, parseDirectory, SEARCH_MAX, type Directory } from "@/lib/clients";
 import { openSearch, searchCookieName } from "@/lib/clientSearch";
 import { crmCall } from "@/lib/crmApi";
 import { tabContext } from "@/lib/crmContext";
-import { formatDate } from "@/lib/dates";
-import { fmt, t } from "@/lib/i18n";
+import { fmt, t, type Lang } from "@/lib/i18n";
 import { serverContext } from "@/lib/serverContext";
 import { canBulkTag, tagLabel, type TagVocabulary } from "@/lib/tags";
 
@@ -59,7 +59,10 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   const kindLabel = matched !== "none" ? t(lang, KIND[matched]) : null;
   return (
     <div data-testid="crm-clients" style={{ display: "grid", gap: 14, minWidth: 0, maxWidth: 1080 }}>
-      <PageTitle title={t(lang, "clients.title")} subtitle={t(lang, "clients.subtitle")} />
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "flex-start", justifyContent: "space-between" }}>
+        <PageTitle title={t(lang, "clients.title")} subtitle={t(lang, "clients.subtitle")} />
+        <NewClientForm lang={lang} />
+      </div>
       <form method="post" action="/clients/search" style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
         <input
           name="q"
@@ -118,45 +121,14 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
           )}
         </nav>
       )}
-      <NewClientForm lang={lang} />
       {!res || !res.ok ? (
         <ErrorState message={t(lang, res?.status === 422 ? "clients.noResults" : "clients.error")} />
       ) : res.data.items.length === 0 ? (
-        search ? (
-          <EmptyState title={t(lang, "clients.noResults")} />
-        ) : (
-          <EmptyState title={t(lang, "section.clients.title")} description={t(lang, "section.clients.body")} />
-        )
+        <NoClients search={search} filtered={f.archived || f.owner === "me" || f.tag !== null || f.page > 1} lang={lang} />
       ) : (
         <>
           {kindLabel && <p style={{ margin: 0, fontSize: 12.5, color: K.muted }}>{fmt(t(lang, "clients.searchedBy"), { kind: kindLabel })}</p>}
-          <ul data-testid="client-list" style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 8 }}>
-            {res.data.items.map((c) => (
-              <li
-                key={c.traveler_id}
-                style={{ background: K.card, border: `1px solid ${K.line}`, borderRadius: 10, padding: "10px 14px", display: "flex", flexWrap: "wrap", gap: "4px 16px", alignItems: "baseline", justifyContent: "space-between" }}
-              >
-                <a href={`/clients/${c.traveler_id}`} style={{ fontSize: 14.5, color: K.ink, fontWeight: 500, overflowWrap: "anywhere", textDecoration: "none" }}>
-                  {c.display_name}
-                </a>
-                <span style={{ fontSize: 12.5, color: K.muted, display: "flex", flexWrap: "wrap", gap: 10 }}>
-                  <span>{[c.has_email ? t(lang, "clients.hasEmail") : null, c.has_phone ? t(lang, "clients.hasPhone") : null].filter(Boolean).join(" · ") || t(lang, "clients.noContact")}</span>
-                  <span>{tripsCount(lang, c.trips)}</span>
-                  {c.lead_source && <span>{leadSourceLabel(lang, c.lead_source)}</span>}
-                  <span>{formatDate(c.created_at, locale, { year: true })}</span>
-                </span>
-                {c.tags && c.tags.length > 0 && (
-                  <span data-testid="client-row-tags" style={{ display: "flex", flexWrap: "wrap", gap: 4, flexBasis: "100%" }}>
-                    {c.tags.map((x) => (
-                      <Badge key={x.code} tone={x.tone} dot={false}>
-                        {tagLabel(lang, x)}
-                      </Badge>
-                    ))}
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
+          <ClientsTable clients={res.data.items} whole={f.page === 1 && !res.data.has_more} lang={lang} locale={locale} />
           <nav style={{ display: "flex", gap: 10 }}>
             {f.page > 1 && (
               <a href={directoryHref({ ...f, search, page: f.page - 1 })} style={chip(false)}>
@@ -172,5 +144,21 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
         </>
       )}
     </div>
+  );
+}
+
+/** Nothing to list: an exact search with no match, filters that leave nothing (with the way back), or no client yet. */
+function NoClients({ search, filtered, lang }: { search: boolean; filtered: boolean; lang: Lang }) {
+  if (search) return <EmptyState title={t(lang, "clients.noResults")} />;
+  if (!filtered) return <EmptyState title={t(lang, "section.clients.title")} description={t(lang, "section.clients.body")} />;
+  return (
+    <EmptyState
+      title={t(lang, "clients.noMatch")}
+      action={
+        <a href={directoryHref({})} style={chip(false)}>
+          {t(lang, "clients.showAll")}
+        </a>
+      }
+    />
   );
 }
