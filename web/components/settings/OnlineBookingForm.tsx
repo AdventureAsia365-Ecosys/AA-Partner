@@ -33,15 +33,18 @@ export function serverBounds(body: unknown): { min: number; max: number } | null
   return b && typeof b.min === "number" && typeof b.max === "number" ? { min: b.min, max: b.max } : null;
 }
 
+type Kept = Pick<OnlineBookingView, "enabled" | "price_checks_per_minute">;
+
 /** The body of a save: only what changed, so a number kept outside a narrowed range never blocks the switch; null when
- *  the typed number is not one the agency may set. */
-export function bookingChange(view: OnlineBookingView, enabled: boolean, ceiling: string, bounds: Pick<Bounds, "min" | "max">) {
+ *  the typed number is not one the agency may set. ``kept`` is what this page saved last: ``view`` follows only once the
+ *  refresh is back, and a value changed back before that still has to be sent. */
+export function bookingChange(view: Kept, enabled: boolean, ceiling: string, bounds: Pick<Bounds, "min" | "max">, kept: Kept = view) {
   const n = Number(ceiling);
-  const stored = view.price_checks_per_minute;
+  const stored = kept.price_checks_per_minute;
   if (!ceiling.trim() || !Number.isInteger(n) || (!inRange(n, bounds) && n !== stored)) return null;
   return {
-    ...(enabled === view.enabled ? {} : { enabled }),
-    ...(n === stored ? {} : { price_checks_per_minute: n }),
+    ...(enabled === view.enabled && enabled === kept.enabled ? {} : { enabled }),
+    ...(n === view.price_checks_per_minute && n === stored ? {} : { price_checks_per_minute: n }),
   };
 }
 
@@ -52,6 +55,7 @@ export function OnlineBookingForm({ view, lang }: { view: OnlineBookingView; lan
   const [ceiling, setCeiling] = useState(String(view.price_checks_per_minute));
   const [bounds, setBounds] = useState(view.price_checks_bounds);
   const { markSaved } = useUnsaved({ enabled, ceiling });
+  const [kept, setKept] = useState<Kept>(view);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<SectionMessage>(null);
   const stored = view.price_checks_per_minute;
@@ -63,7 +67,7 @@ export function OnlineBookingForm({ view, lang }: { view: OnlineBookingView; lan
   });
 
   async function save() {
-    const change = bookingChange(view, enabled, ceiling, bounds);
+    const change = bookingChange(view, enabled, ceiling, bounds, kept);
     if (!change) return setMessage(rangeError(bounds));
     if (Object.keys(change).length > 0) {
       setBusy(true);
@@ -77,6 +81,7 @@ export function OnlineBookingForm({ view, lang }: { view: OnlineBookingView; lan
         setBounds({ ...bounds, ...range });
         return setMessage(rangeError(range));
       }
+      setKept({ enabled, price_checks_per_minute: Number(ceiling) });
       router.refresh();
     }
     markSaved();

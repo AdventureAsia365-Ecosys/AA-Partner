@@ -10,7 +10,7 @@ import { DateInput } from "@/components/DateInput";
 import { Panel } from "@/components/PageTitle";
 import { SectionResult, SettingsSection, type SectionMessage } from "@/components/settings/SettingsSection";
 import { useConfirm } from "@/components/useConfirm";
-import { useUnsaved } from "@/components/settings/UnsavedGuard";
+import { useTouched, useUnsaved } from "@/components/settings/UnsavedGuard";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -46,6 +46,7 @@ export function PricingSettingsForm({ view, lang, locale }: { view: PricingSetti
   const [rulesMessage, setRulesMessage] = useState<SectionMessage>(null);
   const bandsForm = useUnsaved(bands);
   useUnsaved(rule);
+  const ruleDates = useTouched(); // a season's dates keep their own values
   const { confirm, dialog } = useConfirm();
 
   // AA-1218: a price rule changes what clients are charged; deleting one names it and waits for a confirm.
@@ -104,7 +105,10 @@ export function PricingSettingsForm({ view, lang, locale }: { view: PricingSetti
       setRulesMessage({ tone: "danger", text: tr("pricingSettings.ruleError") });
       return;
     }
-    if (await call("POST", "settings/price-rules", body, "pricingSettings.ruleError")) setRule(EMPTY_RULE);
+    if (await call("POST", "settings/price-rules", body, "pricingSettings.ruleError")) {
+      setRule(EMPTY_RULE);
+      ruleDates.clear();
+    }
   }
 
   const date = (iso: string) => (iso ? formatDate(iso, locale) : "");
@@ -166,7 +170,7 @@ export function PricingSettingsForm({ view, lang, locale }: { view: PricingSetti
               <Input size="sm" maxLength={80} value={rule.name} onChange={(e) => setRule({ ...rule, name: e.target.value })} />
             </Field>
             <Field label={tr("pricingSettings.rule.kind")}>
-              <Select size="sm" value={rule.kind} onChange={(e) => setRule({ ...rule, kind: e.target.value as RuleForm["kind"] })} options={RULE_KINDS.map((k) => ({ value: k, label: tr(`pricingSettings.kind.${k}`) }))} />
+              <Select size="sm" value={rule.kind} onChange={(e) => { ruleDates.clear(); setRule({ ...rule, kind: e.target.value as RuleForm["kind"] }); }} options={RULE_KINDS.map((k) => ({ value: k, label: tr(`pricingSettings.kind.${k}`) }))} />
             </Field>
             <Field label={tr("pricingSettings.rule.adjust")} hint={tr("pricingSettings.rule.adjustHelp")}>
               <Input size="sm" inputMode="decimal" value={rule.adjust_pct} onChange={(e) => setRule({ ...rule, adjust_pct: e.target.value })} />
@@ -195,7 +199,7 @@ export function PricingSettingsForm({ view, lang, locale }: { view: PricingSetti
             </Field>
           </div>
           {rule.kind === "season" && (
-            <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))" }}>
+            <div onChange={ruleDates.onChange} style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))" }}>
               <DateInput locale={locale} name="date_from" label={tr("pricingSettings.rule.from")} readAs={tr("settings.readAs")} invalid={tr("settings.invalidDate")} />
               <DateInput locale={locale} name="date_to" label={tr("pricingSettings.rule.to")} readAs={tr("settings.readAs")} invalid={tr("settings.invalidDate")} />
             </div>

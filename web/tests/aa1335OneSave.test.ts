@@ -24,6 +24,7 @@ const { SettingsSection } = await import("@/components/settings/SettingsSection"
 const { bookingChange, OnlineBookingForm } = await import("@/components/settings/OnlineBookingForm");
 const { ScheduleTemplateForm } = await import("@/components/settings/ScheduleTemplateForm");
 const { CancellationPoliciesView } = await import("@/components/settings/CancellationPoliciesView");
+const { FxRatesForm } = await import("@/components/ledger/FxRatesForm");
 const { FormsAdmin } = await import("@/components/pipeline/FormsAdmin");
 const { TagsSettings } = await import("@/components/tags/TagsSettings");
 const { PricingSettingsForm } = await import("@/components/proposals/PricingSettingsForm");
@@ -82,6 +83,16 @@ describe("online booking: the switch and its limit in one save", () => {
     expect(net.calls).toEqual([{ method: "PUT", path: "settings/online-booking", body: { enabled: true, price_checks_per_minute: 90 } }]);
   });
 
+  it("sends a switch turned back before the page refreshed", async () => {
+    await mount(createElement(OnlineBookingForm, { view, lang: "en" }));
+    for (const enabled of [true, false]) {
+      net.calls = [];
+      await click(q('[data-testid="online-booking-toggle"]'));
+      await click(q('[data-testid="online-booking-save"]'));
+      expect(net.calls).toEqual([{ method: "PUT", path: "settings/online-booking", body: { enabled } }]);
+    }
+  });
+
   it("sends only what changed; a kept number outside a narrowed range does not block the switch", () => {
     const old = { ...view, price_checks_per_minute: 300 };
     expect(bookingChange(old, true, "300", view.price_checks_bounds)).toEqual({ enabled: true });
@@ -107,6 +118,10 @@ describe("an inquiry form: websites, privacy link and owner in one save", () => 
     ]);
     net.calls = [];
     await type(q('[data-testid="forms-origins"]'), "https://www.agency.example");
+    await click(q('[data-testid="forms-save"]'));
+    // back to one website before the page refreshed: the second one is saved, so the change goes out
+    expect(net.calls[0].body).toEqual({ allowed_origins: ["https://www.agency.example"], privacy_notice_url: null });
+    net.calls = [];
     await click(q('[data-testid="forms-save"]'));
     expect(net.calls[0].body).toEqual({ privacy_notice_url: null });
   });
@@ -233,6 +248,13 @@ describe("leaving a page with unsaved changes", () => {
     expect(unload()).toBe(true);
     await act(async () => save());
     expect([await leave(), unload()]).toEqual([true, false]);
+  });
+
+  it("asks when only a date was typed", async () => {
+    await mountGuard(createElement(ToastProvider, null, createElement(FxRatesForm, { overrides: [], lang: "en", locale: "en-GB" } as never)));
+    expect(unload()).toBe(false);
+    await type(q('[name="rate_date"]').parentElement!.querySelector<HTMLInputElement>('input:not([type="hidden"])')!, "2026-12-01");
+    expect(unload()).toBe(true);
   });
 
   it("lets the person go once they chose to", async () => {

@@ -264,6 +264,9 @@ function FormSettings({ form: f, isOwner, lang, team, send }: {
   const [privacy, setPrivacy] = useState(f.privacy_notice_url ?? "");
   const [owner, setOwner] = useState(f.default_owner_member_id ?? "");
   const { markSaved } = useUnsaved({ origins, privacy, owner });
+  // What this page saved last: the ``form`` prop follows only once the refresh is back, and a website or an owner
+  // changed back before that still has to be sent.
+  const [kept, setKept] = useState({ sites: f.allowed_origins.join(" "), owner: f.default_owner_member_id });
   const [busy, setBusy] = useState(false);
   const owners = isOwner ? team.filter((m) => m.status === "active" || m.member_id === f.default_owner_member_id) : [];
   const seq = roleSeq(team); // AA-1129 (S283 audit row 15): "Agent 2", never "#a78e8cf1"
@@ -273,11 +276,13 @@ function FormSettings({ form: f, isOwner, lang, team, send }: {
     setBusy(true);
     const sites = origins.split(/\s+/).filter(Boolean);
     const saved = await send({
-      ...(sites.join(" ") === f.allowed_origins.join(" ") ? {} : { allowed_origins: sites }),
-      ...formDetailsBody(f, privacy, owners.length > 0 ? owner : undefined),
+      ...(sites.join(" ") === f.allowed_origins.join(" ") && sites.join(" ") === kept.sites ? {} : { allowed_origins: sites }),
+      ...formDetailsBody({ default_owner_member_id: kept.owner }, privacy, owners.length > 0 ? owner : undefined),
     });
     setBusy(false);
-    if (saved) markSaved();
+    if (!saved) return;
+    setKept({ sites: sites.join(" "), owner: owner || null });
+    markSaved();
   }
   return (
     <div style={{ display: "grid", gap: 8, marginTop: 12 }}>

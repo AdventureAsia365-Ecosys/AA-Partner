@@ -164,7 +164,7 @@ export function MailboxSettings({
               <Button size="sm" disabled={!hydrated || busy || !view.providers.microsoft} onClick={() => connect("microsoft", scope)}>
                 {tr("mail.connectMicrosoft")}
               </Button>
-              <Button size="sm" disabled={!hydrated || busy} onClick={() => setSmtpFor(smtpFor === scope ? null : scope)}>
+              <Button size="sm" disabled={!hydrated || busy} onClick={() => { smtp.clear(); setSmtpFor(smtpFor === scope ? null : scope); }}>
                 {tr("mail.connectSmtp")}
               </Button>
               {box && box.status !== "disconnected" && (

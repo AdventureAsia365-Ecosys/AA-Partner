@@ -7,7 +7,7 @@ import { useState } from "react";
 import { Field, Input, SPACE, TYPE } from "@/app/_kit";
 import { DateInput } from "@/components/DateInput";
 import { SettingsSection, type SectionMessage } from "@/components/settings/SettingsSection";
-import { useUnsaved } from "@/components/settings/UnsavedGuard";
+import { useTouched, useUnsaved } from "@/components/settings/UnsavedGuard";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -21,19 +21,20 @@ export function FxRatesForm({ overrides, lang, locale }: { overrides: FxOverride
   const [form, setForm] = useState(EMPTY);
   const [added, setAdded] = useState(0); // a new key empties the date field after a rate is added
   const { markSaved } = useUnsaved(form);
+  const date = useTouched(); // the date field keeps its own value
   const [message, setMessage] = useState<SectionMessage>(null);
   const [busy, setBusy] = useState(false);
   const set = (key: keyof typeof EMPTY) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [key]: e.target.value });
 
   async function add(element: HTMLFormElement) {
-    const date = String(new FormData(element).get("rate_date") ?? "");
+    const day = String(new FormData(element).get("rate_date") ?? "");
     setBusy(true);
     setMessage(null);
     const res = await bffSend("POST", "fx/overrides", {
       base: form.base.toUpperCase(),
       quote: form.quote.toUpperCase(),
       rate: form.rate.replace(/[\s,]/g, ""),
-      rate_date: date || null,
+      rate_date: day || null,
     });
     setBusy(false);
     if (!res.ok) {
@@ -42,6 +43,7 @@ export function FxRatesForm({ overrides, lang, locale }: { overrides: FxOverride
     }
     setForm(EMPTY);
     markSaved(EMPTY);
+    date.clear();
     setAdded(added + 1);
     setMessage({ tone: "success", text: tr("payments.rateSaved") });
     router.refresh();
@@ -69,7 +71,9 @@ export function FxRatesForm({ overrides, lang, locale }: { overrides: FxOverride
           <Input size="sm" name="rate" inputMode="decimal" required style={{ width: 130 }} value={form.rate} onChange={set("rate")} />
         </Field>
       </div>
-      <DateInput key={added} locale={locale} name="rate_date" label={tr("payments.date")} readAs={tr("settings.readAs")} invalid={tr("settings.invalidDate")} />
+      <div onChange={date.onChange}>
+        <DateInput key={added} locale={locale} name="rate_date" label={tr("payments.date")} readAs={tr("settings.readAs")} invalid={tr("settings.invalidDate")} />
+      </div>
     </SettingsSection>
   );
 }

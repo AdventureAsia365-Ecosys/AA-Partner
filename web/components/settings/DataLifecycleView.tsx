@@ -70,7 +70,7 @@ export function DataLifecycleView({
   const [settingsMessage, setSettingsMessage] = useState<SectionMessage>(null); // AA-1335: beside its own Save
   const [holdScope, setHoldScope] = useState<Hold["scope"]>("tenant");
   const [holdSubject, setHoldSubject] = useState("");
-  useUnsavedFlag(holdSubject.trim() !== "");
+  useUnsavedFlag(holdScope !== "tenant" && holdSubject.trim() !== ""); // hidden for the whole agency
   const [holdReason, setHoldReason] = useState(view.hold_reasons[0] ?? "other");
   const tr = (key: string) => t(lang, key as MessageKey);
   const toast = useToast();
