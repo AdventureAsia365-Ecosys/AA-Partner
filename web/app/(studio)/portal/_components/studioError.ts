@@ -75,14 +75,8 @@ export function channelFailure(raw: string): "channelUnreachable" | "channelRefu
   return "channelFailed";
 }
 
-/** CIS's 502 when the channel did not confirm a removal: its sentence ends with the raw error of the call. */
-const REMOVE_FAILED = /^Could not remove the post from [^:]+: /;
-
-/** The error of an unpublish the channel refused, as a channelFailure; any other error unchanged. */
-export function removeFailure(e: unknown): unknown {
-  return e instanceof ApiError && REMOVE_FAILED.test(e.detail)
-    ? new StudioError(channelFailure(e.detail.replace(REMOVE_FAILED, "")), e.status) : e;
-}
+/** CIS's 502 when the channel did not confirm a removal or a put-back: its sentence carries the raw error of the call. */
+const CHANNEL_CALL_FAILED = /^Could not (?:remove the post from [^:]+|put the page back online): /;
 
 /**
  * The tenant sentence of an error, in the UI language:
@@ -117,7 +111,9 @@ function errorText(e: unknown, fallback: string, lang: UiLang): string {
   if (e instanceof StudioError) {
     msg = e.detail || (translator(ERROR_MESSAGES, lang) as (k: string, ...a: unknown[]) => string)(e.code, e.status);
   } else if (e instanceof ApiError) {
-    msg = e.detail || translator(ERROR_MESSAGES, lang)("requestFailed", e.status);
+    const say = translator(ERROR_MESSAGES, lang);
+    msg = CHANNEL_CALL_FAILED.test(e.detail) ? say(channelFailure(e.detail.replace(CHANNEL_CALL_FAILED, "")))
+      : e.detail || say("requestFailed", e.status);
   } else if (e instanceof TypeError) {
     msg = "";
   } else {

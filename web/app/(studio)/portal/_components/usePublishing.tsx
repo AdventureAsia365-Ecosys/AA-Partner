@@ -19,7 +19,7 @@ import { channelName } from "./channelLabels";
 import { STUDIO_CONFIRM_MESSAGES } from "./confirm.messages";
 import { PUBLISH_MESSAGES } from "./publish.messages";
 import { PUBLISH_LOG_QUERY_KEY, publishPiece, unpublishPost, type ContentItem, type PublishedRow } from "./reviewListApi";
-import { StudioError, plainError, removeFailure } from "./studioError";
+import { StudioError, plainError } from "./studioError";
 
 /** The channel a post is published on, by the name the tenant knows it ("WordPress", not "Blog"). */
 export function publishTarget(channel: string): string {
@@ -75,7 +75,7 @@ export function usePublishing() {
       // 404 = already unpublished elsewhere (the refresh shows it); anything else = still live.
       toast.error(e instanceof ApiError && e.status === 404
         ? t("alreadyUnpublished")
-        : t("stillPublished", publishTarget(post.channel), plainError(removeFailure(e), t("unpublishFailed"), lang)), 8000);
+        : t("stillPublished", publishTarget(post.channel), plainError(e, t("unpublishFailed"), lang)), 8000);
       refresh();
     },
   });

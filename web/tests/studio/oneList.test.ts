@@ -13,7 +13,7 @@ import { CreateWorkspace } from "@/app/(studio)/portal/_components/CreateWorkspa
 import { MyContent } from "@/app/(studio)/portal/_components/MyContent";
 import { ERROR_MESSAGES } from "@/app/(studio)/portal/_components/errors.messages";
 import type { PublishedRow, ReviewItem } from "@/app/(studio)/portal/_components/reviewListApi";
-import { plainError, removeFailure } from "@/app/(studio)/portal/_components/studioError";
+import { plainError } from "@/app/(studio)/portal/_components/studioError";
 import { ApiError, ToastProvider } from "@/app/_kit";
 import { BOTTOM_ITEMS, NAV_GROUPS, ROUTES, allEntries, navActive, pageGroup, pageTitle } from "@/app/_kit/local/studio/portalNav";
 import { createKind } from "@/lib/studio/createKind";
@@ -200,10 +200,11 @@ describe("My Content: publish and unpublish on the piece", () => {
     if (raw) expect(document.body.textContent).not.toContain(raw);
   });
 
-  it("an unpublish the channel did not confirm reads the same way; any other refusal keeps CIS's sentence", () => {
-    const told = (detail: string) => plainError(removeFailure(new ApiError("failed", 502, detail)), "x", "vi");
+  it("an unpublish or a put-back the channel did not confirm reads the same way; any other refusal keeps CIS's sentence", () => {
+    const told = (detail: string) => plainError(new ApiError("failed", 502, detail), "x", "vi");
     expect(told("Could not remove the post from WordPress: Cannot connect to host blog.example.test:443")).toBe(ERROR_MESSAGES.vi.channelUnreachable);
     expect(told("Could not remove the post from Facebook: Facebook API delete 403: {}")).toBe(ERROR_MESSAGES.vi.channelRefused);
+    expect(told("Could not put the page back online: Connection timeout. It is still in draft; try again in a minute.")).toBe(ERROR_MESSAGES.vi.channelUnreachable);
     expect(told("Could not read saved credentials")).toBe("Could not read saved credentials");
   });
 
