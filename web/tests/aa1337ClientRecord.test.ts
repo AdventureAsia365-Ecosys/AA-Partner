@@ -125,6 +125,7 @@ const labelled = (root: ParentNode, text: string) => {
 };
 const submit = (form: HTMLFormElement) => act(async () => form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
 const identity = () => q("[data-testid=client-identity]");
+const profileCardOf = () => q("[data-testid=client-profile]");
 const writes = () => sent.filter((s) => s.method !== "GET");
 
 async function reveal(field: string, value: unknown) {
@@ -239,8 +240,34 @@ describe("Edit shows the current values", () => {
   });
 
   it("a pasted masked value is never sent, also with its last digits", () => {
-    expect(identityChanges({}, { passport_no: "•••• 123", phone: "●●●12", email: "****" })).toEqual({});
-    expect(identityChanges({}, { emergency_contact: "Ana · sister *" })).toEqual({ emergency_contact: "Ana · sister *" });
+    expect(identityChanges({}, { passport_no: "•••• 123", phone: "●●●", email: "****" })).toEqual({});
+  });
+
+  it("a real contact that contains a bullet is sent", () => {
+    const contact = "Ana Pham • sister • 0901 234 567";
+    expect(identityChanges({}, { emergency_contact: contact })).toEqual({ emergency_contact: contact });
+    expect(identityChanges({ emergency_contact: contact }, { emergency_contact: "Ana • 0909" })).toEqual({ emergency_contact: "Ana • 0909" });
+  });
+
+  it("a refused health reveal does not take the focus from another card, and a newer consent locks the codes again", async () => {
+    const at = (value: boolean, day: string) => ({ health_data: { value, at: `2026-12-${day}T00:00:00Z`, source: "agent_recorded" } });
+    const view = client({ has_health: true });
+    const el = await mount(record({ ...view, consent: at(false, "01") }, "owner", { initialTab: "travel" }));
+    const health = q("[data-testid=client-health]");
+    let answer = null as unknown as (r: Response) => void;
+    vi.mocked(fetch).mockImplementationOnce(() => new Promise<Response>((r) => (answer = r)));
+    await click(q("[data-testid=show-health] button"));
+    await type(q<HTMLSelectElement>("[data-testid=reveal-reason-health]"), "client_request");
+    await click(q("[data-testid=reveal-show-health] button"));
+    const other = byText("Edit", profileCardOf());
+    act(() => other.focus());
+    await act(async () => answer(json({ detail: "health_consent_withdrawn" }, 409)));
+    expect(document.activeElement).toBe(other);
+    const edit = byText("Edit", health);
+    expect(document.getElementById(edit.getAttribute("aria-describedby")!)!.textContent).toContain("withdrew the consent");
+    await act(async () => roots[roots.length - 1].render(createElement(ToastProvider, null, record({ ...view, consent: at(true, "02") }, "owner", { initialTab: "travel" }))));
+    expect(byText("Edit", health).disabled).toBe(true);
+    expect(el.textContent).not.toContain("withdrew the consent");
   });
 });
 

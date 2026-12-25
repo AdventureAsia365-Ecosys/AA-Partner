@@ -10,21 +10,27 @@ import { Panel } from "@/components/PageTitle";
 import { FormActions, useFormSave, type ClientSend, type SendResult } from "@/components/clients/clientParts";
 import { RevealField } from "@/components/clients/RevealField";
 import { healthCodes, type HealthCodes } from "@/lib/clientRecord";
-import { DIETARY, label, MEDICAL, MOBILITY } from "@/lib/clients";
+import { type ClientProfile, DIETARY, label, MEDICAL, MOBILITY } from "@/lib/clients";
 import { type Lang, t } from "@/lib/i18n";
 
 const HEALTH_GROUP = { dietary: "clients.healthDietary", mobility: "clients.healthMobility", medical: "clients.healthMedical" } as const;
 
-export function ClientHealth({ travelerId, onFile, send, busy, lang }: { travelerId: string; onFile: boolean; send: ClientSend; busy: boolean; lang: Lang }) {
+export function ClientHealth({ travelerId, onFile, consent, send, busy, lang }: { travelerId: string; onFile: boolean; consent: ClientProfile["consent"][string] | undefined; send: ClientSend; busy: boolean; lang: Lang }) {
   const [known, setKnown] = useState<HealthCodes | null>(null);
   const [editing, setEditing] = useState(false);
-  const [withdrawn, setWithdrawn] = useState(false);
+  // The consent statement the API refused the reveal under: a newer statement (another member's) ends that state.
+  const statement = `${consent?.at}|${consent?.value}`;
+  const [refusedUnder, setRefusedUnder] = useState<string | null>(null);
+  const withdrawn = refusedUnder === statement;
   const locked = onFile && known === null && !withdrawn;
   const card = useRef<HTMLDivElement>(null);
   const wasEditing = useRef(false);
   useEffect(() => {
-    // A closed form, or a Reveal that went away, had the focus: give it to the card's first live control.
-    if ((wasEditing.current && !editing) || (withdrawn && !editing)) card.current?.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
+    // A closed form, or a Reveal that went away, had the focus: give it to the card's first live control (after a
+    // refused reveal only when the person has not moved on to another card).
+    const active = document.activeElement;
+    const free = !active || active === document.body || !!card.current?.contains(active);
+    if (!editing && (wasEditing.current || (withdrawn && free))) card.current?.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
     wasEditing.current = editing;
   }, [editing, withdrawn]);
   function close() {
@@ -33,12 +39,12 @@ export function ClientHealth({ travelerId, onFile, send, busy, lang }: { travele
   }
   function refused(detail: string) {
     const gone = detail === "health_consent_withdrawn";
-    if (gone) setWithdrawn(true);
+    if (gone) setRefusedUnder(statement);
     return gone;
   }
   async function store(body: HealthCodes & { consent_recorded: boolean }) {
     const res = await send("PUT", `travelers/${travelerId}/health`, body);
-    if (res.ok) setWithdrawn(false); // the API stores codes only with a consent, so there is one now
+    if (res.ok) setRefusedUnder(null); // the API stores codes only with a consent, so there is one now
     return res;
   }
   return (
@@ -47,7 +53,7 @@ export function ClientHealth({ travelerId, onFile, send, busy, lang }: { travele
         {!onFile ? (
           <p style={{ margin: 0, fontSize: TYPE.small, color: K.muted }}>{t(lang, "clients.noHealth")}</p>
         ) : withdrawn ? (
-          <p role="alert" style={{ margin: 0, fontSize: TYPE.small, color: K.ink }}>
+          <p id="client-health-withdrawn" role="alert" style={{ margin: 0, fontSize: TYPE.small, color: K.ink }}>
             {t(lang, "clientRecord.healthWithdrawn")}
           </p>
         ) : (
@@ -65,7 +71,7 @@ export function ClientHealth({ travelerId, onFile, send, busy, lang }: { travele
                 {t(lang, "clientRecord.healthHidden")}
               </p>
             )}
-            <Button size="sm" variant="secondary" disabled={locked} aria-describedby={locked ? "client-health-locked" : undefined} onClick={() => setEditing(true)}>
+            <Button size="sm" variant="secondary" disabled={locked} aria-describedby={locked ? "client-health-locked" : withdrawn ? "client-health-withdrawn" : undefined} onClick={() => setEditing(true)}>
               {t(lang, "clients.edit")}
             </Button>
           </>

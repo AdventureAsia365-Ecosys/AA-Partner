@@ -31,7 +31,7 @@ const STACK: React.CSSProperties = { display: "grid", gap: SPACE.md, minWidth: 0
 
 /** The words of a refused write. */
 function errorKey(status: number, detail: string): MessageKey {
-  if (detail === "consent_required") return "clients.healthConsent";
+  if (detail === "consent_required") return "clientRecord.consentNeeded";
   if (detail === "already_archived") return "clientRecord.alreadyArchived";
   return status === 409 ? "clients.duplicate" : "clients.error.save";
 }
@@ -116,7 +116,7 @@ export function ClientProfileView({
       <TabPanel tab="travel" open={tab} lang={lang}>
         <div style={GRID}>
           <ClientTravelProfile travelerId={id} profile={view.profile} editing={editingProfile} onEditing={editProfile} send={send} busy={busy} lang={lang} />
-          <ClientHealth travelerId={id} onFile={traveler.has_health} send={send} busy={busy} lang={lang} />
+          <ClientHealth travelerId={id} onFile={traveler.has_health} consent={view.consent.health_data} send={send} busy={busy} lang={lang} />
         </div>
       </TabPanel>
       <TabPanel tab="relations" open={tab} lang={lang}>

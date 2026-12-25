@@ -27,8 +27,11 @@ export type IdentityField = (typeof IDENTITY_FIELDS)[number];
 /** The fields the member can see now: the display name, and what they revealed on this page. */
 export type KnownIdentity = Partial<Record<IdentityField, string>>;
 
-/** Mask characters: any bullet ("•••• 123" is how the API masks a passport number), or nothing but "*" and "·". */
-const MASKED_VALUE = /[•●]|^[*·\s]+$/;
+/** Only mask characters ("••••"): never a value. A bullet inside other text is a value ("Ana • 0901 234 567"). */
+const MASK_ONLY = /^[•*·●\s]+$/;
+/** The API's own mask of a passport number: bullets and its last three characters ("•••• 123"). */
+const MASKED_PASSPORT = /^[•●]{2,}\s*\S{0,3}$/;
+const isMask = (f: IdentityField, typed: string) => MASK_ONLY.test(typed) || (f === "passport_no" && MASKED_PASSPORT.test(typed));
 
 /**
  * The PATCH body of the identity form. A known field is sent when it differs from what was shown (cleared → null);
@@ -38,7 +41,7 @@ export function identityChanges(known: KnownIdentity, draft: KnownIdentity): Par
   const changes: Partial<Record<IdentityField, string | null>> = {};
   for (const f of IDENTITY_FIELDS) {
     const typed = (draft[f] ?? "").trim();
-    if (typed && MASKED_VALUE.test(typed)) continue;
+    if (typed && isMask(f, typed)) continue;
     const shown = known[f]?.trim();
     if (typed) {
       if (typed !== shown) changes[f] = typed;
