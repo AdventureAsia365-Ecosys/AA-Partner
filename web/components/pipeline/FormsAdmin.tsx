@@ -277,7 +277,8 @@ function FormSettings({ form: f, isOwner, lang, team, send }: {
     const sites = origins.split(/\s+/).filter(Boolean);
     const saved = await send({
       ...(sites.join(" ") === f.allowed_origins.join(" ") && sites.join(" ") === kept.sites ? {} : { allowed_origins: sites }),
-      ...formDetailsBody({ default_owner_member_id: kept.owner }, privacy, owners.length > 0 ? owner : undefined),
+      // left out only when it is both the stored owner and the one saved here last
+      ...formDetailsBody({ default_owner_member_id: owner === (kept.owner ?? "") ? f.default_owner_member_id : kept.owner }, privacy, owners.length > 0 ? owner : undefined),
     });
     setBusy(false);
     if (!saved) return;

@@ -46,6 +46,7 @@ export function PricingSettingsForm({ view, lang, locale }: { view: PricingSetti
   const [rulesMessage, setRulesMessage] = useState<SectionMessage>(null);
   const bandsForm = useUnsaved(bands);
   useUnsaved(rule);
+  const [added, setAdded] = useState(0); // a new key empties the rule form after an add, and only then
   const ruleDates = useTouched(); // a season's dates keep their own values
   const { confirm, dialog } = useConfirm();
 
@@ -108,6 +109,7 @@ export function PricingSettingsForm({ view, lang, locale }: { view: PricingSetti
     if (await call("POST", "settings/price-rules", body, "pricingSettings.ruleError")) {
       setRule(EMPTY_RULE);
       ruleDates.clear();
+      setAdded(added + 1);
     }
   }
 
@@ -156,7 +158,7 @@ export function PricingSettingsForm({ view, lang, locale }: { view: PricingSetti
         </ul>
 
         <form
-          key={data.rules.length}
+          key={added}
           data-testid="pricing-rule-form"
           onSubmit={(e) => {
             e.preventDefault();

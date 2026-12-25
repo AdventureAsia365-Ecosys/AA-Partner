@@ -83,6 +83,16 @@ describe("online booking: the switch and its limit in one save", () => {
     expect(net.calls).toEqual([{ method: "PUT", path: "settings/online-booking", body: { enabled: true, price_checks_per_minute: 90 } }]);
   });
 
+  it("sends a number changed back before the page refreshed", async () => {
+    await mount(createElement(OnlineBookingForm, { view, lang: "en" }));
+    for (const n of [90, 60]) {
+      net.calls = [];
+      await type(q('[data-testid="online-booking-ceiling"]'), String(n));
+      await click(q('[data-testid="online-booking-save"]'));
+      expect(net.calls).toEqual([{ method: "PUT", path: "settings/online-booking", body: { price_checks_per_minute: n } }]);
+    }
+  });
+
   it("sends a switch turned back before the page refreshed", async () => {
     await mount(createElement(OnlineBookingForm, { view, lang: "en" }));
     for (const enabled of [true, false]) {
@@ -124,6 +134,40 @@ describe("an inquiry form: websites, privacy link and owner in one save", () => 
     net.calls = [];
     await click(q('[data-testid="forms-save"]'));
     expect(net.calls[0].body).toEqual({ privacy_notice_url: null });
+  });
+});
+
+describe("the owner of an inquiry form", () => {
+  const member = (id: string) => ({ member_id: id, role: "agent", status: "active", email: null, joined_at: null, open_trips: 0, is_me: false });
+  const props = (stored: string | null) => ({
+    forms: [{ intake_form_id: "f1", public_key: "k".repeat(22), label: "Website", allowed_origins: [], default_owner_member_id: stored, lead_source: "website_form", privacy_notice_url: null, status: "active", created_at: "2026-11-01T00:00:00Z" }],
+    clientHosts: [], isOwner: true, lang: "en", team: [member("m1"), member("m2")],
+  }) as never;
+  const pick = (value: string) => act(async () => {
+    const el = q<HTMLSelectElement>('[data-testid="forms-owner"]');
+    el.value = value;
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  const saved = async () => {
+    net.calls = [];
+    await click(q('[data-testid="forms-save"]'));
+    return net.calls[0].body;
+  };
+
+  it("is sent when changed back before the page refreshed, and left out when unchanged", async () => {
+    await mount(createElement(FormsAdmin, props("m1")));
+    expect(await saved()).toEqual({ privacy_notice_url: null });
+    await pick("m2");
+    expect(await saved()).toEqual({ privacy_notice_url: null, default_owner_member_id: "m2" });
+    await pick("m1");
+    expect(await saved()).toEqual({ privacy_notice_url: null, default_owner_member_id: "m1" });
+  });
+
+  it("is sent when a colleague stored another one since: the save keeps what the screen shows", async () => {
+    await mount(createElement(FormsAdmin, props("m1")));
+    await act(async () => roots.at(-1)!.render(createElement(ToastProvider, null, createElement(FormsAdmin, props("m2")))));
+    expect(q<HTMLSelectElement>('[data-testid="forms-owner"]').value).toBe("m1");
+    expect(await saved()).toEqual({ privacy_notice_url: null, default_owner_member_id: "m1" });
   });
 });
 
@@ -250,11 +294,30 @@ describe("leaving a page with unsaved changes", () => {
     expect([await leave(), unload()]).toEqual([true, false]);
   });
 
+  const dateField = (name: string) => q(`[name="${name}"]`).parentElement!.querySelector<HTMLInputElement>('input:not([type="hidden"])')!;
+
   it("asks when only a date was typed", async () => {
     await mountGuard(createElement(ToastProvider, null, createElement(FxRatesForm, { overrides: [], lang: "en", locale: "en-GB" } as never)));
     expect(unload()).toBe(false);
-    await type(q('[name="rate_date"]').parentElement!.querySelector<HTMLInputElement>('input:not([type="hidden"])')!, "2026-12-01");
+    await type(dateField("rate_date"), "2026-12-01");
     expect(unload()).toBe(true);
+    for (const [name, value] of [["quote", "EUR"], ["rate", "0.9"]]) await type(q(`input[name="${name}"]`), value);
+    await click(q('[data-testid="payments-overrides-save"]'));
+    expect(net.calls).toHaveLength(1);
+    expect([dateField("rate_date").value, unload()]).toEqual(["", false]);
+  });
+
+  it("keeps a price rule's typed dates, and the question, when another rule is deleted", async () => {
+    const rule = { retail_price_rule_id: "r1", name: "Old", kind: "season", product_scope: "all", aa_tour_source_id: null, date_from: "2026-01-01", date_to: "2026-02-01", min_pax: null, days_before: null, adjust_pct: "5", stacking: "add", priority: 0, active: true };
+    const view = { infant_age_max: 2, child_age_max: 11, discount_owner_limit_pct: "10", rules: [rule], max_rules: 50 };
+    net.answer = { ok: true, status: 200, data: { ...view, rules: [] } };
+    await mountGuard(createElement(ToastProvider, null, createElement(PricingSettingsForm, { view, lang: "en", locale: "en-GB" } as never)));
+    await type(dateField("date_from"), "2026-12-01");
+    expect(unload()).toBe(true);
+    await click(button(EN["pricingSettings.deleteRule"]));
+    await click(button(EN["pricingSettings.deleteRule"], q('[data-testid="pricing-rule-delete-confirm"]')));
+    expect(net.calls.map((c) => c.method)).toEqual(["DELETE"]);
+    expect([dateField("date_from").value, unload()]).toEqual(["2026-12-01", true]);
   });
 
   it("lets the person go once they chose to", async () => {
