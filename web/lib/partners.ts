@@ -66,6 +66,8 @@ export interface PartnerCommission {
   partner_commission_id: string;
   trip_id: string;
   trip_ref: string;
+  /** AA-1334: the trip by name (the agency's own list only; the partner reads the reference). */
+  trip_title?: string | null;
   trip_stage: string;
   start_date: string | null;
   sales_partner_id: string;
@@ -116,6 +118,13 @@ export const PARTNER_LINK_COOKIE = "__Secure-aa_partner_link";
 
 export function isFilter(value: unknown): value is PartnerFilter {
   return typeof value === "string" && (FILTERS as readonly string[]).includes(value);
+}
+
+/** The totals that mean something under a filter (the API adds up the listed rows only). */
+export function totalsOf(filter: PartnerFilter): ("accrued" | "approved" | "paid")[] {
+  if (filter === "open") return ["accrued", "approved"];
+  if (filter === "all") return ["accrued", "approved", "paid"];
+  return filter === "cancelled" ? [] : [filter];
 }
 
 export function canManage(role: string | null | undefined): boolean {

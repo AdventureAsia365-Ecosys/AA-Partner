@@ -1,10 +1,10 @@
 {
   "app/(crm)/aa-bookings/page.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 6
+      "count": 1
     },
     "aa-kit/no-raw-spacing": {
-      "count": 9
+      "count": 1
     }
   },
   "app/(crm)/aa-tariff/page.tsx": {
@@ -22,10 +22,7 @@
   },
   "app/(crm)/bookings/page.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 6
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 4
+      "count": 1
     }
   },
   "app/(crm)/calendar/page.tsx": {
@@ -57,7 +54,7 @@
   },
   "app/(crm)/commissions/page.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 2
+      "count": 1
     },
     "aa-kit/no-raw-spacing": {
       "count": 2
@@ -136,16 +133,13 @@
   },
   "app/(crm)/partners/page.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 3
+      "count": 2
     },
     "aa-kit/no-raw-spacing": {
       "count": 4
     }
   },
   "app/(crm)/payments/page.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 1
-    },
     "aa-kit/no-raw-spacing": {
       "count": 1
     }
@@ -1312,10 +1306,10 @@
   },
   "components/commissions/CommissionActions.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 3
+      "count": 2
     },
     "aa-kit/no-raw-spacing": {
-      "count": 11
+      "count": 10
     }
   },
   "components/commissions/CommissionsTable.tsx": {
@@ -1457,7 +1451,7 @@
       "count": 8
     },
     "aa-kit/no-raw-spacing": {
-      "count": 12
+      "count": 11
     }
   },
   "components/invoices/PaymentMethodsForm.tsx": {
@@ -1485,11 +1479,8 @@
     }
   },
   "components/invoices/RefundsPanel.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 3
-    },
     "aa-kit/no-raw-spacing": {
-      "count": 3
+      "count": 1
     }
   },
   "components/ledger/AaItemForm.tsx": {
@@ -1673,10 +1664,10 @@
   },
   "components/partners/PartnerCommissionsTable.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 2
+      "count": 1
     },
     "aa-kit/no-raw-spacing": {
-      "count": 5
+      "count": 2
     }
   },
   "components/partners/PartnerForm.tsx": {
@@ -1697,10 +1688,10 @@
   },
   "components/partners/PartnersTable.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 5
+      "count": 3
     },
     "aa-kit/no-raw-spacing": {
-      "count": 8
+      "count": 7
     }
   },
   "components/partners/TripPartnerPicker.tsx": {

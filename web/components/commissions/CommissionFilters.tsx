@@ -4,12 +4,10 @@
 // tab moves to the filter's own URL (/commissions?status=...), so a reload or a shared link keeps it. S262 round 3: the
 // kit link tabs (AA-1237: Tabs variant="links", also /payments) keep the active tab in view on a phone.
 import { Tabs } from "@/app/_kit";
-import { type CommissionFilter, FILTERS } from "@/lib/commissions";
+import { type CommissionFilter, filterHref, FILTERS } from "@/lib/commissions";
 import { t, type Lang, type MessageKey } from "@/lib/i18n";
 
-export function filterHref(f: CommissionFilter): string {
-  return f === "open" ? "/commissions" : `/commissions?status=${f}`;
-}
+export { filterHref };
 
 export function CommissionFilters({ active, lang }: { active: CommissionFilter; lang: Lang }) {
   return (

@@ -8,7 +8,7 @@
 // Undo claim before the API cleared it left "Your claim" on an expected row).
 import type { ColumnDef } from "@tanstack/react-table";
 import Link from "next/link";
-import { Badge, DataTable, K, formatMoney } from "@/app/_kit";
+import { Badge, DataTable, K, formatMoney, SPACE } from "@/app/_kit";
 import { CommissionActions } from "@/components/commissions/CommissionActions";
 import { type Commission, rateText, STATUS_TONE, tripWhen } from "@/lib/commissions";
 import { formatDate, type DateLocale } from "@/lib/dates";
@@ -55,7 +55,10 @@ export function StatusCell({ c, lang }: { c: Commission; lang: Lang }) {
   const tr = (key: string) => t(lang, key as MessageKey);
   return (
     <span style={{ display: "grid", gap: 4, justifyItems: "start", minWidth: 0 }}>
-      <Badge tone={c.overdue ? "danger" : STATUS_TONE[c.status]}>{tr(`commission.status.${c.status}`)}</Badge>
+      <span style={{ display: "flex", flexWrap: "wrap", gap: SPACE.xs }}>
+        <Badge tone={STATUS_TONE[c.status]}>{tr(`commission.status.${c.status}`)}</Badge>
+        {c.overdue && <Badge tone="danger">{tr("money.commissions.overdue")}</Badge>}
+      </span>
       {c.status === "claimed" && c.claim_ref && <span style={small} data-testid="commission-claim-ref">{fmt(tr("commission.claimRefShown"), { ref: c.claim_ref })}</span>}
       {c.close_reason && <span style={small}>{tr(`commission.closeReason.${c.close_reason}`)}</span>}
       {c.note && <span style={small} data-testid="commission-note">{fmt(tr("commission.noteShown"), { note: c.note })}</span>}
@@ -157,6 +160,8 @@ export function CommissionsTable({ commissions, base, lang, locale }: { commissi
         tableId="crm-commissions"
         getRowId={(c) => c.commission_id}
         searchable={false}
+        columnPicker={false}
+        caption={tr("commissions.title")}
         compact
         tableMinWidth={COMMISSIONS_TABLE_MIN_WIDTH}
         emptyTitle={tr("commissions.emptyFilter")}

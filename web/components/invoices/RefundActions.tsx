@@ -5,7 +5,7 @@
 // (it moved outside the CRM, from the agency's own account). Used on the trip's Invoices card and on A-10 Payments.
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, Field, Input, K, Select, useHydrated, formatMoney } from "@/app/_kit";
+import { Badge, Button, Field, Input, K, Select, useHydrated, formatMoney, TYPE } from "@/app/_kit";
 import { DateInput } from "@/components/DateInput";
 import { useConfirm } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
@@ -20,6 +20,7 @@ export function RefundActions({
   role,
   lang,
   locale,
+  client,
   onMessage,
   readOnly = false,
 }: {
@@ -27,6 +28,9 @@ export function RefundActions({
   role: string;
   lang: Lang;
   locale: DateLocale;
+  /** Who gets the money back, for the confirm step (AA-1334): the refund's own client name first, then this. */
+  client?: string | null;
+  /** Success only: a refusal stays beside the button that was pressed. */
   onMessage: (tone: "danger" | "success", text: string) => void;
   /** S262 round 3: the trip's cancel run is being applied (TripClosed "updating"): the status only, no next step. */
   readOnly?: boolean;
@@ -36,16 +40,18 @@ export function RefundActions({
   const tr = (key: string) => t(lang, key as MessageKey);
   const step = readOnly ? null : refundStep(refund, role);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [executing, setExecuting] = useState(false);
   const [method, setMethod] = useState("bank_transfer");
   const { confirm, dialog } = useConfirm();
   const amount = formatMoney(refund.amount, refund.currency, moneyLang(locale));
+  const who = refund.client_name || client || refund.trip_title || tr("money.client");
 
   // AA-1218: a refund decision names the amount and waits for a confirm; a rejection needs its reason (it becomes the
   // decision note the requester reads).
   async function decide(kind: "approve" | "reject") {
     const reason = await confirm({
-      title: fmt(tr(kind === "approve" ? "refund.confirmApproveTitle" : "refund.confirmRejectTitle"), { amount }),
+      title: fmt(tr(kind === "approve" ? "refund.confirmApproveTitle" : "refund.confirmRejectTitle"), { amount, client: who }),
       body: tr(kind === "approve" ? "refund.confirmApproveBody" : "refund.confirmRejectBody"),
       confirmLabel: tr(kind === "approve" ? "refund.approve" : "refund.reject"),
       destructive: kind === "reject",
@@ -56,15 +62,26 @@ export function RefundActions({
     await send(kind, { note: reason || null }, kind === "approve" ? "refund.approved" : "refund.rejected");
   }
 
+  // AA-1334: money already returned is recorded for good, so it names the amount and the client first.
+  async function execute(body: { method: string; refunded_on: string | null; reference: string | null }) {
+    const ok = await confirm({
+      title: fmt(tr("money.refund.confirmExecuteTitle"), { amount, client: who }),
+      body: tr("money.refund.confirmExecuteBody"),
+      confirmLabel: tr("refund.confirmRefunded"),
+      testId: "refund-execute-confirm",
+    });
+    if (ok !== null) await send("execute", body, "refund.executed");
+  }
+
   async function send(path: string, body: unknown, done: string) {
     setBusy(true);
+    setError(null);
     const res = await bffSend("POST", `refund-requests/${refund.refund_id}/${path}`, body);
     setBusy(false);
     if (!res.ok) {
       // AA-1096 S280: an agent's refusal names the limit it is held to (the owner sets it on Settings > Payments)
       const limit = thresholdLimit(res.body);
-      onMessage(
-        "danger",
+      setError(
         res.detail === "above_threshold" && limit
           ? fmt(tr("invoice.error.above_threshold_limit"), { limit: formatMoney(limit.amount, limit.currency, moneyLang(locale)) })
           : tr(invoiceErrorKey(res.detail)),
@@ -111,7 +128,7 @@ export function RefundActions({
             const data = new FormData(e.currentTarget);
             const day = String(data.get("refunded_on") ?? "");
             const reference = String(data.get("reference") ?? "").trim();
-            void send("execute", { method, refunded_on: day || null, reference: reference || null }, "refund.executed");
+            void execute({ method, refunded_on: day || null, reference: reference || null });
           }}
         >
           <p style={{ margin: 0, fontSize: 12.5, color: K.muted }}>{tr("refund.executeHelp")}</p>
@@ -131,6 +148,11 @@ export function RefundActions({
             </Button>
           </div>
         </form>
+      )}
+      {error && (
+        <p role="alert" data-testid="refund-error" style={{ margin: 0, fontSize: TYPE.caption, color: K.danger }}>
+          {error}
+        </p>
       )}
       {dialog}
     </div>

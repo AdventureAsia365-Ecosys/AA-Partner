@@ -5,15 +5,19 @@
 // claimed -> received, "Undo claim", write off. Owner and agent only (the API refuses the assistant). Used on A-12.
 // S262 (AA-957 live): the success message is a page toast (kit ToastProvider in the CRM shell), so it stays in view
 // when the row leaves the filter after router.refresh() (a received row leaves "To collect"); a refusal stays on the
-// row. The forms wrap at phone width (every field min-width 0, the amount and currency side by side only when they fit).
+// row. AA-1334: one button on the row, the next step of the status (claim, then record received); the rest sits in the
+// row menu, every form in a drawer, and what closes a commission (received, written off) is confirmed first with its
+// amount and supplier. A refusal shows beside the button that was pressed. The forms wrap at phone width (every field min-width 0, the amount and currency side by side only when they fit).
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Button, Field, Input, K, Select, useHydrated, useToast } from "@/app/_kit";
+import { Button, Drawer, Field, Input, K, RowMenu, Select, formatMoney, useHydrated, useToast, SPACE, TYPE } from "@/app/_kit";
 import { DateInput } from "@/components/DateInput";
+import { useConfirm } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
 import { type Commission, commissionActions, commissionErrorKey, WRITE_OFF_REASONS } from "@/lib/commissions";
 import type { DateLocale } from "@/lib/dates";
-import { t, type Lang, type MessageKey } from "@/lib/i18n";
+import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
+import { moneyLang } from "@/lib/money";
 
 type Form = null | "claim" | "receive" | "write_off" | "due";
 
@@ -26,6 +30,7 @@ export function CommissionActions({ commission, lang, locale }: { commission: Co
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reason, setReason] = useState<string>(WRITE_OFF_REASONS[0]);
+  const { confirm, dialog } = useConfirm();
   const actions = commissionActions(commission);
   const base = `commissions/${commission.commission_id}`;
 
@@ -43,7 +48,34 @@ export function CommissionActions({ commission, lang, locale }: { commission: Co
     router.refresh();
   }
 
+  // AA-1334: a received or written-off commission is closed, so both name the amount, the supplier and the trip first.
+  async function close(kind: "receive" | "writeOff", amount: string, body: unknown) {
+    const vars = { amount, supplier: commission.supplier_name, trip: commission.trip_title };
+    const ok = await confirm({
+      title: fmt(tr(`money.commission.${kind}Title`), vars),
+      body: fmt(tr(`money.commission.${kind}Body`), vars),
+      confirmLabel: tr(`commission.${kind}`),
+      destructive: kind === "writeOff",
+      testId: `commission-${kind === "receive" ? "receive" : "write-off"}-confirm`,
+    });
+    if (ok === null) return;
+    if (kind === "receive") await send("POST", `${base}/receive`, body, "commission.received");
+    else await send("POST", `${base}/write-off`, body, "commission.writtenOff");
+  }
+
+  function open(next: Form) {
+    setError(null);
+    setForm(next);
+  }
+
   if (actions.length === 0) return null;
+  const primary = actions[0] === "claim" ? "claim" : "receive";
+  const expected = commission.commission_expected;
+  const refusal = error && (
+    <p role="alert" data-testid="commission-error" style={{ margin: 0, fontSize: TYPE.caption, color: K.danger }}>
+      {error}
+    </p>
+  );
   const cancel = (
     <Button type="button" size="sm" variant="ghost" onClick={() => setForm(null)}>
       {tr("commission.close")}
@@ -51,35 +83,33 @@ export function CommissionActions({ commission, lang, locale }: { commission: Co
   );
   return (
     <div data-testid="commission-actions" style={{ display: "grid", gap: 8, fontSize: 13, minWidth: 0, textAlign: "left" }}>
-      {form === null && (
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-          {actions.includes("claim") && (
-            <Button size="sm" variant="ghost" disabled={!hydrated} onClick={() => setForm("claim")}>
-              {tr("commission.claim")}
-            </Button>
-          )}
-          {actions.includes("receive") && (
-            <Button size="sm" disabled={!hydrated} onClick={() => setForm("receive")}>
-              {tr("commission.receive")}
-            </Button>
-          )}
-          {actions.includes("unclaim") && (
-            <Button size="sm" variant="ghost" disabled={!hydrated || busy} onClick={() => send("POST", `${base}/unclaim`, undefined, "commission.unclaimed")}>
-              {tr("commission.unclaim")}
-            </Button>
-          )}
-          {actions.includes("due") && (
-            <Button size="sm" variant="ghost" disabled={!hydrated} onClick={() => setForm("due")}>
-              {tr("commission.saveDue")}
-            </Button>
-          )}
-          {actions.includes("write_off") && (
-            <Button size="sm" variant="ghost" disabled={!hydrated} onClick={() => setForm("write_off")}>
-              {tr("commission.writeOff")}
-            </Button>
-          )}
-        </div>
-      )}
+      <div style={{ display: "flex", gap: SPACE.sm, flexWrap: "wrap", alignItems: "center" }}>
+        <Button size="sm" disabled={!hydrated || busy} onClick={() => open(primary)}>
+          {tr(`commission.${primary}`)}
+        </Button>
+        <RowMenu
+          label={`${tr("money.more")}: ${commission.supplier_name}, ${commission.trip_title}`}
+          testId="commission-menu"
+          items={[
+            ...(primary !== "receive" && actions.includes("receive") ? [{ label: tr("commission.receive"), onSelect: () => open("receive") }] : []),
+            ...(actions.includes("unclaim") ? [{ label: tr("commission.unclaim"), disabled: busy, onSelect: () => void send("POST", `${base}/unclaim`, undefined, "commission.unclaimed") }] : []),
+            ...(actions.includes("due") ? [{ label: tr("commission.saveDue"), onSelect: () => open("due") }] : []),
+            ...(actions.includes("write_off") ? [{ label: tr("commission.writeOff"), danger: true, divider: true, onSelect: () => open("write_off") }] : []),
+          ]}
+        />
+      </div>
+      <Drawer
+        open={form !== null}
+        onClose={() => setForm(null)}
+        title={form ? tr({ claim: "commission.claim", receive: "commission.receive", write_off: "commission.writeOff", due: "commission.saveDue" }[form]) : ""}
+        width={420}
+        testId="commission-drawer"
+      >
+      <div style={{ display: "grid", gap: SPACE.lg, minWidth: 0, fontSize: TYPE.small }}>
+      <p style={{ margin: 0, overflowWrap: "anywhere" }} data-testid="commission-subject">
+        <strong>{commission.supplier_name}</strong> · {commission.trip_title}
+        {expected && <> · {formatMoney(expected.amount, expected.currency, moneyLang(locale))}</>}
+      </p>
       {form === "claim" && (
         <form
           data-testid="commission-claim-form"
@@ -110,17 +140,10 @@ export function CommissionActions({ commission, lang, locale }: { commission: Co
             const data = new FormData(e.currentTarget);
             const day = String(data.get("received_on") ?? "");
             const ref = String(data.get("reference") ?? "").trim();
-            void send(
-              "POST",
-              `${base}/receive`,
-              {
-                amount: String(data.get("amount") ?? "").trim(),
-                currency: String(data.get("currency") ?? "").trim().toUpperCase(),
-                received_on: day || null,
-                reference: ref || null,
-              },
-              "commission.received",
-            );
+            const amount = String(data.get("amount") ?? "").trim();
+            const currency = String(data.get("currency") ?? "").trim().toUpperCase();
+            const read = /^\d+(\.\d+)?$/.test(amount) ? formatMoney(amount, currency, moneyLang(locale)) : `${amount} ${currency}`;
+            void close("receive", read, { amount, currency, received_on: day || null, reference: ref || null });
           }}
         >
           <p style={{ margin: 0, fontSize: 12.5, color: K.muted }}>{tr("commission.receiveHelp")}</p>
@@ -151,7 +174,7 @@ export function CommissionActions({ commission, lang, locale }: { commission: Co
           onSubmit={(e) => {
             e.preventDefault();
             const note = String(new FormData(e.currentTarget).get("note") ?? "").trim();
-            void send("POST", `${base}/write-off`, { reason, note: note || null }, "commission.writtenOff");
+            void close("writeOff", expected ? formatMoney(expected.amount, expected.currency, moneyLang(locale)) : "", { reason, note: note || null });
           }}
         >
           <Field label={tr("commission.writeOffReason")}>
@@ -187,11 +210,11 @@ export function CommissionActions({ commission, lang, locale }: { commission: Co
           </div>
         </form>
       )}
-      {error && (
-        <p role="alert" data-testid="commission-error" style={{ margin: 0, fontSize: 12.5, color: K.danger }}>
-          {error}
-        </p>
-      )}
+      {form !== null && refusal}
+      </div>
+      </Drawer>
+      {form === null && refusal}
+      {dialog}
     </div>
   );
 }

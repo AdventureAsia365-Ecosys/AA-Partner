@@ -8,14 +8,14 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { LedgerView, Line } from "@/lib/ledger";
+import type { LedgerByTrip, Line } from "@/lib/ledger";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const asked: { path: string; query: string | null }[] = [];
-const state: { view: LedgerView | null } = { view: null };
+const state: { view: LedgerByTrip | null } = { view: null };
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }), redirect: () => {} }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, push: () => {}, replace: () => {} }), usePathname: () => "/bookings", useSearchParams: () => new URLSearchParams() }));
 // AA-1433: the tab list pages read their context through tabContext (the same answer here).
 vi.mock("@/lib/crmContext", () => {
   const crmContext = async () => ({ apiDown: false, lang: "en", locale: "en-AU", role: "owner", cfg: {}, me: {} });
@@ -67,22 +67,27 @@ async function bookings(status?: string): Promise<string> {
 describe("Bookings page status filter (AA-1069)", () => {
   beforeEach(() => {
     asked.length = 0;
-    state.view = { lines: [line()], base_currency: "USD", truncated: false };
+    state.view = {
+      lines: [line()], base_currency: "USD", truncated: false, status: "requested", trips: 60, page: 1, page_size: 25,
+      counts: { planning: 2, requested: 1, confirmed: 3, cancelled: 4, active: 6, all: 10 },
+    };
   });
 
   it("asks the API for the requested lines and lists them", async () => {
     const html = await bookings("requested");
-    expect(asked).toEqual([{ path: "bookings", query: "status=requested" }]);
+    expect(asked).toEqual([{ path: "bookings/by-trip", query: "status=requested&page=1" }]);
     expect(html).toContain("Misty Ridge 6 days");
     expect(html).toContain("Requested");
     expect(html).not.toContain("not answering");
-    expect(html).toMatch(/href="\/bookings\?status=requested" aria-current="page"/);
+    // AA-1334: the lines sit under their trip, and the next page keeps the filter.
+    expect(html).toContain('data-testid="bookings-trip"');
+    expect(html).toContain('href="/bookings?status=requested&amp;page=2"');
   });
 
-  it("offers every line status as a filter and never sends an unknown one", async () => {
+  it("offers every line status with its count and never sends an unknown one", async () => {
     const html = await bookings("booked");
-    expect(asked).toEqual([{ path: "bookings", query: null }]);
-    for (const s of ["planning", "requested", "confirmed", "cancelled"]) expect(html).toContain(`/bookings?status=${s}`);
+    expect(asked).toEqual([{ path: "bookings/by-trip", query: "status=active&page=1" }]);
+    for (const s of ["Active (6)", "Planning (2)", "Requested (1)", "Confirmed (3)", "Cancelled (4)", "All (10)"]) expect(html).toContain(s);
   });
 });
 

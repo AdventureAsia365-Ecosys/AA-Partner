@@ -6,8 +6,9 @@
 // (at the bill date's rate) instead of the planned one. Owner and agent only.
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
-import { Badge, Button, Field, Input, K, Select, useHydrated, useToast, formatMoney } from "@/app/_kit";
+import { Badge, Button, Field, Input, K, Select, useHydrated, useToast, formatMoney, TYPE } from "@/app/_kit";
 import { DateInput } from "@/components/DateInput";
+import { useConfirm } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { financeErrorKey, type SupplierBill } from "@/lib/finance";
@@ -43,6 +44,9 @@ export function SupplierBills({
   const [supplier, setSupplier] = useState(suppliers[0]?.[0] ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // AA-1334: a refused paid / void shows on its own bill, beside the buttons.
+  const [refused, setRefused] = useState<{ bill: string; text: string } | null>(null);
+  const { confirm, dialog } = useConfirm();
   const ofSupplier = lines.filter((l) => l.agency_supplier_id === supplier);
 
   async function record(e: FormEvent<HTMLFormElement>) {
@@ -78,12 +82,20 @@ export function SupplierBills({
   }
 
   async function change(bill: SupplierBill, status: "paid" | "void") {
+    const ok = await confirm({
+      title: fmt(tr(`money.bill.${status}Title`), { amount: formatMoney(bill.bill_cost.amount, bill.bill_cost.currency, moneyLang(locale)), supplier: bill.supplier_name }),
+      body: fmt(tr(`money.bill.${status}Body`), { number: bill.number }),
+      confirmLabel: tr(status === "paid" ? "finance.bills.markPaid" : "finance.bills.void"),
+      destructive: status === "void",
+      testId: `supplier-bill-${status}-confirm`,
+    });
+    if (ok === null) return;
     setBusy(true);
-    setError(null);
+    setRefused(null);
     const res = await bffSend("PATCH", `supplier-bills/${bill.supplier_bill_id}`, { status });
     setBusy(false);
     if (!res.ok) {
-      setError(tr(financeErrorKey(res.detail)));
+      setRefused({ bill: bill.supplier_bill_id, text: tr(financeErrorKey(res.detail)) });
       return;
     }
     toast.success(tr("finance.bills.updated"));
@@ -133,6 +145,11 @@ export function SupplierBills({
               </Button>
             </div>
           )}
+          {refused?.bill === b.supplier_bill_id && (
+            <p role="alert" data-testid="supplier-bill-error" style={{ margin: 0, fontSize: TYPE.caption, color: K.danger }}>
+              {refused.text}
+            </p>
+          )}
         </div>
       ))}
       {lines.length === 0 && <p style={{ margin: 0, fontSize: 12.5, color: K.muted }}>{tr("finance.bills.noLines")}</p>}
@@ -177,6 +194,7 @@ export function SupplierBills({
           </div>
         </form>
       )}
+      {dialog}
       {!open && error && <p role="alert" style={{ margin: 0, fontSize: 12.5, color: K.danger }}>{error}</p>}
     </div>
   );

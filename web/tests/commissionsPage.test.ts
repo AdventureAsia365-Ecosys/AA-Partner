@@ -168,23 +168,32 @@ describe("filter tabs", () => {
 });
 
 describe("follow-up", () => {
-  it("says 'Commission recorded' in a page toast that outlives the row; a refusal stays on the row", async () => {
+  it("says 'Commission recorded' in a page toast that outlives the row; a refusal stays by the form", async () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({ status: "received" }), { status: 200, headers: { "Content-Type": "application/json" } }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ detail: "fx_rate_missing" }), { status: 409, headers: { "Content-Type": "application/json" } }));
     vi.stubGlobal("fetch", fetchMock);
-    const c = await mount(createElement(ToastProvider, null, createElement(CommissionActions, { commission: commission(), lang: "en", locale: "en-AU" })));
-    const openReceive = () => [...c.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Record received")!;
-    await act(async () => openReceive().click());
-    const form = c.querySelector<HTMLFormElement>("[data-testid=commission-receive-form]")!;
-    // Wraps at phone width: the amount / currency row wraps and every field may shrink.
-    expect(form.querySelector<HTMLElement>("div[style*='flex-wrap']")).not.toBeNull();
-    await act(async () => form.requestSubmit());
+    const c = await mount(createElement(ToastProvider, null, createElement(CommissionActions, { commission: commission({ status: "claimed" }), lang: "en", locale: "en-AU" })));
+    // AA-1334: a claimed commission's one button is "Record received"; the form is in a drawer, the confirm names it all.
+    const receive = async () => {
+      await act(async () => [...c.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Record received")!.click());
+      const form = document.querySelector<HTMLFormElement>("[data-testid=commission-drawer] [data-testid=commission-receive-form]")!;
+      // Wraps at phone width: the amount / currency row wraps and every field may shrink.
+      expect(form.querySelector<HTMLElement>("div[style*='flex-wrap']")).not.toBeNull();
+      const sentBefore = fetchMock.mock.calls.length;
+      await act(async () => form.requestSubmit());
+      expect(fetchMock.mock.calls.length).toBe(sentBefore);
+      const dialog = document.querySelector("[data-testid=commission-receive-confirm]")!;
+      expect(dialog.textContent).toContain("50.00 USD");
+      expect(dialog.textContent).toContain("Lotus River Cruises");
+      await act(async () => [...dialog.querySelectorAll("button")].at(-1)!.click());
+    };
+    await receive();
     expect(refresh).toHaveBeenCalled();
     expect(document.body.textContent).toContain("Commission recorded");
-    await act(async () => openReceive().click());
-    await act(async () => c.querySelector<HTMLFormElement>("[data-testid=commission-receive-form]")!.requestSubmit());
-    expect(c.querySelector("[data-testid=commission-error]")!.textContent).toBe(MESSAGES.en["commission.error.fx_rate_missing"]);
+    expect(document.querySelector("[data-testid=commission-drawer]")).toBeNull();
+    await receive();
+    expect(document.querySelector("[data-testid=commission-drawer] [data-testid=commission-error]")!.textContent).toBe(MESSAGES.en["commission.error.fx_rate_missing"]);
   });
 });

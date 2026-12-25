@@ -1,14 +1,14 @@
 "use client";
 // web/components/partners/PartnerCommissionsTable.tsx — AA-1071 (crm-056): what the agency owes its sales partners,
-// one row per booked trip and partner, on the kit DataTable (a card per row on a phone): the trip's short reference
-// (a link to it), the partner, the basis and the amount (with its base-currency amount), the status with its due or
+// one row per booked trip and partner, on the kit DataTable (a card per row on a phone): the trip's title (a
+// link to it; its short reference when the API sends none), the partner, the basis and the amount (with its base-currency amount), the status with its due or
 // paid date. The owner approves (the API recalculates first), sends back to approval, marks paid (date + own
 // reference) or cancels; an agent reads only. Success in a page toast, a refusal on the row.
 import type { ColumnDef } from "@tanstack/react-table";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, DataTable, DateField, Input, K, useHydrated, useToast, formatMoney } from "@/app/_kit";
+import { Badge, Button, DataTable, DateField, Drawer, Field, Input, K, RowMenu, useHydrated, useToast, formatMoney, SPACE, TYPE } from "@/app/_kit";
 import { useConfirm } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
 import { type DateLocale, formatDate } from "@/lib/dates";
@@ -33,7 +33,7 @@ function Actions({ c, lang, locale, partner }: { c: PartnerCommission; lang: Lan
 
   // AA-1218: approve, send back and cancel name the amount, the partner and the trip before they post.
   async function confirmed(action: "approve" | "unapprove" | "cancel", done: MessageKey) {
-    const vars = { amount: formatMoney(c.amount, c.currency, moneyLang(locale)), partner: partner || "-", trip: c.trip_ref };
+    const vars = { amount: formatMoney(c.amount, c.currency, moneyLang(locale)), partner: partner || "-", trip: c.trip_title ?? c.trip_ref };
     const ok = await confirm({
       title: fmt(tr(`partners.confirm.${action}Title`), vars),
       body: fmt(tr(`partners.confirm.${action}Body`), vars),
@@ -59,58 +59,86 @@ function Actions({ c, lang, locale, partner }: { c: PartnerCommission; lang: Lan
     router.refresh();
   }
 
+  // AA-1334: money that left the agency is recorded for good, so "paid" names the amount, the partner and the trip too.
+  async function pay() {
+    const vars = { amount: formatMoney(c.amount, c.currency, moneyLang(locale)), partner: partner || "-", trip: c.trip_title ?? c.trip_ref, date: formatDate(paidOn, locale) };
+    const ok = await confirm({
+      title: fmt(tr("money.partner.payTitle"), vars),
+      body: fmt(tr("money.partner.payBody"), vars),
+      confirmLabel: tr("partners.pay"),
+      testId: "partner-commission-pay-confirm",
+    });
+    if (ok !== null) await send("pay", { paid_on: paidOn, reference: ref.trim() || null }, "partners.paid");
+  }
+
   const actions = commissionActions(c.status);
   if (actions.length === 0) return null;
+  const refusal = error && (
+    <span role="alert" data-testid="partner-commission-error" style={{ fontSize: TYPE.caption, color: K.danger }}>
+      {error}
+    </span>
+  );
   return (
     <span data-testid="partner-commission-actions" style={{ display: "grid", gap: 6, minWidth: 0 }}>
-      {paying ? (
-        <span style={{ display: "grid", gap: 6, minWidth: 0 }}>
-          <label style={small}>
-            {tr("partners.payDate")}
-            <DateField size="sm" value={paidOn} onChange={setPaidOn} />
-          </label>
-          <label style={small}>
-            {tr("partners.payRef")}
-            <Input size="sm" value={ref} maxLength={120} onChange={(e) => setRef(e.target.value)} />
-          </label>
-          <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            <Button size="sm" disabled={busy} onClick={() => send("pay", { paid_on: paidOn, reference: ref.trim() || null }, "partners.paid")}>
+      <span style={{ display: "flex", gap: SPACE.sm, flexWrap: "wrap", alignItems: "center" }}>
+        {actions.includes("approve") && (
+          <Button size="sm" disabled={!hydrated || busy} onClick={() => void confirmed("approve", "partners.approved")} testId="partner-commission-approve">
+            {tr("partners.approve")}
+          </Button>
+        )}
+        {actions.includes("pay") && (
+          <Button
+            size="sm"
+            disabled={!hydrated || busy}
+            onClick={() => {
+              setError(null);
+              setPaying(true);
+            }}
+            testId="partner-commission-pay"
+          >
+            {tr("partners.pay")}
+          </Button>
+        )}
+        <RowMenu
+          label={`${tr("money.more")}: ${partner}, ${c.trip_title ?? c.trip_ref}`}
+          testId="partner-commission-menu"
+          items={[
+            ...(actions.includes("unapprove") ? [{ label: tr("partners.unapprove"), disabled: busy, onSelect: () => void confirmed("unapprove", "partners.unapproved") }] : []),
+            ...(actions.includes("cancel") ? [{ label: tr("partners.cancelCommission"), danger: true, disabled: busy, onSelect: () => void confirmed("cancel", "partners.cancelled") }] : []),
+          ]}
+        />
+      </span>
+      <Drawer
+        open={paying}
+        onClose={() => setPaying(false)}
+        title={tr("partners.pay")}
+        width={420}
+        testId="partner-pay-drawer"
+        footer={
+          <span style={{ display: "flex", gap: SPACE.sm, flexWrap: "wrap" }}>
+            <Button size="sm" disabled={busy || !paidOn} onClick={() => void pay()}>
               {tr("partners.pay")}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setPaying(false)}>
               {tr("partners.form.cancel")}
             </Button>
           </span>
-        </span>
-      ) : (
-        <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-          {actions.includes("approve") && (
-            <Button size="sm" disabled={!hydrated || busy} onClick={() => void confirmed("approve", "partners.approved")} testId="partner-commission-approve">
-              {tr("partners.approve")}
-            </Button>
-          )}
-          {actions.includes("pay") && (
-            <Button size="sm" disabled={!hydrated} onClick={() => setPaying(true)} testId="partner-commission-pay">
-              {tr("partners.pay")}
-            </Button>
-          )}
-          {actions.includes("unapprove") && (
-            <Button size="sm" variant="ghost" disabled={!hydrated || busy} onClick={() => void confirmed("unapprove", "partners.unapproved")}>
-              {tr("partners.unapprove")}
-            </Button>
-          )}
-          {actions.includes("cancel") && (
-            <Button size="sm" variant="ghost" disabled={!hydrated || busy} onClick={() => void confirmed("cancel", "partners.cancelled")}>
-              {tr("partners.cancelCommission")}
-            </Button>
-          )}
-        </span>
-      )}
-      {error && (
-        <span role="alert" style={{ fontSize: 12, color: K.danger }}>
-          {error}
-        </span>
-      )}
+        }
+      >
+        <div style={{ display: "grid", gap: SPACE.lg, minWidth: 0, fontSize: TYPE.small }}>
+          <p style={{ margin: 0, overflowWrap: "anywhere" }}>
+            <strong>{partner}</strong> · {c.trip_title ?? c.trip_ref} · {formatMoney(c.amount, c.currency, moneyLang(locale))}
+          </p>
+          <Field label={tr("partners.payDate")}>
+            <DateField size="sm" value={paidOn} onChange={setPaidOn} />
+          </Field>
+          <Field label={tr("partners.payRef")}>
+            <Input size="sm" value={ref} maxLength={120} onChange={(e) => setRef(e.target.value)} />
+          </Field>
+          {paying && refusal}
+        </div>
+      </Drawer>
+      {!paying && refusal}
       {dialog}
     </span>
   );
@@ -137,8 +165,8 @@ export function PartnerCommissionsTable({
       header: tr("partners.col.trip"),
       accessorFn: (c) => c.start_date ?? "",
       cell: ({ row }) => (
-        <span data-testid="partner-commission-row" data-status={row.original.status} style={{ display: "block", minWidth: 0 }}>
-          <Link href={`/pipeline/${row.original.trip_id}`}>{row.original.trip_ref}</Link>
+        <span data-testid="partner-commission-row" data-status={row.original.status} style={{ display: "block", minWidth: 0, overflowWrap: "anywhere" }}>
+          <Link href={`/pipeline/${row.original.trip_id}`}>{row.original.trip_title ?? row.original.trip_ref}</Link>
           <span style={small}>{names[row.original.sales_partner_id] ?? ""}</span>
           {row.original.start_date && <span style={small}>{formatDate(row.original.start_date, locale)}</span>}
         </span>
@@ -191,5 +219,5 @@ export function PartnerCommissionsTable({
         ] satisfies ColumnDef<PartnerCommission, unknown>[])
       : []),
   ];
-  return <DataTable tableId="partner-commissions" data={items} columns={columns} getRowId={(c) => c.partner_commission_id} paginate={false} tableMinWidth={560} />;
+  return <DataTable tableId="partner-commissions" data={items} columns={columns} getRowId={(c) => c.partner_commission_id} paginate={false} searchable={false} columnPicker={false} caption={tr("partners.commissions")} tableMinWidth={560} />;
 }
