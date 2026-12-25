@@ -18,10 +18,7 @@ const HEALTH_GROUP = { dietary: "clients.healthDietary", mobility: "clients.heal
 export function ClientHealth({ travelerId, onFile, consent, send, busy, lang }: { travelerId: string; onFile: boolean; consent: ClientProfile["consent"][string] | undefined; send: ClientSend; busy: boolean; lang: Lang }) {
   const [known, setKnown] = useState<HealthCodes | null>(null);
   const [editing, setEditing] = useState(false);
-  // The consent statement the API refused the reveal under: a newer statement (another member's) ends that state.
-  const statement = `${consent?.at}|${consent?.value}`;
-  const [refusedUnder, setRefusedUnder] = useState<string | null>(null);
-  const withdrawn = refusedUnder === statement;
+  const { withdrawn, setWithdrawn } = useWithdrawn(consent);
   const locked = onFile && known === null && !withdrawn;
   const card = useRef<HTMLDivElement>(null);
   const wasEditing = useRef(false);
@@ -39,12 +36,12 @@ export function ClientHealth({ travelerId, onFile, consent, send, busy, lang }: 
   }
   function refused(detail: string) {
     const gone = detail === "health_consent_withdrawn";
-    if (gone) setRefusedUnder(statement);
+    if (gone) setWithdrawn(true);
     return gone;
   }
   async function store(body: HealthCodes & { consent_recorded: boolean }) {
     const res = await send("PUT", `travelers/${travelerId}/health`, body);
-    if (res.ok) setRefusedUnder(null); // the API stores codes only with a consent, so there is one now
+    if (res.ok) setWithdrawn(false); // the API stores codes only with a consent, so there is one now
     return res;
   }
   return (
@@ -65,19 +62,33 @@ export function ClientHealth({ travelerId, onFile, consent, send, busy, lang }: 
         {editing ? (
           <HealthForm start={known ?? healthCodes(null)} lang={lang} busy={busy} onClose={close} onSave={store} />
         ) : (
-          <>
-            {locked && (
-              <p id="client-health-locked" style={{ margin: `0 0 ${SPACE.sm}`, fontSize: TYPE.caption, color: K.muted }}>
-                {t(lang, "clientRecord.healthHidden")}
-              </p>
-            )}
-            <Button size="sm" variant="secondary" disabled={locked} aria-describedby={locked ? "client-health-locked" : withdrawn ? "client-health-withdrawn" : undefined} onClick={() => setEditing(true)}>
-              {t(lang, "clients.edit")}
-            </Button>
-          </>
+          <EditHealth locked={locked} describedBy={withdrawn ? "client-health-withdrawn" : undefined} onEdit={() => setEditing(true)} lang={lang} />
         )}
       </div>
     </Panel>
+  );
+}
+
+/** Whether the API refused the reveal for a withdrawn consent. A newer consent statement (another member's) ends that. */
+function useWithdrawn(consent: ClientProfile["consent"][string] | undefined) {
+  const statement = `${consent?.at}|${consent?.value}`;
+  const [refusedUnder, setRefusedUnder] = useState<string | null>(null);
+  return { withdrawn: refusedUnder === statement, setWithdrawn: (on: boolean) => setRefusedUnder(on ? statement : null) };
+}
+
+/** Edit, closed until hidden codes were revealed; says why, on the page and to a screen reader. */
+function EditHealth({ locked, describedBy, onEdit, lang }: { locked: boolean; describedBy: string | undefined; onEdit: () => void; lang: Lang }) {
+  return (
+    <>
+      {locked && (
+        <p id="client-health-locked" style={{ margin: `0 0 ${SPACE.sm}`, fontSize: TYPE.caption, color: K.muted }}>
+          {t(lang, "clientRecord.healthHidden")}
+        </p>
+      )}
+      <Button size="sm" variant="secondary" disabled={locked} aria-describedby={locked ? "client-health-locked" : describedBy} onClick={onEdit}>
+        {t(lang, "clients.edit")}
+      </Button>
+    </>
   );
 }
 
