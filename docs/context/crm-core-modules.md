@@ -134,7 +134,7 @@ Design v3 §6.3 CRM-16 (M6 non-AA, M15, R17, R18), lane §2.7 / §3.1 / §3.2; m
   Adventure Asia's). Section "Agency items: the closed list (AA-1144)".
 - **Lines** (`/crm/v1/trips/{id}/lines`, `/crm/v1/lines/{id}`, the trip's Bookings tab): status planning -> confirmed
   -> cancelled (AA-1069: planning -> requested -> confirmed, see the supplier requests section). Confirm (`POST .../confirm`) runs `crm.booking_line_confirm` (SECURITY DEFINER): the agency's level
-  (Settings > Payments: off / basic default / strict) decides the required fields (409 `line_incomplete` + `missing`),
+  (Settings > Currency and exchange rates: off / basic default / strict) decides the required fields (409 `line_incomplete` + `missing`),
   the money is frozen at the rate of the confirmation day in the agency timezone (R17), strict refuses a second
   confirmed line of one supplier with one number (409 `duplicate_confirmation_no`, card R), and the assistant is never
   blocked by a missing commission: the line is confirmed and the owner gets the task `add_commission` (R18). AA lines
@@ -152,7 +152,7 @@ Design v3 §6.3 CRM-16 (M6 non-AA, M15, R17, R18), lane §2.7 / §3.1 / §3.2; m
   at a time (`page`, `page_size` = trips), `status` active (default: not cancelled) / all / one status, `q` over trip
   title, item, supplier and confirmation number, `counts` per status within the search. Trips still to run come first.
 - **FX** (`app/ledger/fx.py`): `crm.fx_resolve` decides (override of the day -> platform of the day -> latest earlier
-  day within 30 days, `stale_days`; 409 `fx_rate_missing` on a confirm without any). Settings > Payments
+  day within 30 days, `stale_days`; 409 `fx_rate_missing` on a confirm without any). Settings > Currency and exchange rates
   (`/crm/v1/settings/payments`, owner): base currency (default USD), validation level, FX mode (manual = overrides
   only); FX overrides (`/crm/v1/fx/overrides`, owner, append-only). A platform rate shown carries the attribution
   "Rates By Exchange Rate API"; no rates feed is exposed.
@@ -163,7 +163,7 @@ Design v3 §6.3 CRM-16 (M6 non-AA, M15, R17, R18), lane §2.7 / §3.1 / §3.2; m
   "Shown to travellers" / "Hidden from travellers" with a Show / Hide switch on every line that is not cancelled, an
   AA line once confirmed), `/bookings`
   (A-11, status filter, totals for owner / agent), `/suppliers` (A-13, AA pinned, contact behind a reveal with a
-  reason), `/settings/payments` (owner; others see why). Refusal codes are worded in `lib/ledger.ts` / `lib/i18n.ts`
+  reason), `/settings/payments/currency` (owner; others see why). Refusal codes are worded in `lib/ledger.ts` / `lib/i18n.ts`
   (EN default, VI); the BFF lines are in `lib/bff.ts` (card AA-944). Dev E2E: `e2e/tests/ledger.spec.ts`.
 
 ## CRM-27 commission + one-action cancel (AA-957)

@@ -154,7 +154,7 @@ Design v3 group F (M7, R27), A-10 Receivables, the trip's Invoices card; migrati
   -> a draft with one charge line of the row's amount and currency (always tax-inclusive: it bills what the client
   accepted) and "included" lines = the titles of the trip's live agency and AA booking lines, no price (design §2.9
   rule 3). One live invoice per row (409 `invoice_exists`; a void one frees it).
-- **Typed** (`adjustment`, or `service_fee` when Settings > Payments turned service fees on, 409
+- **Typed** (`adjustment`, or `service_fee` when Settings > Invoices and payment schedule turned service fees on, 409
   `service_fee_disabled`): charge lines quantity x unit amount, the agency's tax setting (inclusive or on top).
 - **Draft -> issue -> void**: a draft is edited (memo, due date, tax; a typed one's lines); issue takes the agency's next
   number (`<prefix>-<6+ digits>`, `crm.invoice_sequence` +1 under the row lock: gapless), today in the agency timezone,
@@ -175,7 +175,7 @@ Design v3 group F (M7, R27), A-10 Receivables, the trip's Invoices card; migrati
   The list itself stops at 200 rows and says so (`truncated`). `GET /refund-requests` names the trip lead
   (`client_name`, audited as a list view), so a refund decision names the client.
 - **Web**: the trip's Invoices card (`components/invoices/InvoicesPanel.tsx`), A-10 `/payments`
-  (`app/(crm)/payments/page.tsx`), Settings > Payments "Invoices" (`components/invoices/InvoiceSettingsForm.tsx`);
+  (`app/(crm)/payments/page.tsx`), Settings > Invoices and payment schedule "Invoices" (`components/invoices/InvoiceSettingsForm.tsx`);
   helpers and refusal wording in `lib/invoices.ts`; BFF lines card AA-952 in `lib/bff.ts`. New forms use the kit form
   controls (`Field`, `Input`, `Select`, `Textarea`, `Checkbox`, now in the `app/_kit` barrel).
 
@@ -216,7 +216,7 @@ Design v3 group F (M7), §4.6 (refund approval), §6.3 (BYO providers), A-10; mi
   409 `provider_not_available`.
 - **Web**: `components/invoices/InvoiceMoney.tsx` (record payment, payments, request refund) and `RefundActions.tsx`
   (approve / reject / mark refunded) on the trip's Invoices card; `RefundsPanel.tsx` on A-10 `/payments`;
-  `PaymentMethodsForm.tsx` on Settings > Payments; BFF lines card AA-952 in `lib/bff.ts`.
+  `PaymentMethodsForm.tsx` on Settings > How clients pay; BFF lines card AA-952 in `lib/bff.ts`.
 - **Money pages as worklists** (AA-1334): `/payments` opens with "Needs a decision" (`RefundsPanel.tsx`), then the
   receivables in aging tabs (`?bucket=<key>`, the days from the API's `aging`) with what each still owes per currency.
   Every money decision on these pages and on the trip (approve / reject / mark refunded, record payment, void, not

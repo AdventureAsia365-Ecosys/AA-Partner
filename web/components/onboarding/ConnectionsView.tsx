@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Badge, Button, Field, Input, K, RoleLockNote, Textarea } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
+import { useUnsaved } from "@/components/settings/UnsavedGuard";
 import { bffSend } from "@/lib/bffClient";
 import { t, type Lang, type MessageKey } from "@/lib/i18n";
 import { connectionTone, importErrorKey, type OnboardingView } from "@/lib/onboarding";
@@ -18,6 +19,7 @@ export function ConnectionsView({ view, owner, lang }: { view: OnboardingView; o
   const [url, setUrl] = useState(view.controller.privacy_notice_url ?? "");
   const [contact, setContact] = useState(view.controller.data_request_contact ?? "");
   const [consent, setConsent] = useState(view.controller.consent_text ?? "");
+  const { markSaved } = useUnsaved({ url, contact, consent });
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -33,6 +35,7 @@ export function ConnectionsView({ view, owner, lang }: { view: OnboardingView; o
     setBusy(false);
     if (!res.ok) setMessage({ ok: false, text: tr(importErrorKey(res.status, res.detail)) });
     else {
+      markSaved();
       setMessage({ ok: true, text: t(lang, "onb.ctl.saved") });
       router.refresh();
     }

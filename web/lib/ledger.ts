@@ -1,6 +1,6 @@
 // web/lib/ledger.ts
 // AA-944 (card CRM-16) — the shapes of the ledger API (api/app/ledger) and the small pure helpers the Bookings tab,
-// A-11 Bookings, A-13 Suppliers and Settings > Payments share. Money arrives as keyed objects (cost, sell,
+// A-11 Bookings, A-13 Suppliers and Settings > Currency and exchange rates share. Money arrives as keyed objects (cost, sell,
 // commission_expected, margin_base); the API's margin serializer removes cost / commission / margin for the assistant,
 // and lines carry no `money` block at all for her, so a missing key always means "not shown", never "zero".
 
@@ -216,7 +216,7 @@ const ERRORS = new Set([
   "supplier_in_use",
   "aa_supplier_builtin",
   "role_forbidden",
-  "currency_not_enabled", // AA-1191: Settings > Payments base currency
+  "currency_not_enabled", // AA-1191: Settings > Currency and exchange rates base currency
   // AA-1398 (crm-100): a booking line or a supplier that carries an accounting record is never deleted.
   "has_supplier_bill",
   "has_commission",

@@ -9,6 +9,7 @@ import { useState } from "react";
 import { Badge, Button, DateField, Field, Input, K, Select } from "@/app/_kit";
 import { FoldToggle } from "@/components/FoldToggle";
 import { Panel } from "@/components/PageTitle";
+import { useUnsaved } from "@/components/settings/UnsavedGuard";
 import { type BffResult, bffDownload, bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fold } from "@/lib/fold";
@@ -207,6 +208,7 @@ function DataRequestsPanel({
   const [received, setReceived] = useState(view.today);
   const [due, setDue] = useState(addDays(view.today, view.default_due_days));
   const [client, setClient] = useState("");
+  const { markSaved } = useUnsaved({ kind, channel, received, due, client });
   const [all, setAll] = useState(false); // AA-1129 (S283 row 14): the first rows, then "Show all n"
 
   return (
@@ -236,6 +238,7 @@ function DataRequestsPanel({
           });
           if (ok) {
             setClient("");
+            markSaved({ kind, channel, received, due, client: "" });
             onDone();
           }
         }}

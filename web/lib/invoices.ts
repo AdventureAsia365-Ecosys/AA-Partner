@@ -87,7 +87,7 @@ export interface PaymentMethodsView {
   providers: { provider: string; available: boolean; on_plan?: boolean }[];
 }
 
-/** AA-1116: the badge of a provider on Settings > Payments: off the plan first, then whether it exists yet. */
+/** AA-1116: the badge of a provider on Settings > How clients pay: off the plan first, then whether it exists yet. */
 export function providerBadge(p: { available: boolean; on_plan?: boolean }): "methods.notOnPlan" | "methods.available" | "methods.notYet" {
   if (p.on_plan === false) return "methods.notOnPlan";
   return p.available ? "methods.available" : "methods.notYet";

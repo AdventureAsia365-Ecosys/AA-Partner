@@ -1,5 +1,5 @@
 // lib/currencies.ts — AA-1191: the currencies the platform enables (CIS Enabled currencies, USD only by default),
-// served by GET /crm/v1/currencies and inside Settings > Payments. A picker lists these only and is hidden while USD is
+// served by GET /crm/v1/currencies and inside Settings > Currency and exchange rates. A picker lists these only and is hidden while USD is
 // the only one; a stored value that is not enabled is kept as it is (never silently relabelled).
 
 import { normaliseCurrencies } from "@/app/_kit/core/currency";

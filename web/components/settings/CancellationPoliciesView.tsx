@@ -3,12 +3,14 @@
 // crm-11): the agency's charge table for travellers who cancel ("N days or more before departure: X %"). The owner
 // starts from the Adventure Asia table, edits the draft, publishes it (the default for new proposals), and later makes
 // a new version (publishing it retires the old one; proposals keep the version their client accepted). Every role
-// reads it; only the owner changes it (the API refuses the others too).
+// reads it; only the owner changes it (the API refuses the others too). AA-1335: a draft with unsaved edits cannot be
+// published (publishing takes the saved table, so the edits would be lost without a word).
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, CurrencySelect, Field, Input, K, useHydrated } from "@/app/_kit";
+import { Badge, Button, CurrencySelect, Field, Input, K, TYPE, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import { useConfirm, type ConfirmRequest } from "@/components/useConfirm";
+import { useUnsaved } from "@/components/settings/UnsavedGuard";
 import { bffSend } from "@/lib/bffClient";
 import { fmt, langOf, t, type Lang, type MessageKey } from "@/lib/i18n";
 import type { DateLocale } from "@/lib/dates";
@@ -102,20 +104,12 @@ function PolicyCard({
   isOwner: boolean;
   busy: boolean;
   canNewVersion: boolean;
-  call: (method: "POST" | "PATCH" | "DELETE", path: string, body?: Record<string, unknown>, done?: string) => Promise<boolean>;
+  call: PolicyCall;
   confirm: (request: ConfirmRequest) => Promise<string | null>;
   onInvalid: () => void;
 }) {
-  const [name, setName] = useState(policy.name);
-  // AA-1219: an enabled currency (USD for a policy that had none); a stored other one stays shown, marked
-  const [currency, setCurrency] = useState(policy.currency ?? "USD");
-  const [tiers, setTiers] = useState<DraftTier[]>(() => draftTiers(policy.tiers));
   const draft = policy.status === "draft" && isOwner;
   const path = `cancellation-policies/${policy.policy_id}`;
-
-  function set(i: number, patch: Partial<DraftTier>) {
-    setTiers(tiers.map((r, n) => (n === i ? { ...r, ...patch } : r)));
-  }
 
   // AA-1218: publish (what clients are charged on a cancellation), retire and delete name the policy and wait for a
   // confirm.
@@ -131,15 +125,6 @@ function PolicyCard({
     if (ok !== null) await run();
   }
 
-  async function save() {
-    const body = tiersBody(tiers);
-    if (!body || !name.trim()) {
-      onInvalid();
-      return;
-    }
-    await call("PATCH", path, { name: name.trim(), currency: currency.trim().toUpperCase() || null, tiers: body });
-  }
-
   return (
     <Panel testId="policy-card">
       <div data-status={policy.status} data-default={policy.is_default ? "true" : undefined} style={{ display: "grid", gap: 8 }}>
@@ -150,54 +135,7 @@ function PolicyCard({
           {policy.is_default && <Badge tone="info">{tr("policy.default")}</Badge>}
         </div>
         {draft ? (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void save();
-            }}
-            style={{ display: "grid", gap: 8 }}
-          >
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <Field label={tr("policy.name")}>
-                <Input size="sm" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
-              </Field>
-              <Field label={tr("policy.currency")}>
-                <CurrencySelect size="sm" value={currency} onChange={(e) => setCurrency(e.target.value)} style={{ width: 90 }} />
-              </Field>
-            </div>
-            {tiers.map((r, i) => (
-              <div key={i} data-testid="policy-tier" style={{ display: "flex", gap: 8, alignItems: "end", flexWrap: "wrap" }}>
-                <Field label={tr("policy.days")}>
-                  <Input size="sm" inputMode="numeric" value={r.days_before_min} onChange={(e) => set(i, { days_before_min: e.target.value })} style={{ width: 90 }} />
-                </Field>
-                <Field label={tr("policy.pct")}>
-                  <Input size="sm" inputMode="decimal" value={r.charge_pct} onChange={(e) => set(i, { charge_pct: e.target.value })} style={{ width: 90 }} />
-                </Field>
-                <Field label={tr("policy.minCharge")}>
-                  <Input size="sm" inputMode="decimal" value={r.min_charge_amount} onChange={(e) => set(i, { min_charge_amount: e.target.value })} style={{ width: 110 }} />
-                </Field>
-                <Button type="button" size="sm" variant="ghost" onClick={() => setTiers(tiers.filter((_, n) => n !== i))}>
-                  {tr("policy.removeTier")}
-                </Button>
-              </div>
-            ))}
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <Button type="button" size="sm" variant="secondary" disabled={tiers.length >= 12} onClick={() => setTiers([...tiers, { days_before_min: "", charge_pct: "", min_charge_amount: "" }])}>
-                {tr("policy.addTier")}
-              </Button>
-              <Button type="submit" size="sm" disabled={busy}>
-                {tr("policy.save")}
-              </Button>
-              <span data-testid="policy-publish">
-                <Button type="button" size="sm" variant="primary" disabled={busy} onClick={() => void confirmed("publish", () => call("POST", `${path}/publish`, { make_default: true }, "policy.published"))}>
-                  {tr("policy.publishDefault")}
-                </Button>
-              </span>
-              <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void confirmed("delete", () => call("DELETE", path))}>
-                {tr("policy.delete")}
-              </Button>
-            </div>
-          </form>
+          <PolicyDraft policy={policy} path={path} tr={tr} busy={busy} call={call} confirmed={confirmed} onInvalid={onInvalid} />
         ) : (
           <>
             {policy.text ? (
@@ -232,5 +170,90 @@ function PolicyCard({
         )}
       </div>
     </Panel>
+  );
+}
+
+type PolicyCall = (method: "POST" | "PATCH" | "DELETE", path: string, body?: Record<string, unknown>, done?: string) => Promise<boolean>;
+
+/** The owner's draft: its table with one Save, then Publish (of what is saved) and Delete. */
+function PolicyDraft({ policy, path, tr, busy, call, confirmed, onInvalid }: {
+  policy: CancellationPolicy;
+  path: string;
+  tr: (key: string) => string;
+  busy: boolean;
+  call: PolicyCall;
+  confirmed: (kind: "publish" | "retire" | "delete", run: () => Promise<boolean>) => Promise<void>;
+  onInvalid: () => void;
+}) {
+  const [name, setName] = useState(policy.name);
+  // AA-1219: an enabled currency (USD for a policy that had none); a stored other one stays shown, marked
+  const [currency, setCurrency] = useState(policy.currency ?? "USD");
+  const [tiers, setTiers] = useState<DraftTier[]>(() => draftTiers(policy.tiers));
+  const { dirty, markSaved } = useUnsaved({ name, currency, tiers });
+
+  function set(i: number, patch: Partial<DraftTier>) {
+    setTiers(tiers.map((r, n) => (n === i ? { ...r, ...patch } : r)));
+  }
+
+  async function save() {
+    const body = tiersBody(tiers);
+    if (!body || !name.trim()) {
+      onInvalid();
+      return;
+    }
+    const saved = await call("PATCH", path, { name: name.trim(), currency: currency.trim().toUpperCase() || null, tiers: body });
+    if (saved) markSaved();
+  }
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+      style={{ display: "grid", gap: 8 }}
+    >
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <Field label={tr("policy.name")}>
+          <Input size="sm" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
+        </Field>
+        <Field label={tr("policy.currency")}>
+          <CurrencySelect size="sm" value={currency} onChange={(e) => setCurrency(e.target.value)} style={{ width: 90 }} />
+        </Field>
+      </div>
+      {tiers.map((r, i) => (
+        <div key={i} data-testid="policy-tier" style={{ display: "flex", gap: 8, alignItems: "end", flexWrap: "wrap" }}>
+          <Field label={tr("policy.days")}>
+            <Input size="sm" inputMode="numeric" value={r.days_before_min} onChange={(e) => set(i, { days_before_min: e.target.value })} style={{ width: 90 }} />
+          </Field>
+          <Field label={tr("policy.pct")}>
+            <Input size="sm" inputMode="decimal" value={r.charge_pct} onChange={(e) => set(i, { charge_pct: e.target.value })} style={{ width: 90 }} />
+          </Field>
+          <Field label={tr("policy.minCharge")}>
+            <Input size="sm" inputMode="decimal" value={r.min_charge_amount} onChange={(e) => set(i, { min_charge_amount: e.target.value })} style={{ width: 110 }} />
+          </Field>
+          <Button type="button" size="sm" variant="ghost" onClick={() => setTiers(tiers.filter((_, n) => n !== i))}>
+            {tr("policy.removeTier")}
+          </Button>
+        </div>
+      ))}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <Button type="button" size="sm" variant="secondary" disabled={tiers.length >= 12} onClick={() => setTiers([...tiers, { days_before_min: "", charge_pct: "", min_charge_amount: "" }])}>
+          {tr("policy.addTier")}
+        </Button>
+        <Button type="submit" size="sm" disabled={busy}>
+          {tr("policy.save")}
+        </Button>
+        <span data-testid="policy-publish">
+          <Button type="button" size="sm" variant="primary" disabled={busy || dirty} onClick={() => void confirmed("publish", () => call("POST", `${path}/publish`, { make_default: true }, "policy.published"))}>
+            {tr("policy.publishDefault")}
+          </Button>
+        </span>
+        <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void confirmed("delete", () => call("DELETE", path))}>
+          {tr("policy.delete")}
+        </Button>
+      </div>
+      {dirty && <p style={{ margin: 0, fontSize: TYPE.small, color: K.muted }}>{tr("policy.saveFirst")}</p>}
+    </form>
   );
 }

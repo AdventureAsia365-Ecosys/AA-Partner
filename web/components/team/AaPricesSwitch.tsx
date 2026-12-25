@@ -9,6 +9,7 @@ import { useState } from "react";
 import { Button, Checkbox, K, SPACE, TYPE, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import { AA_PRICES_SETTING_PATH } from "@/lib/agencyToday";
+import { useUnsavedFlag } from "@/components/settings/UnsavedGuard";
 import { bffSend } from "@/lib/bffClient";
 import { t, type Lang } from "@/lib/i18n";
 
@@ -16,6 +17,7 @@ export function AaPricesSwitch({ on, lang }: { on: boolean; lang: Lang }) {
   const router = useRouter();
   const hydrated = useHydrated();
   const [value, setValue] = useState(on);
+  useUnsavedFlag(value !== on);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: "danger" | "success"; text: string } | null>(null);
 

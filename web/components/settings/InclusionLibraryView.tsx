@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Badge, Button, Checkbox, Field, Input, K, Select, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import { useConfirm } from "@/components/useConfirm";
+import { useUnsavedFlag } from "@/components/settings/UnsavedGuard";
 import { bffSend } from "@/lib/bffClient";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { INCLUSION_KINDS, inclusionErrorKey, typedLine, type InclusionItem, type InclusionKind } from "@/lib/inclusions";
@@ -20,6 +21,12 @@ export function sortedItems(items: InclusionItem[]): InclusionItem[] {
   );
 }
 
+/** The open line's editor holds other words than the line. */
+function lineChanged(items: InclusionItem[], edit: Edit | null): boolean {
+  const line = items.find((x) => x.inclusion_item_id === edit?.id);
+  return !!edit && !!line && (edit.en !== line.text_en || edit.vi !== (line.text_vi ?? ""));
+}
+
 export function InclusionLibraryView({ items: initial, canEdit, lang }: { items: InclusionItem[]; canEdit: boolean; lang: Lang }) {
   const tr = (key: string) => t(lang, key as MessageKey);
   const hydrated = useHydrated();
@@ -30,6 +37,7 @@ export function InclusionLibraryView({ items: initial, canEdit, lang }: { items:
   const [vi, setVi] = useState("");
   const [edit, setEdit] = useState<Edit | null>(null);
   const [busy, setBusy] = useState(false);
+  useUnsavedFlag(`${en}${vi}`.trim() !== "" || lineChanged(items, edit));
   const [notice, setNotice] = useState<{ tone: "danger" | "success"; text: string } | null>(null);
   const { confirm, dialog } = useConfirm();
 

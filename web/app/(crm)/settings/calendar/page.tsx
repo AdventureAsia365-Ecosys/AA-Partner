@@ -6,9 +6,10 @@
 // (components/calendar/CrmCalendarSync.tsx) writes through the BFF. ?calendar_code&calendar_state (or
 // ?calendar_error) arrive from /connect/mail/callback after the provider's consent; the card completes the connection.
 import Link from "next/link";
-import { ErrorState, K, TYPE, space } from "@/app/_kit";
-import { Panel, PageTitle } from "@/components/PageTitle";
+import { ErrorState, K, TYPE } from "@/app/_kit";
+import { Panel } from "@/components/PageTitle";
 import { CrmCalendarSync } from "@/components/calendar/CrmCalendarSync";
+import { SettingsPage } from "@/components/settings/SettingsPage";
 import type { CalendarConnectionsView } from "@/lib/calendarSync";
 import { crmCall } from "@/lib/crmApi";
 import { crmContext } from "@/lib/crmContext";
@@ -24,11 +25,7 @@ export default async function CalendarSettingsPage() {
   if (!session) return null;
   const view = await crmCall<CalendarConnectionsView>(ctx.cfg, session, "GET", "calendar/connections");
   return (
-    <div data-testid="crm-calendar-settings" style={{ display: "grid", gap: space(3), maxWidth: 820, minWidth: 0 }}>
-      <Link href="/settings" style={{ fontSize: TYPE.small }}>
-        ← {t(ctx.lang, "settings.title")}
-      </Link>
-      <PageTitle title={t(ctx.lang, "calSync.title")} subtitle={t(ctx.lang, "calSync.subtitle")} />
+    <SettingsPage testId="crm-calendar-settings" title={t(ctx.lang, "calSync.title")} subtitle={t(ctx.lang, "calSync.subtitle")}>
       {view.ok ? (
         <Panel testId="crm-calendar-panel">
           <CrmCalendarSync view={view.data} />
@@ -41,6 +38,6 @@ export default async function CalendarSettingsPage() {
           {t(ctx.lang, "calSync.feed")}
         </Link>
       </p>
-    </div>
+    </SettingsPage>
   );
 }

@@ -256,7 +256,7 @@ export const onboardingEn = {
     "Clients with the same name, e-mail or phone are listed under Clients > Duplicates. Choose the client to keep: trips, notes, documents, messages and consents move to it, and the other client goes to the trash. A client with form links, portal access or signatures must be the one you keep.",
   "onb.h.payments.t": "Card payments or bank transfer",
   "onb.h.payments.b":
-    "Open Settings > Payments. Card payments use your own Stripe account through a restricted key; Stripe bills you directly. Bank transfer needs only your account details.",
+    "Open Settings > How clients pay. Card payments use your own Stripe account through a restricted key; Stripe bills you directly. Bank transfer needs only your account details.",
   "onb.h.templates.t": "Message templates",
   "onb.h.templates.b": "Open Settings > Templates and import the English and Vietnamese starter set, then edit it to your voice.",
   "onb.h.privacy.t": "Privacy settings",
@@ -529,7 +529,7 @@ export const onboardingVi: Record<OnboardingKey, string> = {
     "Khách có cùng tên, e-mail hoặc số điện thoại được liệt kê ở Khách hàng > Trùng lặp. Chọn khách cần giữ: chuyến đi, ghi chú, tài liệu, tin nhắn và các đồng ý chuyển sang khách đó, khách kia vào thùng rác. Khách đã có đường dẫn form, quyền vào cổng khách hàng hoặc chữ ký phải là khách được giữ.",
   "onb.h.payments.t": "Thanh toán thẻ hoặc chuyển khoản",
   "onb.h.payments.b":
-    "Mở Cài đặt > Thanh toán. Thanh toán thẻ dùng tài khoản Stripe của bạn qua khóa giới hạn quyền; Stripe tính phí trực tiếp cho bạn. Chuyển khoản chỉ cần thông tin tài khoản ngân hàng.",
+    "Mở Cài đặt > Cách khách thanh toán. Thanh toán thẻ dùng tài khoản Stripe của bạn qua khóa giới hạn quyền; Stripe tính phí trực tiếp cho bạn. Chuyển khoản chỉ cần thông tin tài khoản ngân hàng.",
   "onb.h.templates.t": "Mẫu tin nhắn",
   "onb.h.templates.b": "Mở Cài đặt > Mẫu và nhập bộ mẫu tiếng Anh và tiếng Việt, rồi chỉnh theo giọng văn của bạn.",
   "onb.h.privacy.t": "Cài đặt quyền riêng tư",

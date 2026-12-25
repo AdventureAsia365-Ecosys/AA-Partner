@@ -52,6 +52,26 @@ a { color: inherit; }
   [data-crm="hide-phone"] { display: none; }
 }
 
+/* ── Settings in two panes (AA-1335: app/(crm)/settings/layout.tsx, components/settings/SettingsNav.tsx) ─────────────
+   From 1100 px the sub-nav sits beside the page and stays in view under the 56 px top bar, scrolling on its own when
+   it is taller than the window. Below that there is no room for two panes: it folds into one button over the page. */
+[data-settings="page"] { min-width: 0; }
+[data-settings="nav"] { margin-bottom: var(--aa-space-4); }
+[data-settings="nav"] a:hover { background: var(--aa-accent-tint); }
+@media (max-width: 1099px) {
+  [data-settings="nav-list"] {
+    margin-top: var(--aa-space-2); padding: var(--aa-space-2); border: 1px solid var(--aa-line);
+    border-radius: 12px; background: var(--aa-card);
+  }
+  [data-settings="nav-list"] a { padding-block: var(--aa-space-2) !important; }
+  [data-settings="nav"]:not([data-open]) [data-settings="nav-list"] { display: none; }
+}
+@media (min-width: 1100px) {
+  [data-settings="panes"] { display: grid; grid-template-columns: 212px minmax(0, 1fr); gap: var(--aa-space-6); align-items: start; }
+  [data-settings="nav"] { position: sticky; top: 72px; max-height: calc(100vh - 88px); overflow-y: auto; margin-bottom: 0; }
+  [data-settings="nav-toggle"] { display: none; }
+}
+
 /* ── The one agency sidebar and top bar (AA-1450: app/_kit/local/AgencySidebar.tsx, AgencyTopbar.tsx) ─────────────
    Rendered by both the CRM shell and the Content studio shell, so their rules live here (this file loads on both
    route groups; studio.css only on the studio's). Hooks are data-agency attributes (no className: the kit ESLint

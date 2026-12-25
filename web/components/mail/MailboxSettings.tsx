@@ -10,6 +10,8 @@ import { Button, K, LoadError, useHydrated } from "@/app/_kit";
 import { MailImport } from "@/components/mail/MailImport";
 import { Panel } from "@/components/PageTitle";
 import { useConfirm } from "@/components/useConfirm";
+import { SectionResult, type SectionMessage } from "@/components/settings/SettingsSection";
+import { useTouched } from "@/components/settings/UnsavedGuard";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -37,6 +39,9 @@ const field: React.CSSProperties = {
 
 type Scope = "own" | "agency";
 
+type Message = { ok: boolean; text: string; /** The SMTP form's own refusal. */ smtp?: true };
+const smtpRefusal = (m: Message | null): SectionMessage => (m?.smtp ? { tone: "danger", text: m.text } : null);
+
 export function MailboxSettings({
   view,
   ingest,
@@ -60,10 +65,11 @@ export function MailboxSettings({
   const hydrated = useHydrated();
   const tr = (key: string) => t(lang, key as MessageKey);
   // A provider error on the OAuth return is known at the first render: the initial message, not an effect's setState.
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(() =>
+  const [message, setMessage] = useState<Message | null>(() =>
     oauth && "error" in oauth ? { ok: false, text: tr(`mail.oauthError.${oauth.error}`) } : null,
   );
   const [busy, setBusy] = useState(false);
+  const smtp = useTouched();
   const { confirm, dialog } = useConfirm();
   const [smtpFor, setSmtpFor] = useState<Scope | null>(null);
   const completed = useRef(false);
@@ -158,7 +164,7 @@ export function MailboxSettings({
               <Button size="sm" disabled={!hydrated || busy || !view.providers.microsoft} onClick={() => connect("microsoft", scope)}>
                 {tr("mail.connectMicrosoft")}
               </Button>
-              <Button size="sm" disabled={!hydrated || busy} onClick={() => setSmtpFor(smtpFor === scope ? null : scope)}>
+              <Button size="sm" disabled={!hydrated || busy} onClick={() => { smtp.clear(); setSmtpFor(smtpFor === scope ? null : scope); }}>
                 {tr("mail.connectSmtp")}
               </Button>
               {box && box.status !== "disconnected" && (
@@ -178,6 +184,7 @@ export function MailboxSettings({
             {smtpFor === scope && (
               <form
                 data-testid={`mailbox-${scope}-smtp`}
+                onChange={smtp.onChange}
                 action={async (data) => {
                   const ok = await call(
                     "PUT",
@@ -193,10 +200,10 @@ export function MailboxSettings({
                     },
                     "mail.connected",
                   );
-                  if (ok) {
-                    setSmtpFor(null);
-                    router.refresh();
-                  }
+                  smtp.clear(); // the fields are empty again either way (React resets an action's form)
+                  if (!ok) return setMessage((m) => m && { ...m, smtp: true }); // AA-1335: said beside its own Save
+                  setSmtpFor(null);
+                  router.refresh();
                 }}
                 style={{ display: "grid", gap: 8, maxWidth: 460 }}
               >
@@ -228,6 +235,7 @@ export function MailboxSettings({
                     <option value="tls">{tr("mail.smtp.tls")}</option>
                   </select>
                 </label>
+                <SectionResult message={smtpRefusal(message)} />
                 <div>
                   <Button type="submit" size="sm" variant="primary" disabled={!hydrated || busy}>
                     {tr("mail.save")}
@@ -245,7 +253,7 @@ export function MailboxSettings({
   const agency = view.mailboxes.find((m) => m.scope === "agency");
   return (
     <div style={{ display: "grid", gap: 14 }} data-testid="mailbox-settings">
-      {message && (
+      {message && !message.smtp && (
         <p role="status" style={{ margin: 0, fontSize: 13, color: message.ok ? K.ink : K.danger }} data-testid="mailbox-message">
           {message.text}
         </p>
