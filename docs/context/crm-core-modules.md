@@ -39,7 +39,7 @@
   box starts unticked): one `crm.consent` row `contact` / `agent_recorded`, `created_by` the member. The trip starts at
   Inquiry, owned by its creator, stage history reason `agent_created`, no reply task; completeness and new-inquiry
   workflows run as for a form inquiry. Web: the kit Drawer `components/pipeline/NewTripDrawer.tsx` on the Pipeline
-  header, Home and the client profile's Trips panel.
+  header, Home and the client record's header (on an archived client: its Trips panel).
 - **CIS sees the CRM** (`crm.ops.v1`): `GET /crm/ops/v1/jobs/summary` (crm.job per kind) and
   `GET /crm/ops/v1/llm/usage?from&to` (the `llm_usage_daily` rollup), WORKFORCE `cis-admin` token relayed by the CIS
   API (AA-CIS-App `AppInfo("crm")`). `crm.ops.v1` 1.4 (AA-992): `GET /crm/ops/v1/data-coverage` for the CIS admin page

@@ -9,9 +9,14 @@ export type ClientSend = (method: "POST" | "PATCH" | "PUT" | "DELETE", path: str
 
 export const dl: React.CSSProperties = { display: "grid", gridTemplateColumns: "max-content 1fr", gap: `${SPACE.xs} ${SPACE.md}`, margin: 0, fontSize: TYPE.small };
 
-export function FormActions({ lang, busy, onCancel, save }: { lang: Lang; busy: boolean; onCancel: () => void; save?: string }) {
+export function FormActions({ lang, busy, error, onCancel, save }: { lang: Lang; busy: boolean; /** Why the last save was refused, next to the button that was pressed. */ error: string | null; onCancel: () => void; save?: string }) {
   return (
-    <span style={{ display: "flex", gap: SPACE.sm }}>
+    <span style={{ display: "flex", flexWrap: "wrap", gap: SPACE.sm }}>
+      {error && (
+        <span role="alert" style={{ flexBasis: "100%", fontSize: TYPE.small, color: K.danger }}>
+          {error}
+        </span>
+      )}
       <Button size="sm" type="submit" variant="primary" disabled={busy}>
         {save ?? t(lang, "clients.save")}
       </Button>

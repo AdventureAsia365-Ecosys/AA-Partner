@@ -171,6 +171,17 @@ describe("Edit shows the current values", () => {
     expect(labelled(identity(), "E-mail").value).toBe("");
   });
 
+  it("says next to Save why a save was refused, and keeps the form", async () => {
+    answers[`PATCH travelers/${ID}`] = () => json({ detail: "duplicate_traveler" }, 409);
+    await mount(record(client()));
+    await click(byText("Edit", identity()));
+    await type(labelled(identity(), "E-mail"), "abel@example.test");
+    await submit(q<HTMLFormElement>("form", identity()));
+    expect(document.querySelectorAll("[role=alert]")).toHaveLength(1);
+    expect(q("form [role=alert]", identity()).textContent).toContain("already exists");
+    expect(labelled(identity(), "E-mail").value).toBe("abel@example.test");
+  });
+
   it("refuses an empty name", async () => {
     await mount(record(client()));
     await click(byText("Edit", identity()));

@@ -58,7 +58,7 @@ export function ClientProfileView({
   const [editing, setEditing] = useState<"identity" | "profile" | null>(null);
   const [tags, setTags] = useState<TagLink[]>([]);
   const { root, focusLater } = useFocusAfterEdit();
-  const { busy, error, send, archive } = useClientWrites(traveler, lang);
+  const { busy, error, formError, send, archive } = useClientWrites(traveler, lang);
   const canArchive = role !== "assistant";
 
   function edit(form: "identity" | "profile" | null) {
@@ -97,7 +97,7 @@ export function ClientProfileView({
       />
       <TabPanel tab="overview" open={tab} lang={lang}>
         <div style={GRID}>
-          <ClientIdentity traveler={traveler} editing={editing === "identity"} onEditing={(on) => edit(on ? "identity" : null)} send={send} busy={busy} lang={lang} />
+          <ClientIdentity traveler={traveler} editing={editing === "identity"} onEditing={(on) => edit(on ? "identity" : null)} send={send} busy={busy} error={formError} lang={lang} />
           <div style={STACK}>
             <ClientTrips view={view} newTrip={canArchive && traveler.archived} lang={lang} locale={locale} />
             {/* AA-960: the client's tags (agency tags, and the app's "ready to travel again" with its reasons). */}
@@ -108,8 +108,8 @@ export function ClientProfileView({
       </TabPanel>
       <TabPanel tab="travel" open={tab} lang={lang}>
         <div style={GRID}>
-          <ClientTravelProfile travelerId={id} profile={view.profile} editing={editing === "profile"} onEditing={(on) => edit(on ? "profile" : null)} send={send} busy={busy} lang={lang} />
-          <ClientHealth travelerId={id} onFile={traveler.has_health} send={send} busy={busy} lang={lang} />
+          <ClientTravelProfile travelerId={id} profile={view.profile} editing={editing === "profile"} onEditing={(on) => edit(on ? "profile" : null)} send={send} busy={busy} error={formError} lang={lang} />
+          <ClientHealth travelerId={id} onFile={traveler.has_health} send={send} busy={busy} error={formError} lang={lang} />
         </div>
       </TabPanel>
       <TabPanel tab="relations" open={tab} lang={lang}>
@@ -149,17 +149,17 @@ function useClientWrites(traveler: ClientProfile["traveler"], lang: Lang) {
   const router = useRouter();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [refused, setRefused] = useState<{ text: string; form: boolean } | null>(null);
   const id = traveler.traveler_id;
   const named = (key: MessageKey) => fmt(t(lang, key), { name: traveler.display_name });
 
   const send: ClientSend = async (method, path, body) => {
     setBusy(true);
-    setError(null);
+    setRefused(null);
     const res = await bffSend(method, path, body);
     setBusy(false);
     if (!res.ok) {
-      if (!res.redirecting) setError(t(lang, errorKey(res.status, res.detail)));
+      if (!res.redirecting) setRefused({ text: t(lang, errorKey(res.status, res.detail)), form: method !== "POST" });
       if (res.detail === "already_archived") router.refresh();
       return false;
     }
@@ -186,5 +186,6 @@ function useClientWrites(traveler: ClientProfile["traveler"], lang: Lang) {
     router.refresh();
   }
 
-  return { busy, error, send, archive };
+  // A form's refusal shows next to its Save button, an archive's under the header.
+  return { busy, error: refused?.form ? null : (refused?.text ?? null), formError: refused?.form ? refused.text : null, send, archive };
 }

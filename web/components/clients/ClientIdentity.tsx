@@ -17,7 +17,7 @@ type Traveler = ClientProfile["traveler"];
 const MASKED = REVEAL_FIELDS.filter((f): f is Exclude<typeof f, "health"> => f !== "health");
 const inputType = (f: IdentityField) => (f === "dob" || f === "passport_expiry" ? "date" : f === "email" ? "email" : "text");
 
-export function ClientIdentity({ traveler, editing, onEditing, send, busy, lang }: { traveler: Traveler; editing: boolean; onEditing: (on: boolean) => void; send: ClientSend; busy: boolean; lang: Lang }) {
+export function ClientIdentity({ traveler, editing, onEditing, send, busy, error, lang }: { traveler: Traveler; editing: boolean; onEditing: (on: boolean) => void; send: ClientSend; busy: boolean; error: string | null; lang: Lang }) {
   const [revealed, setRevealed] = useState<KnownIdentity>({});
   const id = traveler.traveler_id;
   return (
@@ -28,6 +28,7 @@ export function ClientIdentity({ traveler, editing, onEditing, send, busy, lang 
           filled={traveler.filled}
           lang={lang}
           busy={busy}
+          error={error}
           onClose={() => {
             setRevealed({});
             onEditing(false);
@@ -62,7 +63,7 @@ export function ClientIdentity({ traveler, editing, onEditing, send, busy, lang 
   );
 }
 
-function IdentityForm({ known, filled, lang, busy, onClose, onSave }: { known: KnownIdentity; filled: Traveler["filled"]; lang: Lang; busy: boolean; onClose: () => void; onSave: (changes: ReturnType<typeof identityChanges>) => Promise<boolean> }) {
+function IdentityForm({ known, filled, lang, busy, error, onClose, onSave }: { known: KnownIdentity; filled: Traveler["filled"]; lang: Lang; busy: boolean; error: string | null; onClose: () => void; onSave: (changes: ReturnType<typeof identityChanges>) => Promise<boolean> }) {
   const [start] = useState(known); // what was shown when the form opened
   const [draft, setDraft] = useState<KnownIdentity>(known);
   const [nameless, setNameless] = useState(false);
@@ -104,7 +105,7 @@ function IdentityForm({ known, filled, lang, busy, onClose, onSave }: { known: K
           />
         </Field>
       ))}
-      <FormActions lang={lang} busy={busy} onCancel={onClose} />
+      <FormActions lang={lang} busy={busy} error={error} onCancel={onClose} />
     </form>
   );
 }

@@ -25,11 +25,11 @@ const PREFIX_OF_FLAG = { dietary_flags: "dietary", mobility_flags: "mobility" } 
 
 type Profile = ClientProfile["profile"];
 
-export function ClientTravelProfile({ travelerId, profile, editing, onEditing, send, busy, lang }: { travelerId: string; profile: Profile; editing: boolean; onEditing: (on: boolean) => void; send: ClientSend; busy: boolean; lang: Lang }) {
+export function ClientTravelProfile({ travelerId, profile, editing, onEditing, send, busy, error, lang }: { travelerId: string; profile: Profile; editing: boolean; onEditing: (on: boolean) => void; send: ClientSend; busy: boolean; error: string | null; lang: Lang }) {
   return (
     <Panel title={t(lang, "clients.profile")} testId="client-profile">
       {editing ? (
-        <ProfileForm profile={profile} lang={lang} busy={busy} onClose={() => onEditing(false)} onSave={(changes) => send("PATCH", `travelers/${travelerId}/profile`, changes)} />
+        <ProfileForm profile={profile} lang={lang} busy={busy} error={error} onClose={() => onEditing(false)} onSave={(changes) => send("PATCH", `travelers/${travelerId}/profile`, changes)} />
       ) : (
         <>
           <ProfileList profile={profile} lang={lang} />
@@ -64,7 +64,7 @@ function ProfileList({ profile, lang }: { profile: Profile; lang: Lang }) {
   );
 }
 
-function ProfileForm({ profile, lang, busy, onClose, onSave }: { profile: Profile; lang: Lang; busy: boolean; onClose: () => void; onSave: (changes: Record<string, unknown>) => Promise<boolean> }) {
+function ProfileForm({ profile, lang, busy, error, onClose, onSave }: { profile: Profile; lang: Lang; busy: boolean; error: string | null; onClose: () => void; onSave: (changes: Record<string, unknown>) => Promise<boolean> }) {
   const [bands, setBands] = useState<Record<string, string>>({});
   const set = (key: string, value: string) => setBands((s) => ({ ...s, [key]: value }));
   const form = useRef<HTMLFormElement>(null);
@@ -112,7 +112,7 @@ function ProfileForm({ profile, lang, busy, onClose, onSave }: { profile: Profil
       <Field label={t(lang, "profile.interests")}>
         <Input value={bands.interests ?? profile?.interests.join(", ") ?? ""} onChange={(e) => set("interests", e.target.value)} />
       </Field>
-      <FormActions lang={lang} busy={busy} onCancel={onClose} />
+      <FormActions lang={lang} busy={busy} error={error} onCancel={onClose} />
     </form>
   );
 }

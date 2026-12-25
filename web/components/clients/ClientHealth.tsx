@@ -14,7 +14,7 @@ import { type Lang, t } from "@/lib/i18n";
 
 const HEALTH_GROUP = { dietary: "clients.healthDietary", mobility: "clients.healthMobility", medical: "clients.healthMedical" } as const;
 
-export function ClientHealth({ travelerId, onFile, send, busy, lang }: { travelerId: string; onFile: boolean; send: ClientSend; busy: boolean; lang: Lang }) {
+export function ClientHealth({ travelerId, onFile, send, busy, error, lang }: { travelerId: string; onFile: boolean; send: ClientSend; busy: boolean; error: string | null; lang: Lang }) {
   const [known, setKnown] = useState<HealthCodes | null>(null);
   const [editing, setEditing] = useState(false);
   const locked = onFile && known === null;
@@ -41,7 +41,7 @@ export function ClientHealth({ travelerId, onFile, send, busy, lang }: { travele
         )}
         <p style={{ margin: `${SPACE.sm} 0`, fontSize: TYPE.caption, color: K.muted }}>{t(lang, "clients.healthNote")}</p>
         {editing ? (
-          <HealthForm start={known ?? healthCodes(null)} lang={lang} busy={busy} onClose={close} onSave={(body) => send("PUT", `travelers/${travelerId}/health`, body)} />
+          <HealthForm start={known ?? healthCodes(null)} lang={lang} busy={busy} error={error} onClose={close} onSave={(body) => send("PUT", `travelers/${travelerId}/health`, body)} />
         ) : (
           <>
             {locked && (
@@ -59,7 +59,7 @@ export function ClientHealth({ travelerId, onFile, send, busy, lang }: { travele
   );
 }
 
-function HealthForm({ start, lang, busy, onClose, onSave }: { start: HealthCodes; lang: Lang; busy: boolean; onClose: () => void; onSave: (body: HealthCodes & { consent_recorded: boolean }) => Promise<boolean> }) {
+function HealthForm({ start, lang, busy, error, onClose, onSave }: { start: HealthCodes; lang: Lang; busy: boolean; error: string | null; onClose: () => void; onSave: (body: HealthCodes & { consent_recorded: boolean }) => Promise<boolean> }) {
   const [codes, setCodes] = useState(start);
   const [consentNow, setConsentNow] = useState(false);
   const form = useRef<HTMLFormElement>(null);
@@ -89,7 +89,7 @@ function HealthForm({ start, lang, busy, onClose, onSave }: { start: HealthCodes
         </fieldset>
       ))}
       <Checkbox label={t(lang, "clients.healthConsent")} checked={consentNow} onChange={(e) => setConsentNow(e.target.checked)} data-testid="health-consent" />
-      <FormActions lang={lang} busy={busy} onCancel={onClose} save={t(lang, "clients.saveHealth")} />
+      <FormActions lang={lang} busy={busy} error={error} onCancel={onClose} save={t(lang, "clients.saveHealth")} />
     </form>
   );
 }
