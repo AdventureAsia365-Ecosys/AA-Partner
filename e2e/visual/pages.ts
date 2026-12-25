@@ -30,7 +30,8 @@ export interface VisualPage {
 }
 
 const crm = (slug: string, route: string): VisualPage => ({ slug, route, path: route, auth: "signed" });
-const studio = (slug: string, route: string): VisualPage => ({ slug, route, path: route, auth: "signed" });
+/** `path` may carry a query (a state of the page); the route is the page itself. */
+const studio = (slug: string, path: string): VisualPage => ({ slug, route: path.split("?")[0], path, auth: "signed" });
 
 export const PAGES: VisualPage[] = [
   // Public (no session).
