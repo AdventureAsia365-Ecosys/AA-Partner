@@ -36,11 +36,6 @@
       "count": 8
     }
   },
-  "app/(crm)/clients/[travelerId]/page.tsx": {
-    "aa-kit/no-raw-spacing": {
-      "count": 1
-    }
-  },
   "app/(crm)/clients/duplicates/page.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 1
@@ -51,13 +46,13 @@
   },
   "app/(crm)/clients/page.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 6
+      "count": 4
     },
     "aa-kit/no-raw-form-control": {
       "count": 1
     },
     "aa-kit/no-raw-spacing": {
-      "count": 12
+      "count": 8
     }
   },
   "app/(crm)/commissions/page.tsx": {
@@ -1282,17 +1277,6 @@
       "count": 7
     }
   },
-  "components/clients/ClientProfileView.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 23
-    },
-    "aa-kit/no-raw-form-control": {
-      "count": 7
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 28
-    }
-  },
   "components/clients/DocumentsPanel.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 12
@@ -1302,17 +1286,6 @@
     },
     "aa-kit/no-raw-spacing": {
       "count": 12
-    }
-  },
-  "components/clients/NewClientForm.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 2
-    },
-    "aa-kit/no-raw-form-control": {
-      "count": 3
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 3
     }
   },
   "components/clients/RelationsPanel.tsx": {

@@ -29,6 +29,11 @@
   on the kit Tabs with the open tab in `?tab=` (read on the server; `tripHref` links to a tab). The header is the kit
   PageHeader with the stage stepper and ONE primary action, the nearest forward move the API allows; moves back, Mark
   as lost, Cancel trip and Delete trip sit under More. Every tab stays mounted (`hidden`), so drafts survive a switch.
+- **Client record in four tabs** (AA-1337, `web/components/clients/ClientProfileView.tsx`, rules in
+  `web/lib/clientRecord.ts`): Overview, Travel profile, Relationships, Documents (`?tab=`, every tab mounted, so one
+  `view` event per load), one header with ONE primary (New trip; Bring back when archived) and the kit RowMenu. Edit
+  sends a hidden field only when a real value was typed; health codes on file are revealed before they can be edited.
+  The directory (`ClientsTable`) is the kit DataTable; its sort is client-side and offered only on a one-page list.
 - **New trip by a member** (AA-1262, S300 audit journey T4): `POST /crm/v1/trips` (`app/intake/member_trip.py`,
   action `trip_edit`, every role) for an existing client (`traveler_id`, an archived one is unarchived) or a new one by
   name (e-mail and phone optional; a known e-mail or phone is 409 `duplicate_traveler` with that client's id, R6).
@@ -39,7 +44,7 @@
   box starts unticked): one `crm.consent` row `contact` / `agent_recorded`, `created_by` the member. The trip starts at
   Inquiry, owned by its creator, stage history reason `agent_created`, no reply task; completeness and new-inquiry
   workflows run as for a form inquiry. Web: the kit Drawer `components/pipeline/NewTripDrawer.tsx` on the Pipeline
-  header, Home and the client profile's Trips panel.
+  header, Home and the client record's header (on an archived client: its Trips panel).
 - **CIS sees the CRM** (`crm.ops.v1`): `GET /crm/ops/v1/jobs/summary` (crm.job per kind) and
   `GET /crm/ops/v1/llm/usage?from&to` (the `llm_usage_daily` rollup), WORKFORCE `cis-admin` token relayed by the CIS
   API (AA-CIS-App `AppInfo("crm")`). `crm.ops.v1` 1.4 (AA-992): `GET /crm/ops/v1/data-coverage` for the CIS admin page
