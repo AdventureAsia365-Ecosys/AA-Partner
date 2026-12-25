@@ -76,8 +76,14 @@ def _body(**over: Any) -> dict[str, Any]:
 
 
 async def _sync(pool: asyncpg.Pool, fake: FakeBooking, tenant: uuid.UUID, *, feed: bool = True) -> dict[str, Any]:
-    payload = {} if feed else {"tenant_id": str(tenant)}
-    return await BookingSync(booking_client(fake))(pool, Job(JOB.id, JOB.kind, payload, 1, 3))
+    """One run for this agency only, with its feed (as the scheduled pass) or without (a member's nudge). Never the pass
+    over every agency: a request an earlier test left waiting falls due on a slow run and would be counted here too."""
+    sync = BookingSync(booking_client(fake))
+    if not feed:
+        return await sync(pool, Job(JOB.id, JOB.kind, {"tenant_id": str(tenant)}, 1, 3))
+    counts: Counter[str] = Counter()
+    await sync.run_agency(pool, tenant, counts, feed=True)
+    return {"status": "ok", **{f"{k}_count": v for k, v in counts.items()}}
 
 
 async def _line(pool: asyncpg.Pool, s: dict[str, Any], line_id: uuid.UUID, role: str = "owner") -> dict[str, Any]:
@@ -435,6 +441,9 @@ async def test_an_outage_costs_one_timeout_per_agency_and_run(app_pool: asyncpg.
         assert pending["attempts"] == 1 and pending["last_error_class"] == "booking_timeout"
     fake.down = False
     await _due_now(app_pool, s["tenant"])
+    other = await _setup(app_pool)  # another agency's waiting request is not part of this run
+    async with tenant_tx(app_pool, other["who"]["agent"], other["tenant"]) as ctx:
+        await aa_lines.request_line(ctx, other["trip"], _body())
     await _sync(app_pool, fake, s["tenant"])
     assert fake.quotes == 2
 
