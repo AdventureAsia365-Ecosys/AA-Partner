@@ -85,11 +85,35 @@ def _annex_text(data: dict) -> str:
     )
 
 
+def _register_text(data: dict) -> str:
+    """A root register whose public AI table gives ``data``."""
+    head = ["Surface", *check._annex_module().REGISTER_COLUMNS]
+    rows = [
+        [surface, f["key"], f["title"], f["purpose"], "; ".join(f["providers"]), f["data"], f["check"]]
+        for surface, facts in data["surfaces"].items()
+        for f in facts
+    ]
+    table = "\n".join("| " + " | ".join(r) + " |" for r in [head, ["---"] * len(head), *rows])
+    return f"# Register\n\n<!-- public-ai-summary:begin -->\n{table}\n<!-- public-ai-summary:end -->\n"
+
+
 def _root_annex(path: str) -> bytes | None:
-    """The root file as it would have to be for the committed JSON (an offline stand-in for AA-Ecosys master)."""
+    """The root files on master, as the committed JSONs describe them."""
+    legal = check.WEB_DIR / "lib" / "legal"
+    if path == "docs/architecture/ai-use-register.md":
+        return _register_text(json.loads((legal / "aiUse.generated.json").read_text(encoding="utf-8"))).encode()
     assert path == "docs/legal/dpa-annex-3-subprocessors.md"
-    data = json.loads((check.WEB_DIR / "lib/legal/annex3.generated.json").read_text(encoding="utf-8"))
+    data = json.loads((legal / "annex3.generated.json").read_text(encoding="utf-8"))
     return _annex_text(data).encode()
+
+
+def test_the_ai_features_are_compared_with_the_root_register() -> None:
+    """AA-1346: the legal pages' AI features must equal what the script makes of the root AI Use Register on master."""
+    out = io.StringIO()
+    assert check.check_ai_use(_root_annex, out) == 0 and "ok    web/lib/legal/aiUse.generated.json" in out.getvalue()
+    drifted = _root_annex("docs/architecture/ai-use-register.md").replace(b"OpenAI", b"Zz AI")
+    assert check.check_ai_use(lambda _p: drifted, out) == 1
+    assert "--register <AA-Ecosys>/docs/architecture/ai-use-register.md" in out.getvalue()
 
 
 def test_the_annex_summary_is_compared_with_the_root_master_file(tmp_path: Path) -> None:

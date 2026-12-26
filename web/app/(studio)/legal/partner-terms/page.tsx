@@ -17,5 +17,5 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function TermsPage() {
   const { lang } = await serverContext();
-  return <LegalPage doc={localized(TERMS_DOC, lang)} lang={lang} />;
+  return <LegalPage doc={localized(TERMS_DOC, lang)} lang={lang} ai={["studio"]} />;
 }

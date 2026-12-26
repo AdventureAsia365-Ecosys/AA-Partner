@@ -91,14 +91,6 @@
       "count": 1
     }
   },
-  "app/(crm)/legal/terms/page.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 2
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 6
-    }
-  },
   "app/(crm)/library/page.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 2
@@ -201,14 +193,6 @@
     },
     "aa-kit/no-raw-spacing": {
       "count": 8
-    }
-  },
-  "app/(studio)/_legal/LegalPage.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 10
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 19
     }
   },
   "app/(studio)/portal-access/AccessCard.tsx": {

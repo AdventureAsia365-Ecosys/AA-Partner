@@ -240,7 +240,7 @@
   against the trip (409, body `code` `content_needs_final_check`, `can_publish_anyway`; the BFF drops headers, so the
   code is read from the body: `web/lib/studio/publishCheck.ts`). The studio shows its own EN / VI sentence
   (`errors.messages.ts` `needsFinalCheckOwner` / `needsFinalCheckEditor`); on the refused piece the account
-  owner gets **Publish anyway**, which asks again and sends `{"publish_anyway": true}` (CIS audits it). The draft legal pages (Draft v0.7)
+  owner gets **Publish anyway**, which asks again and sends `{"publish_anyway": true}` (CIS audits it). The draft legal pages (Draft v0.8)
   describe the partner sign-in (each person's own sign-in with a second step, roles set by the owner), never an API key;
   `tests/studio/studioLegalProviders.test.ts` keeps "API key" out. Tests: `tests/studio/prepilotFixes.test.ts`.
 - **AI-content mark (AA-1040, EU AI Act Art. 50)**: Content studio shows the kit badge form
@@ -271,6 +271,13 @@ studio rules. Deploy Web Dev verifies the studio paths and runs the studio smoke
   `app/_kit/local/studio/`, helpers under `lib/studio/`. One kit copy (`web/app/_kit/core`). The studio stylesheet
   (`app/(studio)/studio.css`: Tailwind 4 preflight with `source(none)`, no utility, plus the studio rules) loads only
   under the group; links between the studio and the CRM are plain `<a>` (full page loads).
+- **Legal pages** (AA-1346): `/legal/partner-terms`, `/legal/privacy`, `/legal/data`, `/legal/subprocessors` (frame
+  `app/(studio)/_legal/LegalPage.tsx`) and the CRM `/legal/terms` render the kit `LegalDocument`. Each document has its
+  own version and date. An "In brief" line is a sentence of the section it links to, word for word
+  (`tests/legalDocument.test.ts`). The AI features at the top of the `ai` section come from the public table of the root
+  AI Use Register: `api/scripts/gen_legal_annex.py --register` writes `web/lib/legal/aiUse.generated.json`,
+  `lib/legal/aiUse.ts` reads it and `aiUse.messages.ts` holds the Vietnamese; the CI job "Vendored CIS copies" fails
+  when the file is stale. Agents do not change the legal wording.
 - **Studio BFF allow-list** (AA-1188, S295 data-boundary audit DB-01; `web/lib/studio/tenantRoutes.ts`): the proxy
   `app/api/tenant/[...path]` forwards to CIS only the (method, path) pairs the studio pages call; any other path is 404
   after the cross-site write check and before the studio token is read or CIS is called. Internal AA data (supplier

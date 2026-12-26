@@ -27,12 +27,34 @@ export interface LegalSectionDoc {
   blocks: Block[];
 }
 
+/** One line of the "In brief" box: a sentence of the document itself, word for word, and the section that says it. */
+export interface BriefLine {
+  section: string;
+  text: string;
+  /** Names the link to the section; without it the sentence is the link. */
+  label?: string;
+}
+
 export interface LegalDoc {
   /** The browser title. */
   metaTitle: string;
   title: string;
+  /** This document's own version and date (S300 X-4: not one pair for every page). Change them with the text. */
+  version: string;
+  updated: string;
+  inBrief: BriefLine[];
   intro: Inline[];
   sections: LegalSectionDoc[];
+}
+
+/** The plain text of runs (links by their label). */
+export function runText(runs: Inline[]): string {
+  return runs.map((r) => (typeof r === "string" ? r : "b" in r ? r.b : r.a)).join("");
+}
+
+/** True when a cell of the row is still open ("To be confirmed" in the annex). */
+export function rowOpen(row: RowCard): boolean {
+  return row.fields.some((f) => /^\[?to be confirmed\]?$/i.test(runText(f.value).trim()));
 }
 
 /** The shape of a document without its words: section ids and block kinds, for the EN/VI parity test. */
@@ -42,8 +64,14 @@ export function docShape(doc: LegalDoc): string[] {
   return doc.sections.map((s) => `${s.id}:${s.blocks.map(block).join("+")}`);
 }
 
+/** The "In brief" lines that are not in the text of the section they link to (always empty: a legal page may not promise
+ *  more in its summary than in its text). */
+export function briefNotInText(doc: LegalDoc): string[] {
+  return doc.inBrief.filter((b) => !docText(doc, b.section).includes(b.text)).map((b) => `${b.section}: ${b.text}`);
+}
+
 /** The plain text of a document (every run, links by their label), e.g. for checks on what a section names. */
-export function docText(doc: LegalDoc, sectionId?: string): string {
+export function docText(doc: Pick<LegalDoc, "sections">, sectionId?: string): string {
   const run = (r: Inline): string => (typeof r === "string" ? r : "b" in r ? r.b : r.a);
   const item = (i: ListItem): string => (Array.isArray(i) ? i.map(run).join("") : `${i.text.map(run).join("")} ${i.ul.map(item).join(" ")}`);
   const sections = sectionId ? doc.sections.filter((s) => s.id === sectionId) : doc.sections;

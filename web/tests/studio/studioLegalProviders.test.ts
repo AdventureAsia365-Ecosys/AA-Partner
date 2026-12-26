@@ -6,10 +6,9 @@
 // is Claude only (the Anthropic API first, Amazon Bedrock second); OpenAI models only review, score and check, and
 // Amazon Nova / Meta Llama only check. A writer whose Claude models all fail waits and is retried (queue_retry); no
 // model of another maker writes "as a last resort". When the register adds a writer provider, add it to
-// WRITER_PROVIDERS here in the same change as the page copy (and the page version in _legal/legal.messages.ts).
+// WRITER_PROVIDERS here in the same change as the page copy (and its version, in the same document).
 import { describe, expect, it } from "vitest";
 import { docText, type LegalDoc } from "@/app/(studio)/_legal/legalDoc";
-import { LEGAL_MESSAGES } from "@/app/(studio)/_legal/legal.messages";
 import { TERMS_DOC } from "@/app/(studio)/legal/partner-terms/terms.messages";
 import { PRIVACY_DOC } from "@/app/(studio)/legal/privacy/privacy.messages";
 
@@ -74,9 +73,11 @@ describe("studio legal pages: writer providers follow the AI Use Register", () =
     });
   }
 
-  it("the page frame shows Draft v0.7 in English and Vietnamese", () => {
-    expect(LEGAL_MESSAGES.en.version).toBe("Draft v0.7");
-    expect(LEGAL_MESSAGES.vi.version).toBe("Bản nháp v0.7");
+  it("each document has its own version and date (AA-1346: Draft v0.8)", () => {
+    for (const [, doc] of DOCS) {
+      expect([doc.en.version, doc.en.updated]).toEqual(["Draft v0.8", "26 December 2026"]);
+      expect([doc.vi.version, doc.vi.updated]).toEqual(["Bản nháp v0.8", "26 tháng 12 năm 2026"]);
+    }
   });
 
   // AA-1088 (M9): agencies sign in with their own partner sign-in (second step required); tenant API keys are gone

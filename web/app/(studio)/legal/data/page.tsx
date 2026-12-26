@@ -4,7 +4,7 @@
 // pages. Public (lib/hosts.ts), not indexed while the annex is a draft.
 import type { Metadata } from "next";
 import LegalPage from "@/app/(studio)/_legal/LegalPage";
-import { annexDoc, annexVersion } from "@/app/(studio)/_legal/annexDoc";
+import { annexDoc, annexMeta } from "@/app/(studio)/_legal/annexDoc";
 import { serverContext } from "@/lib/serverContext";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -14,5 +14,6 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function DataPage() {
   const { lang } = await serverContext();
-  return <LegalPage doc={annexDoc("data", lang)} lang={lang} version={annexVersion(lang)} />;
+  const doc = annexDoc("data", lang);
+  return <LegalPage doc={doc} lang={lang} meta={annexMeta(doc, lang)} ai={["studio", "crm"]} />;
 }

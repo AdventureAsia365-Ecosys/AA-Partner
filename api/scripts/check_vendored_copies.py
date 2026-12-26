@@ -11,7 +11,10 @@
 - AA-970: ``web/lib/legal/annex3.generated.json`` = the public summary of AA-Ecosys (the root repo, branch ``master``)
   ``docs/legal/dpa-annex-3-subprocessors.md``, as ``scripts/gen_legal_annex.py`` writes it (not a byte copy: the JSON
   must equal what the script makes of the root file today). The agency app's public data and sub-processor pages
-  render it.
+  render it;
+- AA-1346: ``web/lib/legal/aiUse.generated.json`` = the public AI summary of AA-Ecosys
+  ``docs/architecture/ai-use-register.md`` (rows ``studio`` and ``crm``), as the same script writes it. The legal
+  pages' "AI" sections show it.
 
 The UI kit is not checked here any more (AA-994 S2a, root ADR 0016 decision 5): ``web/app/_kit/core/`` is synced by
 the root ``tools/kit/kit-sync.sh`` and pinned to a CIS commit by ``kit.lock.json``; Web Build checks it offline
@@ -43,7 +46,8 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
-from typing import TextIO
+from types import ModuleType
+from typing import Any, TextIO
 
 ORG = "AdventureAsia365-Ecosys"
 REPO = "AA-CIS-App"
@@ -164,9 +168,35 @@ def _annex_module():  # noqa: ANN202 — the sibling script, loaded by path (scr
 def check_annex(fetch: Fetcher, out: TextIO, local: Path | None = None) -> int:
     """AA-970: the agency app's copy of the annex 3 public summary equals what the root file on master gives."""
     gen = _annex_module()
-    local = local or gen.OUT
-    source = gen.SOURCE["path"]
-    rel = "web/lib/legal/annex3.generated.json"
+    return _check_generated(
+        fetch, out, local or gen.OUT, gen.SOURCE["path"], gen, gen.extract, "gen_legal_annex.py <AA-Ecosys>/"
+    )
+
+
+def check_ai_use(fetch: Fetcher, out: TextIO, local: Path | None = None) -> int:
+    """AA-1346: the agency app's copy of the AI Use Register's public summary equals what the root file gives."""
+    gen = _annex_module()
+    return _check_generated(
+        fetch,
+        out,
+        local or gen.REGISTER_OUT,
+        gen.REGISTER_SOURCE["path"],
+        gen,
+        gen.extract_ai,
+        "gen_legal_annex.py --register <AA-Ecosys>/",
+    )
+
+
+def _check_generated(
+    fetch: Fetcher,
+    out: TextIO,
+    local: Path,
+    source: str,
+    gen: ModuleType,
+    extract: Callable[[str], dict[str, Any]],
+    command: str,
+) -> int:
+    rel = f"web/lib/legal/{local.name}"
     where = f"{ORG}/{ROOT_REPO}@{ROOT_BRANCH}:{source}"
     problem = None
     try:
@@ -177,16 +207,13 @@ def check_annex(fetch: Fetcher, out: TextIO, local: Path | None = None) -> int:
         problem = f"not found on {where}: merge the root change first, then re-run this check"
     if problem is None:
         try:
-            want = gen.render(gen.extract(upstream.decode("utf-8")))
+            want = gen.render(extract(upstream.decode("utf-8")))
         except gen.AnnexError as exc:
-            want, problem = "", f"the annex on {where} has no usable public summary: {exc}"
+            want, problem = "", f"{where} has no usable public summary: {exc}"
         if problem is None:
             have = local.read_text(encoding="utf-8") if local.is_file() else ""
             if have != want:
-                problem = (
-                    f"differs from the public summary of {where}; run "
-                    "python3 scripts/gen_legal_annex.py <AA-Ecosys>/docs/legal/dpa-annex-3-subprocessors.md"
-                )
+                problem = f"differs from the public summary of {where}; run python3 scripts/{command}{source}"
     if problem:
         print(f"FAIL  {rel}: {problem}", file=out)
         if os.environ.get("GITHUB_ACTIONS") == "true":
@@ -219,11 +246,12 @@ def run(
 
 
 def main(fetch: Fetcher = github_fetch, out: TextIO = sys.stdout, fetch_root: Fetcher = root_fetch) -> int:
-    """Both sets: the API's copies (under api/) and the web's (under web/), and the annex 3 public summary (AA-970)."""
+    """Both sets: the API's copies (under api/) and the web's (under web/), and the two generated summaries."""
     api = run(API_DIR, fetch, out)
     web = run(WEB_DIR, fetch, out, WEB_COPIES, "web")
     annex = check_annex(fetch_root, out)
-    return 1 if (api or web or annex) else 0
+    ai_use = check_ai_use(fetch_root, out)
+    return 1 if (api or web or annex or ai_use) else 0
 
 
 if __name__ == "__main__":
