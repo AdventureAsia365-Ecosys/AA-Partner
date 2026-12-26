@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.24.0](https://github.com/AdventureAsia365-Ecosys/AA-Partner/compare/v0.23.0...v0.24.0) (2026-12-26)
+
+
+### Features
+
+* AA prices show no end date for open-ended rows and keep the last published list when AA left every tour out ([#599](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/599)) ([4a0d195](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/4a0d1957e8713158764e349ecbc71dc93829fa83))
+* an AA line whose price option AA withdrew waits for a new pick ([#598](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/598)) ([5e3d17d](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/5e3d17d5745a40f3fd6905934406410b7c679e1b))
+* client directory table and client record in tabs with safe edit, reveal and archive undo ([#609](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/609)) ([7ee1476](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/7ee14763dcb830bac250c33710663dc8f69774e3))
+* Content studio has one piece list with publishing on each piece and one Create workspace ([#607](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/607)) ([4411cad](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/4411cad371e4363b4dadb98baafd83cc406e6577))
+* CRM lets the Dev-only E2E owner with crm-platform-admin create and invite on synthetic agencies only ([#603](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/603)) ([6edb66e](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/6edb66ee36017ff39923983aca9fee753ee85d24))
+* CRM Money pages as worklists with a confirm step for every money decision ([#611](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/611)) ([d8e3164](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/d8e3164fbe2caf986418847e49d9fc04dcaaba17))
+* crm.aa_line_request keeps the agency's price option on an AA line ([#589](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/589)) ([b208a12](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/b208a128a622e8bd70282c157932fa09829d503e))
+* deploy registers the CRM one-off read task revision with the new image ([#606](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/606)) ([19cf56c](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/19cf56c844645352719f20c882e10f8f923bcf32))
+* legal pages on the kit LegalDocument with the AI features of the register ([#618](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/618)) ([88b6cbd](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/88b6cbdb47eecb8e0d375c16466fa98266e0de38))
+* receivables aging, bookings ledger by trip and client names for the CRM Money pages ([#610](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/610)) ([48f06ae](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/48f06ae99fa3b4e566f40d820210d70ff79fedc0))
+* settings in two panes, Payments as four pages, one Save per section ([#612](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/612)) ([b3e38d3](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/b3e38d31609902bd68e65102830cad1b1369c7dc))
+* show the simulated price label on AA tours ([#597](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/597)) ([8af852b](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/8af852b775898acbc5f4e72556fec5f1e22ed716))
+* the CRM shows a tour's AA price options and keeps the agency's pick on the AA line ([#591](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/591)) ([af6caef](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/af6caef4ae1324df468423b11bcc4fcf15ebb8af))
+* the CRM trip Overview places its side cards in three column stacks so the tab fits two screens ([#594](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/594)) ([732a1be](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/732a1bed60d79491e41aa451f3dda6bca91c43b0))
+* the CRM trip page shows five tabs with a stage header and one primary action ([#593](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/593)) ([33b7fd7](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/33b7fd7718917265fd6cbde2b21a0046962970c1))
+* TourPicker and live agency quote preview in the proposal builder AA drawer ([#604](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/604)) ([069093a](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/069093a991f062d1bcb283ef988e740924ab9142))
+
+
+### Bug Fixes
+
+* a bell line opens the trip tab that shows its notice ([#601](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/601)) ([af38672](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/af3867253704f9d5a6fa21ac6b4e3f363a1f952a))
+* a post the channel did not take says what the agency can do, never the raw error ([#608](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/608)) ([7ca2fd4](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/7ca2fd42926a89d007d0e92eec0c9bb8a6fbd1d2))
+* both Home source chips print their time with one formatter in the agency zone ([#592](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/592)) ([1221efc](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/1221efc37ea23bde0a0955660f26d9a96d65c219))
+* E2E Dev names the owner of each red test, re-runs after a Dev outage and fixes two flaky walks ([#587](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/587)) ([4e022cc](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/4e022ccbc28234065cbfc8409097e6b4f7eb1ccd))
+
 ## [0.23.0](https://github.com/AdventureAsia365-Ecosys/AA-Partner/compare/v0.22.0...v0.23.0) (2026-12-20)
 
 
