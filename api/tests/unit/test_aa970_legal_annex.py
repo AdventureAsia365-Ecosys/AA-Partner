@@ -106,3 +106,83 @@ def test_the_committed_json_is_a_public_safe_summary() -> None:
     assert md.count("### ") == 2 and "| Sub-processor |" in md
     for pattern, what in gen.FORBIDDEN:
         assert not pattern.search(md), what
+
+
+# ── AA-1346: the AI features of the AI Use Register ──────────────────────────────────────────────────────────────
+
+HEAD = "| Key | Surface | Stages | Title | What it does | AI providers | What they receive | Who checks |"
+CRM_ROW = (
+    "| zz-drafts | crm | `crm_zz_draft` | Drafts | Drafts a reply. | Zz AI; Yy AI, on Zz Cloud | The text. | You. |"
+)
+TP_ROW = "| zz-chat | tripplanner | `tp_zz_chat` | Chat | Answers. | Zz AI | Your message. | Nobody. |"
+
+
+def register(*rows: str, head: str = HEAD) -> str:
+    table = "\n".join([head, "|---|---|---|---|---|---|---|---|", *rows])
+    return (
+        f"# AI Use Register (v9.9)\n\n| `t9_zz` | internal |\n\n<!-- public-ai-summary:begin -->\n{table}\n"
+        "<!-- public-ai-summary:end -->\n\n## After\n"
+    )
+
+
+def test_extract_ai_takes_the_rows_of_the_surfaces_without_the_stages() -> None:
+    data = gen.extract_ai(register(CRM_ROW, TP_ROW), ("crm",))
+    assert data["source"]["path"] == "docs/architecture/ai-use-register.md"
+    assert data["surfaces"] == {
+        "crm": [
+            {
+                "key": "zz-drafts",
+                "title": "Drafts",
+                "purpose": "Drafts a reply.",
+                "providers": ["Zz AI", "Yy AI, on Zz Cloud"],
+                "data": "The text.",
+                "check": "You.",
+            }
+        ]
+    }
+    assert "crm_zz_draft" not in gen.render(data)
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        ("no markers", "register needs exactly one"),
+        (register(TP_ROW), "no row for crm"),
+        (register(CRM_ROW, head=HEAD.replace("Who checks", "Checker")), "no column Who checks"),
+        (register(CRM_ROW + " extra |"), "9 cells"),
+        (register(CRM_ROW.replace("The text.", "")), "empty cell"),
+        (register(CRM_ROW.replace("The text.", "The text of `zz`.")), "stage or setting name"),
+        (register(CRM_ROW.replace("The text.", "The crm_zz_draft prompt.")), "stage or setting name"),
+        (register(CRM_ROW.replace("The text.", "The text, up to 5 USD.")), "a budget"),
+        (register(CRM_ROW.replace("Zz AI;", "Zz AI \u2192")), "a provider order"),
+        (register(CRM_ROW.replace("The text.", "The text, on acc3.")), "account label"),
+        (register(CRM_ROW.replace("The text.", "The text (AA-123).")), "issue id"),
+    ],
+)
+def test_extract_ai_refuses_a_table_that_is_broken_or_not_public_safe(text: str, reason: str) -> None:
+    with pytest.raises(gen.AnnexError, match=reason):
+        gen.extract_ai(text, ("crm",))
+
+
+def test_main_writes_and_checks_the_ai_features(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    src, out = tmp_path / "register.md", tmp_path / "lib" / "ai.json"
+    args = ["--register", str(src), "--surfaces", "tripplanner", "--out", str(out)]
+    src.write_text(register(CRM_ROW, TP_ROW), encoding="utf-8")
+    assert gen.main([*args, "--check"]) == 1  # nothing written yet
+    assert gen.main(args) == 0 and list(json.loads(out.read_text())["surfaces"]) == ["tripplanner"]
+    assert gen.main([*args, "--check"]) == 0
+    src.write_text(register(CRM_ROW, TP_ROW.replace("Answers.", "Answers questions.")), encoding="utf-8")
+    assert gen.main([*args, "--check"]) == 1
+    with pytest.raises(SystemExit):
+        gen.main([])
+    capsys.readouterr()
+
+
+def test_the_committed_ai_features_are_public_safe() -> None:
+    data = json.loads(gen.REGISTER_OUT.read_text(encoding="utf-8"))
+    assert list(data["surfaces"]) == ["studio", "crm"]
+    for facts in data["surfaces"].values():
+        for fact in facts:
+            gen.refuse_internal(
+                " ".join([*fact["providers"], *(v for k, v in fact.items() if k != "providers")]), gen.FORBIDDEN_AI
+            )

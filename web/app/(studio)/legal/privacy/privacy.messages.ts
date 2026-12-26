@@ -12,6 +12,8 @@
 // AA-1062 (Draft v0.6, register v1.13): since CIS migration 383 (route control version 7) no OpenAI model writes; only
 // Claude models write, and a writing step with no Claude model available waits and is retried (queue_retry). The
 // "last resort" writer sentence is gone; tests/studio/studioLegalProviders.test.ts keeps it out.
+// AA-1346 (Draft v0.8): the document has its own version, date and "In brief" lines (sentences of the text, word for
+// word), and the AI section opens with the AI features from the register (LegalPage.tsx). The text itself did not change.
 // AA-1036 (R3): moved out of page.tsx as a structured document (../../_legal/legalDoc.ts) in English and Vietnamese.
 // English applies; the Vietnamese text is a faithful translation for reading (the page says so).
 import { SUPPORT_EMAIL } from "@/app/_kit/core/brand";
@@ -24,6 +26,15 @@ const MAIL = { a: SUPPORT_EMAIL, href: `mailto:${SUPPORT_EMAIL}` };
 const EN: LegalDoc = {
   metaTitle: "Privacy notice (draft) — Adventure Asia Partner Portal",
   title: "Privacy notice",
+  version: "Draft v0.8",
+  updated: "26 December 2026",
+  inBrief: [
+    { section: "cookies", text: "We do not use advertising or analytics cookies." },
+    { section: "ai", text: "These providers receive tour content, your brand settings and the instructions for each piece." },
+    { section: "share", text: "We do not sell personal data." },
+    { section: "transfers", text: "Our database and servers are in the United States (Amazon Web Services)." },
+    { section: "rights", text: "You can ask to see, correct or delete personal data we hold about you." },
+  ],
   intro: [
     "This notice explains what personal data the Adventure Asia Partner Portal collects about partner businesses and the people who use it, why, and who receives it. Adventure Asia's company-wide policy is at ",
     { a: "adventure.asia/privacy-policy", href: COMPANY_PRIVACY_URL },
@@ -91,6 +102,15 @@ const EN: LegalDoc = {
 const VI: LegalDoc = {
   metaTitle: "Thông báo quyền riêng tư (bản nháp) — Cổng đối tác Adventure Asia",
   title: "Thông báo quyền riêng tư",
+  version: "Bản nháp v0.8",
+  updated: "26 tháng 12 năm 2026",
+  inBrief: [
+    { section: "cookies", text: "Chúng tôi không dùng cookie quảng cáo hay phân tích." },
+    { section: "ai", text: "Các nhà cung cấp này nhận nội dung tour, cài đặt thương hiệu của bạn và hướng dẫn cho từng bài." },
+    { section: "share", text: "Chúng tôi không bán dữ liệu cá nhân." },
+    { section: "transfers", text: "Cơ sở dữ liệu và máy chủ của chúng tôi đặt tại Hoa Kỳ (Amazon Web Services)." },
+    { section: "rights", text: "Bạn có thể yêu cầu xem, sửa hoặc xoá dữ liệu cá nhân chúng tôi giữ về bạn." },
+  ],
   intro: [
     "Thông báo này giải thích Cổng đối tác Adventure Asia thu thập những dữ liệu cá nhân nào về doanh nghiệp đối tác và những người sử dụng cổng, vì sao, và ai nhận được dữ liệu đó. Chính sách chung của Adventure Asia có tại ",
     { a: "adventure.asia/privacy-policy", href: COMPANY_PRIVACY_URL },

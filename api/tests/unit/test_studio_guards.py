@@ -372,8 +372,9 @@ def test_studio_legal_pages_drop_the_pre_v6_fallback_wording() -> None:
         assert "phải được thông báo trước theo thoả thuận xử lý dữ liệu" in body, rel
     privacy = re.sub(r"\s+", " ", _read(PRIVACY_TEXT))
     assert "directly through the Anthropic API and the OpenAI API, and through Amazon Bedrock" in privacy
-    frame = _read("web/app/(studio)/_legal/legal.messages.ts")
-    assert 'version: "Draft v0.7"' in frame and 'version: "Bản nháp v0.7"' in frame  # AA-1088 (M9) sign-in wording
+    for rel in (TERMS_TEXT, PRIVACY_TEXT):  # AA-1346: each document carries its own version
+        text = _read(rel)
+        assert 'version: "Draft v0.8"' in text and 'version: "Bản nháp v0.8"' in text, rel
 
 
 def _write_routes() -> list[Path]:

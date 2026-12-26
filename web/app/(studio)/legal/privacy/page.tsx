@@ -18,5 +18,5 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function PrivacyPage() {
   const { lang } = await serverContext();
-  return <LegalPage doc={localized(PRIVACY_DOC, lang)} lang={lang} />;
+  return <LegalPage doc={localized(PRIVACY_DOC, lang)} lang={lang} ai={["studio"]} />;
 }
