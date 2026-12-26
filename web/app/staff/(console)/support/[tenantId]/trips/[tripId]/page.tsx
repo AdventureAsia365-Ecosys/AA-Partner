@@ -5,7 +5,7 @@
 // OpenStep first (review finding B1).
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ErrorState, K } from "@/app/_kit";
+import { ErrorState, Fact, FactList, K } from "@/app/_kit";
 import { Panel, PageTitle } from "@/components/PageTitle";
 import { OpenStep } from "@/components/staff/OpenStep";
 import { SessionBanner } from "@/components/staff/SessionBanner";
@@ -21,15 +21,6 @@ export const dynamic = "force-dynamic";
 /** AA-1220: the trip as a person names it (destinations and start, or month); never its id or its own title. */
 function supportTripTitle(trip: TripDetail, day: (iso: string) => string, unnamed: string): string {
   return tripName({ destinations: trip.destinations, start: trip.start_date, month: trip.month }, day) || unnamed;
-}
-
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div style={{ display: "grid", gridTemplateColumns: "minmax(110px, 160px) minmax(0, 1fr)", gap: 8, fontSize: 13 }}>
-      <span style={{ color: K.muted }}>{label}</span>
-      <span style={{ color: K.body, overflowWrap: "anywhere" }}>{children}</span>
-    </div>
-  );
 }
 
 export default async function StaffTripPage({ params }: { params: Promise<{ tenantId: string; tripId: string }> }) {
@@ -69,19 +60,19 @@ export default async function StaffTripPage({ params }: { params: Promise<{ tena
         subtitle={t(lang, "staff.audited")}
       />
       <Panel>
-        <div style={{ display: "grid", gap: 6 }}>
-          <Row label={t(lang, "staff.trip.reference")}>
+        <FactList layout="rows">
+          <Fact label={t(lang, "staff.trip.reference")}>
             <span style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 12 }}>{shortRef(trip.trip_id)}</span>
-          </Row>
-          <Row label={t(lang, "staff.trip.stage")}>{codeLabel(lang, "stage", trip.stage)}</Row>
-          <Row label={t(lang, "staff.trip.waiting")}>{codeLabel(lang, "waiting", trip.waiting_on)}</Row>
-          <Row label={t(lang, "staff.trip.dates")}>{trip.start_date ? `${day(trip.start_date)} – ${day(trip.end_date)}` : trip.month ?? "—"}</Row>
-          <Row label={t(lang, "staff.trip.party")}>
+          </Fact>
+          <Fact label={t(lang, "staff.trip.stage")}>{codeLabel(lang, "stage", trip.stage)}</Fact>
+          <Fact label={t(lang, "staff.trip.waiting")}>{codeLabel(lang, "waiting", trip.waiting_on)}</Fact>
+          <Fact label={t(lang, "staff.trip.dates")}>{trip.start_date ? `${day(trip.start_date)} – ${day(trip.end_date)}` : trip.month ?? "—"}</Fact>
+          <Fact label={t(lang, "staff.trip.party")}>
             {fmt(t(lang, "staff.release.party.value"), { adults: trip.party_adults, children: trip.party_children })}
-          </Row>
-          <Row label={t(lang, "staff.trip.destinations")}>{trip.destinations.join(", ") || "—"}</Row>
-          <Row label={t(lang, "staff.trip.activity")}>{day(trip.last_activity_at)}</Row>
-        </div>
+          </Fact>
+          <Fact label={t(lang, "staff.trip.destinations")}>{trip.destinations.join(", ") || "—"}</Fact>
+          <Fact label={t(lang, "staff.trip.activity")}>{day(trip.last_activity_at)}</Fact>
+        </FactList>
       </Panel>
       <Panel title={t(lang, "staff.trip.people")}>
         {trip.party === null || trip.identity_hidden ? (

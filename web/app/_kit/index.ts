@@ -79,6 +79,8 @@ export { I18nProvider, useT, useLang, useSetLang, useLocalized, useFormat } from
 export type { ThemeChoice, ResolvedTheme } from "./core/theme";
 // AA-1237: the kit link (the CRM shell sets next/link once, so Tabs variant="links" navigates on the client).
 export { KitLink, KitLinkProvider, type KitLinkComponent, type KitLinkProps } from "./core/KitLink";
+// AA-1244 (S300 UI audit P2-11): the label / value rows of a record.
+export { Fact, FactList } from "./core/FactList";
 // AA-1242: the calendar day field (lint rule 16 no-native-date-input) and the country picker (ISO 3166-1 alpha-2).
 export { DateField, dateReadBack } from "./core/DateField";
 export { CountrySelect, type CountrySelectProps } from "./core/CountrySelect";

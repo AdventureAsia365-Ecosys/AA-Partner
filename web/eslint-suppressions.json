@@ -843,18 +843,18 @@
   },
   "app/staff/(console)/support/[tenantId]/page.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 2
+      "count": 1
     },
     "aa-kit/no-raw-spacing": {
-      "count": 6
+      "count": 3
     }
   },
   "app/staff/(console)/support/[tenantId]/trips/[tripId]/page.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 6
+      "count": 5
     },
     "aa-kit/no-raw-spacing": {
-      "count": 8
+      "count": 6
     }
   },
   "app/staff/(console)/support/page.tsx": {
