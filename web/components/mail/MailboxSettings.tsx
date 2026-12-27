@@ -6,12 +6,9 @@
 // view posts them to the API (same-origin BFF write). S252: the mail history import section (MailImport.tsx).
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Button, K, LoadError, useHydrated } from "@/app/_kit";
+import { Button, Field, Input, K, LoadError, Select, SettingsSection, SPACE, useHydrated, useKitForm } from "@/app/_kit";
 import { MailImport } from "@/components/mail/MailImport";
-import { Panel } from "@/components/PageTitle";
 import { useConfirm } from "@/components/useConfirm";
-import { SectionResult, type SectionMessage } from "@/components/settings/SettingsSection";
-import { useTouched } from "@/components/settings/UnsavedGuard";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -19,6 +16,7 @@ import {
   mailErrorKey,
   senderLabel,
   SMTP_PORTS,
+  smtpErrorField,
   type IngestAddress,
   type Mailbox,
   type MailboxView,
@@ -26,21 +24,64 @@ import {
 } from "@/lib/mail";
 import type { Role } from "@/lib/nav";
 
-const field: React.CSSProperties = {
-  font: "inherit",
-  fontSize: 13,
-  padding: "6px 8px",
-  borderRadius: 8,
-  border: `1px solid ${K.line2}`,
-  background: K.card,
-  color: K.ink,
-  boxSizing: "border-box",
-};
-
 type Scope = "own" | "agency";
 
-type Message = { ok: boolean; text: string; /** The SMTP form's own refusal. */ smtp?: true };
-const smtpRefusal = (m: Message | null): SectionMessage => (m?.smtp ? { tone: "danger", text: m.text } : null);
+type Message = { ok: boolean; text: string };
+
+const SMTP_START = { host: "", username: "", address: "", password: "", port: "587", security: "starttls" };
+type SmtpValues = typeof SMTP_START;
+
+/** The SMTP server's settings, under the mailbox they connect. AA-1238: saved by the page's one Save; the API signs in once
+ *  before it stores them, and a refusal of one field shows at that field (lib/mail.ts smtpErrorField). */
+function SmtpSection({ scope, title, tr, save }: {
+  scope: Scope;
+  title: string;
+  tr: (key: string) => string;
+  /** null when saved, else the API's refusal. */
+  save: (body: Record<string, unknown>) => Promise<string | null>;
+}) {
+  const need = (ok: boolean, key: string) => (ok ? undefined : tr(`mail.error.${key}`));
+  const form = useKitForm<SmtpValues>({
+    initial: SMTP_START,
+    validate: (v) => ({
+      host: need(v.host.trim() !== "", "smtp_invalid_host"),
+      username: need(v.username !== "", "smtp_missing_username"),
+      address: need(v.address.trim() !== "", "smtp_missing_address"),
+      password: need(v.password !== "", "smtp_missing_password"),
+    }),
+    onSubmit: async (v) => {
+      const refusal = await save({
+        scope, host: v.host.trim(), port: Number(v.port), security: v.security, username: v.username, password: v.password,
+        address: v.address.trim(),
+      });
+      if (refusal === null) return { ok: true };
+      const at = smtpErrorField(refusal);
+      const text = tr(mailErrorKey(refusal));
+      return at ? { ok: false, errors: { [at]: text } } : { ok: false, message: text };
+    },
+  });
+  return (
+    <SettingsSection title={title} description={tr("mail.smtp.help")} form={form} testId={`mailbox-${scope}-smtp`}>
+      {(["host", "username", "address"] as const).map((name) => (
+        <Field key={name} label={tr(`mail.smtp.${name}`)} required error={form.errors[name]}>
+          <Input {...form.field(name)} autoComplete="off" />
+        </Field>
+      ))}
+      <Field label={tr("mail.smtp.password")} required error={form.errors.password}>
+        <Input {...form.field("password")} type="password" autoComplete="new-password" />
+      </Field>
+      <Field label={tr("mail.smtp.port")} error={form.errors.port}>
+        <Select {...form.field("port")} options={SMTP_PORTS.map((port) => ({ value: String(port), label: port }))} />
+      </Field>
+      <Field label={tr("mail.smtp.security")} error={form.errors.security}>
+        <Select
+          {...form.field("security")}
+          options={[{ value: "starttls", label: tr("mail.smtp.starttls") }, { value: "tls", label: tr("mail.smtp.tls") }]}
+        />
+      </Field>
+    </SettingsSection>
+  );
+}
 
 export function MailboxSettings({
   view,
@@ -69,7 +110,6 @@ export function MailboxSettings({
     oauth && "error" in oauth ? { ok: false, text: tr(`mail.oauthError.${oauth.error}`) } : null,
   );
   const [busy, setBusy] = useState(false);
-  const smtp = useTouched();
   const { confirm, dialog } = useConfirm();
   const [smtpFor, setSmtpFor] = useState<Scope | null>(null);
   const completed = useRef(false);
@@ -120,10 +160,28 @@ export function MailboxSettings({
     if (await call("DELETE", `mailbox?scope=${scope}`, undefined, "mail.disconnected")) router.refresh();
   }
 
+  async function saveSmtp(body: Record<string, unknown>): Promise<string | null> {
+    setBusy(true);
+    setMessage(null);
+    const res = await bffSend("PUT", "mailbox/smtp", body);
+    setBusy(false);
+    if (!res.ok) return res.detail; // AA-1335: said beside its own fields, not above the page
+    setMessage({ ok: true, text: tr("mail.connected") });
+    setSmtpFor(null);
+    router.refresh();
+    return null;
+  }
+
+  function smtp(scope: Scope) {
+    if (smtpFor !== scope) return null;
+    const title = `${tr("mail.connectSmtp")}: ${tr(scope === "own" ? "mail.own" : "mail.agency")}`;
+    return <SmtpSection key={scope} scope={scope} title={title} tr={tr} save={saveSmtp} />;
+  }
+
   function card(scope: Scope, box: Mailbox | undefined) {
     const allowed = scope === "own" || role === "owner";
     return (
-      <Panel title={tr(scope === "own" ? "mail.own" : "mail.agency")} testId={`mailbox-${scope}`}>
+      <SettingsSection title={tr(scope === "own" ? "mail.own" : "mail.agency")} testId={`mailbox-${scope}`}>
         {!allowed ? (
           <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{tr("mail.agencyOwnerOnly")}</p>
         ) : (
@@ -164,7 +222,7 @@ export function MailboxSettings({
               <Button size="sm" disabled={!hydrated || busy || !view.providers.microsoft} onClick={() => connect("microsoft", scope)}>
                 {tr("mail.connectMicrosoft")}
               </Button>
-              <Button size="sm" disabled={!hydrated || busy} onClick={() => { smtp.clear(); setSmtpFor(smtpFor === scope ? null : scope); }}>
+              <Button size="sm" disabled={!hydrated || busy} aria-expanded={smtpFor === scope} onClick={() => setSmtpFor(smtpFor === scope ? null : scope)}>
                 {tr("mail.connectSmtp")}
               </Button>
               {box && box.status !== "disconnected" && (
@@ -181,79 +239,17 @@ export function MailboxSettings({
             {(!view.providers.google || !view.providers.microsoft) && (
               <p style={{ margin: 0, fontSize: 12, color: K.muted }}>{tr("mail.providerOff")}</p>
             )}
-            {smtpFor === scope && (
-              <form
-                data-testid={`mailbox-${scope}-smtp`}
-                onChange={smtp.onChange}
-                action={async (data) => {
-                  const ok = await call(
-                    "PUT",
-                    "mailbox/smtp",
-                    {
-                      scope,
-                      host: String(data.get("host") ?? "").trim(),
-                      port: Number(data.get("port") ?? 0),
-                      security: String(data.get("security") ?? "starttls"),
-                      username: String(data.get("username") ?? ""),
-                      password: String(data.get("password") ?? ""),
-                      address: String(data.get("address") ?? "").trim(),
-                    },
-                    "mail.connected",
-                  );
-                  smtp.clear(); // the fields are empty again either way (React resets an action's form)
-                  if (!ok) return setMessage((m) => m && { ...m, smtp: true }); // AA-1335: said beside its own Save
-                  setSmtpFor(null);
-                  router.refresh();
-                }}
-                style={{ display: "grid", gap: 8, maxWidth: 460 }}
-              >
-                <p style={{ margin: 0, fontSize: 12, color: K.muted }}>{tr("mail.smtp.help")}</p>
-                {(["host", "username", "address"] as const).map((name) => (
-                  <label key={name} style={{ display: "grid", gap: 2, fontSize: 12.5 }}>
-                    {tr(`mail.smtp.${name}`)}
-                    <input name={name} required style={field} autoComplete="off" />
-                  </label>
-                ))}
-                <label style={{ display: "grid", gap: 2, fontSize: 12.5 }}>
-                  {tr("mail.smtp.password")}
-                  <input name="password" type="password" required style={field} autoComplete="new-password" />
-                </label>
-                <label style={{ display: "grid", gap: 2, fontSize: 12.5 }}>
-                  {tr("mail.smtp.port")}
-                  <select name="port" defaultValue={587} style={field}>
-                    {SMTP_PORTS.map((port) => (
-                      <option key={port} value={port}>
-                        {port}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label style={{ display: "grid", gap: 2, fontSize: 12.5 }}>
-                  {tr("mail.smtp.security")}
-                  <select name="security" defaultValue="starttls" style={field}>
-                    <option value="starttls">{tr("mail.smtp.starttls")}</option>
-                    <option value="tls">{tr("mail.smtp.tls")}</option>
-                  </select>
-                </label>
-                <SectionResult message={smtpRefusal(message)} />
-                <div>
-                  <Button type="submit" size="sm" variant="primary" disabled={!hydrated || busy}>
-                    {tr("mail.save")}
-                  </Button>
-                </div>
-              </form>
-            )}
           </div>
         )}
-      </Panel>
+      </SettingsSection>
     );
   }
 
   const own = view.mailboxes.find((m) => m.scope === "own");
   const agency = view.mailboxes.find((m) => m.scope === "agency");
   return (
-    <div style={{ display: "grid", gap: 14 }} data-testid="mailbox-settings">
-      {message && !message.smtp && (
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: SPACE.md }} data-testid="mailbox-settings">
+      {message && (
         <p role="status" style={{ margin: 0, fontSize: 13, color: message.ok ? K.ink : K.danger }} data-testid="mailbox-message">
           {message.text}
         </p>
@@ -262,8 +258,10 @@ export function MailboxSettings({
         {tr("mail.billing")}
       </p>
       {card("own", own)}
+      {smtp("own")}
       {card("agency", agency)}
-      <Panel title={tr("mail.forward.title")} testId="mailbox-forward">
+      {smtp("agency")}
+      <SettingsSection title={tr("mail.forward.title")} testId="mailbox-forward">
         {ingest === null ? (
           <LoadError bare what={tr("loadError.forward")} onRetry={() => router.refresh()} testId="mailbox-forward-error" />
         ) : ingest.address ? (
@@ -281,9 +279,9 @@ export function MailboxSettings({
         ) : (
           <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{tr("mail.forward.notConfigured")}</p>
         )}
-      </Panel>
+      </SettingsSection>
       <MailImport lang={lang} />
-      <Panel title={tr("mail.senders.title")} testId="mailbox-senders">
+      <SettingsSection title={tr("mail.senders.title")} testId="mailbox-senders">
         <p style={{ margin: "0 0 8px", fontSize: 12.5, color: K.muted }}>{tr("mail.senders.help")}</p>
         {/* AA-1008 (S6f): one line a sending path (what, to whom, through which mailbox): a list, not a table. */}
         {senders === null ? (
@@ -303,7 +301,7 @@ export function MailboxSettings({
           ))}
         </ul>
         )}
-      </Panel>
+      </SettingsSection>
       {dialog}
     </div>
   );

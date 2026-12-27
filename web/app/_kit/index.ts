@@ -42,6 +42,14 @@ export { FilterBar } from "./core/FilterBar";
 export { Callout } from "./core/Callout";
 // AA-952: the kit form controls (Field, Input, Select, Textarea, Checkbox, Radio) for new forms (lint no-raw-form-control).
 export * from "./core/FormControls";
+// AA-1238: the form hook (errors at their field, the unsaved-changes guard) and the settings page with one Save in a
+// sticky footer. components/settings/SettingsPage.tsx is the CRM's own heading on this frame.
+export {
+  useKitForm, type KitForm, type KitFormHandle, type KitFormOptions, type KitFormResult,
+} from "./core/useKitForm";
+export type { FieldErrors } from "./core/formState";
+export { useLeaveGuard } from "./core/useLeaveGuard";
+export { SettingsPage, SettingsSection, type SettingsPageProps, type SettingsSectionProps } from "./core/SettingsPage";
 // AA-1219: the enabled currencies (CIS setting, AA-1191): one picker for every currency field, a mark for old values.
 export { CurrencySelect, CurrencyNotEnabled, type CurrencySelectProps } from "./core/CurrencySelect";
 export { EnabledCurrenciesProvider, useEnabledCurrencies } from "./core/useEnabledCurrencies";

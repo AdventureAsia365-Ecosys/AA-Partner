@@ -165,6 +165,20 @@ export function mailErrorKey(detail: string): string {
   return ERRORS.has(detail) ? `mail.error.${detail}` : "mail.error.other";
 }
 
+const SMTP_ERROR_FIELDS = {
+  smtp_invalid_host: "host",
+  smtp_invalid_port: "port",
+  smtp_tls_required: "security",
+  smtp_missing_username: "username",
+  smtp_missing_password: "password",
+  smtp_missing_address: "address",
+} as const;
+
+/** AA-1238: the SMTP form's field an API refusal is about; null when it is about no single field. */
+export function smtpErrorField(detail: string): (typeof SMTP_ERROR_FIELDS)[keyof typeof SMTP_ERROR_FIELDS] | null {
+  return detail in SMTP_ERROR_FIELDS ? SMTP_ERROR_FIELDS[detail as keyof typeof SMTP_ERROR_FIELDS] : null;
+}
+
 /** A fresh id for a draft (the composer picks it so the autosave PUT is idempotent). */
 export function newDraftId(random: () => string = () => crypto.randomUUID()): string {
   return random();

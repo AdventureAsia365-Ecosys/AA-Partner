@@ -6,8 +6,7 @@
 // failed. There is no list endpoint: the imports of this browser tab are remembered by id (sessionStorage), so a
 // reload shows them again. Every role may import its own history (OWN_MAILBOX_CONNECT).
 import { useEffect, useRef, useState } from "react";
-import { Button, K, StatusBadge, useHydrated } from "@/app/_kit";
-import { Panel } from "@/components/PageTitle";
+import { Button, Field, Input, K, Select, SettingsSection, StatusBadge, useHydrated } from "@/app/_kit";
 import { bffSend } from "@/lib/bffClient";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import {
@@ -26,18 +25,6 @@ import {
   type ImportKind,
   type MailImport as ImportRow,
 } from "@/lib/mailImport";
-
-const field: React.CSSProperties = {
-  font: "inherit",
-  fontSize: 13,
-  padding: "6px 8px",
-  borderRadius: 8,
-  border: `1px solid ${K.line2}`,
-  background: K.card,
-  color: K.ink,
-  boxSizing: "border-box",
-  maxWidth: "100%",
-};
 
 interface Entry {
   id: string;
@@ -158,7 +145,7 @@ export function MailImport({ lang, pollMs = IMPORT_POLL_MS }: { lang: Lang; poll
   const uploading = progress !== null;
   const blocked = !file || checkFile(file) !== "ok";
   return (
-    <Panel title={tr("mail.import.title")} testId="mail-import">
+    <SettingsSection title={tr("mail.import.title")} testId="mail-import">
       <div style={{ display: "grid", gap: 10, fontSize: 13 }}>
         <p style={{ margin: 0, color: K.muted }}>{tr("mail.import.help")}</p>
         <ul style={{ margin: 0, paddingLeft: 18, color: K.muted, display: "grid", gap: 2 }}>
@@ -167,21 +154,19 @@ export function MailImport({ lang, pollMs = IMPORT_POLL_MS }: { lang: Lang; poll
           <li>{tr("mail.import.helpLimits")}</li>
         </ul>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "end" }}>
-          <label style={{ display: "grid", gap: 2, fontSize: 12.5, minWidth: 0, flex: "1 1 220px" }}>
-            {tr("mail.import.file")}
-            <input
+          <Field label={tr("mail.import.file")} style={{ flex: "1 1 220px" }}>
+            <Input
               ref={input}
               type="file"
               accept=".mbox,.mbx,.csv,text/csv,application/mbox"
               data-testid="mail-import-file"
               disabled={!hydrated || uploading}
               onChange={(e) => pick(e.currentTarget.files?.[0] ?? null)}
-              style={{ ...field, width: "100%" }}
+              style={{ width: "100%", padding: "7px 9px" }}
             />
-          </label>
-          <label style={{ display: "grid", gap: 2, fontSize: 12.5, minWidth: 0, flex: "0 1 240px" }}>
-            {tr("mail.import.kind")}
-            <select
+          </Field>
+          <Field label={tr("mail.import.kind")} style={{ flex: "0 1 240px" }}>
+            <Select
               data-testid="mail-import-kind"
               value={kind}
               disabled={!hydrated || uploading}
@@ -189,12 +174,10 @@ export function MailImport({ lang, pollMs = IMPORT_POLL_MS }: { lang: Lang; poll
                 setKind(e.currentTarget.value === "csv" ? "csv" : "mbox");
                 setGuessed(false);
               }}
-              style={{ ...field, width: "100%", minWidth: 0 }}
-            >
-              <option value="mbox">{tr("mail.import.kind.mbox")}</option>
-              <option value="csv">{tr("mail.import.kind.csv")}</option>
-            </select>
-          </label>
+              style={{ width: "100%" }}
+              options={(["mbox", "csv"] as const).map((k) => ({ value: k, label: tr(`mail.import.kind.${k}`) }))}
+            />
+          </Field>
           <Button size="sm" variant="primary" disabled={!hydrated || uploading || blocked} onClick={() => void start()}>
             <span data-testid="mail-import-start">{tr("mail.import.start")}</span>
           </Button>
@@ -245,7 +228,7 @@ export function MailImport({ lang, pollMs = IMPORT_POLL_MS }: { lang: Lang; poll
           </ul>
         )}
       </div>
-    </Panel>
+    </SettingsSection>
   );
 }
 

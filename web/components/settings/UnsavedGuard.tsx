@@ -1,6 +1,7 @@
 "use client";
 // web/components/settings/UnsavedGuard.tsx — AA-1335: a settings page with unsaved changes warns before it is left. The
-// kit has no such mechanism yet (AA-1238); this one knows nothing of the CRM but its words, so it can move there.
+// kit has its own since AA-1238 (core/useLeaveGuard.tsx, inside useKitForm): Settings > Team and Mailbox use that one; the
+// settings forms not yet on the kit form hook use this one.
 //
 // <UnsavedGuard> wraps the pages (app/(crm)/settings/layout.tsx). A form calls `useUnsaved(values)` and
 // `markSaved()` after its save; outside a guard the hook does nothing (the Content studio's Trip planner page, tests).
