@@ -67,7 +67,7 @@ export function NewTripDrawer({
   const set = (patch: Partial<NewTripState>) => setState((s) => ({ ...s, ...patch }));
   const problem = newTripProblem(state);
   const fixedClient = client !== undefined;
-  const { ifClean, unsavedDialog } = useUnsavedClose(open && !busy && newTripChanged(state, sources, client)); // AA-1238
+  const { ifClean, unsavedDialog } = useUnsavedClose(newTripChanged(state, sources, client), { saving: busy, open }); // AA-1238
   const close = () => ifClean(() => setOpen(false));
 
   function start() {

@@ -64,7 +64,7 @@ export function PartnerForm({ open, partner, base, lang, onClose }: { open: bool
   const [draft, setDraft] = useState<Draft>(() => draftOf(partner, defaultCurrency(enabled, { preferred: base }) || "USD"));
   const [stored] = useState(draft);
   const [busy, setBusy] = useState(false);
-  const { ifClean, unsavedDialog } = useUnsavedClose(open && !busy && JSON.stringify(draft) !== JSON.stringify(stored)); // AA-1238
+  const { ifClean, unsavedDialog } = useUnsavedClose(JSON.stringify(draft) !== JSON.stringify(stored), { saving: busy, open }); // AA-1238
   const close = () => ifClean(onClose);
   const [error, setError] = useState<string | null>(null);
   const set = (key: keyof Draft) => (e: { target: { value: string } }) => setDraft({ ...draft, [key]: e.target.value } as Draft);

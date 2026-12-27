@@ -212,7 +212,7 @@ export function RuleEditor({
   // AA-1238: compared as it would be sent, so a box ticked and unticked again is no change.
   const now = JSON.stringify(payloadOf(draft));
   const [stored] = useState(now);
-  const { ifClean, unsavedDialog } = useUnsavedClose(now !== stored && !busy);
+  const { ifClean, unsavedDialog } = useUnsavedClose(now !== stored, { saving: busy });
   const close = () => ifClean(onClose);
   const kind = draft.trigger.kind;
   const client = isClientRule(draft.trigger);

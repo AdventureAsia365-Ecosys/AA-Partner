@@ -116,7 +116,7 @@ export function CampaignsPanel({ lang, initial, options }: { lang: Lang; initial
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const changed = editing !== null && JSON.stringify(editing.draft) !== JSON.stringify(editing.stored);
-  const { ifClean, unsavedDialog } = useUnsavedClose(changed && !saving); // AA-1238
+  const { ifClean, unsavedDialog } = useUnsavedClose(changed, { saving }); // AA-1238
   const canWrite = initial.can_send && initial.feature_allowed;
   const failed = (detail: string) => setNotice({ text: tr(campaignErrorKey(detail)), error: true });
 

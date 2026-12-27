@@ -4,8 +4,9 @@
 // question, in the same words, for the ways an editor closes inside the page (Escape, backdrop, x, Cancel, opening
 // another record in it).
 //
-// `const { ifClean, unsavedDialog } = useUnsavedClose(dirty);` then `onClose={() => ifClean(onClose)}` on every way to
-// close, and `{unsavedDialog}` once in the component. Close directly after a successful save.
+// `const { ifClean, unsavedDialog } = useUnsavedClose(changed, { saving });` then `onClose={() => ifClean(onClose)}` on
+// every way to close, and `{unsavedDialog}` once in the component. Nothing is asked while a save runs or while the
+// editor is closed (`open: false`). Close directly after a successful save.
 import { useEffect } from "react";
 import { useLeaveGuard, useT } from "@/app/_kit";
 import { FORM_MESSAGES } from "@/app/_kit/core/form.messages";
@@ -13,8 +14,9 @@ import { useConfirm } from "@/app/_kit/core/Modal";
 
 const QUESTION = '[data-testid="unsaved-close-confirm"] button, [data-testid="kit-leave-confirm"] button';
 
-export function useUnsavedClose(dirty: boolean): { ifClean: (go: () => void) => void; unsavedDialog: React.ReactNode } {
+export function useUnsavedClose(changed: boolean, { saving = false, open = true }: { saving?: boolean; open?: boolean } = {}): { ifClean: (go: () => void) => void; unsavedDialog: React.ReactNode } {
   const t = useT(FORM_MESSAGES);
+  const dirty = changed && open && !saving;
   const leaveDialog = useLeaveGuard(dirty);
   const { confirm, confirmDialog } = useConfirm();
   // A kit Modal under the question hears Escape too: while a question is open the editor's own close does nothing, so
