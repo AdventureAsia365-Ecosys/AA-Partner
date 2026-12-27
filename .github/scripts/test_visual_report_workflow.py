@@ -56,7 +56,7 @@ class TestVisualReportContract(unittest.TestCase):
 
     def test_no_report_inside_the_cancellable_workflow_and_no_concurrency_on_the_report(self):
         self.assertNotIn("red_main_issue.py", self.visual)
-        self.assertIn("cancel-in-progress: true", self.visual)
+        self.assertIn("cancel-in-progress: ${{", self.visual)
         self.assertNotIn("concurrency:", self.report)
         self.assertIn("red_main_issue.py sync --apply", self.report)
 

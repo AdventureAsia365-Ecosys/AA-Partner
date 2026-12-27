@@ -67,11 +67,13 @@ permissions:
   pull-requests: write
 
 concurrency:
-  # One run per caller and deployment URL; a re-run on the same URL cancels the in-flight one. The caller's name
-  # (github.workflow is the caller's in a workflow_call) keeps a hand-dispatched smoke from cancelling the smoke of a
-  # Deploy Portal Dev run (that would turn the deploy red).
-  group: ui-smoke-portal-${{ github.workflow }}-${{ inputs.base_url }}
-  cancel-in-progress: true
+  # AA-1470: one user of the e2e studio sign-in at a time: this smoke, `ux-measure` of e2e-dev.yml and the signed-in job
+  # of visual.yml. CIS limits requests per minute by agency, so two of them together answer 429, and a red smoke rolls
+  # the deploy back. It waits, never cancels (a hand-dispatched smoke must not turn a deploy red). The wait is short:
+  # deploy-web-dev.yml cancels a running Visual first, and ux-measure never waits for a smoke while it holds the group.
+  group: e2e-studio-user
+  cancel-in-progress: false
+  queue: max
 
 jobs:
   smoke:

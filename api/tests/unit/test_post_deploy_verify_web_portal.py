@@ -585,8 +585,8 @@ def test_ui_smoke_takes_resolve_via_and_the_login_requirement_when_called() -> N
     assert "PORTAL_TARGET: fargate" in SMOKE_WF.read_text()
     assert re.search(r"require_tenant_login:\n.*\n\s+required: false\n\s+type: boolean\n\s+default: false", call)
     text = SMOKE_WF.read_text()
-    # A hand-dispatched smoke never cancels a deploy's smoke (github.workflow is the caller's in a call).
-    assert "group: ui-smoke-portal-${{ github.workflow }}-${{ inputs.base_url }}" in text
+    # A hand-dispatched smoke never cancels a deploy's smoke: it waits its turn (AA-1470).
+    assert "\n  group: e2e-studio-user\n  cancel-in-progress: false\n  queue: max\n" in text
 
 
 def _smoke_step() -> str:

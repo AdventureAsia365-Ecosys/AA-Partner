@@ -100,7 +100,7 @@ def test_the_deployed_job_never_runs_on_pr_or_merge_group() -> None:
 
 
 def test_each_queue_group_gets_its_own_concurrency_group() -> None:
-    m = re.search(r"^concurrency:\n  group: (.+)\n  cancel-in-progress: true$", _text(), re.M)
+    m = re.search(r"^concurrency:\n  group: (.+)\n  cancel-in-progress: \$\{\{ .+ \}\}$", _text(), re.M)
     assert m
     group = m.group(1)
     # The old fallback (github.event_name) gave every queue group "visual-merge_group", each cancelling the last.

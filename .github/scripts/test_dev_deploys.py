@@ -12,7 +12,9 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
+import re
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -129,6 +131,138 @@ class WaitCommandTest(unittest.TestCase):
         self.assertEqual(dd.cmd_wait(3, 30, run=gh, sleep=sleeps.append, out=out), 0)
         self.assertEqual(len(sleeps), 3)
         self.assertIn("::warning::", out.getvalue())
+
+
+def job(name, conclusion):
+    return {"name": name, "status": "completed" if conclusion else "queued", "conclusion": conclusion}
+
+
+VERIFIED = [job("Deploy web to ECS Dev", "success"), job("Post-deploy verify / Post-deploy verify", "success")]
+
+
+class UntilVerifiedTest(unittest.TestCase):
+    """AA-1470: the UX walk holds the group a deploy's studio smoke waits for, so it must not wait for that smoke."""
+
+    def wait(self, web_runs, jobs, attempts=3):
+        """The number of sleeps; `jobs`: the jobs of each run id."""
+        lists = FakeGh({"deploy-dev.yml": [], "deploy-web-dev.yml": web_runs})
+
+        def gh(args):
+            return json.dumps({"jobs": jobs[int(args[2])]}) if args[:2] == ["run", "view"] else lists(args)
+
+        sleeps = []
+        dd.cmd_wait(attempts, 30, run=gh, sleep=sleeps.append, out=io.StringIO(), until_verified=True)
+        return len(sleeps)
+
+    def rolling(self, rid, status="in_progress"):
+        return run_(rid, status, "2026-12-27T12:52:13Z", "2026-12-27T12:57:50Z")
+
+    def test_a_verified_deploy_whose_smoke_waits_is_not_waited_for(self):
+        for status in ("in_progress", "pending", "queued"):
+            with self.subTest(status=status):
+                self.assertEqual(self.wait([self.rolling(1, status)], {1: [*VERIFIED, job("Studio UI smoke", "")]}), 0)
+
+    def test_nor_is_the_deploy_queued_behind_it(self):
+        # Run 2 cannot start before run 1 ends, and run 1's smoke waits for the caller.
+        self.assertEqual(self.wait([self.rolling(2, "pending"), self.rolling(1)], {1: VERIFIED, 2: []}), 0)
+
+    def test_a_deploy_not_verified_yet_is_waited_for(self):
+        jobs = {1: [job("Deploy web to ECS Dev", "success"), job("Post-deploy verify / Post-deploy verify", "")]}
+        self.assertEqual(self.wait([self.rolling(1)], jobs), 3)
+
+    def test_a_deploy_that_may_be_rolling_back_is_waited_for(self):
+        jobs = {1: [*VERIFIED, job("Studio UI smoke / UI smoke portal (Playwright)", "failure")]}
+        self.assertEqual(self.wait([self.rolling(1)], jobs), 3)
+
+    def test_unreadable_jobs_count_as_rolling(self):
+        def broken(args):
+            raise subprocess.CalledProcessError(1, ["gh", *args])
+
+        self.assertFalse(dd.serving(1, broken))
+
+    def test_without_the_option_a_verified_deploy_still_counts(self):
+        gh = FakeGh({"deploy-web-dev.yml": [self.rolling(1)]})
+        sleeps = []
+        dd.cmd_wait(2, 30, run=gh, sleep=sleeps.append, out=io.StringIO())
+        self.assertEqual(len(sleeps), 2)
+
+
+class SupersededTest(unittest.TestCase):
+    def ask(self, run):
+        with tempfile.TemporaryDirectory() as d:
+            output, summary = Path(d) / "output", Path(d) / "summary"
+            summary.touch()
+            self.assertEqual(dd.cmd_superseded(20, str(output), str(summary), run=run, out=io.StringIO()), 0)
+            return output.read_text().strip(), summary.read_text()
+
+    def runs(self, *pairs):
+        return FakeGh({"e2e-dev.yml": [run_(i, s, SINCE, SINCE, wf="E2E Dev") for i, s in pairs]})
+
+    def test_a_newer_waiting_deploy_run_takes_over(self):
+        gh = self.runs((22, "pending"), (21, "pending"), (20, "in_progress"))
+        output, summary = self.ask(gh)
+        self.assertEqual(output, "superseded=true")
+        self.assertIn("runs/22", summary)
+        # Only the runs of deploys are asked for: a waiting scheduled run never makes a deploy's run give way.
+        self.assertEqual(gh.calls[0][gh.calls[0].index("--event") + 1], "workflow_run")
+
+    def test_older_or_finished_runs_do_not(self):
+        output, summary = self.ask(self.runs((21, "completed"), (20, "in_progress"), (19, "pending")))
+        self.assertEqual((output, summary), ("superseded=false", ""))
+
+    def test_the_suite_runs_when_gh_fails(self):
+        def broken(args):
+            raise subprocess.CalledProcessError(1, ["gh", *args])
+
+        self.assertEqual(self.ask(broken)[0], "superseded=false")
+
+
+class WorkflowQueueTest(unittest.TestCase):
+    """AA-1470: the concurrency groups the workflows share (the header of e2e-dev.yml). actionlint does not check
+    `queue` yet (.github/actionlint.yaml), so its values are checked here."""
+
+    STUDIO = r"concurrency:\n\s+group: e2e-studio-user\n\s+cancel-in-progress: false\n\s+queue: max\n"
+
+    def code(self, name):
+        text = (HERE.parent / "workflows" / name).read_text(encoding="utf-8")
+        return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#")) + "\n"
+
+    def job(self, name, key):
+        m = re.search(rf"(?ms)^  {key}:\n(.*?)(?=^  \w[\w-]*:\n|\Z)", self.code(name))
+        self.assertIsNotNone(m, f"{name}: no job {key}")
+        return m.group(1)
+
+    def test_a_waiting_e2e_run_is_never_dropped(self):
+        head = self.code("e2e-dev.yml").split("\njobs:\n")[0]
+        self.assertRegex(head, r"(?s)group: e2e-dev\$\{\{.*\n  cancel-in-progress: false\n  queue: max\n?$")
+        self.assertIn("github.event_name == 'workflow_run' && github.event.workflow_run.conclusion != 'success'", head)
+
+    def test_only_a_deploys_run_gives_way_and_a_failed_question_never_stops_the_suite(self):
+        self.assertIn("    if: github.event_name == 'workflow_run' &&", self.job("e2e-dev.yml", "turn"))
+        self.assertIn("!cancelled() && needs.turn.outputs.superseded != 'true' &&", self.job("e2e-dev.yml", "slice1"))
+
+    def test_every_user_of_the_studio_sign_in_takes_turns(self):
+        users = {p.name for p in (HERE.parent / "workflows").glob("*.yml") if "secrets.E2EPORTALTOTP" in p.read_text()}
+        # deploy-web-dev.yml only hands the secrets to the smoke it calls.
+        self.assertEqual(users, {"e2e-dev.yml", "ui-smoke-portal.yml", "visual.yml", "deploy-web-dev.yml"})
+        self.assertRegex(self.job("e2e-dev.yml", "ux-measure"), self.STUDIO)
+        self.assertRegex(self.job("visual.yml", "deployed"), self.STUDIO)
+        self.assertRegex(self.code("ui-smoke-portal.yml").split("\njobs:\n")[0] + "\n", self.STUDIO)
+
+    def test_no_holder_of_the_studio_group_waits_for_a_smoke(self):
+        waits = re.findall(r"dev_deploys\.py wait.*", self.job("e2e-dev.yml", "ux-measure"))
+        self.assertEqual(len(waits), 1)
+        self.assertIn("--until-verified", waits[0])
+        self.assertNotIn("dev_deploys.py", self.job("visual.yml", "deployed"))
+        for name in ("deploy-dev.yml", "deploy-web-dev.yml"):
+            self.assertIn(f"    name: {dd.VERIFY_JOB}\n", self.job(name, "verify"))
+
+    def test_the_smoke_stops_a_visual_run_and_no_visual_run_stops_the_smoke(self):
+        smoke = self.job("deploy-web-dev.yml", "smoke")
+        self.assertRegex(smoke, r"concurrency:\n\s+group: visual-agency-host\n\s+cancel-in-progress: true\n")
+        head = self.code("visual.yml").split("\njobs:\n")[0]
+        self.assertIn("(github.event_name == 'workflow_run' || inputs.base_url) && 'agency-host'", head)
+        self.assertIn("cancel-in-progress: ${{ github.event_name != 'workflow_run' && !inputs.base_url }}", head)
 
 
 class MainTest(unittest.TestCase):

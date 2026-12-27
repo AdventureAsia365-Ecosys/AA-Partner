@@ -159,5 +159,11 @@ registry the CIS alerts catalogue reads: every check with its setting keys and v
   The web deploy then runs the studio's Playwright smoke (`ui-smoke-portal.yml` on the agency host,
   `require_tenant_login: true`: a missing e2e studio sign-in secret `E2EPORTALEMAIL` / `E2EPORTALPASSWORD` /
   `E2EPORTALTOTP` is red). Read **Deploy Web Dev result**. The `crm-portal` app went with the studio service (AA-1036).
+- Who waits for whom on Dev (AA-1470; rules in the header of `e2e-dev.yml`, checked by `test_dev_deploys.py`): E2E Dev
+  runs one at a time and keeps every waiting run (`queue: max`); a deploy's run gives way to a newer deploy's run, a
+  scheduled run never does. The three users of the e2e studio sign-in (studio smoke, UX walk, signed-in Visual) take
+  turns in the group `e2e-studio-user`, because CIS limits requests per minute by agency; the smoke first cancels a
+  Visual run still going for the previous deploy (`visual-agency-host`). A job holding `e2e-studio-user` never waits for
+  a smoke.
 - release-please (manifest mode) keeps one release PR; the version is baked into the image and returned by
   `/crm/health`.

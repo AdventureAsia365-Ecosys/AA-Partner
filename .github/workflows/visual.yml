@@ -69,11 +69,14 @@ permissions:
   contents: read
 
 # A PR's newer push cancels its older run. A merge_group run keys on its run_id: with the github.event_name fallback
-# every queue group shared "visual-merge_group" and cancelled the one before it (AA-1008 H3). workflow_run runs keep
-# the shared group (a newer deploy's visual run replaces an older one).
+# every queue group shared "visual-merge_group" and cancelled the one before it (AA-1008 H3).
+# AA-1470: every run on the agency host (after a deploy, or dispatched with base_url) shares `visual-agency-host` and
+# never cancels there: the studio smoke of deploy-web-dev.yml is in that group and a cancelled smoke would turn the deploy
+# red. The smoke of the next deploy cancels the visual run instead (its build is gone), so a newer deploy still replaces
+# an older run.
 concurrency:
-  group: visual-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.event_name == 'merge_group' && github.run_id || inputs.base_url || github.event_name }}
-  cancel-in-progress: true
+  group: visual-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.event_name == 'merge_group' && github.run_id || (github.event_name == 'workflow_run' || inputs.base_url) && 'agency-host' || github.event_name }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_run' && !inputs.base_url }}
 
 jobs:
   pr:
@@ -314,6 +317,11 @@ jobs:
       (github.event_name == 'workflow_dispatch' && inputs.base_url != '' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    # AA-1470: one user of the e2e studio sign-in at a time (e2e-dev.yml header; the UX walk takes about a minute).
+    concurrency:
+      group: e2e-studio-user
+      cancel-in-progress: false
+      queue: max
     permissions:
       contents: read
     defaults:
@@ -405,8 +413,10 @@ jobs:
 
       # The secrets live on this step only. visual-signed-* depend on visual-setup: one partner sign-in, then every
       # signed-in page from that storage state. Without the secrets the signed-in pages skip (named in the summary).
+      # !cancelled(), not always(): an always() step keeps running after a cancel (run 52110319572 went on for almost
+      # 3 minutes), and the studio smoke of the next deploy waits for this job to end (AA-1470).
       - name: Capture the CRM and studio pages (signed in)
-        if: always() && steps.pages.outputs.slugs != ''
+        if: ${{ !cancelled() && steps.pages.outputs.slugs != '' }}
         env:
           VISUAL_AUTH: signed
           VISUAL_SLUGS: ${{ steps.pages.outputs.slugs }}
