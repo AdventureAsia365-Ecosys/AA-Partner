@@ -447,6 +447,22 @@ describe("the AI cards", () => {
     await act(async () => answer({ ok: true, status: 200, data: { ...DRAFT, ...PROPOSED, text: "Late" } }));
     expect(find(c.result)).toBeNull();
   });
+
+  it.each(CARDS)("$name: asks while a second result is being made for the same text", async (c) => {
+    await c.open();
+    await type(textarea(), "Is the boat dry?");
+    await c.write();
+    await click(inner(c.decide));
+    let answer: (a: Answer) => void = () => {};
+    net.answer = () => new Promise<Answer>((done) => (answer = done));
+    await c.write();
+    expect(find(c.result)).toBeNull();
+    await escape();
+    expect(find(ASK)).not.toBeNull();
+    await stay();
+    await act(async () => answer({ ok: true, status: 200, data: { ...DRAFT, ...PROPOSED } }));
+    expect(find(c.result)).not.toBeNull();
+  });
 });
 
 describe("text typed for one record never shows for the next", () => {

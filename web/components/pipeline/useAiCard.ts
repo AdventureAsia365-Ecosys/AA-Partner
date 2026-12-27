@@ -23,7 +23,8 @@ export interface AiCardState {
 export function useAiCard({ open, typed, result, decidable, done, busy, onLeave }: AiCardState) {
   const [used, setUsed] = useState(""); // the text of the last result decided on
   const run = useRef(0);
-  const changed = (decidable && !done) || typed !== used;
+  const making = busy && result === null; // also for the same text again, when `typed` is `used`
+  const changed = making || (decidable && !done) || typed !== used;
   const { ifClean, unsavedDialog } = useUnsavedClose(changed, { saving: busy && result !== null, open });
   return {
     unsavedDialog,
