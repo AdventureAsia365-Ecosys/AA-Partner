@@ -3,6 +3,8 @@
 // cancel dialog, the AI cards) ask before they close with something typed that is not saved: "Stay" keeps it, "Leave"
 // closes, an unchanged editor and a saved one close at once, a refused save keeps the text. Then the related faults:
 // text typed for one record never shows for the next one opened. Invented data only.
+import { cancelChanged } from "@/lib/cancelTrip";
+import type { CancelPreview } from "@/lib/pipeline";
 import { act, createElement, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -462,6 +464,46 @@ describe("the AI cards", () => {
     await stay();
     await act(async () => answer({ ok: true, status: 200, data: { ...DRAFT, ...PROPOSED } }));
     expect(find(c.result)).not.toBeNull();
+  });
+
+  it.each(CARDS)("$name: stays open while a decision is being sent, so a refusal is seen", async (c) => {
+    await c.open();
+    await type(textarea(), "Is the boat dry?");
+    await c.write();
+    let answer: (a: Answer) => void = () => {};
+    net.answer = () => new Promise<Answer>((done) => (answer = done));
+    await click(inner(c.decide));
+    await escape();
+    expect(find(ASK)).toBeNull();
+    expect(find(c.editor)).not.toBeNull();
+    await act(async () => answer({ ok: false, status: 409, detail: "refused" } as unknown as Answer));
+    expect(document.querySelector(`[data-testid="${c.editor}"] [role="alert"]`)).not.toBeNull();
+    expect(find(c.result)).not.toBeNull();
+  });
+});
+
+describe("what counts as set in the cancel dialog", () => {
+  const preview = (over: Partial<CancelPreview> = {}): CancelPreview => ({
+    trip_id: "t-1", from_stage: "booked", cancel_reason_code: "other", dry_run: true, effects: [],
+    payments: [
+      { payment_id: "p1", refund_amount: "40.00", needs_invoice: false },
+      { payment_id: "p2", refund_amount: "0.00", needs_invoice: true },
+    ], ...over,
+  } as unknown as CancelPreview);
+  const same = { p1: "40.00" };
+
+  it.each([
+    ["nothing set", "policy", preview(), same, {}, false],
+    ["no figures yet", "policy", null, {}, { a: true }, false],
+    ["a charge other than the policy's, before its figures", "override", null, {}, {}, true],
+    ["the charge waived", "waive", preview(), same, {}, true],
+    ["a refund changed", "policy", preview(), { p1: "10.00" }, {}, true],
+    ["a refund typed back", "policy", preview(), same, { a: false }, false],
+    ["a payment without an invoice has no refund to set", "policy", preview(), { p1: "40.00", p2: "9.00" }, {}, false],
+    ["a commission kept", "policy", preview(), same, { a: true }, true],
+    ["waiting for Adventure Asia", "waive", preview({ cancellation: { status: "pending" } as never }), { p1: "1.00" }, { a: true }, false],
+  ] as const)("%s", (_name, mode, shown, refunds, kept, changed) => {
+    expect(cancelChanged(mode, shown, refunds, kept)).toBe(changed);
   });
 });
 

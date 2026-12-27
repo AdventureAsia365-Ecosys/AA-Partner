@@ -25,15 +25,19 @@ export function useAiCard({ open, typed, result, decidable, done, busy, onLeave 
   const run = useRef(0);
   const making = busy && result === null; // also for the same text again, when `typed` is `used`
   const changed = making || (decidable && !done) || typed !== used;
-  const { ifClean, unsavedDialog } = useUnsavedClose(changed, { saving: busy && result !== null, open });
+  const deciding = busy && result !== null; // Save, Copy or Discard is being sent
+  const { ifClean, unsavedDialog } = useUnsavedClose(changed, { saving: deciding, open });
   return {
     unsavedDialog,
-    close: () =>
+    /** While a decision is being sent the drawer stays: a refusal is shown in it, with the result still there. */
+    close: () => {
+      if (deciding) return;
       ifClean(() => {
         run.current += 1;
         setUsed("");
         onLeave();
-      }),
+      });
+    },
     decided: () => setUsed(typed),
     /** Call before a request; the function says whether its answer is still for the card as it is now. */
     begin: () => {
