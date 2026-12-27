@@ -1,8 +1,8 @@
 "use client";
 // web/components/settings/SettingsSection.tsx — AA-1335: one section of a settings page: a titled card, its fields, its
 // own result line and exactly one Save, always at the same place and in the same look. One section = one API call, so a
-// save never half succeeds. `actions` holds what is not a save (Stop using, Add instalment). Shaped as the kit's
-// SettingsSection to be (AA-1238): it takes words, never CRM keys.
+// save never half succeeds. `actions` holds what is not a save (Stop using, Add instalment). New pages use the
+// kit's SettingsSection with useKitForm and the page's one Save (AA-1238: Team, Mailbox).
 import { Button, K, SPACE, TYPE, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 

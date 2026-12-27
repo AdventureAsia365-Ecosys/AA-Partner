@@ -26,6 +26,7 @@ import { tariffItem } from "./aaTariffFixture";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }), usePathname: () => "/home" }));
 const { AgencyToday } = await import("@/components/home/AgencyToday");
+const { SettingsPage } = await import("@/app/_kit");
 const { AaPricesSwitch } = await import("@/components/team/AaPricesSwitch");
 
 const WEB = path.resolve(__dirname, "..");
@@ -268,13 +269,15 @@ describe("who reads AA prices on the web", () => {
   });
 });
 
+const onPage = (children: React.ReactNode) => createElement(SettingsPage, null, children); // its Save is the page's (AA-1238)
+
 describe("the owner's switch (Settings > Team)", () => {
-  it("renders on or off with its help, and save stays off until it changes", () => {
-    const on = renderToStaticMarkup(createElement(AaPricesSwitch, { on: true, lang: "en" }));
+  it("renders on or off with its help, and no Save before it changes", () => {
+    const on = renderToStaticMarkup(onPage(createElement(AaPricesSwitch, { on: true, lang: "en" })));
     expect(on).toContain("Show AA prices to every member");
     expect(on).toMatch(/data-testid="aa-prices-setting-on"[^>]*checked=""|checked=""[^>]*data-testid="aa-prices-setting-on"/);
     expect(on).toContain("Your margin and commission are never shown to them.");
-    const off = renderToStaticMarkup(createElement(AaPricesSwitch, { on: false, lang: "vi" }));
+    const off = renderToStaticMarkup(onPage(createElement(AaPricesSwitch, { on: false, lang: "vi" })));
     expect(off).toContain("Cho mọi thành viên xem giá AA");
   });
 

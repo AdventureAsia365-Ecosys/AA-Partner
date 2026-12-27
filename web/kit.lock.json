@@ -4,8 +4,8 @@
     "repo": "AdventureAsia365-Ecosys/AA-CIS-App",
     "path": "frontend/app/_kit/core"
   },
-  "ref": "dddc92de68b4a850089cd0acb1a237c8532f96cd",
+  "ref": "local",
   "profile": "full",
   "dest": "web/app/_kit/core",
-  "manifest_sha256": "8d2cd21f900a75385dc755c705c17e1c66c74f1da869937a4111836150eb2574"
+  "manifest_sha256": "7ec28320e4456fc88a838dfbd571ac55a4aaf5cb0ccbdcaff2c073815c86e92b"
 }
