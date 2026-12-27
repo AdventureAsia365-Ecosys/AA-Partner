@@ -6,6 +6,7 @@
 import { useState } from "react";
 import { Badge, Button, ConfirmModal, EmptyState, K, useHydrated } from "@/app/_kit";
 import { CampaignEditor, type Editing } from "@/components/campaigns/CampaignEditor";
+import { useUnsavedClose } from "@/components/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import {
   STATE_TONE,
@@ -113,6 +114,9 @@ export function CampaignsPanel({ lang, initial, options }: { lang: Lang; initial
   const [notice, setNotice] = useState<Notice | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const changed = editing !== null && JSON.stringify(editing.draft) !== JSON.stringify(editing.stored);
+  const { ifClean, unsavedDialog } = useUnsavedClose(changed && !saving); // AA-1238
   const canWrite = initial.can_send && initial.feature_allowed;
   const failed = (detail: string) => setNotice({ text: tr(campaignErrorKey(detail)), error: true });
 
@@ -125,7 +129,8 @@ export function CampaignsPanel({ lang, initial, options }: { lang: Lang; initial
     const res = await bffSend<CampaignDetail>("GET", `campaigns/${item.campaign_id}`);
     if (!res.ok) return res.redirecting ? undefined : failed(res.detail);
     const tours = Object.fromEntries(res.data.aa_tours.map((x) => [x.source_id, x.title ?? x.source_id]));
-    setEditing({ id: item.campaign_id, draft: draftOf(res.data), version: res.data.version, gate: res.data.gate_codes, state: res.data.state, tours });
+    const draft = draftOf(res.data);
+    setEditing({ id: item.campaign_id, draft, stored: draft, version: res.data.version, gate: res.data.gate_codes, state: res.data.state, tours });
   }
 
   async function act() {
@@ -142,7 +147,11 @@ export function CampaignsPanel({ lang, initial, options }: { lang: Lang; initial
     await reload();
   }
 
-  const fresh = (): Editing => ({ id: null, draft: emptyDraft(), version: 1, gate: [], state: "draft", tours: {} });
+  const fresh = (): Editing => ({ id: null, draft: emptyDraft(), stored: emptyDraft(), version: 1, gate: [], state: "draft", tours: {} });
+  const close = () => {
+    setEditing(null);
+    void reload();
+  };
   return (
     <div data-testid="campaigns" style={{ display: "grid", gap: 12, minWidth: 0 }}>
       <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{tr("camp.intro")}</p>
@@ -158,10 +167,11 @@ export function CampaignsPanel({ lang, initial, options }: { lang: Lang; initial
       {editing && (
         <CampaignEditor lang={lang} options={options} editing={editing} onChange={setEditing}
           onSaved={(text) => { setNotice({ text }); void reload(); }}
-          onClose={() => { setEditing(null); void reload(); }} />
+          onClose={() => ifClean(close)} onDone={close} busy={saving} setBusy={setSaving} />
       )}
-      <CampaignRows lang={lang} items={items} allowed={initial.feature_allowed} canWrite={canWrite} onEdit={(c) => void open(c)} onConfirm={setConfirm} />
+      <CampaignRows lang={lang} items={items} allowed={initial.feature_allowed} canWrite={canWrite} onEdit={(c) => ifClean(() => void open(c))} onConfirm={setConfirm} />
       <ConfirmDialog lang={lang} confirm={confirm} busy={busy} onClose={() => setConfirm(null)} onConfirm={() => void act()} />
+      {unsavedDialog}
     </div>
   );
 }

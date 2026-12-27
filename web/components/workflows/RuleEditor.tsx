@@ -6,6 +6,7 @@
 // checks it too). The API validates everything again and answers with the field that is wrong (422).
 import { useEffect, useState } from "react";
 import { Button, Checkbox, Field, Input, K, Modal, Select, useHydrated } from "@/app/_kit";
+import { useUnsavedClose } from "@/components/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import { t, type Lang, type MessageKey } from "@/lib/i18n";
 import { memberLabel, type Member } from "@/lib/pipeline";
@@ -208,6 +209,11 @@ export function RuleEditor({
   const [draft, setDraft] = useState<EditorDraft>(() => draftOf(rule));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // AA-1238: compared as it would be sent, so a box ticked and unticked again is no change.
+  const now = JSON.stringify(payloadOf(draft));
+  const [stored] = useState(now);
+  const { ifClean, unsavedDialog } = useUnsavedClose(now !== stored && !busy);
+  const close = () => ifClean(onClose);
   const kind = draft.trigger.kind;
   const client = isClientRule(draft.trigger);
   const tagRule = isTagRule(draft.trigger);
@@ -247,7 +253,7 @@ export function RuleEditor({
   }
 
   return (
-    <Modal open onClose={onClose} title={rule ? tr("wf.edit") : tr("wf.new")} width={760} testId="wf-editor">
+    <Modal open onClose={close} title={rule ? tr("wf.edit") : tr("wf.new")} width={760} testId="wf-editor">
       <div style={{ display: "grid", gap: 14 }}>
         <p style={{ margin: 0, fontSize: 12.5, color: K.muted }}>{tr("wf.noClientData")}</p>
         <Field label={tr("wf.name")} required>
@@ -369,11 +375,12 @@ export function RuleEditor({
               {tr("wf.save")}
             </Button>
           </span>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={close}>
             {tr("wf.cancel")}
           </Button>
         </div>
       </div>
+      {unsavedDialog}
     </Modal>
   );
 }

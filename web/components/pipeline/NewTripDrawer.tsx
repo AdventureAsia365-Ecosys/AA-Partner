@@ -12,6 +12,7 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { Button, Checkbox, Drawer, Field, Input, K, SegmentedControl, Select, Textarea, useToast } from "@/app/_kit";
+import { useUnsavedClose } from "@/components/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import { searchRelationCandidates, SEARCH_MAX, type RelationSearch } from "@/lib/clients";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -24,6 +25,7 @@ import {
   TRIP_DESTINATIONS,
   duplicateClientId,
   emptyNewTrip,
+  newTripChanged,
   newTripBody,
   newTripErrorKey,
   newTripProblem,
@@ -65,6 +67,8 @@ export function NewTripDrawer({
   const set = (patch: Partial<NewTripState>) => setState((s) => ({ ...s, ...patch }));
   const problem = newTripProblem(state);
   const fixedClient = client !== undefined;
+  const { ifClean, unsavedDialog } = useUnsavedClose(open && !busy && newTripChanged(state, sources, client)); // AA-1238
+  const close = () => ifClean(() => setOpen(false));
 
   function start() {
     setState(emptyNewTrip(client));
@@ -133,7 +137,7 @@ export function NewTripDrawer({
       </span>
       <Drawer
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={close}
         title={tr("newTrip.title")}
         width={520}
         testId="new-trip-drawer"
@@ -143,7 +147,7 @@ export function NewTripDrawer({
             <Button type="submit" form="new-trip-form" variant="primary" disabled={busy} testId="new-trip-save">
               {busy ? tr("newTrip.saving") : tr("newTrip.save")}
             </Button>
-            <Button variant="ghost" onClick={() => setOpen(false)}>
+            <Button variant="ghost" onClick={close}>
               {tr("newTrip.cancel")}
             </Button>
           </div>
@@ -254,6 +258,7 @@ export function NewTripDrawer({
           )}
         </form>
       </Drawer>
+      {unsavedDialog}
     </>
   );
 }

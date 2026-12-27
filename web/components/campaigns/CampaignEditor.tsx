@@ -21,7 +21,8 @@ import {
 } from "@/lib/campaigns";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 
-export type Editing = { id: string | null; draft: Draft; version: number; gate: string[]; state: string; tours: Record<string, string> };
+/** `stored`: the draft as last read or saved; while `draft` differs, the editor asks before it closes (AA-1238). */
+export type Editing = { id: string | null; draft: Draft; stored: Draft; version: number; gate: string[]; state: string; tours: Record<string, string> };
 type Saved = { campaign_id: string; gate_codes: string[]; version: number; state: string };
 
 function useTr(lang: Lang) {
@@ -192,10 +193,23 @@ function canSchedule(preview: Preview | null, gate: string[]): boolean {
   return preview !== null && preview.eligible > 0 && !preview.over_cap && gate.length === 0;
 }
 
+interface EditorProps {
+  lang: Lang;
+  options: CampaignOptions;
+  editing: Editing;
+  onChange: (e: Editing) => void;
+  onSaved: (msg: string) => void;
+  /** The person closes the editor: the panel asks first when something is not saved. */
+  onClose: () => void;
+  /** Scheduled: the editor closes, nothing to ask. */
+  onDone: () => void;
+  busy: boolean;
+  setBusy: (busy: boolean) => void;
+}
+
 /** Save, check and schedule: the three calls of the editor, with their busy flag, preview and error. */
-function useEditorCalls(lang: Lang, editing: Editing, onChange: (e: Editing) => void, onSaved: (msg: string) => void, onClose: () => void) {
+function useEditorCalls({ lang, editing, onChange, onSaved, onDone, busy, setBusy }: Omit<EditorProps, "options" | "onClose">) {
   const tr = useTr(lang);
-  const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -215,7 +229,7 @@ function useEditorCalls(lang: Lang, editing: Editing, onChange: (e: Editing) => 
       ? await call<Saved>("PATCH", `campaigns/${editing.id}`, { ...body, version: editing.version })
       : await call<Saved>("POST", "campaigns", body);
     if (!done) return null;
-    const next = { ...editing, id: done.campaign_id, version: done.version, gate: done.gate_codes, state: done.state };
+    const next = { ...editing, stored: editing.draft, id: done.campaign_id, version: done.version, gate: done.gate_codes, state: done.state };
     onChange(next);
     setPreview(null);
     onSaved(tr("camp.saved"));
@@ -234,7 +248,7 @@ function useEditorCalls(lang: Lang, editing: Editing, onChange: (e: Editing) => 
     const done = await call<{ eligible: number; days: number }>("POST", `campaigns/${editing.id}/schedule`, body);
     if (!done) return;
     onSaved(fmt(tr("camp.scheduled"), { n: done.eligible, days: done.days }));
-    onClose();
+    onDone();
   }
 
   return { busy, preview, error, save, check, schedule };
@@ -272,25 +286,12 @@ function EditorActions({ lang, calls, gate, onClose }: { lang: Lang; calls: Retu
   );
 }
 
-export function CampaignEditor({
-  lang,
-  options,
-  editing,
-  onChange,
-  onSaved,
-  onClose,
-}: {
-  lang: Lang;
-  options: CampaignOptions;
-  editing: Editing;
-  onChange: (e: Editing) => void;
-  onSaved: (msg: string) => void;
-  onClose: () => void;
-}) {
+export function CampaignEditor(props: EditorProps) {
+  const { lang, options, editing, onChange, onClose } = props;
   const tr = useTr(lang);
   const d = editing.draft;
   const set = (patch: Partial<Draft>) => onChange({ ...editing, draft: { ...d, ...patch } });
-  const calls = useEditorCalls(lang, editing, onChange, onSaved, onClose);
+  const calls = useEditorCalls(props);
   return (
     <div data-testid="campaign-editor" style={{ display: "grid", gap: 10, padding: 12, border: `1px solid ${K.line2}`, borderRadius: 8, minWidth: 0 }}>
       <Field label={tr("camp.field.name")}>
