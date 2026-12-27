@@ -38,6 +38,7 @@ import {
   type Stage,
 } from "@/lib/pipeline";
 import { chargeBody, ownerOnlyText, paymentsErrorKey, type CancelCharge, type ChargeMode } from "@/lib/retailPayments";
+import { cancelChanged, chargeKey, refundsOf } from "@/lib/cancelTrip";
 import { moneyLang } from "@/lib/money";
 
 export const field: React.CSSProperties = {
@@ -187,17 +188,6 @@ export function GateDialog({
   );
 }
 
-/** The refund asked back per payment as the dry run prefills it. */
-function refundsOf(preview: CancelPreview): Record<string, string> {
-  return Object.fromEntries((preview.payments ?? []).filter((p) => !p.needs_invoice).map((p) => [p.payment_id, p.refund_amount]));
-}
-
-/** AA-1238: something the member set on the preview differs from what the dry run proposed. */
-function decided(preview: CancelPreview, refunds: Record<string, string>, ticks: boolean[]): boolean {
-  const proposed = refundsOf(preview);
-  return ticks.some(Boolean) || Object.keys(proposed).some((id) => refunds[id] !== proposed[id]);
-}
-
 export function CancelDialog({
   tripId,
   lang,
@@ -236,8 +226,8 @@ export function CancelDialog({
   const pending = preview?.cancellation?.status === "pending";
   // AA-1238: asks before it drops a charge other than the policy's, a changed refund or a kept commission. The reason
   // alone (one pick) and the word CANCEL are nothing to lose. `preview` is null during a dry run, set during the run.
-  const changed = !pending && (mode !== "policy" || (preview !== null && decided(preview, refunds, [...Object.values(keep), keepPartner])));
-  const { ifClean, unsavedDialog } = useUnsavedClose(changed, { saving: busy && preview !== null });
+  const changed = cancelChanged(mode, preview, refunds, { ...keep, partner: keepPartner });
+  const { ifClean, unsavedDialog } = useUnsavedClose(changed, { saving: [busy, preview].every(Boolean) });
   const close = () => ifClean(onClose);
   // Only the answer to the last dry run asked is shown: another reason picked meanwhile makes the earlier one stale.
   const asked = useRef(0);
@@ -527,11 +517,6 @@ export function CancelDialog({
       {unsavedDialog}
     </Dialog>
   );
-}
-
-/** The charge a dry run was worked out with, as a comparable key ("policy" for the policy's own charge). */
-function chargeKey(charge: Record<string, string> | null | undefined): string {
-  return charge === undefined ? "policy" : charge === null ? "invalid" : JSON.stringify(charge);
 }
 
 /** A refused cancel run in words; an agent held to the refund threshold is told the limit (AA-1096 S280). */

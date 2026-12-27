@@ -136,9 +136,12 @@ export function SuppliersView({
 
   function form(supplier: Supplier | null) {
     const creating = supplier === null;
+    const own = creating
+      ? { testId: "supplier-add-form", typed: addTyped, close: () => setAdding(false), ifClean: addClose.ifClean }
+      : { testId: "supplier-edit-form", typed: editTyped, close: () => setOpen(null), ifClean: editClose.ifClean };
     return (
       <form
-        {...(creating ? addTyped : editTyped).formProps}
+        {...own.typed.formProps}
         // onSubmit, not `action`: React empties the fields after an action, a refused one too.
         onSubmit={async (event) => {
           event.preventDefault();
@@ -146,12 +149,10 @@ export function SuppliersView({
           const ok = creating
             ? await send("POST", "suppliers", bodyOf(data, true))
             : await send("PATCH", `suppliers/${supplier.agency_supplier_id}`, bodyOf(data, false));
-          if (!ok) return;
-          if (creating) setAdding(false);
-          else setOpen(null);
+          if (ok) own.close();
         }}
         style={{ display: "grid", gap: 8, maxWidth: 480, marginTop: 8 }}
-        data-testid={creating ? "supplier-add-form" : "supplier-edit-form"}
+        data-testid={own.testId}
       >
         <label style={{ display: "grid", gap: 2, fontSize: 12 }}>
           {tr("suppliers.name")}
@@ -194,7 +195,7 @@ export function SuppliersView({
           <Button type="submit" size="sm" variant="primary" disabled={!hydrated || busy}>
             {tr("ledger.save")}
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => (creating ? addClose.ifClean(() => setAdding(false)) : show(null))}>
+          <Button size="sm" variant="ghost" onClick={() => own.ifClean(own.close)}>
             {tr("ledger.close")}
           </Button>
         </div>

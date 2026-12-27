@@ -42,6 +42,15 @@ const input: React.CSSProperties = {
   boxSizing: "border-box",
 };
 
+/** Tells the page around the form whether it holds answers that are not sent (AA-1238). */
+function useUnsavedAnswers(same: boolean, sending: boolean, sent: boolean, onUnsaved: ((unsaved: boolean) => void) | undefined) {
+  const unsaved = !same && !sending && !sent;
+  useEffect(() => {
+    onUnsaved?.(unsaved);
+    return () => onUnsaved?.(false);
+  }, [unsaved, onUnsaved]);
+}
+
 export function PlanningForm({
   pages,
   tripStyle,
@@ -76,11 +85,7 @@ export function PlanningForm({
   const [sent, setSent] = useState(false);
   const hydrated = useHydrated();
 
-  const unsaved = !sending && !sent && !sameAnswers(pages, tripStyle, answers, stored);
-  useEffect(() => {
-    onUnsaved?.(unsaved);
-    return () => onUnsaved?.(false);
-  }, [unsaved, onUnsaved]);
+  useUnsavedAnswers(sameAnswers(pages, tripStyle, answers, stored), sending, sent, onUnsaved);
 
   const visible = visiblePages(pages, tripStyle, answers);
   const last = visible.length - 1;

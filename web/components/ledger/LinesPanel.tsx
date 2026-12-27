@@ -23,8 +23,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createContext, Fragment, useContext, useState } from "react";
 import type { CellContext, ColumnDef } from "@tanstack/react-table";
-import { Badge, Button, CurrencySelect, DataTable, K, useEnabledCurrencies, useHydrated, useIsPhone, formatMoney } from "@/app/_kit";
-import { defaultCurrency } from "@/app/_kit/core/currency";
+import { Badge, Button, CurrencySelect, DataTable, K, useHydrated, useIsPhone, formatMoney } from "@/app/_kit";
 import { AaSimulatedPill } from "@/components/AaSimulatedPill";
 import { DateInput } from "@/components/DateInput";
 import { SupplierRequestsPanel } from "@/components/catalogue/SupplierRequestsPanel";
@@ -36,6 +35,7 @@ import { useTripClosed, useTripUpdating } from "@/components/pipeline/TripClosed
 import { aaBadgeKey, aaErrorKey, aaResultKey, allowedAaActions, isRetrying, priceOptionCode, type AaAction } from "@/lib/aa";
 import { AGENCY_ITEM_CATEGORIES } from "@/lib/agencyItems";
 import { Panel } from "@/components/PageTitle";
+import { useLineMoney } from "@/components/ledger/useLineMoney";
 import { useFormChanged } from "@/components/useFormChanged";
 import { useUnsavedClose } from "@/components/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
@@ -91,12 +91,6 @@ function LineActionsCell({ row }: CellContext<Line, unknown>) {
   return <span style={{ whiteSpace: "nowrap" }}>{useContext(LineActionsContext)(row.original)}</span>;
 }
 
-/** AA-1238: the money form of one line shows something else than when it opened (all empty = the line's stored money). */
-function moneyTyped(line: Line | undefined, money: Partial<Record<MoneyKind, string>>, currencyChanged: boolean): boolean {
-  if (!line) return false;
-  return currencyChanged || Object.entries(money).some(([kind, value]) => value !== (line.money?.[kind as MoneyKind]?.amount ?? ""));
-}
-
 export function LinesPanel({
   tripId,
   view,
@@ -134,17 +128,8 @@ export function LinesPanel({
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
   const [addingAa, setAddingAa] = useState(false);
-  const [editing, setEditing] = useState<string | null>(null);
-  const [money, setMoney] = useState<Partial<Record<MoneyKind, string>>>({});
-  const [currency, setCurrency] = useState(view.base_currency);
-  // AA-1219: the sell price currency is one of the enabled currencies (kit CurrencySelect); null = the line's own
-  const [sellCurrency, setSellCurrency] = useState<string | null>(null);
-  const defaultSell = defaultCurrency(useEnabledCurrencies(), { preferred: view.base_currency }) || "USD";
-  const sellOf = (line: Line) => sellCurrency ?? line.money?.sell?.currency ?? defaultSell;
-  const editedLine = view.lines.find((l) => l.booking_line_id === editing);
-  const sellChanged = sellCurrency !== null && editedLine !== undefined && sellCurrency !== (editedLine.money?.sell?.currency ?? defaultSell);
   // AA-1238: a line's money form and the "add a line" form may be open together; each asks for itself, one leave once.
-  const moneyClose = useUnsavedClose(moneyTyped(editedLine, money, currency !== view.base_currency || sellChanged), { saving: busy });
+  const lineMoney = useLineMoney(view, busy);
   const addTyped = useFormChanged();
   const addClose = useUnsavedClose(addTyped.changed, { saving: busy });
   const [requesting, setRequesting] = useState(false);
@@ -187,23 +172,13 @@ export function LinesPanel({
     if (await run("POST", `trips/${tripId}/lines`, body)) setAdding(false);
   }
 
-  /** Opens the money form of one line (null closes it) on that line's own money: nothing typed for another line stays,
-   *  or Save would write it here. */
-  function showMoney(lineId: string | null) {
-    setMoney({});
-    setCurrency(view.base_currency);
-    setSellCurrency(null);
-    setEditing(lineId);
-  }
-  const toggleMoney = (lineId: string) => moneyClose.ifClean(() => showMoney(editing === lineId ? null : lineId));
-
   async function saveMoney(line: Line) {
-    const body = moneyBody(money, currency, sellOf(line));
+    const body = moneyBody(lineMoney.money, lineMoney.currency, lineMoney.sellOf(line));
     if (!body) {
       setMessage({ tone: "danger", text: tr("ledger.error.money") });
       return;
     }
-    if (await run("PUT", `lines/${line.booking_line_id}/money`, body)) showMoney(null);
+    if (await run("PUT", `lines/${line.booking_line_id}/money`, body)) lineMoney.saved();
   }
 
   const confirmNote = (data: unknown) =>
@@ -423,7 +398,7 @@ export function LinesPanel({
           </span>
         )}{" "}
         {!line.read_only && margin && line.status !== "cancelled" && (
-          <Button size="sm" disabled={!hydrated || busy} onClick={() => toggleMoney(line.booking_line_id)}>
+          <Button size="sm" disabled={!hydrated || busy} onClick={() => lineMoney.toggle(line.booking_line_id)}>
             {tr("ledger.editMoney")}
           </Button>
         )}{" "}
@@ -437,7 +412,7 @@ export function LinesPanel({
             {tr("ledger.delete")}
           </Button>
         )}
-        {editing === line.booking_line_id && (
+        {lineMoney.editing === line.booking_line_id && (
           <div style={{ display: "grid", gap: 6, marginTop: 8, maxWidth: 260, width: "100%" }} data-testid="ledger-money-form">
             {(["cost", "sell", "commission_expected"] as const).map((kind) => (
               <label key={kind} style={{ display: "grid", gap: 2, fontSize: 12 }}>
@@ -445,22 +420,22 @@ export function LinesPanel({
                 <input
                   style={field}
                   inputMode="decimal"
-                  value={money[kind] ?? line.money?.[kind]?.amount ?? ""}
-                  onChange={(e) => setMoney({ ...money, [kind]: e.target.value })}
+                  value={lineMoney.amountOf(line, kind)}
+                  onChange={(e) => lineMoney.setAmount(kind, e.target.value)}
                 />
               </label>
             ))}
             <label style={{ display: "grid", gap: 2, fontSize: 12 }}>
               {tr("ledger.currency")}
-              <input style={field} maxLength={3} value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} />
+              <input style={field} maxLength={3} value={lineMoney.currency} onChange={(e) => lineMoney.setCurrency(e.target.value.toUpperCase())} />
             </label>
             <label style={{ display: "grid", gap: 2, fontSize: 12 }}>
               {tr("ledger.sellCurrency")}
               {/* AA-1219: what the client pays is in an enabled currency; a stored other one stays shown, marked */}
               <CurrencySelect
                 style={field}
-                value={sellOf(line)}
-                onChange={(e) => setSellCurrency(e.target.value)}
+                value={lineMoney.sellOf(line)}
+                onChange={(e) => lineMoney.setSellCurrency(e.target.value)}
               />
             </label>
             <Button size="sm" variant="primary" disabled={!hydrated || busy} onClick={() => saveMoney(line)}>
@@ -659,7 +634,7 @@ export function LinesPanel({
         )}
       </div>
       )}
-      {moneyClose.unsavedDialog}
+      {lineMoney.unsavedDialog}
       {addClose.unsavedDialog}
     </Panel>
   );

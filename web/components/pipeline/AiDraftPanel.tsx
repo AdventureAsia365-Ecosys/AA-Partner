@@ -8,9 +8,10 @@
 // Calls go through the BFF allow-list (lib/bff.ts): POST trips/{id}/ai/draft, POST ai/drafts/{id}/accept|discard.
 // AA-965 (R41): an optional voice of the agency (GET ai/voices) shapes the draft's tone.
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { AiNotice, Badge, Button, Drawer, Field, Input, K, Select, SegmentedControl, Textarea, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
+import { useAiCard } from "@/components/pipeline/useAiCard";
 import { DraftVoicePicker } from "@/components/pipeline/DraftVoicePicker";
 import { testModeNote, type AiSettings } from "@/lib/ai";
 import {
@@ -30,7 +31,6 @@ import {
   type DraftResult,
   type FeedbackCode,
 } from "@/lib/aiDraft";
-import { useUnsavedClose } from "@/components/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import { planUpgradeHref } from "@/lib/ai";
 import { t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -66,25 +66,22 @@ export function AiDraftPanel({
   const [done, setDone] = useState<Done | null>(null);
   const [voice, setVoice] = useState(""); // AA-965 R41: the chosen voice (DraftVoicePicker)
 
-  // AA-1238: closing asks while a draft is not decided on (a paid run nobody can get back), while one is being written,
-  // and for a message or an instruction typed since the last decision. `used` is the text of the last decided draft.
-  const [used, setUsed] = useState({ text: "", instruction: "" });
   const usable = draft && draft.outcome === "ok" && draft.text != null;
-  const changed = Boolean(usable && !done) || text !== used.text || instruction !== used.instruction;
-  const { ifClean, unsavedDialog } = useUnsavedClose(changed, { saving: busy && draft !== null, open });
-  const run = useRef(0); // a draft that arrives after the drawer closed is not shown for the next message
-
-  /** Nothing of this message or its draft stays for the next one opened. */
-  const close = () =>
-    ifClean(() => {
-      run.current += 1;
+  const card = useAiCard({
+    open,
+    typed: text + instruction,
+    result: draft,
+    decidable: Boolean(usable),
+    done,
+    busy,
+    onLeave: () => {
       reset();
       setText("");
       setInstruction("");
-      setUsed({ text: "", instruction: "" });
       setBusy(false);
       setOpen(false);
-    });
+    },
+  });
 
   function reset() {
     setDraft(null);
@@ -103,9 +100,9 @@ export function AiDraftPanel({
     setBusy(true);
     reset();
     const body = draftBody(kind, text, instruction, voice);
-    const turn = ++run.current;
+    const current = card.begin();
     const res = await bffSend<DraftResult>("POST", `trips/${tripId}/ai/draft`, body, { renew: true });
-    if (turn !== run.current) return;
+    if (!current()) return;
     setBusy(false);
     if (!res.ok) {
       if (!res.redirecting) setError(tr(draftErrorKey(res.detail)));
@@ -116,7 +113,7 @@ export function AiDraftPanel({
 
   async function decide(action: "accept" | "discard") {
     if (!draft?.ai_draft_id) return;
-    const turn = run.current;
+    const current = card.begin();
     let copied = false;
     if (action === "accept" && draft.text) {
       try {
@@ -134,14 +131,14 @@ export function AiDraftPanel({
       feedback ? { feedback_code: feedback } : {},
       { renew: true },
     );
-    if (turn !== run.current) return;
+    if (!current()) return;
     setBusy(false);
     if (!res.ok) {
       if (!res.redirecting) setError(tr(draftErrorKey(res.detail)));
       return;
     }
     setDone({ decision: res.data.decision, copied });
-    setUsed({ text, instruction });
+    card.decided();
   }
 
   return (
@@ -180,7 +177,7 @@ export function AiDraftPanel({
           {tr("aiDraft.open")}
         </Button>
       </div>
-      <Drawer open={open} onClose={close} title={tr("aiDraft.title")} width={560}>
+      <Drawer open={open} onClose={card.close} title={tr("aiDraft.title")} width={560}>
         <div data-testid="ai-draft-drawer" style={{ display: "grid", gap: 14, minWidth: 0 }}>
           {testNote && (
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }} data-testid="ai-draft-test-mode">
@@ -270,7 +267,7 @@ export function AiDraftPanel({
           )}
         </div>
       </Drawer>
-      {unsavedDialog}
+      {card.unsavedDialog}
     </Panel>
   );
 }

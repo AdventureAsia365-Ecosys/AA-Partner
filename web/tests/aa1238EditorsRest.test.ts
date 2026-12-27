@@ -127,7 +127,7 @@ async function mount(children: ReactNode) {
   await act(async () => root.render(createElement(StudioLang, { lang: "en", locale: "en-GB" } as Parameters<typeof StudioLang>[0], createElement(ToastProvider, null, link, children))));
 }
 /** A component with the props a test needs; the rest of its types do not matter here. */
-const el = (component: unknown, props: object) => createElement(component as React.FC<object>, { lang: "en", locale: "en-GB", role: "owner", ...props });
+const el = (component: unknown, props: object) => createElement(component as React.FC<Record<string, unknown>>, { lang: "en", locale: "en-GB", role: "owner", ...props });
 
 const lines = () => mount(el(LinesPanel, { tripId: "t-1", view: { trip_id: "t-1", lines: LINES, base_currency: "USD", booking_validation_level: "basic" }, suppliers: SUPPLIERS }));
 const suppliers = () => mount(el(SuppliersView, { suppliers: SUPPLIERS, categories: ["flight", "visa"] }));

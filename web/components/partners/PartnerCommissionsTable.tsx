@@ -27,30 +27,40 @@ function tripName(c: PartnerCommission): string {
 
 const today = () => new Date().toISOString().slice(0, 10);
 
+/** The "Mark paid" drawer of one commission: the date and the agency's reference, new each time it opens; it asks before
+ *  it drops them (AA-1238). */
+function usePayoutForm(saving: boolean) {
+  const [paying, setPaying] = useState(false);
+  const [startOn, setStartOn] = useState(today); // the date filled in when the drawer opened
+  const [paidOn, setPaidOn] = useState(startOn);
+  const [ref, setRef] = useState("");
+  const { ifClean, unsavedDialog } = useUnsavedClose(ref !== "" || paidOn !== startOn, { saving, open: paying });
+  function start() {
+    const day = today();
+    setStartOn(day);
+    setPaidOn(day);
+    setRef("");
+    setPaying(true);
+  }
+  const done = () => setPaying(false);
+  return { paying, paidOn, setPaidOn, ref, setRef, start, done, close: () => ifClean(done), unsavedDialog };
+}
+
 function Actions({ c, lang, locale, partner }: { c: PartnerCommission; lang: Lang; locale: DateLocale; partner: string }) {
   const router = useRouter();
   const hydrated = useHydrated();
   const toast = useToast();
   const tr = (key: string) => t(lang, key as MessageKey);
-  const [paying, setPaying] = useState(false);
-  const [paidOn, setPaidOn] = useState(today);
-  const [startOn, setStartOn] = useState(paidOn); // the day the form opened with
-  const [ref, setRef] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const trip = tripName(c);
   const base = `partner-commissions/${c.partner_commission_id}`;
   const { confirm, dialog } = useConfirm();
-  const { ifClean, unsavedDialog } = useUnsavedClose(ref !== "" || paidOn !== startOn, { saving: busy, open: paying }); // AA-1238
-  const closePay = () => ifClean(() => setPaying(false));
+  const payout = usePayoutForm(busy);
 
   function openPay() {
-    const day = today();
     setError(null);
-    setRef("");
-    setPaidOn(day);
-    setStartOn(day);
-    setPaying(true);
+    payout.start();
   }
 
   // AA-1218: approve, send back and cancel name the amount, the partner and the trip before they post.
@@ -77,20 +87,20 @@ function Actions({ c, lang, locale, partner }: { c: PartnerCommission; lang: Lan
       return;
     }
     toast.success(tr(done));
-    setPaying(false);
+    payout.done();
     router.refresh();
   }
 
   // AA-1334: money that left the agency is recorded for good, so "paid" names the amount, the partner and the trip too.
   async function pay() {
-    const vars = { amount: formatMoney(c.amount, c.currency, moneyLang(locale)), partner: partner || "-", trip, date: formatDate(paidOn, locale) };
+    const vars = { amount: formatMoney(c.amount, c.currency, moneyLang(locale)), partner: partner || "-", trip, date: formatDate(payout.paidOn, locale) };
     const ok = await confirm({
       title: fmt(tr("money.partner.payTitle"), vars),
       body: fmt(tr("money.partner.payBody"), vars),
       confirmLabel: tr("partners.pay"),
       testId: "partner-commission-pay-confirm",
     });
-    if (ok !== null) await send("pay", { paid_on: paidOn, reference: ref.trim() || null }, "partners.paid");
+    if (ok !== null) await send("pay", { paid_on: payout.paidOn, reference: payout.ref.trim() || null }, "partners.paid");
   }
 
   const actions = commissionActions(c.status);
@@ -123,17 +133,17 @@ function Actions({ c, lang, locale, partner }: { c: PartnerCommission; lang: Lan
         />
       </span>
       <Drawer
-        open={paying}
-        onClose={closePay}
+        open={payout.paying}
+        onClose={payout.close}
         title={tr("partners.pay")}
         width={420}
         testId="partner-pay-drawer"
         footer={
           <span style={{ display: "flex", gap: SPACE.sm, flexWrap: "wrap" }}>
-            <Button size="sm" disabled={busy || !paidOn} onClick={() => void pay()}>
+            <Button size="sm" disabled={busy || !payout.paidOn} onClick={() => void pay()}>
               {tr("partners.pay")}
             </Button>
-            <Button size="sm" variant="ghost" onClick={closePay}>
+            <Button size="sm" variant="ghost" onClick={payout.close}>
               {tr("partners.form.cancel")}
             </Button>
           </span>
@@ -144,17 +154,17 @@ function Actions({ c, lang, locale, partner }: { c: PartnerCommission; lang: Lan
             <strong>{partner}</strong> · {trip} · {formatMoney(c.amount, c.currency, moneyLang(locale))}
           </p>
           <Field label={tr("partners.payDate")}>
-            <DateField size="sm" value={paidOn} onChange={setPaidOn} />
+            <DateField size="sm" value={payout.paidOn} onChange={payout.setPaidOn} />
           </Field>
           <Field label={tr("partners.payRef")}>
-            <Input size="sm" value={ref} maxLength={120} onChange={(e) => setRef(e.target.value)} />
+            <Input size="sm" value={payout.ref} maxLength={120} onChange={(e) => payout.setRef(e.target.value)} />
           </Field>
           <Refusal text={error} testId="partner-commission-error" />
         </div>
       </Drawer>
-      <Refusal text={paying ? null : error} testId="partner-commission-error" />
+      <Refusal text={payout.paying ? null : error} testId="partner-commission-error" />
       {dialog}
-      {unsavedDialog}
+      {payout.unsavedDialog}
     </span>
   );
 }
