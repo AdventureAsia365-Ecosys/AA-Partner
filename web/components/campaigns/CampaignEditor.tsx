@@ -27,6 +27,9 @@ export type Editing = { id: string | null; draft: Draft; stored: Draft; version:
 export const draftChanged = (e: Editing): boolean => JSON.stringify(e.draft) !== JSON.stringify(e.stored);
 type Saved = { campaign_id: string; gate_codes: string[]; version: number; state: string };
 
+/** One column that may be narrower than its content: a grid's own column is not, and pushed the page 11 px wide at 390 px. */
+const ONE_COLUMN = "minmax(0, 1fr)";
+
 function useTr(lang: Lang) {
   return (key: string) => t(lang, key as MessageKey);
 }
@@ -51,7 +54,7 @@ function TourPicker({ lang, editing, onChange }: { lang: Lang; editing: Editing;
 
   return (
     <Field as="div" label={tr("camp.field.tours")}>
-      <div style={{ display: "grid", gap: 6 }}>
+      <div style={{ display: "grid", gridTemplateColumns: ONE_COLUMN, gap: 6 }}>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }} data-testid="campaign-tours">
           {d.aa_tour_ids.map((id) => (
             <ChipButton key={id} size="sm" selected aria-label={fmt(tr("camp.field.tourRemove"), { tour: label(id) })}
@@ -296,9 +299,9 @@ export function CampaignEditor(props: EditorProps) {
   const set = (patch: Partial<Draft>) => onChange({ ...editing, draft: { ...d, ...patch } });
   const calls = useEditorCalls(props);
   return (
-    <div data-testid="campaign-editor" style={{ display: "grid", gap: 10, padding: 12, border: `1px solid ${K.line2}`, borderRadius: 8, minWidth: 0 }}>
+    <div data-testid="campaign-editor" style={{ display: "grid", gridTemplateColumns: ONE_COLUMN, gap: 10, padding: 12, border: `1px solid ${K.line2}`, borderRadius: 8, minWidth: 0 }}>
       {/* No typing while a call runs: its answer replaces the draft. */}
-      <fieldset disabled={calls.busy} style={{ display: "grid", gap: space(3), margin: 0, padding: 0, border: 0, minWidth: 0 }}>
+      <fieldset disabled={calls.busy} style={{ display: "grid", gridTemplateColumns: ONE_COLUMN, gap: space(3), margin: 0, padding: 0, border: 0, minWidth: 0 }}>
         <Field label={tr("camp.field.name")}>
           <Input value={d.name} maxLength={120} onChange={(e) => set({ name: e.target.value })} />
         </Field>
