@@ -5,7 +5,8 @@
 // feature reads only. A stopped campaign says why. Every call goes through the BFF (/bff/campaigns*); the API decides.
 import { useState } from "react";
 import { Badge, Button, ConfirmModal, EmptyState, K, useHydrated } from "@/app/_kit";
-import { CampaignEditor, type Editing } from "@/components/campaigns/CampaignEditor";
+import { CampaignEditor, draftChanged, type Editing } from "@/components/campaigns/CampaignEditor";
+import { useUnsavedClose } from "@/components/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import {
   STATE_TONE,
@@ -113,6 +114,12 @@ export function CampaignsPanel({ lang, initial, options }: { lang: Lang; initial
   const [notice, setNotice] = useState<Notice | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(false);
+  // One editor per campaign opened (its key): the check result and the schedule time of one never show for the next.
+  const [opened, setOpened] = useState(0);
+  const changed = editing !== null && draftChanged(editing);
+  const { ifClean, unsavedDialog } = useUnsavedClose(changed, { saving }); // AA-1238
   const canWrite = initial.can_send && initial.feature_allowed;
   const failed = (detail: string) => setNotice({ text: tr(campaignErrorKey(detail)), error: true });
 
@@ -122,10 +129,14 @@ export function CampaignsPanel({ lang, initial, options }: { lang: Lang; initial
   }
 
   async function open(item: CampaignItem) {
+    setLoading(true); // the open editor takes no typing that the answer would replace
     const res = await bffSend<CampaignDetail>("GET", `campaigns/${item.campaign_id}`);
+    setLoading(false);
     if (!res.ok) return res.redirecting ? undefined : failed(res.detail);
     const tours = Object.fromEntries(res.data.aa_tours.map((x) => [x.source_id, x.title ?? x.source_id]));
-    setEditing({ id: item.campaign_id, draft: draftOf(res.data), version: res.data.version, gate: res.data.gate_codes, state: res.data.state, tours });
+    const draft = draftOf(res.data);
+    setOpened((n) => n + 1);
+    setEditing({ id: item.campaign_id, draft, stored: draft, version: res.data.version, gate: res.data.gate_codes, state: res.data.state, tours });
   }
 
   async function act() {
@@ -142,7 +153,11 @@ export function CampaignsPanel({ lang, initial, options }: { lang: Lang; initial
     await reload();
   }
 
-  const fresh = (): Editing => ({ id: null, draft: emptyDraft(), version: 1, gate: [], state: "draft", tours: {} });
+  const fresh = (): Editing => ({ id: null, draft: emptyDraft(), stored: emptyDraft(), version: 1, gate: [], state: "draft", tours: {} });
+  const close = () => {
+    setEditing(null);
+    void reload();
+  };
   return (
     <div data-testid="campaigns" style={{ display: "grid", gap: 12, minWidth: 0 }}>
       <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{tr("camp.intro")}</p>
@@ -150,18 +165,19 @@ export function CampaignsPanel({ lang, initial, options }: { lang: Lang; initial
       <NoticeLine notice={notice} />
       {canWrite && !editing && (
         <div>
-          <Button variant="primary" disabled={!hydrated} onClick={() => setEditing(fresh())}>
+          <Button variant="primary" disabled={!hydrated || loading} onClick={() => { setOpened((n) => n + 1); setEditing(fresh()); }}>
             {tr("camp.new")}
           </Button>
         </div>
       )}
       {editing && (
-        <CampaignEditor lang={lang} options={options} editing={editing} onChange={setEditing}
+        <CampaignEditor key={opened} lang={lang} options={options} editing={editing} onChange={setEditing}
           onSaved={(text) => { setNotice({ text }); void reload(); }}
-          onClose={() => { setEditing(null); void reload(); }} />
+          onClose={() => ifClean(close)} onDone={close} busy={saving || loading} setBusy={setSaving} />
       )}
-      <CampaignRows lang={lang} items={items} allowed={initial.feature_allowed} canWrite={canWrite} onEdit={(c) => void open(c)} onConfirm={setConfirm} />
+      <CampaignRows lang={lang} items={items} allowed={initial.feature_allowed} canWrite={canWrite} onEdit={(c) => ifClean(() => void open(c))} onConfirm={setConfirm} />
       <ConfirmDialog lang={lang} confirm={confirm} busy={busy} onClose={() => setConfirm(null)} onConfirm={() => void act()} />
+      {unsavedDialog}
     </div>
   );
 }

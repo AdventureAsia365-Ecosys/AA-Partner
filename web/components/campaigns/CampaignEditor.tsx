@@ -5,7 +5,7 @@
 // text; the content rules it still breaks (root ADR 0019 d21, worded by code); "Check who gets it" (left-out reasons,
 // the days at the mailbox's daily limit) and Schedule with the previewed count. Every call goes through the BFF.
 import { useState } from "react";
-import { Button, Checkbox, ChipButton, Field, Input, K, Select, Switch, Textarea, useHydrated } from "@/app/_kit";
+import { Button, Checkbox, ChipButton, Field, Input, K, Select, Switch, Textarea, space, useHydrated } from "@/app/_kit";
 import { bffSend } from "@/lib/bffClient";
 import {
   campaignErrorKey,
@@ -21,7 +21,10 @@ import {
 } from "@/lib/campaigns";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 
-export type Editing = { id: string | null; draft: Draft; version: number; gate: string[]; state: string; tours: Record<string, string> };
+/** `stored`: the draft as last read or saved; while `draft` differs, the editor asks before it closes (AA-1238). */
+export type Editing = { id: string | null; draft: Draft; stored: Draft; version: number; gate: string[]; state: string; tours: Record<string, string> };
+/** The draft holds something that is not saved. */
+export const draftChanged = (e: Editing): boolean => JSON.stringify(e.draft) !== JSON.stringify(e.stored);
 type Saved = { campaign_id: string; gate_codes: string[]; version: number; state: string };
 
 function useTr(lang: Lang) {
@@ -188,14 +191,28 @@ function PreviewBox({ lang, preview }: { lang: Lang; preview: Preview | null }) 
   );
 }
 
-function canSchedule(preview: Preview | null, gate: string[]): boolean {
-  return preview !== null && preview.eligible > 0 && !preview.over_cap && gate.length === 0;
+/** Schedule sends the text last saved: with unsaved changes the member checks (and so saves) again first (AA-1238). */
+function canSchedule(preview: Preview | null, editing: Editing): boolean {
+  return !draftChanged(editing) && preview !== null && preview.eligible > 0 && !preview.over_cap && editing.gate.length === 0;
+}
+
+interface EditorProps {
+  lang: Lang;
+  options: CampaignOptions;
+  editing: Editing;
+  onChange: (e: Editing) => void;
+  onSaved: (msg: string) => void;
+  /** The person closes the editor: the panel asks first when something is not saved. */
+  onClose: () => void;
+  /** Scheduled: the editor closes without a question, Schedule is offered only when everything is saved. */
+  onDone: () => void;
+  busy: boolean;
+  setBusy: (busy: boolean) => void;
 }
 
 /** Save, check and schedule: the three calls of the editor, with their busy flag, preview and error. */
-function useEditorCalls(lang: Lang, editing: Editing, onChange: (e: Editing) => void, onSaved: (msg: string) => void, onClose: () => void) {
+function useEditorCalls({ lang, editing, onChange, onSaved, onDone, busy, setBusy }: Omit<EditorProps, "options" | "onClose">) {
   const tr = useTr(lang);
-  const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -215,7 +232,7 @@ function useEditorCalls(lang: Lang, editing: Editing, onChange: (e: Editing) => 
       ? await call<Saved>("PATCH", `campaigns/${editing.id}`, { ...body, version: editing.version })
       : await call<Saved>("POST", "campaigns", body);
     if (!done) return null;
-    const next = { ...editing, id: done.campaign_id, version: done.version, gate: done.gate_codes, state: done.state };
+    const next = { ...editing, stored: editing.draft, id: done.campaign_id, version: done.version, gate: done.gate_codes, state: done.state };
     onChange(next);
     setPreview(null);
     onSaved(tr("camp.saved"));
@@ -234,13 +251,13 @@ function useEditorCalls(lang: Lang, editing: Editing, onChange: (e: Editing) => 
     const done = await call<{ eligible: number; days: number }>("POST", `campaigns/${editing.id}/schedule`, body);
     if (!done) return;
     onSaved(fmt(tr("camp.scheduled"), { n: done.eligible, days: done.days }));
-    onClose();
+    onDone();
   }
 
   return { busy, preview, error, save, check, schedule };
 }
 
-function EditorActions({ lang, calls, gate, onClose }: { lang: Lang; calls: ReturnType<typeof useEditorCalls>; gate: string[]; onClose: () => void }) {
+function EditorActions({ lang, calls, editing, onClose }: { lang: Lang; calls: ReturnType<typeof useEditorCalls>; editing: Editing; onClose: () => void }) {
   const tr = useTr(lang);
   const hydrated = useHydrated();
   const [when, setWhen] = useState("");
@@ -253,7 +270,7 @@ function EditorActions({ lang, calls, gate, onClose }: { lang: Lang; calls: Retu
       <Button variant="secondary" disabled={off} onClick={() => void calls.check()}>
         {tr("camp.preview")}
       </Button>
-      {canSchedule(calls.preview, gate) && (
+      {canSchedule(calls.preview, editing) && (
         <>
           <span style={{ width: 230 }}>
             <Field label={tr("camp.field.whenLabel")}>
@@ -272,52 +289,42 @@ function EditorActions({ lang, calls, gate, onClose }: { lang: Lang; calls: Retu
   );
 }
 
-export function CampaignEditor({
-  lang,
-  options,
-  editing,
-  onChange,
-  onSaved,
-  onClose,
-}: {
-  lang: Lang;
-  options: CampaignOptions;
-  editing: Editing;
-  onChange: (e: Editing) => void;
-  onSaved: (msg: string) => void;
-  onClose: () => void;
-}) {
+export function CampaignEditor(props: EditorProps) {
+  const { lang, options, editing, onChange, onClose } = props;
   const tr = useTr(lang);
   const d = editing.draft;
   const set = (patch: Partial<Draft>) => onChange({ ...editing, draft: { ...d, ...patch } });
-  const calls = useEditorCalls(lang, editing, onChange, onSaved, onClose);
+  const calls = useEditorCalls(props);
   return (
     <div data-testid="campaign-editor" style={{ display: "grid", gap: 10, padding: 12, border: `1px solid ${K.line2}`, borderRadius: 8, minWidth: 0 }}>
-      <Field label={tr("camp.field.name")}>
-        <Input value={d.name} maxLength={120} onChange={(e) => set({ name: e.target.value })} />
-      </Field>
-      <MailboxAndLanguage lang={lang} options={options} draft={d} set={set} />
-      <TourPicker lang={lang} editing={editing} onChange={onChange} />
-      <BlockPicker lang={lang} options={options} draft={d} set={set} />
-      <Switch checked={d.brand_only} label={tr("camp.field.brand")} onChange={(v: boolean) => set({ brand_only: v })} />
-      <TagPicker lang={lang} options={options} draft={d} set={set} />
-      <Field label={tr("camp.field.subject")}>
-        <Input value={d.subject} maxLength={300} onChange={(e) => set({ subject: e.target.value })} />
-      </Field>
-      <Field label={tr("camp.field.body")} hint={tr("camp.field.bodyHint")}>
-        <Textarea rows={8} value={d.body} maxLength={20000} onChange={(e) => set({ body: e.target.value })} />
-      </Field>
+      {/* No typing while a call runs: its answer replaces the draft. */}
+      <fieldset disabled={calls.busy} style={{ display: "grid", gap: space(3), margin: 0, padding: 0, border: 0, minWidth: 0 }}>
+        <Field label={tr("camp.field.name")}>
+          <Input value={d.name} maxLength={120} onChange={(e) => set({ name: e.target.value })} />
+        </Field>
+        <MailboxAndLanguage lang={lang} options={options} draft={d} set={set} />
+        <TourPicker lang={lang} editing={editing} onChange={onChange} />
+        <BlockPicker lang={lang} options={options} draft={d} set={set} />
+        <Switch checked={d.brand_only} label={tr("camp.field.brand")} onChange={(v: boolean) => set({ brand_only: v })} />
+        <TagPicker lang={lang} options={options} draft={d} set={set} />
+        <Field label={tr("camp.field.subject")}>
+          <Input value={d.subject} maxLength={300} onChange={(e) => set({ subject: e.target.value })} />
+        </Field>
+        <Field label={tr("camp.field.body")} hint={tr("camp.field.bodyHint")}>
+          <Textarea rows={8} value={d.body} maxLength={20000} onChange={(e) => set({ body: e.target.value })} />
+        </Field>
+      </fieldset>
       <p style={{ margin: 0, fontSize: 12.5, color: K.muted }}>
         {fmt(tr("camp.limits"), { limit: options.daily_limit, cap: options.max_recipients })} {tr("camp.consentHint")}
       </p>
       <GateList lang={lang} codes={editing.gate} />
-      <PreviewBox lang={lang} preview={calls.preview} />
+      <PreviewBox lang={lang} preview={draftChanged(editing) ? null : calls.preview} />
       {calls.error && (
         <span role="alert" style={{ color: K.danger, fontSize: 13 }}>
           {calls.error}
         </span>
       )}
-      <EditorActions lang={lang} calls={calls} gate={editing.gate} onClose={onClose} />
+      <EditorActions lang={lang} calls={calls} editing={editing} onClose={onClose} />
     </div>
   );
 }

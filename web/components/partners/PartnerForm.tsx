@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button, CurrencySelect, Field, Input, K, Modal, Select, useEnabledCurrencies, useHydrated, useToast } from "@/app/_kit";
 import { defaultCurrency } from "@/app/_kit/core/currency";
+import { useUnsavedClose } from "@/components/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import { t, type Lang, type MessageKey } from "@/lib/i18n";
 import { BASES, type CommissionType, KINDS, partnerErrorKey, type PartnerDetail, TYPES } from "@/lib/partners";
@@ -61,7 +62,10 @@ export function PartnerForm({ open, partner, base, lang, onClose }: { open: bool
   // AA-1219: a new per-traveller amount starts in an enabled currency (the base while enabled, else USD)
   const enabled = useEnabledCurrencies();
   const [draft, setDraft] = useState<Draft>(() => draftOf(partner, defaultCurrency(enabled, { preferred: base }) || "USD"));
+  const [stored] = useState(draft);
   const [busy, setBusy] = useState(false);
+  const { ifClean, unsavedDialog } = useUnsavedClose(JSON.stringify(draft) !== JSON.stringify(stored), { saving: busy, open }); // AA-1238
+  const close = () => ifClean(onClose);
   const [error, setError] = useState<string | null>(null);
   const set = (key: keyof Draft) => (e: { target: { value: string } }) => setDraft({ ...draft, [key]: e.target.value } as Draft);
   const perPax = draft.commission_type === "fixed_per_pax";
@@ -84,12 +88,12 @@ export function PartnerForm({ open, partner, base, lang, onClose }: { open: bool
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={close}
       title={tr(partner ? "partners.form.titleEdit" : "partners.form.titleNew")}
       testId="partner-form"
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={close}>
             {tr("partners.form.cancel")}
           </Button>
           <Button onClick={save} disabled={!hydrated || busy || !draft.name.trim()} testId="partner-save">
@@ -136,6 +140,7 @@ export function PartnerForm({ open, partner, base, lang, onClose }: { open: bool
           {error}
         </p>
       )}
+      {unsavedDialog}
     </Modal>
   );
 }
