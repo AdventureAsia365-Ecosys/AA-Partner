@@ -5,7 +5,7 @@
 // text; the content rules it still breaks (root ADR 0019 d21, worded by code); "Check who gets it" (left-out reasons,
 // the days at the mailbox's daily limit) and Schedule with the previewed count. Every call goes through the BFF.
 import { useState } from "react";
-import { Button, Checkbox, ChipButton, Field, Input, K, Select, Switch, Textarea, useHydrated } from "@/app/_kit";
+import { Button, Checkbox, ChipButton, Field, Input, K, Select, Switch, Textarea, space, useHydrated } from "@/app/_kit";
 import { bffSend } from "@/lib/bffClient";
 import {
   campaignErrorKey,
@@ -297,20 +297,23 @@ export function CampaignEditor(props: EditorProps) {
   const calls = useEditorCalls(props);
   return (
     <div data-testid="campaign-editor" style={{ display: "grid", gap: 10, padding: 12, border: `1px solid ${K.line2}`, borderRadius: 8, minWidth: 0 }}>
-      <Field label={tr("camp.field.name")}>
-        <Input value={d.name} maxLength={120} onChange={(e) => set({ name: e.target.value })} />
-      </Field>
-      <MailboxAndLanguage lang={lang} options={options} draft={d} set={set} />
-      <TourPicker lang={lang} editing={editing} onChange={onChange} />
-      <BlockPicker lang={lang} options={options} draft={d} set={set} />
-      <Switch checked={d.brand_only} label={tr("camp.field.brand")} onChange={(v: boolean) => set({ brand_only: v })} />
-      <TagPicker lang={lang} options={options} draft={d} set={set} />
-      <Field label={tr("camp.field.subject")}>
-        <Input value={d.subject} maxLength={300} onChange={(e) => set({ subject: e.target.value })} />
-      </Field>
-      <Field label={tr("camp.field.body")} hint={tr("camp.field.bodyHint")}>
-        <Textarea rows={8} value={d.body} maxLength={20000} onChange={(e) => set({ body: e.target.value })} />
-      </Field>
+      {/* No typing while a call runs: its answer replaces the draft. */}
+      <fieldset disabled={calls.busy} style={{ display: "grid", gap: space(12), margin: 0, padding: 0, border: 0, minWidth: 0 }}>
+        <Field label={tr("camp.field.name")}>
+          <Input value={d.name} maxLength={120} onChange={(e) => set({ name: e.target.value })} />
+        </Field>
+        <MailboxAndLanguage lang={lang} options={options} draft={d} set={set} />
+        <TourPicker lang={lang} editing={editing} onChange={onChange} />
+        <BlockPicker lang={lang} options={options} draft={d} set={set} />
+        <Switch checked={d.brand_only} label={tr("camp.field.brand")} onChange={(v: boolean) => set({ brand_only: v })} />
+        <TagPicker lang={lang} options={options} draft={d} set={set} />
+        <Field label={tr("camp.field.subject")}>
+          <Input value={d.subject} maxLength={300} onChange={(e) => set({ subject: e.target.value })} />
+        </Field>
+        <Field label={tr("camp.field.body")} hint={tr("camp.field.bodyHint")}>
+          <Textarea rows={8} value={d.body} maxLength={20000} onChange={(e) => set({ body: e.target.value })} />
+        </Field>
+      </fieldset>
       <p style={{ margin: 0, fontSize: 12.5, color: K.muted }}>
         {fmt(tr("camp.limits"), { limit: options.daily_limit, cap: options.max_recipients })} {tr("camp.consentHint")}
       </p>

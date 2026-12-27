@@ -287,6 +287,41 @@ describe("the campaign editor in its list", () => {
     expect(find(ASK)).not.toBeNull();
   });
 
+  /** The list after a save still holds both campaigns. */
+  const listed = (c: Call, write: Answer): Answer | Promise<Answer> => c.path === "campaigns" && c.method === "GET"
+    ? { ok: true, status: 200, data: { feature_allowed: true, can_send: true, items: [row("c-1", "Spring news"), row("c-2", "Autumn news")] } }
+    : reads(c, write);
+
+  it("does not show one campaign's check result for the next one opened", async () => {
+    net.answer = (c) => listed(c, { ok: true, status: 200, data: c.path.endsWith("/preview") ? PREVIEW : SAVED });
+    await mount(campaigns());
+    await edit(0);
+    await click(button("Check who gets it"));
+    expect(button("Schedule")).toBeTruthy();
+    await edit(1);
+    expect(find("campaign-editor")!.querySelector("input")!.value).toBe("Autumn news");
+    expect(button("Schedule")).toBeUndefined();
+  });
+
+  it("takes no typing while a save or another campaign's load runs", async () => {
+    let answer: (a: Answer) => void = () => {};
+    const locked = () => find("campaign-editor")!.querySelector("fieldset")!.disabled;
+    await mount(campaigns());
+    await edit(0);
+    expect(locked()).toBe(false);
+    net.answer = () => new Promise<Answer>((done) => (answer = done));
+    await click(button("Save draft", find("campaign-editor")!));
+    expect(locked()).toBe(true);
+    net.answer = (c) => listed(c, { ok: true, status: 200, data: SAVED });
+    await act(async () => answer({ ok: true, status: 200, data: SAVED }));
+    expect(locked()).toBe(false);
+    net.answer = () => new Promise<Answer>((done) => (answer = done));
+    await edit(1);
+    expect(locked()).toBe(true);
+    await act(async () => answer({ ok: true, status: 200, data: READS["campaigns/c-2"] }));
+    expect(locked()).toBe(false);
+  });
+
   it("does not offer Schedule while text typed after the check is not saved", async () => {
     net.answer = (c) => reads(c, { ok: true, status: 200, data: c.path.endsWith("/preview") ? PREVIEW : { ...SAVED, campaign_id: "c-1", eligible: 3, days: 1 } });
     const editor = () => find("campaign-editor")!;
