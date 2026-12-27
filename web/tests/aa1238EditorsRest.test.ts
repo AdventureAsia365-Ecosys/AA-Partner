@@ -554,16 +554,15 @@ describe("a date the field cannot read", () => {
 
 describe("the typed invoice form when the trip closes", () => {
   it("does not ask for a form that is no longer on the page", async () => {
-    let close: () => void = () => {};
     function Trip() {
       const [closed, setClosed] = useState(false);
-      close = () => setClosed(true);
-      return el(InvoicesPanel, { tripId: "t-1", invoices: [], schedule: [], timeZone: "UTC", closed });
+      const close = createElement("button", { key: "close", "data-testid": "close-trip", onClick: () => setClosed(true) }, "Close the trip");
+      return [close, createElement("div", { key: "card" }, el(InvoicesPanel, { tripId: "t-1", invoices: [], schedule: [], timeZone: "UTC", closed }))];
     }
     await mount(createElement(Trip));
     await click(find("trip-invoices")!.querySelector("button")!);
     await type(find("invoice-line-input")!.querySelector("input")!, "Fee");
-    await act(async () => close());
+    await click(find("close-trip")!);
     expect(find("invoice-typed-form")).toBeNull();
     await click(find("other-page")!);
     expect(find("kit-leave-confirm")).toBeNull();
