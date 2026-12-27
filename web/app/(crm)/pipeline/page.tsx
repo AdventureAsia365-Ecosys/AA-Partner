@@ -8,11 +8,13 @@ import { NewTripDrawer } from "@/components/pipeline/NewTripDrawer";
 import { CoveragePanel } from "@/components/tags/CoveragePanel";
 import { PageTitle } from "@/components/PageTitle";
 import { ReadSection } from "@/components/ReadSection";
+import type { WebConfig } from "@/lib/config";
 import { crmCall } from "@/lib/crmApi";
 import { tabContext } from "@/lib/crmContext";
 import { dictionary, t } from "@/lib/i18n";
 import { parseFilter, type Board } from "@/lib/pipeline";
 import { serverContext } from "@/lib/serverContext";
+import type { Session } from "@/lib/session";
 import { canBulkTag, type Coverage } from "@/lib/tags";
 
 export const dynamic = "force-dynamic";
@@ -26,13 +28,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
   if (filter.waiting_on) query.set("waiting_on", filter.waiting_on);
   if (filter.owner === "me") query.set("owner", "me");
   if (filter.issue) query.set("issue", filter.issue);
-  const [res, coverage] = session
-    ? await Promise.all([
-        crmCall<Board>(ctx.cfg, session, "GET", "pipeline", { query }),
-        // AA-960 (R30): the automations each trip is missing (the card badge and the panel under the board).
-        crmCall<Coverage>(ctx.cfg, session, "GET", "workflows/coverage"),
-      ])
-    : [null, null];
+  const { res, coverage, builtAt } = await boardReads(ctx.cfg, session, query);
   const { lang } = ctx;
   return (
     <div data-testid="crm-pipeline" style={{ display: "grid", gap: 14, minWidth: 0 }}>
@@ -51,7 +47,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
         />
       ) : (
         <>
-          <BoardView board={res.data} lang={lang} locale={ctx.locale} dict={dictionary(lang)}
+          <BoardView board={res.data} lang={lang} locale={ctx.locale} dict={dictionary(lang)} builtAt={builtAt}
             coverage={coverage?.ok ? coverage.data : null} canTag={canBulkTag(ctx.role)} />
           {/* AA-1221: the panel only when a rule misses trips; a failed coverage read says so instead of hiding it. */}
           <ReadSection result={coverage} what={t(lang, "loadError.coverage")} testId="pipeline-coverage-error">
@@ -61,4 +57,16 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
       )}
     </div>
   );
+}
+
+/** The board, the automations each trip is missing (AA-960, R30: the card badge and the panel under the board) and the
+ *  time they were read. No session: nothing. */
+async function boardReads(cfg: WebConfig, session: Session | null, query: URLSearchParams) {
+  const builtAt = Date.now();
+  if (!session) return { res: null, coverage: null, builtAt };
+  const [res, coverage] = await Promise.all([
+    crmCall<Board>(cfg, session, "GET", "pipeline", { query }),
+    crmCall<Coverage>(cfg, session, "GET", "workflows/coverage"),
+  ]);
+  return { res, coverage, builtAt };
 }
