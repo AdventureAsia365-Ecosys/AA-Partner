@@ -298,7 +298,7 @@ export function CampaignEditor(props: EditorProps) {
   return (
     <div data-testid="campaign-editor" style={{ display: "grid", gap: 10, padding: 12, border: `1px solid ${K.line2}`, borderRadius: 8, minWidth: 0 }}>
       {/* No typing while a call runs: its answer replaces the draft. */}
-      <fieldset disabled={calls.busy} style={{ display: "grid", gap: space(12), margin: 0, padding: 0, border: 0, minWidth: 0 }}>
+      <fieldset disabled={calls.busy} style={{ display: "grid", gap: space(3), margin: 0, padding: 0, border: 0, minWidth: 0 }}>
         <Field label={tr("camp.field.name")}>
           <Input value={d.name} maxLength={120} onChange={(e) => set({ name: e.target.value })} />
         </Field>
