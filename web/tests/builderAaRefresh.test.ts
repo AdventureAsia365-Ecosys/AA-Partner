@@ -8,6 +8,7 @@ import { act, createElement } from "react";
 import { hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { MESSAGES } from "@/lib/i18n";
 import type { BuilderOption, BuilderView } from "@/lib/builder";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -160,5 +161,41 @@ describe("Refresh AA prices button (AA-949)", () => {
     expect(JSON.parse(String(init.body))).toEqual({ seq: 7 });
     expect(container.querySelector("[data-testid=builder-message]")!.textContent).toMatch(/AA prices checked/);
     expect(container.querySelector("[data-testid=builder]")!.getAttribute("data-seq")).toBe("8");
+  });
+});
+
+describe("the block drawer with the extra nights form (AA-1238)", () => {
+  it("asks before the drawer closes with a typed place, and closes at once without one", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ requests: [], items: [] }), { status: 200 })));
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    container.innerHTML = renderToString(page(view("agency")));
+    await act(async () => {
+      roots.push(hydrateRoot(container, page(view("agency"))));
+    });
+    const button = (text: string, inside: ParentNode = document) => [...inside.querySelectorAll("button")].find((b) => b.textContent === text)!;
+    const click = (b: HTMLElement) => act(async () => b.click());
+    const drawer = () => document.querySelector<HTMLElement>('[data-testid="builder-drawer"]');
+    const place = () => document.querySelector<HTMLInputElement>('[data-testid="extra-nights-place"]')!;
+    const closeDrawer = () => click(button("Close", document.querySelector('[data-testid="builder-aa"]')!));
+    const openDrawer = async () => {
+      await click(button(MESSAGES.en["builder.add"]));
+      await click(document.querySelector<HTMLElement>('[data-testid="extra-nights-ask"]')!);
+    };
+    await openDrawer();
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(place(), "Port Velora");
+      place().dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await closeDrawer();
+    await click(button("Stay on this page"));
+    expect(place().value).toBe("Port Velora");
+    await closeDrawer();
+    await click(button("Leave without saving"));
+    expect(drawer()).toBeNull();
+    await openDrawer();
+    await closeDrawer();
+    expect(document.querySelector('[data-testid="unsaved-close-confirm"]')).toBeNull();
+    expect(drawer()).toBeNull();
   });
 });
