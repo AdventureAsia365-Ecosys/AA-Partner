@@ -23,6 +23,8 @@ import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 
 /** `stored`: the draft as last read or saved; while `draft` differs, the editor asks before it closes (AA-1238). */
 export type Editing = { id: string | null; draft: Draft; stored: Draft; version: number; gate: string[]; state: string; tours: Record<string, string> };
+/** The draft holds something that is not saved. */
+export const draftChanged = (e: Editing): boolean => JSON.stringify(e.draft) !== JSON.stringify(e.stored);
 type Saved = { campaign_id: string; gate_codes: string[]; version: number; state: string };
 
 function useTr(lang: Lang) {
@@ -189,8 +191,9 @@ function PreviewBox({ lang, preview }: { lang: Lang; preview: Preview | null }) 
   );
 }
 
-function canSchedule(preview: Preview | null, gate: string[]): boolean {
-  return preview !== null && preview.eligible > 0 && !preview.over_cap && gate.length === 0;
+/** Schedule sends the text last saved: with unsaved changes the member checks (and so saves) again first (AA-1238). */
+function canSchedule(preview: Preview | null, editing: Editing): boolean {
+  return !draftChanged(editing) && preview !== null && preview.eligible > 0 && !preview.over_cap && editing.gate.length === 0;
 }
 
 interface EditorProps {
@@ -201,7 +204,7 @@ interface EditorProps {
   onSaved: (msg: string) => void;
   /** The person closes the editor: the panel asks first when something is not saved. */
   onClose: () => void;
-  /** Scheduled: the editor closes, nothing to ask. */
+  /** Scheduled: the editor closes without a question, Schedule is offered only when everything is saved. */
   onDone: () => void;
   busy: boolean;
   setBusy: (busy: boolean) => void;
@@ -254,7 +257,7 @@ function useEditorCalls({ lang, editing, onChange, onSaved, onDone, busy, setBus
   return { busy, preview, error, save, check, schedule };
 }
 
-function EditorActions({ lang, calls, gate, onClose }: { lang: Lang; calls: ReturnType<typeof useEditorCalls>; gate: string[]; onClose: () => void }) {
+function EditorActions({ lang, calls, editing, onClose }: { lang: Lang; calls: ReturnType<typeof useEditorCalls>; editing: Editing; onClose: () => void }) {
   const tr = useTr(lang);
   const hydrated = useHydrated();
   const [when, setWhen] = useState("");
@@ -267,7 +270,7 @@ function EditorActions({ lang, calls, gate, onClose }: { lang: Lang; calls: Retu
       <Button variant="secondary" disabled={off} onClick={() => void calls.check()}>
         {tr("camp.preview")}
       </Button>
-      {canSchedule(calls.preview, gate) && (
+      {canSchedule(calls.preview, editing) && (
         <>
           <span style={{ width: 230 }}>
             <Field label={tr("camp.field.whenLabel")}>
@@ -312,13 +315,13 @@ export function CampaignEditor(props: EditorProps) {
         {fmt(tr("camp.limits"), { limit: options.daily_limit, cap: options.max_recipients })} {tr("camp.consentHint")}
       </p>
       <GateList lang={lang} codes={editing.gate} />
-      <PreviewBox lang={lang} preview={calls.preview} />
+      <PreviewBox lang={lang} preview={draftChanged(editing) ? null : calls.preview} />
       {calls.error && (
         <span role="alert" style={{ color: K.danger, fontSize: 13 }}>
           {calls.error}
         </span>
       )}
-      <EditorActions lang={lang} calls={calls} gate={editing.gate} onClose={onClose} />
+      <EditorActions lang={lang} calls={calls} editing={editing} onClose={onClose} />
     </div>
   );
 }

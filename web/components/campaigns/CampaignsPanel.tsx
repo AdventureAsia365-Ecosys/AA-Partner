@@ -5,7 +5,7 @@
 // feature reads only. A stopped campaign says why. Every call goes through the BFF (/bff/campaigns*); the API decides.
 import { useState } from "react";
 import { Badge, Button, ConfirmModal, EmptyState, K, useHydrated } from "@/app/_kit";
-import { CampaignEditor, type Editing } from "@/components/campaigns/CampaignEditor";
+import { CampaignEditor, draftChanged, type Editing } from "@/components/campaigns/CampaignEditor";
 import { useUnsavedClose } from "@/components/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import {
@@ -115,7 +115,7 @@ export function CampaignsPanel({ lang, initial, options }: { lang: Lang; initial
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
-  const changed = editing !== null && JSON.stringify(editing.draft) !== JSON.stringify(editing.stored);
+  const changed = editing !== null && draftChanged(editing);
   const { ifClean, unsavedDialog } = useUnsavedClose(changed, { saving }); // AA-1238
   const canWrite = initial.can_send && initial.feature_allowed;
   const failed = (detail: string) => setNotice({ text: tr(campaignErrorKey(detail)), error: true });

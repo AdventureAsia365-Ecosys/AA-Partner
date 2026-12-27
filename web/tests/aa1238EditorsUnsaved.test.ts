@@ -14,6 +14,7 @@ import type { WorkflowOptions } from "@/lib/workflows";
 
 type Answer = { ok: boolean; status: number; data?: unknown; detail?: string };
 type Call = { method: string; path: string };
+const PREVIEW = { eligible: 3, excluded: {}, daily_limit: 100, days: 1, over_cap: false };
 const REFUSED: Answer = { ok: false, status: 500, detail: "down" };
 const net = vi.hoisted(() => ({ calls: [] as Call[], answer: null as null | ((c: Call) => Answer | Promise<Answer>) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }) }));
@@ -284,6 +285,26 @@ describe("the campaign editor in its list", () => {
     await type(name(), "Spring news, newer");
     await click(button("Close", find("campaign-editor")!));
     expect(find(ASK)).not.toBeNull();
+  });
+
+  it("does not offer Schedule while text typed after the check is not saved", async () => {
+    net.answer = (c) => reads(c, { ok: true, status: 200, data: c.path.endsWith("/preview") ? PREVIEW : { ...SAVED, campaign_id: "c-1", eligible: 3, days: 1 } });
+    const editor = () => find("campaign-editor")!;
+    const subject = () => [...editor().querySelectorAll("input")].find((i) => i.value.startsWith("Hello"))!;
+    const scheduled = () => net.calls.filter((c) => c.path.endsWith("/schedule")).length;
+    await mount(campaigns());
+    await edit(0);
+    await click(button("Check who gets it", editor()));
+    expect(button("Schedule", editor())).toBeDefined();
+    await type(subject(), "Hello again");
+    expect(button("Schedule", editor())).toBeUndefined();
+    expect(find("campaign-preview")).toBeNull();
+    expect(scheduled()).toBe(0);
+    await click(button("Check who gets it", editor()));
+    await click(button("Schedule", editor()));
+    expect(scheduled()).toBe(1);
+    expect(find(ASK)).toBeNull();
+    expect(find("campaign-editor")).toBeNull();
   });
 });
 
