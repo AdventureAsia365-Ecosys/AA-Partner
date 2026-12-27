@@ -86,7 +86,7 @@ export function InvoicesPanel({
   const typed = useTypedInvoice(schedule[0]?.currency);
   const { kind, currency, rows, includeTrip, memo } = typed.draft;
   const open = uninvoicedRows(schedule, invoices);
-  const { ifClean, unsavedDialog } = useUnsavedClose(typed.changed, { saving: busy, open: typing }); // AA-1238
+  const { ifClean, unsavedDialog } = useUnsavedClose(typed.changed, { saving: busy, open: [typing, bills, !closed].every(Boolean) }); // AA-1238
 
   function openTyped() {
     typed.restart();

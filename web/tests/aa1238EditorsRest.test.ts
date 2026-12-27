@@ -551,3 +551,21 @@ describe("a date the field cannot read", () => {
     expect(form.checkValidity()).toBe(true);
   });
 });
+
+describe("the typed invoice form when the trip closes", () => {
+  it("does not ask for a form that is no longer on the page", async () => {
+    let close: () => void = () => {};
+    function Trip() {
+      const [closed, setClosed] = useState(false);
+      close = () => setClosed(true);
+      return el(InvoicesPanel, { tripId: "t-1", invoices: [], schedule: [], timeZone: "UTC", closed });
+    }
+    await mount(createElement(Trip));
+    await click(find("trip-invoices")!.querySelector("button")!);
+    await type(find("invoice-line-input")!.querySelector("input")!, "Fee");
+    await act(async () => close());
+    expect(find("invoice-typed-form")).toBeNull();
+    await click(find("other-page")!);
+    expect(find("kit-leave-confirm")).toBeNull();
+  });
+});
