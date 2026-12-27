@@ -68,6 +68,18 @@ name: E2E Dev
 # Run step watches the Dev hosts during the tests (.github/scripts/dev_watch.py) and, after a red result with a bad
 # answer seen, waits for Dev and runs the failed tests once more, as after an overlapping deploy (never a blind retry);
 # (3) the UX measurement job reads the same quarantine (suite "ux") and writes the same red table.
+# AA-1470 (S326): who waits for whom, so that no scheduled run is lost and the shared sign-ins never overlap.
+#   - Group `e2e-dev` (this workflow): one run at a time, and `queue: max` keeps every waiting run. With the default
+#     queue GitHub keeps ONE waiting run and cancels it when another arrives: the scheduled run 52092813302 was lost
+#     that way to the run of a deploy. A waiting run of a deploy that a newer deploy's run already follows gives way
+#     (job `turn`), so deploys close together still cost one suite, not a line of them; a scheduled or dispatched run
+#     never gives way. The run of a FAILED deploy tests nothing and stays out of the group.
+#   - Group `e2e-studio-user` (jobs): `ux-measure`, the studio smoke (ui-smoke-portal.yml) and the signed-in Visual job
+#     share the e2e studio user, and CIS limits requests per minute by AGENCY, so two of them together answer 429
+#     (deploy run 52111327969: the smoke ran beside Visual run 52110319572 and the deploy rolled back).
+#   - No deadlock: a job that holds `e2e-studio-user` never waits for a smoke. ux-measure waits for a deploy only until
+#     its verify is green (`dev_deploys.py wait --until-verified`), the point where that deploy's smoke may be waiting
+#     for the group. The suite waits for whole deploys, but no deploy ever waits for the suite.
 on:
   workflow_dispatch:
     inputs:
@@ -91,16 +103,47 @@ permissions:
   contents: read
 
 concurrency:
-  group: e2e-dev
+  # AA-1470: see the header. A failed deploy's run has nothing to test: its own group, so it never waits or counts.
+  group: e2e-dev${{ github.event_name == 'workflow_run' && github.event.workflow_run.conclusion != 'success' && '-nothing-to-test' || '' }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
+  # AA-1470: only for the run of a deploy: is the run of a newer deploy already waiting? Then that one tests the build
+  # that is live, and this one skips its jobs. When the question cannot be answered the suite runs.
+  turn:
+    name: A newer deploy's run is waiting?
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # gh run list
+    outputs:
+      superseded: ${{ steps.turn.outputs.superseded }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Look for a newer waiting run
+        id: turn
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: >-
+          python3 -B .github/scripts/dev_deploys.py superseded --run-id "$GITHUB_RUN_ID"
+          --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
+
   slice1:
     name: Slice 1 (Playwright, Dev)
+    needs: turn
     # Pinned (S252, 26/10/2026): ubuntu-latest moved to 26.04 and Playwright does not support Chromium there yet.
     runs-on: ubuntu-24.04
     # workflow_run: only after a deploy of main that succeeded (a failed deploy left the old build: nothing new to test).
+    # `turn` is skipped on a scheduled or dispatched run, and a failed `turn` never stops the suite: hence !cancelled().
     if: >-
+      !cancelled() && needs.turn.outputs.superseded != 'true' &&
       github.ref == 'refs/heads/main' && !inputs.ux_only &&
       (github.event_name != 'workflow_run' ||
        (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main'))
@@ -282,6 +325,11 @@ jobs:
       pull-requests: read # AA-1470: a red walk names the open pull request that changes its spec
     environment: e2e
     timeout-minutes: 30
+    # AA-1470: one user of the e2e studio sign-in at a time (see the header).
+    concurrency:
+      group: e2e-studio-user
+      cancel-in-progress: false
+      queue: max
     defaults:
       run:
         working-directory: e2e
@@ -305,12 +353,13 @@ jobs:
         run: npm install --no-audit --no-fund --ignore-scripts
       - name: Install the browser
         run: npx playwright install --with-deps chromium
-      - name: Wait for Dev deploys to finish
+      # AA-1470: until the deploy is VERIFIED, never until its run ends: this job holds the group its smoke waits for.
+      - name: Wait for Dev deploys to be verified
         working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: python3 -B .github/scripts/dev_deploys.py wait --attempts 40 --interval 30
+        run: python3 -B .github/scripts/dev_deploys.py wait --until-verified --attempts 40 --interval 30
       # AA-1470: the same time-boxed quarantine as the suite, suite "ux" (entries with spec ux/<file>.spec.ts).
       - name: Quarantine (listed in the summary)
         id: quarantine
