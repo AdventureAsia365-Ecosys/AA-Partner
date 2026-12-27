@@ -41,6 +41,9 @@ export function DateInput({
     // Mount only: later changes arrive through onChange.
   }, []);
   const iso = parseDateInput(text, locale);
+  // A date it cannot read holds the form back (the browser shows the reason): the ISO value is empty then, so the form
+  // would be sent as if no date was typed, and "received on" would become today (AA-1238).
+  useEffect(() => inputRef.current?.setCustomValidity(text.trim() && !iso ? invalid : ""), [text, iso, invalid]);
   const status = !text.trim() ? "" : iso ? `${readAs}: ${formatDate(iso, locale)}` : invalid;
   return (
     <div style={{ display: "grid", gap: 6, maxWidth: 360 }}>

@@ -21,8 +21,8 @@
 // the answer (AaSupplierNote).
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Fragment, useState } from "react";
-import type { ColumnDef } from "@tanstack/react-table";
+import { createContext, Fragment, useContext, useState } from "react";
+import type { CellContext, ColumnDef } from "@tanstack/react-table";
 import { Badge, Button, CurrencySelect, DataTable, K, useEnabledCurrencies, useHydrated, useIsPhone, formatMoney } from "@/app/_kit";
 import { defaultCurrency } from "@/app/_kit/core/currency";
 import { AaSimulatedPill } from "@/components/AaSimulatedPill";
@@ -36,6 +36,8 @@ import { useTripClosed, useTripUpdating } from "@/components/pipeline/TripClosed
 import { aaBadgeKey, aaErrorKey, aaResultKey, allowedAaActions, isRetrying, priceOptionCode, type AaAction } from "@/lib/aa";
 import { AGENCY_ITEM_CATEGORIES } from "@/lib/agencyItems";
 import { Panel } from "@/components/PageTitle";
+import { useFormChanged } from "@/components/useFormChanged";
+import { useUnsavedClose } from "@/components/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import { simulatedLabel, useAaSimulatedLabels } from "@/components/useAaSimulatedLabels";
 import { useDisplayZone } from "@/components/useDisplayZone";
@@ -82,6 +84,19 @@ const AA_TONE: Record<string, "neutral" | "info" | "success" | "warning" | "dang
   failed: "danger",
 };
 
+/** The actions cell is one component for the life of the page: a new cell function on each render would make React build
+ *  the row's money form again, which took the focus away after every character typed in it (AA-1238). */
+const LineActionsContext = createContext<(line: Line) => React.ReactNode>(() => null);
+function LineActionsCell({ row }: CellContext<Line, unknown>) {
+  return <span style={{ whiteSpace: "nowrap" }}>{useContext(LineActionsContext)(row.original)}</span>;
+}
+
+/** AA-1238: the money form of one line shows something else than when it opened (all empty = the line's stored money). */
+function moneyTyped(line: Line | undefined, money: Partial<Record<MoneyKind, string>>, currencyChanged: boolean): boolean {
+  if (!line) return false;
+  return currencyChanged || Object.entries(money).some(([kind, value]) => value !== (line.money?.[kind as MoneyKind]?.amount ?? ""));
+}
+
 export function LinesPanel({
   tripId,
   view,
@@ -126,6 +141,12 @@ export function LinesPanel({
   const [sellCurrency, setSellCurrency] = useState<string | null>(null);
   const defaultSell = defaultCurrency(useEnabledCurrencies(), { preferred: view.base_currency }) || "USD";
   const sellOf = (line: Line) => sellCurrency ?? line.money?.sell?.currency ?? defaultSell;
+  const editedLine = view.lines.find((l) => l.booking_line_id === editing);
+  const sellChanged = sellCurrency !== null && editedLine !== undefined && sellCurrency !== (editedLine.money?.sell?.currency ?? defaultSell);
+  // AA-1238: a line's money form and the "add a line" form may be open together; each asks for itself, one leave once.
+  const moneyClose = useUnsavedClose(moneyTyped(editedLine, money, currency !== view.base_currency || sellChanged), { saving: busy });
+  const addTyped = useFormChanged();
+  const addClose = useUnsavedClose(addTyped.changed, { saving: busy });
   const [requesting, setRequesting] = useState(false);
   const [confNo, setConfNo] = useState<Record<string, string>>({});
   const requestable = view.lines.some((l) => l.supplier_kind === "agency" && (l.status === "planning" || l.status === "requested"));
@@ -159,15 +180,22 @@ export function LinesPanel({
   const locked = !hydrated || busy;
   const patchLine = (lineId: string, body: Record<string, unknown>) => run("PATCH", `lines/${lineId}`, body);
 
-  async function add(form: FormData) {
-    const body = newLineBody(form); // AA-1144 category, AA-1147 supplier optional, deadline, fold into the tour price
+  // onSubmit, not `action`: React empties the fields after an action, a refused one too.
+  async function add(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const body = newLineBody(new FormData(event.currentTarget)); // AA-1144 category, AA-1147 supplier optional, deadline, fold into the tour price
     if (await run("POST", `trips/${tripId}/lines`, body)) setAdding(false);
   }
 
-  function toggleMoney(lineId: string) {
+  /** Opens the money form of one line (null closes it) on that line's own money: nothing typed for another line stays,
+   *  or Save would write it here. */
+  function showMoney(lineId: string | null) {
+    setMoney({});
+    setCurrency(view.base_currency);
     setSellCurrency(null);
-    setEditing(editing === lineId ? null : lineId);
+    setEditing(lineId);
   }
+  const toggleMoney = (lineId: string) => moneyClose.ifClean(() => showMoney(editing === lineId ? null : lineId));
 
   async function saveMoney(line: Line) {
     const body = moneyBody(money, currency, sellOf(line));
@@ -175,11 +203,7 @@ export function LinesPanel({
       setMessage({ tone: "danger", text: tr("ledger.error.money") });
       return;
     }
-    if (await run("PUT", `lines/${line.booking_line_id}/money`, body)) {
-      setEditing(null);
-      setMoney({});
-      setSellCurrency(null);
-    }
+    if (await run("PUT", `lines/${line.booking_line_id}/money`, body)) showMoney(null);
   }
 
   const confirmNote = (data: unknown) =>
@@ -476,7 +500,7 @@ export function LinesPanel({
       header: "",
       enableSorting: false,
       meta: { hideLabelOnCard: true },
-      cell: ({ row }) => <span style={{ whiteSpace: "nowrap" }}>{actions(row.original)}</span>,
+      cell: LineActionsCell,
     },
   ];
 
@@ -526,17 +550,19 @@ export function LinesPanel({
         // AA-1008 (S6f): the desktop list is the kit DataTable (no raw <table> in page code); each row keeps its
         // `line-<id>` test id (rowTestId), which the unit tests and the E2E scenarios read.
         <div data-testid="ledger-lines" style={{ minWidth: 0 }}>
-          <DataTable<Line>
-            data={view.lines}
-            columns={desktopColumns}
-            tableId="crm-trip-ledger"
-            getRowId={(line) => line.booking_line_id}
-            rowTestId={(line) => `line-${line.booking_line_id}`}
-            searchable={false}
-            compact
-            paginate={false}
-            tableMinWidth={760}
-          />
+          <LineActionsContext.Provider value={actions}>
+            <DataTable<Line>
+              data={view.lines}
+              columns={desktopColumns}
+              tableId="crm-trip-ledger"
+              getRowId={(line) => line.booking_line_id}
+              rowTestId={(line) => `line-${line.booking_line_id}`}
+              searchable={false}
+              compact
+              paginate={false}
+              tableMinWidth={760}
+            />
+          </LineActionsContext.Provider>
         </div>
       )}
       {closed ? (
@@ -574,7 +600,7 @@ export function LinesPanel({
             </Button>
           </div>
         ) : (
-          <form action={add} style={{ display: "grid", gap: 8, maxWidth: 520 }} data-testid="ledger-add-form">
+          <form {...addTyped.formProps} onSubmit={add} style={{ display: "grid", gap: 8, maxWidth: 520 }} data-testid="ledger-add-form">
             <label style={{ display: "grid", gap: 2, fontSize: 12 }}>
               {tr("agencyItem.supplierOptional")}
               <select name="agency_supplier_id" style={field} defaultValue="" data-testid="ledger-add-supplier">
@@ -625,7 +651,7 @@ export function LinesPanel({
               <Button type="submit" size="sm" variant="primary" disabled={!hydrated || busy}>
                 {tr("ledger.save")}
               </Button>
-              <Button size="sm" variant="ghost" onClick={() => setAdding(false)}>
+              <Button size="sm" variant="ghost" onClick={() => addClose.ifClean(() => setAdding(false))}>
                 {tr("ledger.close")}
               </Button>
             </div>
@@ -633,6 +659,8 @@ export function LinesPanel({
         )}
       </div>
       )}
+      {moneyClose.unsavedDialog}
+      {addClose.unsavedDialog}
     </Panel>
   );
 }

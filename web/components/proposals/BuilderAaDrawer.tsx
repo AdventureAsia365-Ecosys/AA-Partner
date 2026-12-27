@@ -87,6 +87,7 @@ export function BuilderAaDrawer({
   locale,
   write,
   onClose,
+  onUnsaved,
 }: {
   view: BuilderView;
   blockId: string;
@@ -101,6 +102,8 @@ export function BuilderAaDrawer({
   /** The page's write: adds the version's seq, handles conflicts, replaces the view on success. */
   write: (method: "POST", path: string, body: Record<string, unknown>) => Promise<boolean>;
   onClose: () => void;
+  /** AA-1238: told whether the "extra nights" form holds something not sent. */
+  onUnsaved?: (unsaved: boolean) => void;
 }) {
   const hydrated = useHydrated();
   const tr = (key: string) => t(lang, key as MessageKey);
@@ -302,7 +305,7 @@ export function BuilderAaDrawer({
           </div>
         </div>
       )}
-      <AgencyBlockNote blockType={blockType} tripId={view.trip_id} lang={lang} locale={locale as DateLocale} />
+      <AgencyBlockNote blockType={blockType} tripId={view.trip_id} lang={lang} locale={locale as DateLocale} onUnsaved={onUnsaved} />
       <BuilderMoreTab tab={tab} view={view} blockId={blockId} canMoney={canMoney} lang={lang} locale={locale} write={write} onClose={onClose} />
       {tab === "agency" && (
         <div style={{ display: "grid", gap: 8 }} data-testid="builder-agency">

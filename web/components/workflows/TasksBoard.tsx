@@ -11,6 +11,8 @@ import { useState } from "react";
 import { Badge, Button, EmptyState, Field, Input, K, Modal, Select, Switch, Tabs, useHydrated } from "@/app/_kit";
 import { DateInput } from "@/components/DateInput";
 import { Panel } from "@/components/PageTitle";
+import { useFormChanged } from "@/components/useFormChanged";
+import { useUnsavedClose } from "@/components/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import { formatInstant, type DateLocale } from "@/lib/dates";
 import { fmt, plural, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -127,10 +129,17 @@ function NewTask({ lang, locale, members, onClose, onSaved }: { lang: Lang; loca
   const hydrated = useHydrated();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const typed = useFormChanged();
+  const { ifClean, unsavedDialog } = useUnsavedClose(typed.changed, { saving: busy }); // AA-1238
+  const close = () => ifClean(onClose);
   return (
-    <Modal open onClose={onClose} title={tr("tasks.new")} testId="task-new">
+    <Modal open onClose={close} title={tr("tasks.new")} testId="task-new">
       <form
-        action={async (data) => {
+        {...typed.formProps}
+        // onSubmit, not `action`: React empties the fields after an action, a refused one too.
+        onSubmit={async (event) => {
+          event.preventDefault();
+          const data = new FormData(event.currentTarget);
           const due = String(data.get("due_on") ?? "");
           const body: Record<string, unknown> = {
             title: String(data.get("title") ?? "").trim(),
@@ -168,11 +177,12 @@ function NewTask({ lang, locale, members, onClose, onSaved }: { lang: Lang; loca
           <Button type="submit" variant="primary" disabled={!hydrated || busy}>
             {tr("tasks.save")}
           </Button>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={close}>
             {tr("tasks.cancel")}
           </Button>
         </div>
       </form>
+      {unsavedDialog}
     </Modal>
   );
 }

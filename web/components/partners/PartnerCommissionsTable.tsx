@@ -11,6 +11,7 @@ import { useState } from "react";
 import { Badge, Button, DataTable, DateField, Drawer, Field, Input, K, RowMenu, useHydrated, useToast, formatMoney, SPACE, TYPE } from "@/app/_kit";
 import { Refusal } from "@/components/Refusal";
 import { useConfirm } from "@/components/useConfirm";
+import { useUnsavedClose } from "@/components/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import { type DateLocale, formatDate } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -24,19 +25,33 @@ function tripName(c: PartnerCommission): string {
   return c.trip_title ?? c.trip_ref;
 }
 
+const today = () => new Date().toISOString().slice(0, 10);
+
 function Actions({ c, lang, locale, partner }: { c: PartnerCommission; lang: Lang; locale: DateLocale; partner: string }) {
   const router = useRouter();
   const hydrated = useHydrated();
   const toast = useToast();
   const tr = (key: string) => t(lang, key as MessageKey);
   const [paying, setPaying] = useState(false);
-  const [paidOn, setPaidOn] = useState(new Date().toISOString().slice(0, 10));
+  const [paidOn, setPaidOn] = useState(today);
+  const [startOn, setStartOn] = useState(paidOn); // the day the form opened with
   const [ref, setRef] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const trip = tripName(c);
   const base = `partner-commissions/${c.partner_commission_id}`;
   const { confirm, dialog } = useConfirm();
+  const { ifClean, unsavedDialog } = useUnsavedClose(ref !== "" || paidOn !== startOn, { saving: busy, open: paying }); // AA-1238
+  const closePay = () => ifClean(() => setPaying(false));
+
+  function openPay() {
+    const day = today();
+    setError(null);
+    setRef("");
+    setPaidOn(day);
+    setStartOn(day);
+    setPaying(true);
+  }
 
   // AA-1218: approve, send back and cancel name the amount, the partner and the trip before they post.
   async function confirmed(action: "approve" | "unapprove" | "cancel", done: MessageKey) {
@@ -92,10 +107,7 @@ function Actions({ c, lang, locale, partner }: { c: PartnerCommission; lang: Lan
           <Button
             size="sm"
             disabled={!hydrated || busy}
-            onClick={() => {
-              setError(null);
-              setPaying(true);
-            }}
+            onClick={openPay}
             testId="partner-commission-pay"
           >
             {tr("partners.pay")}
@@ -112,7 +124,7 @@ function Actions({ c, lang, locale, partner }: { c: PartnerCommission; lang: Lan
       </span>
       <Drawer
         open={paying}
-        onClose={() => setPaying(false)}
+        onClose={closePay}
         title={tr("partners.pay")}
         width={420}
         testId="partner-pay-drawer"
@@ -121,7 +133,7 @@ function Actions({ c, lang, locale, partner }: { c: PartnerCommission; lang: Lan
             <Button size="sm" disabled={busy || !paidOn} onClick={() => void pay()}>
               {tr("partners.pay")}
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => setPaying(false)}>
+            <Button size="sm" variant="ghost" onClick={closePay}>
               {tr("partners.form.cancel")}
             </Button>
           </span>
@@ -142,6 +154,7 @@ function Actions({ c, lang, locale, partner }: { c: PartnerCommission; lang: Lan
       </Drawer>
       <Refusal text={paying ? null : error} testId="partner-commission-error" />
       {dialog}
+      {unsavedDialog}
     </span>
   );
 }

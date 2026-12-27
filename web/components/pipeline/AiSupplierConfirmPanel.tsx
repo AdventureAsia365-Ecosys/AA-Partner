@@ -8,9 +8,10 @@
 // that, and Adventure Asia lines are never offered (they come from Booking). Calls through the BFF allow-list
 // (lib/bff.ts): POST trips/{id}/ai/supplier-confirmation, POST ai/drafts/{id}/apply, POST ai/drafts/{id}/discard.
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { AiNotice, Badge, Button, Drawer, Field, Input, K, Select, Textarea, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
+import { useUnsavedClose } from "@/components/useUnsavedClose";
 import {
   aiExtraErrorKey,
   aiExtraFallbackKey,
@@ -57,6 +58,24 @@ export function AiSupplierConfirmPanel({
   const [done, setDone] = useState<"accepted" | "discarded" | null>(null);
   const chosen = supplier || readable[0]?.agency_supplier_id || "";
 
+  // AA-1238: as in the AI draft card, closing asks while a proposal is not saved or discarded (a paid run), while the
+  // text is being read, and for a text pasted since the last decision (`used`).
+  const [used, setUsed] = useState("");
+  const usable = result?.outcome === "ok";
+  const changed = (usable && Boolean(result.ai_draft_id) && !done) || text !== used;
+  const { ifClean, unsavedDialog } = useUnsavedClose(changed, { saving: busy && result !== null, open });
+  const run = useRef(0); // a reading that arrives after the drawer closed is not shown for the next text
+
+  const close = () =>
+    ifClean(() => {
+      run.current += 1;
+      reset();
+      setText("");
+      setUsed("");
+      setBusy(false);
+      setOpen(false);
+    });
+
   function reset() {
     setResult(null);
     setPicks({});
@@ -72,12 +91,14 @@ export function AiSupplierConfirmPanel({
     }
     setBusy(true);
     reset();
+    const turn = ++run.current;
     const res = await bffSend<SupplierConfirmResult>(
       "POST",
       `trips/${tripId}/ai/supplier-confirmation`,
       { agency_supplier_id: chosen, text: text.trim() },
       { renew: true },
     );
+    if (turn !== run.current) return;
     setBusy(false);
     if (!res.ok) {
       if (!res.redirecting) setError(tr(aiExtraErrorKey(res.detail)));
@@ -104,29 +125,33 @@ export function AiSupplierConfirmPanel({
     }
     setBusy(true);
     setError(null);
+    const turn = run.current;
     const res = await bffSend("POST", `ai/drafts/${result.ai_draft_id}/apply`, { lines: body }, { renew: true });
+    if (res.ok) router.refresh();
+    if (turn !== run.current) return;
     setBusy(false);
     if (!res.ok) {
       if (!res.redirecting) setError(tr(aiExtraErrorKey(res.detail)));
       return;
     }
     setDone("accepted");
-    router.refresh();
+    setUsed(text);
   }
 
   async function discard() {
     if (!result?.ai_draft_id) return;
     setBusy(true);
+    const turn = run.current;
     const res = await bffSend("POST", `ai/drafts/${result.ai_draft_id}/discard`, {}, { renew: true });
+    if (turn !== run.current) return;
     setBusy(false);
     if (!res.ok) {
       if (!res.redirecting) setError(tr(aiExtraErrorKey(res.detail)));
       return;
     }
     setDone("discarded");
+    setUsed(text);
   }
-
-  const usable = result?.outcome === "ok";
 
   return (
     <Panel title={tr("aiX.sc.title")} testId="ai-supplier-confirm">
@@ -148,7 +173,7 @@ export function AiSupplierConfirmPanel({
           {tr("aiX.sc.open")}
         </Button>
       </div>
-      <Drawer open={open} onClose={() => setOpen(false)} title={tr("aiX.sc.title")} width={620}>
+      <Drawer open={open} onClose={close} title={tr("aiX.sc.title")} width={620}>
         <div data-testid="ai-supplier-confirm-drawer" style={{ display: "grid", gap: 14, minWidth: 0 }}>
           <ConfirmForm
             readable={readable}
@@ -176,6 +201,7 @@ export function AiSupplierConfirmPanel({
           )}
         </div>
       </Drawer>
+      {unsavedDialog}
     </Panel>
   );
 }

@@ -14,8 +14,9 @@
 //     then the run with the preview's hash (409 `preview_stale` asks to check again).
 //
 // No personal data here: ids, counts and codes only.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, Checkbox, Field, Input, K, Modal, Select, formatMoney } from "@/app/_kit";
+import { useUnsavedClose } from "@/components/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, plural, type Lang, type MessageKey, t } from "@/lib/i18n";
@@ -186,6 +187,17 @@ export function GateDialog({
   );
 }
 
+/** The refund asked back per payment as the dry run prefills it. */
+function refundsOf(preview: CancelPreview): Record<string, string> {
+  return Object.fromEntries((preview.payments ?? []).filter((p) => !p.needs_invoice).map((p) => [p.payment_id, p.refund_amount]));
+}
+
+/** AA-1238: something the member set on the preview differs from what the dry run proposed. */
+function decided(preview: CancelPreview, refunds: Record<string, string>, ticks: boolean[]): boolean {
+  const proposed = refundsOf(preview);
+  return ticks.some(Boolean) || Object.keys(proposed).some((id) => refunds[id] !== proposed[id]);
+}
+
 export function CancelDialog({
   tripId,
   lang,
@@ -222,6 +234,13 @@ export function CancelDialog({
   const [checked, setChecked] = useState<string | null>(null);
   const tr = (key: string) => t(lang, key as MessageKey);
   const pending = preview?.cancellation?.status === "pending";
+  // AA-1238: asks before it drops a charge other than the policy's, a changed refund or a kept commission. The reason
+  // alone (one pick) and the word CANCEL are nothing to lose. `preview` is null during a dry run, set during the run.
+  const changed = !pending && (mode !== "policy" || (preview !== null && decided(preview, refunds, [...Object.values(keep), keepPartner])));
+  const { ifClean, unsavedDialog } = useUnsavedClose(changed, { saving: busy && preview !== null });
+  const close = () => ifClean(onClose);
+  // Only the answer to the last dry run asked is shown: another reason picked meanwhile makes the earlier one stale.
+  const asked = useRef(0);
 
   /** The charge part of a body: undefined = the policy's; null = the typed amount or reason is missing. */
   function chargePart(): Record<string, string> | null | undefined {
@@ -233,13 +252,15 @@ export function CancelDialog({
   const stale = Boolean(preview && !pending && preview.charge && !forced && chargeKey(chargePart()) !== checked);
 
   async function dryRun(code: string, charge: Record<string, string> | undefined = undefined) {
+    const turn = ++asked.current;
     setReason(code);
     setPreview(null);
     setError(null);
     setChecked(null);
+    setBusy(Boolean(code));
     if (!code) return;
-    setBusy(true);
-    showPreview(await askPreview(code, charge), charge);
+    const res = await askPreview(code, charge);
+    if (turn === asked.current) showPreview(res, charge);
   }
 
   function askPreview(code: string, charge: Record<string, string> | undefined) {
@@ -254,7 +275,7 @@ export function CancelDialog({
     }
     setPreview(res.data);
     setChecked(chargeKey(charge));
-    setRefunds(Object.fromEntries((res.data.payments ?? []).filter((p) => !p.needs_invoice).map((p) => [p.payment_id, p.refund_amount])));
+    setRefunds(refundsOf(res.data));
     setKeep({});
     setKeepPartner(false);
   }
@@ -268,8 +289,9 @@ export function CancelDialog({
   useEffect(() => {
     if (!presetReason) return;
     let live = true;
+    const turn = asked.current;
     void askPreview(presetReason, undefined).then((res) => {
-      if (live) showPreview(res, undefined);
+      if (live && turn === asked.current) showPreview(res, undefined);
     });
     return () => {
       live = false;
@@ -315,7 +337,7 @@ export function CancelDialog({
   return (
     <Dialog
       title={t(lang, pending ? "cancelTrip.pendingTitle" : "cancelTrip.title")}
-      onClose={onClose}
+      onClose={close}
       testId="cancel-dialog"
       moreLabel={tr("cancelTrip.moreBelow")}
       footer={
@@ -330,7 +352,7 @@ export function CancelDialog({
           )}
           <Problem text={error} />
           <Actions>
-            <Button size="sm" variant="ghost" onClick={onClose}>
+            <Button size="sm" variant="ghost" onClick={close}>
               {t(lang, "cancelTrip.keep")}
             </Button>
             {pending ? (
@@ -502,6 +524,7 @@ export function CancelDialog({
           )}
         </div>
       )}
+      {unsavedDialog}
     </Dialog>
   );
 }

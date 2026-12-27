@@ -24,6 +24,7 @@ import { ScheduleEditor } from "@/components/proposals/ScheduleEditor";
 import { OptionPricesEditor } from "@/components/proposals/OptionPricesEditor";
 import { simulatedLabel, useAaSimulatedLabels } from "@/components/useAaSimulatedLabels";
 import { OptionTitle } from "@/components/proposals/OptionTitle";
+import { useUnsavedClose } from "@/components/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import {
   allOptions,
@@ -97,6 +98,11 @@ export function BuilderPage({
   const [message, setMessage] = useState<{ tone: BuilderTone; text: string } | null>(null);
   const [conflict, setConflict] = useState<VersionConflict | null>(null);
   const [drawer, setDrawer] = useState<string | null>(null);
+  // AA-1238: the block's drawer closes with the "extra nights" form in it (another block or day opened, too).
+  const [nightsTyped, setNightsTyped] = useState(false);
+  const { ifClean, unsavedDialog } = useUnsavedClose(nightsTyped);
+  const showDrawer = (blockId: string | null) => ifClean(() => setDrawer(blockId));
+  const showDay = (id: string) => ifClean(() => setDayId(id));
   const [advanced, setAdvanced] = useState(false);
   // AA-1066: the option whose per-traveller prices are open.
   const [pricesFor, setPricesFor] = useState<string | null>(null);
@@ -471,7 +477,7 @@ export function BuilderPage({
         )}
       </Panel>
 
-      <BuilderMap days={view.days} token={mapToken} lang={lang} activeDayId={dayId} onDay={setDayId} />
+      <BuilderMap days={view.days} token={mapToken} lang={lang} activeDayId={dayId} onDay={showDay} />
       <div style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", alignItems: "start" }}>
         <Panel title={tr("builder.days")} testId="builder-days">
           <ol style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: 4 }}>
@@ -479,7 +485,7 @@ export function BuilderPage({
               <li key={d.proposal_day_id} style={{ display: "flex", gap: 6, alignItems: "center" }}>
                 {/* A day row of the list (bordered like its neighbours): the kit Pressable with the row style. */}
                 <Pressable
-                  onClick={() => setDayId(d.proposal_day_id)}
+                  onClick={() => showDay(d.proposal_day_id)}
                   testId="builder-day"
                   data-day-no={d.day_no}
                   aria-current={d.proposal_day_id === day?.proposal_day_id ? "true" : undefined}
@@ -599,13 +605,13 @@ export function BuilderPage({
                   <ul style={{ margin: 0, padding: 0, listStyle: "none" }}>{block.options.map((o) => optionRow(block, o))}</ul>
                   {draft && drawer !== block.option_block_id && (
                     <div>
-                      <Button size="sm" disabled={!hydrated || busy} onClick={() => setDrawer(block.option_block_id)}>
+                      <Button size="sm" disabled={!hydrated || busy} onClick={() => showDrawer(block.option_block_id)}>
                         {tr("builder.add")}
                       </Button>
                     </div>
                   )}
                   {draft && drawer === block.option_block_id && (
-                    <BuilderAaDrawer view={view} blockId={block.option_block_id} blockType={block.type} canMoney={canMoney} canTariff={canTariff} suppliers={suppliers} lang={lang} locale={locale} write={write} onClose={() => setDrawer(null)} />
+                    <BuilderAaDrawer view={view} blockId={block.option_block_id} blockType={block.type} canMoney={canMoney} canTariff={canTariff} suppliers={suppliers} lang={lang} locale={locale} write={write} onUnsaved={setNightsTyped} onClose={() => showDrawer(null)} />
                   )}
                 </section>
               ))}
@@ -872,6 +878,7 @@ export function BuilderPage({
           </div>
         )}
       </Panel>
+      {unsavedDialog}
     </div>
   );
 }

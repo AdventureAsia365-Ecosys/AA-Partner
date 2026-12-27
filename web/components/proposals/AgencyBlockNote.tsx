@@ -20,6 +20,8 @@ import {
   type ExtraNightForm,
   type ExtraNightRequest,
 } from "@/lib/agencyItems";
+import { useFormChanged } from "@/components/useFormChanged";
+import { useUnsavedClose } from "@/components/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import type { BlockType } from "@/lib/builder";
 import { formatDate, type DateLocale } from "@/lib/dates";
@@ -27,7 +29,15 @@ import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 
 const noteStyle = { margin: 0, fontSize: 12.5, color: K.muted, lineHeight: 1.5 } as const;
 
-export function AgencyBlockNote({ blockType, tripId, lang, locale }: { blockType: BlockType; tripId: string; lang: Lang; locale: DateLocale }) {
+type AskProps = {
+  tripId: string;
+  lang: Lang;
+  locale: DateLocale;
+  /** AA-1238: told whether the "extra nights" form holds something not sent: closing the drawer around it asks too. */
+  onUnsaved?: (unsaved: boolean) => void;
+};
+
+export function AgencyBlockNote({ blockType, tripId, lang, locale, onUnsaved }: AskProps & { blockType: BlockType }) {
   const tr = (key: string) => t(lang, key as MessageKey);
   if (AGENCY_BLOCK_TYPES.includes(blockType)) {
     return <p style={noteStyle} data-testid="agency-block-note">{tr("agencyItem.otherBlock")}</p>;
@@ -35,7 +45,7 @@ export function AgencyBlockNote({ blockType, tripId, lang, locale }: { blockType
   return (
     <div style={{ display: "grid", gap: 8 }}>
       <p style={noteStyle} data-testid="agency-block-note">{tr("agencyItem.onlyAa")}</p>
-      {asksAaForNights(blockType) && <ExtraNightsAsk tripId={tripId} lang={lang} locale={locale} />}
+      {asksAaForNights(blockType) && <ExtraNightsAsk tripId={tripId} lang={lang} locale={locale} onUnsaved={onUnsaved} />}
     </div>
   );
 }
@@ -53,13 +63,21 @@ function formOf(data: FormData): ExtraNightForm {
   };
 }
 
-export function ExtraNightsAsk({ tripId, lang, locale }: { tripId: string; lang: Lang; locale: DateLocale }) {
+export function ExtraNightsAsk({ tripId, lang, locale, onUnsaved }: AskProps) {
   const hydrated = useHydrated();
   const tr = (key: string) => t(lang, key as MessageKey);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: "ok" | "danger"; text: string } | null>(null);
   const [requests, setRequests] = useState<ExtraNightRequest[]>([]);
+
+  const typed = useFormChanged();
+  const { ifClean, unsavedDialog } = useUnsavedClose(typed.changed, { saving: busy }); // AA-1238
+  const unsaved = typed.changed && !busy;
+  useEffect(() => {
+    onUnsaved?.(unsaved);
+    return () => onUnsaved?.(false);
+  }, [unsaved, onUnsaved]);
 
   async function load() {
     const res = await bffSend<{ requests: ExtraNightRequest[] }>("GET", `trips/${tripId}/aa-extra-nights`);
@@ -109,7 +127,8 @@ export function ExtraNightsAsk({ tripId, lang, locale }: { tripId: string; lang:
           </Button>
         </div>
       )}
-      {open && <ExtraNightsFormFields lang={lang} locale={locale} busy={busy || !hydrated} onSend={send} onClose={() => setOpen(false)} />}
+      {open && <ExtraNightsFormFields lang={lang} locale={locale} busy={busy || !hydrated} formProps={typed.formProps} onSend={send} onClose={() => ifClean(() => setOpen(false))} />}
+      {unsavedDialog}
       {message && (
         <p role="status" style={{ margin: 0, fontSize: 12.5, color: message.tone === "ok" ? K.ink : K.danger }} data-testid="extra-nights-message">
           {message.text}
@@ -130,18 +149,21 @@ function ExtraNightsFormFields({
   lang,
   locale,
   busy,
+  formProps,
   onSend,
   onClose,
 }: {
   lang: Lang;
   locale: DateLocale;
   busy: boolean;
+  formProps: ReturnType<typeof useFormChanged>["formProps"];
   onSend: (data: FormData) => void;
   onClose: () => void;
 }) {
   const tr = (key: string) => t(lang, key as MessageKey);
   return (
-    <form action={onSend} style={{ display: "grid", gap: 8, minWidth: 0 }} data-testid="extra-nights-form">
+    // onSubmit, not `action`: React empties the fields after an action, a refused one too.
+    <form {...formProps} onSubmit={(e) => { e.preventDefault(); onSend(new FormData(e.currentTarget)); }} style={{ display: "grid", gap: 8, minWidth: 0 }} data-testid="extra-nights-form">
       <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 140px), 1fr))" }}>
         <Field label={tr("extraNights.position")}>
           <Select name="position" defaultValue="after" options={EXTRA_NIGHT_POSITIONS.map((p) => ({ value: p, label: tr(`extraNights.position.${p}`) }))} />

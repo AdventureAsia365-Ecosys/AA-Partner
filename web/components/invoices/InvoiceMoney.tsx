@@ -11,6 +11,8 @@ import { DateInput } from "@/components/DateInput";
 import { RefundActions } from "@/components/invoices/RefundActions";
 import { Refusal } from "@/components/Refusal";
 import { useConfirm } from "@/components/useConfirm";
+import { useFormChanged } from "@/components/useFormChanged";
+import { useUnsavedClose } from "@/components/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -55,6 +57,11 @@ export function InvoiceMoney({
   const [paying, setPaying] = useState(false);
   const [method, setMethod] = useState("bank_transfer");
   const [refunding, setRefunding] = useState<string | null>(null);
+  // AA-1238: the payment form and a refund form may be open together; each asks for itself, and one leave asks once.
+  const payTyped = useFormChanged();
+  const payClose = useUnsavedClose(payTyped.changed, { saving: busy });
+  const refundTyped = useFormChanged();
+  const refundClose = useUnsavedClose(refundTyped.changed, { saving: busy });
   const payments = invoice.payments ?? [];
   const refunds = invoice.refund_requests ?? [];
   const money = (v: string | undefined) => formatMoney(v ?? null, invoice.currency, moneyLang(locale));
@@ -73,6 +80,19 @@ export function InvoiceMoney({
   /** "Request refund" (and its form) for this payment: what is left to ask back, none already open on a closed trip. */
   const canRefund = (p: { payment_id: string; entry_kind: string; refundable_amount?: string }) =>
     bills && p.entry_kind === "payment" && Number(p.refundable_amount ?? 0) > 0 && !(closed && refundOpen(p.payment_id));
+
+  function openPayment() {
+    setError(null);
+    setMethod("bank_transfer");
+    setPaying(true);
+  }
+
+  /** The refund form of one payment (null closes it); the form open now asks first when something is typed in it. */
+  const showRefund = (paymentId: string | null) =>
+    refundClose.ifClean(() => {
+      setError(null);
+      setRefunding(paymentId);
+    });
 
   async function post(at: string, path: string, body: unknown, done: string): Promise<boolean> {
     setBusy(true);
@@ -142,13 +162,14 @@ export function InvoiceMoney({
               {p.reference ? ` · ${p.reference}` : ""}
             </span>
             {canRefund(p) && refunding !== p.payment_id && (
-              <Button size="sm" variant="ghost" disabled={!hydrated || busy} onClick={() => setRefunding(p.payment_id)}>
+              <Button size="sm" variant="ghost" disabled={!hydrated || busy} onClick={() => showRefund(p.payment_id)}>
                 {tr("refund.request")}
               </Button>
             )}
           </div>
           {refunding === p.payment_id && canRefund(p) && (
             <form
+              {...refundTyped.formProps}
               data-testid="refund-request-form"
               style={{ display: "flex", gap: 8, alignItems: "end", flexWrap: "wrap" }}
               onSubmit={(e) => {
@@ -165,7 +186,7 @@ export function InvoiceMoney({
               <Button type="submit" size="sm" disabled={!hydrated || busy}>
                 {tr("refund.submit")}
               </Button>
-              <Button type="button" size="sm" variant="ghost" onClick={() => setRefunding(null)}>
+              <Button type="button" size="sm" variant="ghost" onClick={() => showRefund(null)}>
                 {tr("trip.cancel")}
               </Button>
               {refusal(p.payment_id)}
@@ -178,13 +199,14 @@ export function InvoiceMoney({
       ))}
       {bills && invoice.actions.includes("record_payment") && !paying && (
         <div>
-          <Button size="sm" disabled={!hydrated || busy} onClick={() => setPaying(true)}>
+          <Button size="sm" disabled={!hydrated || busy} onClick={openPayment}>
             {tr("payment.record")}
           </Button>
         </div>
       )}
       {bills && paying && (
         <form
+          {...payTyped.formProps}
           data-testid="payment-form"
           style={{ display: "grid", gap: 8 }}
           onSubmit={(e) => {
@@ -209,7 +231,7 @@ export function InvoiceMoney({
             <Button type="submit" size="sm" disabled={!hydrated || busy}>
               {tr("payment.confirm")}
             </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={() => setPaying(false)}>
+            <Button type="button" size="sm" variant="ghost" onClick={() => payClose.ifClean(() => setPaying(false))}>
               {tr("trip.cancel")}
             </Button>
           </div>
@@ -217,6 +239,8 @@ export function InvoiceMoney({
         </form>
       )}
       {dialog}
+      {payClose.unsavedDialog}
+      {refundClose.unsavedDialog}
     </div>
   );
 }

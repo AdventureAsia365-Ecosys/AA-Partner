@@ -20,6 +20,7 @@ import { useTripClosed, useTripUpdating } from "@/components/pipeline/TripClosed
 import { Panel } from "@/components/PageTitle";
 import { Refusal } from "@/components/Refusal";
 import { useConfirm } from "@/components/useConfirm";
+import { useUnsavedClose } from "@/components/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, formatInstant, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -47,6 +48,7 @@ interface ScheduleRow {
 }
 
 const EMPTY_LINE: LineDraft = { description: "", quantity: "1", unitAmount: "" };
+const isBlank = (row: LineDraft) => !row.description && !row.unitAmount && row.quantity === EMPTY_LINE.quantity;
 
 export function InvoicesPanel({
   tripId,
@@ -87,11 +89,26 @@ export function InvoicesPanel({
   const [kind, setKind] = useState<"adjustment" | "service_fee">("adjustment");
   // AA-1219: a typed invoice bills the client in an enabled currency (the trip's while enabled, else USD)
   const enabledList = useEnabledCurrencies();
-  const [currency, setCurrency] = useState(() => defaultCurrency(enabledList, { preferred: schedule[0]?.currency }) || "USD");
+  const startCurrency = defaultCurrency(enabledList, { preferred: schedule[0]?.currency }) || "USD";
+  const [currency, setCurrency] = useState(startCurrency);
+  const [openedCurrency, setOpenedCurrency] = useState(startCurrency);
   const [rows, setRows] = useState<LineDraft[]>([{ ...EMPTY_LINE }]);
   const [includeTrip, setIncludeTrip] = useState(false);
   const [memo, setMemo] = useState("");
   const open = uninvoicedRows(schedule, invoices);
+  const typed = kind !== "adjustment" || currency !== openedCurrency || includeTrip || memo !== "" || !rows.every(isBlank);
+  const { ifClean, unsavedDialog } = useUnsavedClose(typed, { saving: busy, open: typing && bills && !closed }); // AA-1238
+
+  /** The form starts empty every time: nothing of the last invoice (its lines, "include the trip") goes in the next. */
+  function openTyped() {
+    setKind("adjustment");
+    setCurrency(startCurrency);
+    setOpenedCurrency(startCurrency);
+    setRows([{ ...EMPTY_LINE }]);
+    setIncludeTrip(false);
+    setMemo("");
+    setTyping(true);
+  }
 
   async function run<T>(method: "GET" | "POST" | "PATCH", path: string, body?: unknown, done?: string, at?: string): Promise<T | null> {
     setBusy(true);
@@ -119,11 +136,7 @@ export function InvoicesPanel({
       return;
     }
     const body = { kind, currency, lines: built.lines, memo: memo.trim() || null, include_trip_lines: includeTrip };
-    if (await run("POST", `trips/${tripId}/invoices`, body, "invoice.created")) {
-      setTyping(false);
-      setRows([{ ...EMPTY_LINE }]);
-      setMemo("");
-    }
+    if (await run("POST", `trips/${tripId}/invoices`, body, "invoice.created")) setTyping(false);
   }
 
   async function showDocument(invoiceId: string) {
@@ -230,7 +243,7 @@ export function InvoicesPanel({
 
         {bills && !closed && !typing && (
           <div>
-            <Button size="sm" variant="secondary" disabled={!hydrated || busy} onClick={() => setTyping(true)}>
+            <Button size="sm" variant="secondary" disabled={!hydrated || busy} onClick={openTyped}>
               {tr("invoice.newTyped")}
             </Button>
           </div>
@@ -279,13 +292,14 @@ export function InvoicesPanel({
               <Button type="submit" size="sm" disabled={!hydrated || busy}>
                 {tr("invoice.saveDraft")}
               </Button>
-              <Button type="button" size="sm" variant="ghost" onClick={() => setTyping(false)}>
+              <Button type="button" size="sm" variant="ghost" onClick={() => ifClean(() => setTyping(false))}>
                 {tr("trip.cancel")}
               </Button>
             </div>
           </form>
         )}
         {dialog}
+        {unsavedDialog}
       </div>
     </Panel>
   );

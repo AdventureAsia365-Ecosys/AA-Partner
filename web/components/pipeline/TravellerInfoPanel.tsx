@@ -16,6 +16,7 @@ import { useState } from "react";
 import { Badge, Button, K, useHydrated } from "@/app/_kit";
 import { PlanningForm, type SubmitResult } from "@/components/intake/PlanningForm";
 import { Panel } from "@/components/PageTitle";
+import { useUnsavedClose } from "@/components/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { dictionary, fmt, type Lang, type MessageKey, t } from "@/lib/i18n";
@@ -70,6 +71,8 @@ export function TravellerInfoPanel({
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<SendResult | null>(null);
   const [copied, setCopied] = useState(false);
+  const [unsaved, setUnsaved] = useState(false);
+  const { ifClean, unsavedDialog } = useUnsavedClose(unsaved); // AA-1238: "Fill in from call"
   const done = stage2?.completeness;
   const s1 = done?.s1 ?? trip.intake_completeness?.s1;
   const s2 = done?.s2 ?? trip.intake_completeness?.s2;
@@ -182,7 +185,7 @@ export function TravellerInfoPanel({
         </Row>
       </div>
       {fillOpen && stage2 && (
-        <Dialog title={t(lang, "info.fillTitle")} onClose={() => setFillOpen(false)} testId="fill-dialog">
+        <Dialog title={t(lang, "info.fillTitle")} onClose={() => ifClean(() => setFillOpen(false))} testId="fill-dialog">
           <PlanningForm
             pages={stage2.pages}
             tripStyle={trip.trip_style}
@@ -191,6 +194,7 @@ export function TravellerInfoPanel({
             mode="agent"
             dict={dictionary(lang)}
             onSubmit={fill}
+            onUnsaved={setUnsaved}
             onDone={(data) => {
               setFillOpen(false);
               const n = (data as { completeness?: { s2?: number } | null } | undefined)?.completeness?.s2;
@@ -200,6 +204,7 @@ export function TravellerInfoPanel({
           />
         </Dialog>
       )}
+      {unsavedDialog}
     </Panel>
   );
 }

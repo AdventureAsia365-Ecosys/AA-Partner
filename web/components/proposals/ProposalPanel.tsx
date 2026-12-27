@@ -19,6 +19,8 @@ import { DateInput } from "@/components/DateInput";
 import { Panel } from "@/components/PageTitle";
 import { useTripClosed, useTripUpdating } from "@/components/pipeline/TripClosed";
 import { BuilderClientRow } from "@/components/proposals/BuilderClientRow";
+import { useFormChanged } from "@/components/useFormChanged";
+import { useUnsavedClose } from "@/components/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import { BASE_CURRENCY, proposalFormSeed } from "@/lib/currencies";
 import { BuilderStartRow, ProposalCurrencyField } from "./CurrencyFields";
@@ -109,6 +111,19 @@ export function ProposalPanel({
   const [editing, setEditing] = useState(false);
   const [paying, setPaying] = useState<string | null>(null);
   const [method, setMethod] = useState<PayMethod>("bank_transfer");
+  // AA-1238: the draft form and a "mark paid" form may be open together; each asks for itself, and one leave asks once.
+  const draftTyped = useFormChanged();
+  const draftClose = useUnsavedClose(draftTyped.changed, { saving: busy });
+  const payTyped = useFormChanged();
+  const payClose = useUnsavedClose(payTyped.changed, { saving: busy });
+  const showEdit = (on: boolean) => draftClose.ifClean(() => setEditing(on));
+  const showPay = (scheduleId: string | null) =>
+    payClose.ifClean(() => {
+      setMethod("bank_transfer");
+      setPaying(scheduleId);
+    });
+  /** For what opens another page from code: one question for both forms. */
+  const beforeLeaving = (go: () => void) => (draftTyped.changed ? draftClose : payClose).ifClean(go);
   const name = (id: string) => party.find((p) => p.traveler_id === id)?.display_name ?? tr("proposal.traveller");
 
   async function run<T>(method: "POST" | "PATCH", path: string, body?: unknown): Promise<T | null> {
@@ -143,6 +158,7 @@ export function ProposalPanel({
       ? await run("PATCH", `proposals/${current.proposal_id}`, built.body)
       : await run("POST", `trips/${view.trip_id}/proposals`, built.body);
     if (done) {
+      draftTyped.saved(); // the form of a first proposal stays until the page shows the draft
       setEditing(false);
       setMessage({ tone: "success", text: tr("proposal.saved") });
       router.refresh();
@@ -273,7 +289,7 @@ export function ProposalPanel({
             </p>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               {current.status === "draft" && !closed && (
-                <Button size="sm" variant="secondary" disabled={!hydrated || busy} onClick={() => setEditing(true)}>
+                <Button size="sm" variant="secondary" disabled={!hydrated || busy} onClick={() => showEdit(true)}>
                   {tr("proposal.edit")}
                 </Button>
               )}
@@ -297,7 +313,7 @@ export function ProposalPanel({
                 <span style={{ fontSize: 12.5, color: K.muted }}>{tr("proposal.waitingClient")}</span>
               )}
               {current.status !== "accepted" && current.status !== "draft" && !closed && (
-                <Button size="sm" variant="secondary" disabled={!hydrated || busy} onClick={() => setEditing(true)}>
+                <Button size="sm" variant="secondary" disabled={!hydrated || busy} onClick={() => showEdit(true)}>
                   {tr("proposal.newVersion")}
                 </Button>
               )}
@@ -367,7 +383,7 @@ export function ProposalPanel({
               <div style={{ display: "flex", gap: 8, alignItems: "end", flexWrap: "wrap" }}>
                 {/* AA-1191: the first version, or a new start in USD when the latest one cannot be copied */}
                 <BuilderStartRow versions={builderVersions} currencies={currencies} value={builderCurrency} onChange={setBuilderCurrency}
-                  onStart={startBuilder} disabled={!hydrated || busy} label={tr("proposal.currency")} startLabel={tr("builder.start")}
+                  onStart={() => beforeLeaving(() => void startBuilder())} disabled={!hydrated || busy} label={tr("proposal.currency")} startLabel={tr("builder.start")}
                   blockedNote={(code) => fmt(tr("builder.currencyNotEnabled"), { code })} style={field} />
               </div>
             )}
@@ -375,7 +391,7 @@ export function ProposalPanel({
         )}
 
         {draftOpen && current?.status !== "accepted" && (
-          <form onSubmit={saveDraft} data-testid="proposal-form" style={{ display: "grid", gap: 8, minWidth: 0 }}>
+          <form key={seed?.proposal_id ?? "new"} {...draftTyped.formProps} onSubmit={saveDraft} data-testid="proposal-form" style={{ display: "grid", gap: 8, minWidth: 0 }}>
             <label style={{ display: "grid", gap: 4, fontSize: 12.5 }}>
               {tr("proposal.text")}
               <textarea name="body" rows={6} required defaultValue={seed?.body ?? ""} style={{ ...field, width: "100%", resize: "vertical" }} />
@@ -426,7 +442,7 @@ export function ProposalPanel({
                 {tr("proposal.saveDraft")}
               </Button>
               {editing && (
-                <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)}>
+                <Button type="button" size="sm" variant="ghost" onClick={() => showEdit(false)}>
                   {tr("trip.cancel")}
                 </Button>
               )}
@@ -462,7 +478,7 @@ export function ProposalPanel({
                   )}
                   {row.status === "due" && canSend && paying !== row.schedule_id && (
                     <>
-                      <Button size="sm" disabled={!hydrated || busy} onClick={() => setPaying(row.schedule_id)}>
+                      <Button size="sm" disabled={!hydrated || busy} onClick={() => showPay(row.schedule_id)}>
                         {tr("proposal.markPaid")}
                       </Button>
                       {/* A deposit row is never void (409 deposit_not_voidable): it is marked paid, whatever the method. */}
@@ -476,6 +492,7 @@ export function ProposalPanel({
                 </div>
                 {paying === row.schedule_id && (
                   <form
+                    {...payTyped.formProps}
                     data-testid="mark-paid-form"
                     onSubmit={(e) => {
                       e.preventDefault();
@@ -498,7 +515,7 @@ export function ProposalPanel({
                       <Button type="submit" size="sm" disabled={!hydrated || busy}>
                         {tr("proposal.confirmPaid")}
                       </Button>
-                      <Button type="button" size="sm" variant="ghost" onClick={() => setPaying(null)}>
+                      <Button type="button" size="sm" variant="ghost" onClick={() => showPay(null)}>
                         {tr("trip.cancel")}
                       </Button>
                     </div>
@@ -540,6 +557,8 @@ export function ProposalPanel({
             ))}
           </section>
         )}
+        {draftClose.unsavedDialog}
+        {payClose.unsavedDialog}
       </div>
     </Panel>
   );

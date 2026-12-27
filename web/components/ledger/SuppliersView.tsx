@@ -5,9 +5,11 @@
 // with a reason (POST /bff/suppliers/{id}/reveal, one audit event), the F1 reveal pattern. The default commission
 // arrives only for owner and agent (the API's margin serializer strips it for the assistant).
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import type { ColumnDef } from "@tanstack/react-table";
+import { createContext, useContext, useState } from "react";
+import type { CellContext, ColumnDef } from "@tanstack/react-table";
 import { Badge, Button, DataTable, Field, Input, K, useHydrated } from "@/app/_kit";
+import { useFormChanged } from "@/components/useFormChanged";
+import { useUnsavedClose } from "@/components/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import { REVEAL_REASONS } from "@/lib/clients";
 import { fmt, plural, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -63,6 +65,13 @@ function ContactReveal({ supplier, column, lang }: { supplier: Supplier; column:
   );
 }
 
+/** The name cell is one component for the life of the page: a new cell function on each render would make React build the
+ *  row's edit form again and drop what is typed in it (AA-1238). */
+const NameCellContext = createContext<(s: Supplier) => React.ReactNode>(() => null);
+function NameCell({ row }: CellContext<Supplier, unknown>) {
+  return useContext(NameCellContext)(row.original);
+}
+
 export function SuppliersView({
   suppliers,
   categories,
@@ -85,6 +94,12 @@ export function SuppliersView({
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // AA-1238: the add form and one edit form may be open together; each asks for itself, and one leave asks once.
+  const addTyped = useFormChanged();
+  const addClose = useUnsavedClose(addTyped.changed, { saving: busy });
+  const editTyped = useFormChanged();
+  const editClose = useUnsavedClose(editTyped.changed, { saving: busy });
+  const show = (id: string | null) => editClose.ifClean(() => setOpen(id));
 
   async function send(method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown) {
     setBusy(true);
@@ -123,14 +138,17 @@ export function SuppliersView({
     const creating = supplier === null;
     return (
       <form
-        action={async (data) => {
+        {...(creating ? addTyped : editTyped).formProps}
+        // onSubmit, not `action`: React empties the fields after an action, a refused one too.
+        onSubmit={async (event) => {
+          event.preventDefault();
+          const data = new FormData(event.currentTarget);
           const ok = creating
             ? await send("POST", "suppliers", bodyOf(data, true))
             : await send("PATCH", `suppliers/${supplier.agency_supplier_id}`, bodyOf(data, false));
-          if (ok) {
-            setAdding(false);
-            setOpen(null);
-          }
+          if (!ok) return;
+          if (creating) setAdding(false);
+          else setOpen(null);
         }}
         style={{ display: "grid", gap: 8, maxWidth: 480, marginTop: 8 }}
         data-testid={creating ? "supplier-add-form" : "supplier-edit-form"}
@@ -176,7 +194,7 @@ export function SuppliersView({
           <Button type="submit" size="sm" variant="primary" disabled={!hydrated || busy}>
             {tr("ledger.save")}
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => (creating ? setAdding(false) : setOpen(null))}>
+          <Button size="sm" variant="ghost" onClick={() => (creating ? addClose.ifClean(() => setAdding(false)) : show(null))}>
             {tr("ledger.close")}
           </Button>
         </div>
@@ -184,32 +202,26 @@ export function SuppliersView({
     );
   }
 
-  const columns: ColumnDef<Supplier, unknown>[] = [
-    {
-      id: "name",
-      header: tr("suppliers.name"),
-      accessorFn: (s) => s.name,
-      cell: ({ row }) => {
-        const s = row.original;
-        return (
-          <div style={{ minWidth: 0 }}>
-            <strong>{s.name}</strong> {s.builtin && <Badge tone="accent">{tr("suppliers.builtin")}</Badge>}
-            <div style={{ color: K.muted, fontSize: 12 }}>{tr(`suppliers.category.${s.category}`)}</div>
-            {open === s.agency_supplier_id && !s.builtin && (
-              <div style={{ display: "grid", gap: 6, marginTop: 8, fontSize: 12.5 }}>
-                <div>
-                  {tr("suppliers.contactName")}: <ContactReveal supplier={s} column="contact_name" lang={lang} />
-                </div>
-                <div>
-                  {tr("suppliers.contactEmail")}: <ContactReveal supplier={s} column="contact_email" lang={lang} />
-                </div>
-                {form(s)}
-              </div>
-            )}
+  const nameCell = (s: Supplier) => (
+    <div style={{ minWidth: 0 }}>
+      <strong>{s.name}</strong> {s.builtin && <Badge tone="accent">{tr("suppliers.builtin")}</Badge>}
+      <div style={{ color: K.muted, fontSize: 12 }}>{tr(`suppliers.category.${s.category}`)}</div>
+      {open === s.agency_supplier_id && !s.builtin && (
+        <div style={{ display: "grid", gap: 6, marginTop: 8, fontSize: 12.5 }}>
+          <div>
+            {tr("suppliers.contactName")}: <ContactReveal supplier={s} column="contact_name" lang={lang} />
           </div>
-        );
-      },
-    },
+          <div>
+            {tr("suppliers.contactEmail")}: <ContactReveal supplier={s} column="contact_email" lang={lang} />
+          </div>
+          {form(s)}
+        </div>
+      )}
+    </div>
+  );
+
+  const columns: ColumnDef<Supplier, unknown>[] = [
+    { id: "name", header: tr("suppliers.name"), accessorFn: (s) => s.name, cell: NameCell },
     { id: "lines", header: tr("suppliers.col.lines"), accessorFn: (s) => s.line_count, cell: ({ row }) => `${row.original.line_count} ${plural(lang, "suppliers.lines", row.original.line_count)}` },
     ...(margin
       ? [{
@@ -229,7 +241,7 @@ export function SuppliersView({
         if (s.builtin) return null;
         return (
           <span style={{ whiteSpace: "nowrap" }}>
-            <Button size="sm" disabled={!hydrated} onClick={() => setOpen(open === s.agency_supplier_id ? null : s.agency_supplier_id)}>
+            <Button size="sm" disabled={!hydrated} onClick={() => show(open === s.agency_supplier_id ? null : s.agency_supplier_id)}>
               {tr("suppliers.open")}
             </Button>{" "}
             {role !== "assistant" && (
@@ -251,17 +263,19 @@ export function SuppliersView({
         </p>
       )}
       {/* AA-1008 (S6f): the kit DataTable (no raw <table>); a row keeps its `supplier-<kind>` test id (rowTestId). */}
-      <DataTable<Supplier>
-        data={suppliers}
-        columns={columns}
-        tableId="crm-suppliers"
-        getRowId={(s) => s.agency_supplier_id}
-        rowTestId={(s) => `supplier-${s.kind}`}
-        searchable={false}
-        paginate={false}
-        compact
-        tableMinWidth={560}
-      />
+      <NameCellContext.Provider value={nameCell}>
+        <DataTable<Supplier>
+          data={suppliers}
+          columns={columns}
+          tableId="crm-suppliers"
+          getRowId={(s) => s.agency_supplier_id}
+          rowTestId={(s) => `supplier-${s.kind}`}
+          searchable={false}
+          paginate={false}
+          compact
+          tableMinWidth={560}
+        />
+      </NameCellContext.Provider>
       {adding ? (
         form(null)
       ) : (
@@ -271,6 +285,8 @@ export function SuppliersView({
           </Button>
         </div>
       )}
+      {addClose.unsavedDialog}
+      {editClose.unsavedDialog}
     </div>
   );
 }
