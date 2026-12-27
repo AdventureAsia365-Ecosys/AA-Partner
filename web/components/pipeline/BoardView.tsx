@@ -47,11 +47,13 @@ import {
 } from "@/lib/pipeline";
 import { tagLabel, type Coverage } from "@/lib/tags";
 
-export function BoardView({ board, lang, locale, coverage = null, canTag = false }: {
+export function BoardView({ board, lang, locale, builtAt, coverage = null, canTag = false }: {
   board: Board;
   lang: Lang;
   locale: DateLocale;
   dict: Record<MessageKey, string>;
+  /** The server's time (ms) when it read the board: the first draw uses it on both sides, so the words agree. */
+  builtAt: number;
   /** AA-960 (R30): the automations each trip is missing (GET /workflows/coverage), for the card badge. */
   coverage?: Coverage | null;
   /** AA-960 (R3): owner / agent may tag a whole column (bulk, with a preview). */
@@ -64,7 +66,7 @@ export function BoardView({ board, lang, locale, coverage = null, canTag = false
   const [toastState, setToast] = useState<ToastState | null>(null);
   const [gate, setGate] = useState<{ tripId: string; from: BoardStage; to: BoardStage; refusal: GateRefusal } | null>(null);
   const [bulk, setBulk] = useState<BulkTarget | null>(null);
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(builtAt);
   const drag = useRef<{ tripId: string; from: BoardStage } | null>(null);
   const filtered = !!board.filter.waiting_on || board.filter.owner === "me" || !!board.filter.issue;
 
