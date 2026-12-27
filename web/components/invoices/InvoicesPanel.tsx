@@ -13,13 +13,14 @@
 // (no Void, Record payment or refund step on an invoice the run is voiding), with a short note.
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, Checkbox, CurrencySelect, Field, Input, K, Select, Textarea, useEnabledCurrencies, useHydrated, formatMoney } from "@/app/_kit";
-import { defaultCurrency } from "@/app/_kit/core/currency";
+import { Badge, Button, Checkbox, CurrencySelect, Field, Input, K, Select, Textarea, useHydrated, formatMoney } from "@/app/_kit";
 import { InvoiceMoney } from "@/components/invoices/InvoiceMoney";
 import { useTripClosed, useTripUpdating } from "@/components/pipeline/TripClosed";
 import { Panel } from "@/components/PageTitle";
 import { Refusal } from "@/components/Refusal";
 import { useConfirm } from "@/components/useConfirm";
+import { EMPTY_LINE, useTypedInvoice } from "@/components/invoices/useTypedInvoice";
+import { useUnsavedClose } from "@/components/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, formatInstant, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -45,8 +46,6 @@ interface ScheduleRow {
   due_on: string;
   status: string;
 }
-
-const EMPTY_LINE: LineDraft = { description: "", quantity: "1", unitAmount: "" };
 
 export function InvoicesPanel({
   tripId,
@@ -84,14 +83,15 @@ export function InvoicesPanel({
   const [message, setMessage] = useState<{ tone: "danger" | "success"; text: string; at?: string } | null>(null);
   const { confirm, dialog } = useConfirm();
   const [typing, setTyping] = useState(false);
-  const [kind, setKind] = useState<"adjustment" | "service_fee">("adjustment");
-  // AA-1219: a typed invoice bills the client in an enabled currency (the trip's while enabled, else USD)
-  const enabledList = useEnabledCurrencies();
-  const [currency, setCurrency] = useState(() => defaultCurrency(enabledList, { preferred: schedule[0]?.currency }) || "USD");
-  const [rows, setRows] = useState<LineDraft[]>([{ ...EMPTY_LINE }]);
-  const [includeTrip, setIncludeTrip] = useState(false);
-  const [memo, setMemo] = useState("");
+  const typed = useTypedInvoice(schedule[0]?.currency);
+  const { kind, currency, rows, includeTrip, memo } = typed.draft;
   const open = uninvoicedRows(schedule, invoices);
+  const { ifClean, unsavedDialog } = useUnsavedClose(typed.changed, { saving: busy, open: [typing, bills, !closed].every(Boolean) }); // AA-1238
+
+  function openTyped() {
+    typed.restart();
+    setTyping(true);
+  }
 
   async function run<T>(method: "GET" | "POST" | "PATCH", path: string, body?: unknown, done?: string, at?: string): Promise<T | null> {
     setBusy(true);
@@ -119,11 +119,7 @@ export function InvoicesPanel({
       return;
     }
     const body = { kind, currency, lines: built.lines, memo: memo.trim() || null, include_trip_lines: includeTrip };
-    if (await run("POST", `trips/${tripId}/invoices`, body, "invoice.created")) {
-      setTyping(false);
-      setRows([{ ...EMPTY_LINE }]);
-      setMemo("");
-    }
+    if (await run("POST", `trips/${tripId}/invoices`, body, "invoice.created")) setTyping(false);
   }
 
   async function showDocument(invoiceId: string) {
@@ -160,8 +156,7 @@ export function InvoicesPanel({
     if (ok !== null) await run("POST", `invoices/${inv.invoice_id}/reject-claim`, undefined, "invoice.claim.rejected", inv.invoice_id);
   }
 
-  const setRow = (i: number, patch: Partial<LineDraft>) =>
-    setRows((current) => current.map((row, j) => (j === i ? { ...row, ...patch } : row)));
+  const setRow = (i: number, patch: Partial<LineDraft>) => typed.set({ rows: rows.map((row, j) => (j === i ? { ...row, ...patch } : row)) });
 
   return (
     <Panel title={tr("invoice.panel")} testId="trip-invoices">
@@ -230,7 +225,7 @@ export function InvoicesPanel({
 
         {bills && !closed && !typing && (
           <div>
-            <Button size="sm" variant="secondary" disabled={!hydrated || busy} onClick={() => setTyping(true)}>
+            <Button size="sm" variant="secondary" disabled={!hydrated || busy} onClick={openTyped}>
               {tr("invoice.newTyped")}
             </Button>
           </div>
@@ -242,7 +237,7 @@ export function InvoicesPanel({
                 <Select
                   size="sm"
                   value={kind}
-                  onChange={(e) => setKind(e.target.value as "adjustment" | "service_fee")}
+                  onChange={(e) => typed.set({ kind: e.target.value as "adjustment" | "service_fee" })}
                   options={[
                     { value: "adjustment", label: tr("invoice.kind.adjustment") },
                     { value: "service_fee", label: tr("invoice.kind.service_fee") },
@@ -250,7 +245,7 @@ export function InvoicesPanel({
                 />
               </Field>
               <Field label={tr("proposal.currency")}>
-                <CurrencySelect size="sm" value={currency} style={{ width: 90 }} onChange={(e) => setCurrency(e.target.value)} />
+                <CurrencySelect size="sm" value={currency} style={{ width: 90 }} onChange={(e) => typed.set({ currency: e.target.value })} />
               </Field>
             </div>
             {rows.map((row, i) => (
@@ -267,25 +262,26 @@ export function InvoicesPanel({
               </div>
             ))}
             <div>
-              <Button type="button" size="sm" variant="ghost" disabled={rows.length >= 50} onClick={() => setRows((r) => [...r, { ...EMPTY_LINE }])}>
+              <Button type="button" size="sm" variant="ghost" disabled={rows.length >= 50} onClick={() => typed.set({ rows: [...rows, { ...EMPTY_LINE }] })}>
                 {tr("invoice.addLine")}
               </Button>
             </div>
             <Field label={tr("invoice.memo")} hint={tr("invoice.memoHint")}>
-              <Textarea rows={2} value={memo} maxLength={2000} onChange={(e) => setMemo(e.target.value)} />
+              <Textarea rows={2} value={memo} maxLength={2000} onChange={(e) => typed.set({ memo: e.target.value })} />
             </Field>
-            <Checkbox label={tr("invoice.includeTrip")} checked={includeTrip} onChange={(e) => setIncludeTrip(e.target.checked)} />
+            <Checkbox label={tr("invoice.includeTrip")} checked={includeTrip} onChange={(e) => typed.set({ includeTrip: e.target.checked })} />
             <div style={{ display: "flex", gap: 8 }}>
               <Button type="submit" size="sm" disabled={!hydrated || busy}>
                 {tr("invoice.saveDraft")}
               </Button>
-              <Button type="button" size="sm" variant="ghost" onClick={() => setTyping(false)}>
+              <Button type="button" size="sm" variant="ghost" onClick={() => ifClean(() => setTyping(false))}>
                 {tr("trip.cancel")}
               </Button>
             </div>
           </form>
         )}
         {dialog}
+        {unsavedDialog}
       </div>
     </Panel>
   );

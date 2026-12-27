@@ -26,6 +26,7 @@ import { TourPicker, type PickerTour } from "@/components/proposals/TourPicker";
 import { type AaProduct } from "@/lib/aa";
 import { AGENCY_ITEM_CATEGORIES, bundledValue, canBundle, drawerTabs, type AgencyItemCategory } from "@/lib/agencyItems";
 import { AA_TARIFF_PATH } from "@/lib/aaTariff";
+import { useUnsavedClose } from "@/components/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import {
   aaAddProblem,
@@ -76,6 +77,15 @@ function BundleToggle({ category, checked, onChange, tr }: { category: AgencyIte
   );
 }
 
+/** Which block's drawer is open. AA-1238: it asks before the drawer closes with the "extra nights" form typed in (its own
+ *  Close, another block or another day opened). */
+export function useBlockDrawer() {
+  const [blockId, setBlockId] = useState<string | null>(null);
+  const [unsaved, setUnsaved] = useState(false);
+  const { ifClean, unsavedDialog } = useUnsavedClose(unsaved);
+  return { blockId, setUnsaved, ifClean, unsavedDialog, show: (id: string | null) => ifClean(() => setBlockId(id)) };
+}
+
 export function BuilderAaDrawer({
   view,
   blockId,
@@ -87,6 +97,8 @@ export function BuilderAaDrawer({
   locale,
   write,
   onClose,
+  onUnsaved,
+  unsavedDialog,
 }: {
   view: BuilderView;
   blockId: string;
@@ -101,6 +113,10 @@ export function BuilderAaDrawer({
   /** The page's write: adds the version's seq, handles conflicts, replaces the view on success. */
   write: (method: "POST", path: string, body: Record<string, unknown>) => Promise<boolean>;
   onClose: () => void;
+  /** AA-1238: told whether the "extra nights" form holds something not sent. */
+  onUnsaved?: (unsaved: boolean) => void;
+  /** The question of useBlockDrawer. */
+  unsavedDialog?: React.ReactNode;
 }) {
   const hydrated = useHydrated();
   const tr = (key: string) => t(lang, key as MessageKey);
@@ -302,7 +318,7 @@ export function BuilderAaDrawer({
           </div>
         </div>
       )}
-      <AgencyBlockNote blockType={blockType} tripId={view.trip_id} lang={lang} locale={locale as DateLocale} />
+      <AgencyBlockNote blockType={blockType} tripId={view.trip_id} lang={lang} locale={locale as DateLocale} onUnsaved={onUnsaved} />
       <BuilderMoreTab tab={tab} view={view} blockId={blockId} canMoney={canMoney} lang={lang} locale={locale} write={write} onClose={onClose} />
       {tab === "agency" && (
         <div style={{ display: "grid", gap: 8 }} data-testid="builder-agency">
@@ -362,6 +378,7 @@ export function BuilderAaDrawer({
         </div>
       )}
       {tab !== "aa" && <DrawerError error={error} />}
+      {unsavedDialog}
     </div>
   );
 }

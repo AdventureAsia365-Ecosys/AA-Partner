@@ -14,6 +14,8 @@ import { Button, Drawer, Field, Input, K, RowMenu, type RowMenuItem, Select, for
 import { DateInput } from "@/components/DateInput";
 import { Refusal } from "@/components/Refusal";
 import { useConfirm } from "@/components/useConfirm";
+import { useFormChanged } from "@/components/useFormChanged";
+import { useUnsavedClose } from "@/components/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import { type Commission, commissionActions, commissionErrorKey, WRITE_OFF_REASONS } from "@/lib/commissions";
 import type { DateLocale } from "@/lib/dates";
@@ -44,6 +46,9 @@ export function CommissionActions({ commission, lang, locale }: { commission: Co
   const [error, setError] = useState<string | null>(null);
   const [reason, setReason] = useState<string>(WRITE_OFF_REASONS[0]);
   const { confirm, dialog } = useConfirm();
+  const typed = useFormChanged(); // the one form open in the drawer
+  const { ifClean, unsavedDialog } = useUnsavedClose(typed.changed, { saving: busy }); // AA-1238
+  const closeForm = () => ifClean(() => setForm(null));
   const actions = commissionActions(commission);
   const base = `commissions/${commission.commission_id}`;
 
@@ -78,6 +83,7 @@ export function CommissionActions({ commission, lang, locale }: { commission: Co
 
   function open(next: Form) {
     setError(null);
+    setReason(WRITE_OFF_REASONS[0]);
     setForm(next);
   }
 
@@ -85,7 +91,7 @@ export function CommissionActions({ commission, lang, locale }: { commission: Co
   const primary = actions[0] === "claim" ? "claim" : "receive";
   const expected = commission.commission_expected;
   const cancel = (
-    <Button type="button" size="sm" variant="ghost" onClick={() => setForm(null)}>
+    <Button type="button" size="sm" variant="ghost" onClick={closeForm}>
       {tr("commission.close")}
     </Button>
   );
@@ -103,7 +109,7 @@ export function CommissionActions({ commission, lang, locale }: { commission: Co
       </div>
       <Drawer
         open={form !== null}
-        onClose={() => setForm(null)}
+        onClose={closeForm}
         title={form && tr(FORM_TITLE[form])}
         width={420}
         testId="commission-drawer"
@@ -115,6 +121,7 @@ export function CommissionActions({ commission, lang, locale }: { commission: Co
       </p>
       {form === "claim" && (
         <form
+          {...typed.formProps}
           data-testid="commission-claim-form"
           style={{ display: "grid", gap: 8, minWidth: 0 }}
           onSubmit={(e) => {
@@ -136,6 +143,7 @@ export function CommissionActions({ commission, lang, locale }: { commission: Co
       )}
       {form === "receive" && (
         <form
+          {...typed.formProps}
           data-testid="commission-receive-form"
           style={{ display: "grid", gap: 8, minWidth: 0 }}
           onSubmit={(e) => {
@@ -172,6 +180,7 @@ export function CommissionActions({ commission, lang, locale }: { commission: Co
       )}
       {form === "write_off" && (
         <form
+          {...typed.formProps}
           data-testid="commission-write-off-form"
           style={{ display: "grid", gap: 8, minWidth: 0 }}
           onSubmit={(e) => {
@@ -196,6 +205,7 @@ export function CommissionActions({ commission, lang, locale }: { commission: Co
       )}
       {form === "due" && (
         <form
+          {...typed.formProps}
           data-testid="commission-due-form"
           style={{ display: "grid", gap: 8, minWidth: 0 }}
           onSubmit={(e) => {
@@ -218,6 +228,7 @@ export function CommissionActions({ commission, lang, locale }: { commission: Co
       </Drawer>
       <Refusal text={form === null ? error : null} testId="commission-error" />
       {dialog}
+      {unsavedDialog}
     </div>
   );
 }

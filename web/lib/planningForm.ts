@@ -100,6 +100,17 @@ export function answerBody(pages: PlanPage[], tripStyle: string | null, answers:
   return body;
 }
 
+/** Whether two sets of answers would be sent as the same answers (AA-1238: is there something to lose?). */
+export function sameAnswers(pages: PlanPage[], tripStyle: string | null, a: Answers, b: Answers): boolean {
+  const key = (answers: Answers) =>
+    JSON.stringify(
+      Object.entries(answerBody(pages, tripStyle, answers, ""))
+        .map(([name, value]) => [name, Array.isArray(value) ? [...value].sort() : value] as const)
+        .sort(([x], [y]) => (x < y ? -1 : 1)),
+    );
+  return key(a) === key(b);
+}
+
 /** The index (in the visible pages) of the first page holding one of `fields`, or null. */
 export function firstErrorPage(visible: PlanPage[], fields: string[]): number | null {
   const bad = new Set(fields);

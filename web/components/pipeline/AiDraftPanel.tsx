@@ -11,6 +11,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { AiNotice, Badge, Button, Drawer, Field, Input, K, Select, SegmentedControl, Textarea, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
+import { useAiCard } from "@/components/pipeline/useAiCard";
 import { DraftVoicePicker } from "@/components/pipeline/DraftVoicePicker";
 import { testModeNote, type AiSettings } from "@/lib/ai";
 import {
@@ -65,6 +66,23 @@ export function AiDraftPanel({
   const [done, setDone] = useState<Done | null>(null);
   const [voice, setVoice] = useState(""); // AA-965 R41: the chosen voice (DraftVoicePicker)
 
+  const usable = draft && draft.outcome === "ok" && draft.text != null;
+  const card = useAiCard({
+    open,
+    typed: text + instruction,
+    result: draft,
+    decidable: Boolean(usable),
+    done,
+    busy,
+    onLeave: () => {
+      reset();
+      setText("");
+      setInstruction("");
+      setBusy(false);
+      setOpen(false);
+    },
+  });
+
   function reset() {
     setDraft(null);
     setFeedback("");
@@ -82,7 +100,9 @@ export function AiDraftPanel({
     setBusy(true);
     reset();
     const body = draftBody(kind, text, instruction, voice);
+    const current = card.begin();
     const res = await bffSend<DraftResult>("POST", `trips/${tripId}/ai/draft`, body, { renew: true });
+    if (!current()) return;
     setBusy(false);
     if (!res.ok) {
       if (!res.redirecting) setError(tr(draftErrorKey(res.detail)));
@@ -93,6 +113,7 @@ export function AiDraftPanel({
 
   async function decide(action: "accept" | "discard") {
     if (!draft?.ai_draft_id) return;
+    const current = card.begin();
     let copied = false;
     if (action === "accept" && draft.text) {
       try {
@@ -110,15 +131,15 @@ export function AiDraftPanel({
       feedback ? { feedback_code: feedback } : {},
       { renew: true },
     );
+    if (!current()) return;
     setBusy(false);
     if (!res.ok) {
       if (!res.redirecting) setError(tr(draftErrorKey(res.detail)));
       return;
     }
     setDone({ decision: res.data.decision, copied });
+    card.decided();
   }
-
-  const usable = draft && draft.outcome === "ok" && draft.text != null;
 
   return (
     <Panel title={tr("aiDraft.title")} testId="ai-draft">
@@ -156,7 +177,7 @@ export function AiDraftPanel({
           {tr("aiDraft.open")}
         </Button>
       </div>
-      <Drawer open={open} onClose={() => setOpen(false)} title={tr("aiDraft.title")} width={560}>
+      <Drawer open={open} onClose={card.close} title={tr("aiDraft.title")} width={560}>
         <div data-testid="ai-draft-drawer" style={{ display: "grid", gap: 14, minWidth: 0 }}>
           {testNote && (
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }} data-testid="ai-draft-test-mode">
@@ -246,6 +267,7 @@ export function AiDraftPanel({
           )}
         </div>
       </Drawer>
+      {card.unsavedDialog}
     </Panel>
   );
 }

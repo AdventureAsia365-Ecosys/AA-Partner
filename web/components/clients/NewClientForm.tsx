@@ -6,33 +6,51 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { Button, Drawer, Field, Input, K, SPACE, TYPE, useHydrated } from "@/app/_kit";
+import { useUnsavedClose } from "@/components/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import { type Lang, t } from "@/lib/i18n";
 
+const EMPTY = { name: "", email: "", phone: "" };
+type Draft = typeof EMPTY;
+
 export function NewClientForm({ lang }: { lang: Lang }) {
   const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(EMPTY);
+  const [busy, setBusy] = useState(false);
+  const { ifClean, unsavedDialog } = useUnsavedClose(Object.values(draft).some(Boolean), { saving: busy, open }); // AA-1238
+  const close = () => ifClean(() => setOpen(false));
   const hydrated = useHydrated();
   const name = useRef<HTMLInputElement>(null);
   return (
     <>
       <span data-testid="new-client-open" style={{ display: "contents" }}>
-        <Button variant="primary" disabled={!hydrated} onClick={() => setOpen(true)}>
+        <Button variant="primary" disabled={!hydrated} onClick={() => { setDraft(EMPTY); setOpen(true); }}>
           + {t(lang, "clients.new")}
         </Button>
       </span>
-      <Drawer open={open} onClose={() => setOpen(false)} title={t(lang, "clients.newTitle")} testId="new-client-drawer" initialFocusRef={name}>
-        <Form lang={lang} nameRef={name} onClose={() => setOpen(false)} />
+      <Drawer open={open} onClose={close} title={t(lang, "clients.newTitle")} testId="new-client-drawer" initialFocusRef={name}>
+        <Form lang={lang} nameRef={name} draft={draft} onDraft={setDraft} busy={busy} setBusy={setBusy} onClose={close} onSaved={() => setOpen(false)} />
       </Drawer>
+      {unsavedDialog}
     </>
   );
 }
 
-function Form({ lang, nameRef, onClose }: { lang: Lang; nameRef: React.RefObject<HTMLInputElement | null>; onClose: () => void }) {
+interface FormProps {
+  lang: Lang;
+  nameRef: React.RefObject<HTMLInputElement | null>;
+  draft: Draft;
+  onDraft: (draft: Draft) => void;
+  busy: boolean;
+  setBusy: (busy: boolean) => void;
+  onClose: () => void;
+  onSaved: () => void;
+}
+
+function Form({ lang, nameRef, draft, onDraft, busy, setBusy, onClose, onSaved }: FormProps) {
   const router = useRouter();
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [busy, setBusy] = useState(false);
+  const { name, email, phone } = draft;
+  const set = (key: keyof Draft) => (e: { target: { value: string } }) => onDraft({ ...draft, [key]: e.target.value });
   const [error, setError] = useState<string | null>(null);
   const [existing, setExisting] = useState<string | null>(null);
 
@@ -47,6 +65,7 @@ function Form({ lang, nameRef, onClose }: { lang: Lang; nameRef: React.RefObject
     });
     setBusy(false);
     if (res.ok) {
+      onSaved();
       router.push(`/clients/${res.data.traveler_id}`);
       return;
     }
@@ -71,13 +90,13 @@ function Form({ lang, nameRef, onClose }: { lang: Lang; nameRef: React.RefObject
     >
       <p style={{ margin: 0, fontSize: TYPE.small, color: K.muted }}>{t(lang, "clients.newLead")}</p>
       <Field label={t(lang, "clients.newName")} required>
-        <Input ref={nameRef} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} autoComplete="off" required />
+        <Input ref={nameRef} value={name} onChange={set("name")} maxLength={120} autoComplete="off" required />
       </Field>
       <Field label={t(lang, "clients.newEmail")}>
-        <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={254} autoComplete="off" />
+        <Input type="email" value={email} onChange={set("email")} maxLength={254} autoComplete="off" />
       </Field>
       <Field label={t(lang, "clients.newPhone")}>
-        <Input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={40} autoComplete="off" />
+        <Input type="tel" value={phone} onChange={set("phone")} maxLength={40} autoComplete="off" />
       </Field>
       {error && (
         <p role="alert" style={{ margin: 0, fontSize: TYPE.small, color: K.danger }}>

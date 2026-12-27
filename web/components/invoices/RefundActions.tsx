@@ -9,6 +9,8 @@ import { Badge, Button, Field, Input, K, Select, useHydrated, formatMoney } from
 import { DateInput } from "@/components/DateInput";
 import { Refusal } from "@/components/Refusal";
 import { useConfirm } from "@/components/useConfirm";
+import { useFormChanged } from "@/components/useFormChanged";
+import { useUnsavedClose } from "@/components/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -51,6 +53,8 @@ export function RefundActions({
   const [executing, setExecuting] = useState(false);
   const [method, setMethod] = useState("bank_transfer");
   const { confirm, dialog } = useConfirm();
+  const typed = useFormChanged();
+  const { ifClean, unsavedDialog } = useUnsavedClose(typed.changed, { saving: busy }); // AA-1238
   const amount = formatMoney(refund.amount, refund.currency, moneyLang(locale));
   const who = whoIsPaid(refund, client, tr("money.client"));
 
@@ -101,6 +105,12 @@ export function RefundActions({
     router.refresh();
   }
 
+  function openForm() {
+    setError(null);
+    setMethod("bank_transfer");
+    setExecuting(true);
+  }
+
   return (
     <div data-testid="refund-request" data-status={refund.status} style={{ display: "grid", gap: 6, fontSize: 13 }}>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -122,13 +132,14 @@ export function RefundActions({
       )}
       {step === "execute" && !executing && (
         <div>
-          <Button size="sm" disabled={!hydrated || busy} onClick={() => setExecuting(true)}>
+          <Button size="sm" disabled={!hydrated || busy} onClick={openForm}>
             {tr("refund.markRefunded")}
           </Button>
         </div>
       )}
       {step === "execute" && executing && (
         <form
+          {...typed.formProps}
           data-testid="refund-execute-form"
           style={{ display: "grid", gap: 8 }}
           onSubmit={(e) => {
@@ -151,7 +162,7 @@ export function RefundActions({
             <Button type="submit" size="sm" disabled={!hydrated || busy}>
               {tr("refund.confirmRefunded")}
             </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={() => setExecuting(false)}>
+            <Button type="button" size="sm" variant="ghost" onClick={() => ifClean(() => setExecuting(false))}>
               {tr("trip.cancel")}
             </Button>
           </div>
@@ -159,6 +170,7 @@ export function RefundActions({
       )}
       <Refusal text={error} testId="refund-error" />
       {dialog}
+      {unsavedDialog}
     </div>
   );
 }

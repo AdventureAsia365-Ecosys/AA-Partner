@@ -9,7 +9,7 @@
 // Two uses: the client's signed link (/c/s/<token>, mode "client") and the agent's "Fill in from call" on the trip
 // page (mode "agent": the consent is recorded as given on the call). Server-rendered on the client page: the buttons
 // stay disabled until hydration and the form says `data-hydrated="true"` once its handlers are attached (AA-936).
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button, K, useHydrated, ChipButton } from "@/app/_kit";
 import type { MessageKey } from "@/lib/i18n";
 import { fmt } from "@/lib/i18n";
@@ -18,6 +18,7 @@ import {
   firstErrorPage,
   knownAnswers,
   OPTION_PREFIX,
+  sameAnswers,
   toggleCode,
   visiblePages,
   type Answers,
@@ -41,6 +42,15 @@ const input: React.CSSProperties = {
   boxSizing: "border-box",
 };
 
+/** Tells the page around the form whether it holds answers that are not sent (AA-1238). */
+function useUnsavedAnswers(same: boolean, sending: boolean, sent: boolean, onUnsaved: ((unsaved: boolean) => void) | undefined) {
+  const unsaved = !same && !sending && !sent;
+  useEffect(() => {
+    onUnsaved?.(unsaved);
+    return () => onUnsaved?.(false);
+  }, [unsaved, onUnsaved]);
+}
+
 export function PlanningForm({
   pages,
   tripStyle,
@@ -50,6 +60,7 @@ export function PlanningForm({
   dict,
   onSubmit,
   onDone,
+  onUnsaved,
 }: {
   pages: PlanPage[];
   tripStyle: string | null;
@@ -59,17 +70,22 @@ export function PlanningForm({
   dict: Dict;
   onSubmit: (body: Answers) => Promise<SubmitResult>;
   onDone?: (data: unknown) => void;
+  /** AA-1238: told whether the answers differ from the ones the form opened with (false while they are being sent). */
+  onUnsaved?: (unsaved: boolean) => void;
 }) {
   const t = (k: MessageKey) => dict[k] ?? k;
   const code = (prefix: string | undefined, c: string) => (prefix ? (dict[`${prefix}.${c}` as MessageKey] ?? c) : c);
   const submissionId = useMemo(() => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : ""), []);
   const [answers, setAnswers] = useState<Answers>(() => knownAnswers(pages, initial));
+  const [stored] = useState(answers);
   const [index, setIndex] = useState(0);
   const [bad, setBad] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
   const hydrated = useHydrated();
+
+  useUnsavedAnswers(sameAnswers(pages, tripStyle, answers, stored), sending, sent, onUnsaved);
 
   const visible = visiblePages(pages, tripStyle, answers);
   const last = visible.length - 1;

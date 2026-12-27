@@ -17,7 +17,7 @@ import { Panel } from "@/components/PageTitle";
 import { BeforeYouGoPanel } from "@/components/proposals/BeforeYouGoPanel";
 import { BuilderAaFinalInZone, BuilderAaNetChanged } from "@/components/proposals/BuilderAaFinal";
 import { InclusionsPanel } from "@/components/proposals/InclusionsPanel";
-import { BuilderAaDrawer, type Supplier } from "@/components/proposals/BuilderAaDrawer";
+import { BuilderAaDrawer, useBlockDrawer, type Supplier } from "@/components/proposals/BuilderAaDrawer";
 import { BuilderMap } from "@/components/proposals/BuilderMap";
 import { DiscountBox } from "@/components/proposals/DiscountBox";
 import { ScheduleEditor } from "@/components/proposals/ScheduleEditor";
@@ -96,7 +96,7 @@ export function BuilderPage({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: BuilderTone; text: string } | null>(null);
   const [conflict, setConflict] = useState<VersionConflict | null>(null);
-  const [drawer, setDrawer] = useState<string | null>(null);
+  const drawer = useBlockDrawer();
   const [advanced, setAdvanced] = useState(false);
   // AA-1066: the option whose per-traveller prices are open.
   const [pricesFor, setPricesFor] = useState<string | null>(null);
@@ -471,7 +471,7 @@ export function BuilderPage({
         )}
       </Panel>
 
-      <BuilderMap days={view.days} token={mapToken} lang={lang} activeDayId={dayId} onDay={setDayId} />
+      <BuilderMap days={view.days} token={mapToken} lang={lang} activeDayId={dayId} onDay={(id) => drawer.ifClean(() => setDayId(id))} />
       <div style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", alignItems: "start" }}>
         <Panel title={tr("builder.days")} testId="builder-days">
           <ol style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: 4 }}>
@@ -479,7 +479,7 @@ export function BuilderPage({
               <li key={d.proposal_day_id} style={{ display: "flex", gap: 6, alignItems: "center" }}>
                 {/* A day row of the list (bordered like its neighbours): the kit Pressable with the row style. */}
                 <Pressable
-                  onClick={() => setDayId(d.proposal_day_id)}
+                  onClick={() => drawer.ifClean(() => setDayId(d.proposal_day_id))}
                   testId="builder-day"
                   data-day-no={d.day_no}
                   aria-current={d.proposal_day_id === day?.proposal_day_id ? "true" : undefined}
@@ -597,15 +597,15 @@ export function BuilderPage({
                   </div>
                   {block.options.length === 0 && <p style={{ margin: 0, fontSize: 12.5, color: K.muted }}>{tr("builder.block.empty")}</p>}
                   <ul style={{ margin: 0, padding: 0, listStyle: "none" }}>{block.options.map((o) => optionRow(block, o))}</ul>
-                  {draft && drawer !== block.option_block_id && (
+                  {draft && drawer.blockId !== block.option_block_id && (
                     <div>
-                      <Button size="sm" disabled={!hydrated || busy} onClick={() => setDrawer(block.option_block_id)}>
+                      <Button size="sm" disabled={!hydrated || busy} onClick={() => drawer.show(block.option_block_id)}>
                         {tr("builder.add")}
                       </Button>
                     </div>
                   )}
-                  {draft && drawer === block.option_block_id && (
-                    <BuilderAaDrawer view={view} blockId={block.option_block_id} blockType={block.type} canMoney={canMoney} canTariff={canTariff} suppliers={suppliers} lang={lang} locale={locale} write={write} onClose={() => setDrawer(null)} />
+                  {draft && drawer.blockId === block.option_block_id && (
+                    <BuilderAaDrawer view={view} blockId={block.option_block_id} blockType={block.type} canMoney={canMoney} canTariff={canTariff} suppliers={suppliers} lang={lang} locale={locale} write={write} onUnsaved={drawer.setUnsaved} onClose={() => drawer.show(null)} unsavedDialog={drawer.unsavedDialog} />
                   )}
                 </section>
               ))}
