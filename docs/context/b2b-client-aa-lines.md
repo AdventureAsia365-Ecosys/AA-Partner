@@ -58,7 +58,9 @@ hold / feed only, "from"-price warning, AA-aware Lost reasons, outage queue); mi
   RRP, then the rules with a date, one round up) makes the agency's own "from" prices on its TripPlanner pages: the job
   `crm_tp_price_publish` (`app/tripplanner/prices.py`, one run per hour slot for every agency whose planner leads come
   here, and one run for one agency after its owner changes markups, steps or the switch) reads `GET /tariff` (the lowest
-  per-traveller price of the bands holding 2) and `GET /add-ons` (2 adults), and `PUT`s the final numbers and the
+  per-traveller price of the bands holding 2; a tour with price options: of its default option only, named by
+  `GET /products`, which is read only when a tariff row has a `price_option_ref`; no default marked = the lowest of all
+  options; a default option without a tariff row = no price for that tour) and `GET /add-ons` (2 adults), and `PUT`s the final numbers and the
   switch to TripPlanner (`tripplanner.agency_prices.v1`, scope `tripplanner.leads/manage`); never AA's B2B price, the
   markup, the RRP or a supplier. Switch off = empty lists, TripPlanner hides every price of the agency.
 - **AA add-on drawer** (AA-1152; S285 advisory PR-29 T6; `app/proposals/aa_addons.py`, `app/booking/addons.py`,
