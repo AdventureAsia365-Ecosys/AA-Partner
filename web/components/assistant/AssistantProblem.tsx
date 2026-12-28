@@ -7,9 +7,9 @@ import { ASSISTANT_MESSAGES, type AssistantText } from "@/lib/i18nAssistant";
 import { PageLink, type LinkPlace } from "./PageLink";
 import type { PanelProblem } from "./useAssistant";
 
-const QUIET: ReadonlySet<PanelProblem> = new Set(["busy", "dayCap", "monthCap", "aiBudget", "aiOff"]);
-/** The assistant's own caps: Help still answers. */
-const CAPS: ReadonlySet<PanelProblem> = new Set(["dayCap", "monthCap"]);
+const QUIET: ReadonlySet<PanelProblem> = new Set(["busy", "dayCap", "monthCap", "aiBudget", "aiToday", "aiOff"]);
+/** Nobody in the agency can lift it now: Help still answers. */
+const CAPS: ReadonlySet<PanelProblem> = new Set(["dayCap", "monthCap", "aiToday"]);
 /** The words of the owner's link to the AI settings. */
 const OWNER_LINK: Partial<Record<PanelProblem, AssistantText>> = { monthCap: "ownerBudget", aiBudget: "ownerBudget", aiOff: "ownerAiOff" };
 

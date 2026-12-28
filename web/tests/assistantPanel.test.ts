@@ -299,6 +299,8 @@ describe("no answer because of a problem", () => {
     ["dayCap", refusal(429, "assistant_day_cap", "86000"), "problem.dayCap", true],
     ["monthCap", refusal(429, "assistant_month_cap", "3600"), "problem.monthCap", true],
     ["aiBudget", ok({ outcome: "error", error_code: "budget_exhausted", text: null }), "problem.aiBudget", true],
+    ["aiToday", ok({ outcome: "error", error_code: "app_budget_exhausted", text: null }), "problem.aiToday", true],
+    ["aiToday", ok({ outcome: "error", error_code: "app_disabled", text: null }), "problem.aiToday", true],
     ["agencyChanged", refusal(409, "agency_changed"), "problem.agencyChanged", true],
     ["tooLong", refusal(422, "question_too_long"), "problem.tooLong", false],
     ["tooLong", refusal(413, "body_too_large"), "problem.tooLong", false],
@@ -365,6 +367,33 @@ describe("no answer because of a problem", () => {
     await askFor(refusal(409, "ai_disabled"));
     expect([el("assistant-ai-settings"), box()]).toEqual([null, null]);
     expect(words()).toContain(EN.askOwner);
+  });
+
+  it("Back to another trip closes the panel, keeps the text and asks about the page on screen next", async () => {
+    window.history.replaceState(null, "", `/pipeline/${TRIP}`);
+    api(SETUP);
+    await openPanel();
+    type(Q);
+    act(() => { window.dispatchEvent(new PopStateEvent("popstate")); });
+    expect(el("assistant-panel")).not.toBeNull(); // the same page: nothing changes
+    window.history.replaceState(null, "", "/home");
+    act(() => { window.dispatchEvent(new PopStateEvent("popstate")); });
+    expect(el("assistant-panel")).toBeNull();
+    await click("assistant-open");
+    expect(box().value).toBe(Q);
+    answers.push(ok());
+    await click("assistant-send");
+    expect(posts.map((p) => p.page)).toEqual([{ area: "crm", key: "home", trip_id: null, piece_id: null }]);
+  });
+
+  it("the page changed without a Back event: Send closes the panel and asks nothing", async () => {
+    window.history.replaceState(null, "", `/pipeline/${TRIP}`);
+    api(SETUP);
+    await openPanel();
+    type(Q);
+    window.history.replaceState(null, "", "/home");
+    await click("assistant-send");
+    expect([el("assistant-panel"), posts.length]).toEqual([null, 0]);
   });
 
   it("the assistant was switched off meanwhile: the panel closes and the button goes", async () => {

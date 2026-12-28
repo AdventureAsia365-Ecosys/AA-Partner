@@ -17,7 +17,7 @@ export interface AssistantSetup {
 }
 
 export type AskProblem =
-  | "busy" | "dayCap" | "monthCap" | "aiBudget" | "tooLong" | "error" | "agencyChanged" | "signedOut" | "aiOff"
+  | "busy" | "dayCap" | "monthCap" | "aiBudget" | "aiToday" | "tooLong" | "error" | "agencyChanged" | "signedOut" | "aiOff"
   | "assistantOff";
 
 export type AskOutcome =
@@ -62,6 +62,9 @@ const BY_ERROR_CODE: Readonly<Record<string, AskProblem>> = {
   rate_limited: "busy",
   ai_disabled: "aiOff",
   budget_exhausted: "aiBudget",
+  // The CRM as a whole: its daily AI budget is used up, or its AI is off. Asking again today cannot help.
+  app_budget_exhausted: "aiToday",
+  app_disabled: "aiToday",
 };
 
 const pick = (from: Readonly<Record<string, AskProblem>>, key: unknown): AskProblem =>

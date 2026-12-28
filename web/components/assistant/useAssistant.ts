@@ -3,7 +3,7 @@
 // AA-704 — the state of the assistant for one page load: what GET /api/assistant said, the typed text, the page asked
 // about and where the one question stands. Nothing goes to browser storage. Closing the panel keeps the text and drops an
 // answer that comes later; a new question replaces the old answer.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useLang } from "@/app/_kit";
 import { askAssistant, questionLength, readSetup, type AskOutcome, type AskProblem, type AssistantSetup } from "@/lib/assistant/client";
 import { askPage, type AskPage, type AssistantArea } from "@/lib/assistant/page";
@@ -21,7 +21,7 @@ const ASK: Phase = { kind: "ask" };
 const BUSY_WAIT_S = 10; // technical-constant: when a busy answer has no Retry-After
 
 /** Stays when the panel is closed and opened again: asking again cannot help (or, when busy, not yet). */
-const LASTING: ReadonlySet<PanelProblem> = new Set(["busy", "dayCap", "monthCap", "aiBudget", "agencyChanged", "aiOff"]);
+const LASTING: ReadonlySet<PanelProblem> = new Set(["busy", "dayCap", "monthCap", "aiBudget", "aiToday", "agencyChanged", "aiOff"]);
 
 /** Send is off while this lasts. */
 export const sendBlocked = (phase: Phase) => phase.kind === "loading" || (phase.kind === "problem" && LASTING.has(phase.problem));
@@ -36,6 +36,9 @@ function firstPhase(setup: AssistantSetup): Phase {
   if (!setup.aiEnabled) return { kind: "problem", problem: "aiOff" };
   return setup.turnsLeftToday === 0 ? { kind: "problem", problem: "dayCap" } : ASK;
 }
+
+const pageNow = (area: AssistantArea) => askPage(area, window.location.pathname, window.location.search);
+const samePage = (a: AskPage, b: AskPage) => a.key === b.key && a.trip_id === b.trip_id && a.piece_id === b.piece_id;
 
 export function useAssistant(area: AssistantArea) {
   const lang = useLang();
@@ -68,8 +71,19 @@ export function useAssistant(area: AssistantArea) {
     return () => clearTimeout(timer);
   }, [busyFor]);
 
+  // Back or Forward with the panel open: the answers are about a page that is gone, so the panel closes (the text stays).
+  const leftPage = () => page !== null && !samePage(page, pageNow(area));
+  const onMove = useEffectEvent(() => {
+    if (leftPage()) close();
+  });
+  useEffect(() => {
+    if (!open) return;
+    window.addEventListener("popstate", onMove);
+    return () => window.removeEventListener("popstate", onMove);
+  }, [open]);
+
   function openPanel() {
-    setPage(askPage(area, window.location.pathname, window.location.search));
+    setPage(pageNow(area));
     setOpen(true);
   }
 
@@ -93,6 +107,7 @@ export function useAssistant(area: AssistantArea) {
 
   async function send() {
     if (!setup || !page || wanted.current !== 0 || sendBlocked(phase) || !fits(text, setup.maxQuestionChars)) return;
+    if (leftPage()) return close();
     asked.current += 1;
     const mine = asked.current;
     wanted.current = mine;
