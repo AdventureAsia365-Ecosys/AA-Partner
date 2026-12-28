@@ -1,4 +1,3 @@
--- migrate: expand
 -- Migration crm-111: AA-704 slice 1 (root ADR 0026; design docs/research/agency-qa-assistant-v1-design.md sections 6 and
 -- 8 in AA-Ecosys) — the record of one question to the agency assistant and the assistant's platform month spend.
 --
@@ -16,17 +15,21 @@
 --   2. crm.assistant_usage_monthly (platform table, no tenant column, no personal data, like crm.llm_usage_daily): the
 --      assistant's turns and spend per UTC month over every agency, plus what the calls running now have reserved, so
 --      the month cap (setting crm.assistant.month_cap_usd) holds under concurrent questions. crm-112 takes DELETE and
---      TRUNCATE away from crm_app (an expand file may not REVOKE).
+--      TRUNCATE away from crm_app.
 --   3. Write guard (SQLSTATE CRM59): crm.guard_assistant_turn. A member writes only their own turn; the phase moves
 --      forward only, so an answer turn is claimed once; a closed turn changes only its feedback and sharing; a delete is
 --      a job's (the retention purge) or a cascade's. The column is `phase`, not `status`: the moves are held by this
---      guard, so no crm.status_transition rows are seeded (seeding would make this a contract file).
+--      guard, so no crm.status_transition rows are seeded.
 --   4. Erasure without a replaced crm.erase_subject (the crm-040 pattern): a turn cascades from its member and from its
 --      trip, both of which the erase deletes. tests/integration/test_crm010_schema.py lists it as cascade-erased.
 --
--- Class: expand (root ADR 0017 d3): two new tables and one new trigger function with their constraints, indexes,
--- triggers, policy, grants and comments; foreign keys from the new table only; no change to an existing object, no
--- config row (the stage route is crm-112, the settings ship with the code that reads them).
+-- Class: contract (root ADR 0017 d3), so no migrate directive line. Everything is new (two tables and one trigger
+-- function with their constraints, indexes, triggers, policy and comments; foreign keys from the new table only), but
+-- the expand post-check requires ENABLE + FORCE ROW LEVEL SECURITY on every new crm table, and
+-- crm.assistant_usage_monthly holds no agency rows: it stays a platform table without RLS, like
+-- crm.session_revocation (crm-102). Ships in the migration-only PR with crm-112: Infra Migration Apply applies both once
+-- every job table is idle (root ADR 0017a), before the code PR (MIG-4), which raises readiness to crm-111 and brings
+-- the settings. Re-runnable as a no-op (tests/integration/test_crm_migrations.py test_reapply_is_a_no_op).
 --
 -- Rollback (a forward crm- file, after the code that reads it is reverted): DROP TABLE crm.assistant_turn;
 -- DROP TABLE crm.assistant_usage_monthly; DROP FUNCTION crm.guard_assistant_turn().
@@ -128,16 +131,17 @@ CREATE INDEX IF NOT EXISTS assistant_turn_trip_idx ON crm.assistant_turn (tenant
 
 ALTER TABLE crm.assistant_turn ENABLE ROW LEVEL SECURITY;
 ALTER TABLE crm.assistant_turn FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_isolation ON crm.assistant_turn;
 CREATE POLICY tenant_isolation ON crm.assistant_turn
     TO crm_owner, crm_app, crm_ai_reader, crm_insights, crm_support_reader, crm_eraser
     USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
     WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
 
-CREATE TRIGGER assistant_turn_set_updated_at
+CREATE OR REPLACE TRIGGER assistant_turn_set_updated_at
     BEFORE UPDATE ON crm.assistant_turn
     FOR EACH ROW EXECUTE FUNCTION crm.set_updated_at();
 
-CREATE FUNCTION crm.guard_assistant_turn() RETURNS trigger
+CREATE OR REPLACE FUNCTION crm.guard_assistant_turn() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path = pg_catalog, pg_temp
 AS $$
@@ -189,7 +193,7 @@ BEGIN
 END;
 $$;
 COMMENT ON FUNCTION crm.guard_assistant_turn() IS 'AA-704 (crm-111, SQLSTATE CRM59): who may write crm.assistant_turn. INSERT / UPDATE: the member of the row only (member:<id>); phase moves forward only (planning, planned, answering, closed), so an answer is claimed once; a closed turn changes only its feedback and sharing. DELETE: a job (the retention purge) or a cascade (depth > 1). crm_owner unguarded (migrations, tests). Invoker rights.';
-CREATE TRIGGER assistant_turn_guard
+CREATE OR REPLACE TRIGGER assistant_turn_guard
     BEFORE INSERT OR UPDATE OR DELETE ON crm.assistant_turn
     FOR EACH ROW EXECUTE FUNCTION crm.guard_assistant_turn();
 

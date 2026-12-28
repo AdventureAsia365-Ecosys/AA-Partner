@@ -11,7 +11,7 @@
 --   2. crm.llm_stage_route rows of crm_assistant: a copy of the live rows of crm_draft_reply (position, provider, model,
 --      family, prices, connection, temperature flag, enabled), so the route is the draft's current one, whatever it is
 --      when this file runs (crm-078: Claude Haiku 5.5 on acc1, then Amazon Nova Lite on acc2).
---   3. crm_app loses DELETE and TRUNCATE on crm.assistant_usage_monthly (crm-111; an expand file may not REVOKE).
+--   3. crm_app loses DELETE and TRUNCATE on crm.assistant_usage_monthly (crm-111).
 --   4. Register crm-112.
 --
 -- Behaviour on apply: none (no code calls the stage before the assistant's code PR; without these rows the gateway

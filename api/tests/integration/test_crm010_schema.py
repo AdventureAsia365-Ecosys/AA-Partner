@@ -1203,7 +1203,7 @@ CASCADE_ERASED = {
     "channel_template": {"messaging_connection"},
     "message_delivery": {"message"},
     "ai_draft": {"trip"},  # AA-1027 F3 (crm-040, an expand file): an AI draft leaves with its trip.
-    "assistant_turn": {"member", "trip"},  # AA-704 (crm-111, expand): leaves with its member or trip.
+    "assistant_turn": {"member", "trip"},  # AA-704 (crm-111): leaves with its member or trip.
     # AA-1066 (crm-048): a per-traveller price leaves with its option, a discount approval with its proposal, a retail
     # price rule with the agency's settings row (the agency erase deletes it).
     "option_price": {"option"},
