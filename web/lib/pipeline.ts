@@ -131,6 +131,8 @@ export interface Card {
   aa_tour_retired?: boolean;
   /** AA-960: the trip's tags (agency and system). */
   tags?: TagChip[];
+  /** AA-1331: the client price of the trip's live USD proposal; null = none, absent for the assistant. */
+  value_usd?: string | null;
 }
 
 /** AA-1070 (crm-13): the pipeline's issue filters. */
@@ -158,7 +160,9 @@ export interface ClosedCard extends Omit<Card, "stage"> {
 }
 
 export interface Board {
-  stages: { stage: BoardStage; count: number; cards: Card[]; truncated: boolean }[];
+  /** AA-1331: `value_usd` sums every trip of the stage, `value_missing` counts those without a USD price; both absent
+   *  for the assistant and from an older API. */
+  stages: { stage: BoardStage; count: number; cards: Card[]; truncated: boolean; value_usd?: string; value_missing?: number }[];
   /** AA-943: completed / lost / cancelled, newest activity first. */
   closed?: { count: number; counts: Record<ClosedStage, number>; cards: ClosedCard[] };
   waiting_on_counts: Record<WaitingOn, number>;
@@ -549,12 +553,13 @@ export function quietDays(card: Pick<Card, "quiet" | "quiet_days">): number | nu
 }
 
 /** The trip ids a column's bulk move covers: the whole column when no filter is set (the API reads the stage, at most
- * 200 trips), otherwise only the cards on screen (a filtered board must not move trips the member cannot see). */
+ * 200 trips), otherwise only the cards on screen (a filtered board must not move trips the member cannot see;
+ * AA-1331: an issue filter counts as one). */
 export function bulkScope(
   column: { stage: BoardStage; cards: Pick<Card, "trip_id">[] },
   filter: Board["filter"],
 ): { from_stage: BoardStage } | { trip_ids: string[] } {
-  if (!filter.waiting_on && filter.owner === "anyone") return { from_stage: column.stage };
+  if (!filter.waiting_on && filter.owner === "anyone" && !filter.issue) return { from_stage: column.stage };
   return { trip_ids: column.cards.map((c) => c.trip_id) };
 }
 
@@ -579,12 +584,16 @@ export function partySummary(lang: Lang, adults: number, childAges: number[]): s
   return childAges.length ? `${head}, ${fmt(t(lang, "trip.children"), { ages: childAges.join(", ") })}` : head;
 }
 
+/** AA-1331: the two ways to see the same open trips. */
+export type BoardMode = "board" | "list";
+
 /** The board URL for a filter (chips and owner toggle are links: no client state needed). */
-export function boardHref(filter: { waiting_on?: WaitingOn | null; owner?: "anyone" | "me"; issue?: BoardIssue | null }): string {
+export function boardHref(filter: { waiting_on?: WaitingOn | null; owner?: "anyone" | "me"; issue?: BoardIssue | null; view?: BoardMode }): string {
   const q = new URLSearchParams();
   if (filter.waiting_on) q.set("waiting_on", filter.waiting_on);
   if (filter.owner === "me") q.set("owner", "me");
   if (filter.issue && BOARD_ISSUES.includes(filter.issue)) q.set("issue", filter.issue);
+  if (filter.view === "list") q.set("view", "list");
   const s = q.toString();
   return s ? `/pipeline?${s}` : "/pipeline";
 }
@@ -593,6 +602,7 @@ export function parseFilter(params: Record<string, string | string[] | undefined
   waiting_on: WaitingOn | null;
   owner: "anyone" | "me";
   issue: BoardIssue | null;
+  view: BoardMode;
 } {
   const w = typeof params.waiting_on === "string" ? params.waiting_on : "";
   return {
@@ -602,6 +612,7 @@ export function parseFilter(params: Record<string, string | string[] | undefined
     // a departure AA cancelled.
     // AA-1093: or only the trips that use an AA tour Adventure Asia no longer offers.
     issue: typeof params.issue === "string" && (BOARD_ISSUES as readonly string[]).includes(params.issue) ? (params.issue as BoardIssue) : null,
+    view: params.view === "list" ? "list" : "board",
   };
 }
 

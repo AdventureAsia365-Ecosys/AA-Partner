@@ -96,6 +96,8 @@ describe("stage engine helpers", () => {
     expect(bulkScope(column, { waiting_on: null, owner: "anyone" })).toEqual({ from_stage: "qualifying" });
     expect(bulkScope(column, { waiting_on: "client", owner: "anyone" })).toEqual({ trip_ids: ["a", "b"] });
     expect(bulkScope(column, { waiting_on: null, owner: "me" })).toEqual({ trip_ids: ["a", "b"] });
+    // AA-1331: an issue filter hides trips too; moving the whole stage would move trips not on screen.
+    expect(bulkScope(column, { waiting_on: null, owner: "anyone", issue: "passport" })).toEqual({ trip_ids: ["a", "b"] });
   });
 });
 

@@ -41,6 +41,7 @@ import { agencyItemsEn, agencyItemsVi } from "./i18nAgencyItems";
 import { catalogueEn, catalogueVi } from "./i18nCatalogue";
 import { travelOpsEn, travelOpsVi } from "./i18nTravelOps";
 import { aaCancelEn, aaCancelVi } from "./i18nAaCancel";
+import { boardEn, boardVi } from "./i18nBoard";
 import { tourRetiredEn, tourRetiredVi } from "./i18nTourRetired";
 import { builderMapEn, builderMapVi } from "./i18nBuilderMap";
 import { tripSourceEn, tripSourceVi } from "./i18nTripSource";
@@ -117,6 +118,7 @@ const en = {
   ...agencyItemsEn, // AA-1144: the agency's own items, the AA-only blocks, Ask AA for extra nights (lib/i18nAgencyItems.ts)
   ...travelOpsEn, // AA-1070: departures, the trip's Travel panel, Settings > Travel, the portal's travel section
   ...aaCancelEn, // AA-1070 (crm-13): AA cancelled a departure
+  ...boardEn, // AA-1331: the board without a mouse, its List view and USD totals (lib/i18nBoard.ts)
   ...tourRetiredEn, // AA-1093: an AA tour Adventure Asia no longer offers (lib/i18nTourRetired.ts)
   ...builderMapEn, // AA-948: the proposal builder's map and its empty states (lib/i18nBuilderMap.ts)
   ...tripSourceEn, // AA-1089: the AA tour and departure the trip came from, on the trip header (lib/i18nTripSource.ts)
@@ -392,7 +394,6 @@ const en = {
   "pipeline.undone": "Move undone",
   "pipeline.moveFailed": "This move is not allowed from here.",
   "pipeline.later": "No trips in this stage.",
-  "pipeline.dragHint": "Drag a card to another column, or open it to move it. A column's menu moves many trips at once.",
   "pipeline.formLink": "Add your inquiry form to your website",
   "pipeline.error": "The board could not be loaded. Try again in a minute.",
   "waiting.agency": "Me",
@@ -3084,6 +3085,7 @@ const vi: Record<MessageKey, string> = {
   ...agencyItemsVi,
   ...travelOpsVi,
   ...aaCancelVi,
+  ...boardVi,
   ...tourRetiredVi,
   ...builderMapVi,
   ...tripSourceVi,
@@ -3359,7 +3361,6 @@ const vi: Record<MessageKey, string> = {
   "pipeline.undone": "Đã hoàn tác",
   "pipeline.moveFailed": "Không thể chuyển như vậy từ đây.",
   "pipeline.later": "Chưa có chuyến ở giai đoạn này.",
-  "pipeline.dragHint": "Kéo thẻ sang cột khác, hoặc mở thẻ để chuyển giai đoạn. Menu của mỗi cột chuyển nhiều chuyến cùng lúc.",
   "pipeline.formLink": "Gắn biểu mẫu yêu cầu lên website của bạn",
   "pipeline.error": "Chưa tải được bảng. Vui lòng thử lại sau một phút.",
   "waiting.agency": "Tôi",

@@ -9,23 +9,26 @@
 // (completed / lost / cancelled) sits under the board.
 // AA-1391 (visual refresh v2): the trip cards and the closed cards lift off their column with the kit elevation level 1
 // (K.elev1); the column menu is a popover, level 2 (K.elev2).
-import { useRouter } from "next/navigation";
+// AA-1331 (WCAG 2.5.7): every card has a Move menu beside its link (CardMoveMenu.tsx), so nothing needs a drag; the row
+// of stages is BoardColumns.tsx, the moves and dialogs useBoardMoves.ts, and "Board | List" shows the same trips as a
+// table (BoardList.tsx, ?view=list; switching asks the server nothing).
 import { useEffect, useRef, useState } from "react";
-import { Badge, K, ListButton } from "@/app/_kit";
-import { BulkDialog, GateDialog, type BulkTarget } from "@/components/pipeline/StageDialogs";
-import { toast, UndoToast, type ToastState } from "@/components/pipeline/UndoToast";
+import { Badge, K, ListButton, SegmentedControl } from "@/app/_kit";
+import { BoardColumns } from "@/components/pipeline/BoardColumns";
+import { BoardList } from "@/components/pipeline/BoardList";
+import { CardMoveMenu } from "@/components/pipeline/CardMoveMenu";
+import { BulkDialog, GateDialog } from "@/components/pipeline/StageDialogs";
+import { UndoToast } from "@/components/pipeline/UndoToast";
 import { BulkTagButton } from "@/components/tags/BulkTagButton";
-import { bffSend } from "@/lib/bffClient";
+import { useBoardMoves } from "@/components/pipeline/useBoardMoves";
+import type { BoardColumn } from "@/lib/boardMoves";
 import type { DateLocale } from "@/lib/dates";
 import { fmt, type Lang, type MessageKey, t } from "@/lib/i18n";
 import {
   boardHref,
-  bulkScope,
   canMove,
   codeLabel,
   dueIn,
-  gateRefusal,
-  moveErrorKey,
   MOVES,
   partyLabel,
   quietDays,
@@ -36,18 +39,16 @@ import {
   whenLabel,
   WAITING_ON,
   type Board,
+  type BoardMode,
   type BoardStage,
-  type BulkPreview,
   type Card,
   type ClosedCard,
-  type GateRefusal,
-  type MoveResult,
   type Stage,
   type WaitingOn,
 } from "@/lib/pipeline";
 import { tagLabel, type Coverage } from "@/lib/tags";
 
-export function BoardView({ board, lang, locale, builtAt, coverage = null, canTag = false }: {
+export function BoardView({ board, lang, locale, builtAt, coverage = null, canTag = false, money = false, view = "board" }: {
   board: Board;
   lang: Lang;
   locale: DateLocale;
@@ -58,208 +59,157 @@ export function BoardView({ board, lang, locale, builtAt, coverage = null, canTa
   coverage?: Coverage | null;
   /** AA-960 (R3): owner / agent may tag a whole column (bulk, with a preview). */
   canTag?: boolean;
+  /** AA-1331: owner / agent see the USD totals and values. */
+  money?: boolean;
+  /** AA-1331: the view of the URL (?view=list). */
+  view?: BoardMode;
 }) {
   const ruleNames = new Map((coverage?.rules ?? []).map((r) => [r.workflow_rule_id, r.name]));
   const missingOf = (tripId: string) => (coverage?.by_trip[tripId] ?? []).map((id) => ruleNames.get(id) ?? "").filter(Boolean);
-  const router = useRouter();
-  const [stages, setStages] = useState(board.stages);
-  const [toastState, setToast] = useState<ToastState | null>(null);
-  const [gate, setGate] = useState<{ tripId: string; from: BoardStage; to: BoardStage; refusal: GateRefusal } | null>(null);
-  const [bulk, setBulk] = useState<BulkTarget | null>(null);
+  const moves = useBoardMoves(board, lang);
+  const { state, gate, bulk } = moves;
+  const [mode, setMode] = useState(view);
   const [now, setNow] = useState(builtAt);
   const drag = useRef<{ tripId: string; from: BoardStage } | null>(null);
-  const filtered = !!board.filter.waiting_on || board.filter.owner === "me" || !!board.filter.issue;
+  const closedRef = useRef<HTMLDetailsElement>(null);
 
-  // A new board from the server (router.refresh) replaces the local columns: compared during render (React's "adjust
-  // state when a prop changes" pattern), not with an effect's setState after the render.
-  const [boardSeen, setBoardSeen] = useState(board);
-  if (board !== boardSeen) {
-    setBoardSeen(board);
-    setStages(board.stages);
-  }
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 60_000);
     return () => clearInterval(id);
   }, []);
 
-  function moveLocal(tripId: string, from: BoardStage, to: BoardStage) {
-    setStages((prev) => {
-      const card = prev.find((s) => s.stage === from)?.cards.find((c) => c.trip_id === tripId);
-      if (!card) return prev;
-      return prev.map((s) => {
-        if (s.stage === from) return { ...s, count: s.count - 1, cards: s.cards.filter((c) => c.trip_id !== tripId) };
-        if (s.stage === to) return { ...s, count: s.count + 1, cards: [{ ...card, stage: to }, ...s.cards] };
-        return s;
-      });
-    });
+  /** The same trips in the other view: the URL follows without asking the server (one audit event per load). */
+  function show(next: BoardMode) {
+    setMode(next);
+    window.history.replaceState(null, "", boardHref({ ...board.filter, view: next }));
   }
 
-  async function undoMove(tripId: string, historyId: string) {
-    const res = await bffSend<{ dispatch_cancelled: number; stage: Stage }>("POST", `trips/${tripId}/stage/undo`, { history_id: historyId });
-    if (res.ok) {
-      const n = res.data.dispatch_cancelled;
-      setToast(toast(n > 0 ? fmt(t(lang, "undo.undoneCancelled"), { n }) : t(lang, "pipeline.undone"), { data: { "undone-stage": res.data.stage, "dispatch-cancelled": n } }));
-    } else setToast(toast(t(lang, moveErrorKey(res.detail)), { tone: "error" }));
-    router.refresh();
+  function drop(to: Stage) {
+    const d = drag.current;
+    drag.current = null;
+    if (d) void moves.move(d.tripId, d.from, to);
   }
 
-  async function move(tripId: string, from: BoardStage, to: BoardStage, override?: string): Promise<boolean> {
-    if (from === to) return false;
-    if (!canMove(from, to)) {
-      setToast(toast(t(lang, "pipeline.moveFailed"), { tone: "error" }));
-      return false;
-    }
-    moveLocal(tripId, from, to);
-    const res = await bffSend<MoveResult>("POST", `trips/${tripId}/stage`, { to, ...(override ? { override_reason: override } : {}) });
-    if (!res.ok) {
-      moveLocal(tripId, to, from);
-      const refusal = gateRefusal(res.body, from, to);
-      if (refusal && !override) setGate({ tripId, from, to, refusal });
-      else setToast(toast(t(lang, moveErrorKey(res.detail)), { tone: "error" }));
-      return false;
-    }
-    const data = res.data;
-    const stage = stageLabel(lang, data.stage);
-    const message = data.stage2_sent
-      ? fmt(t(lang, "undo.movedSent"), { stage })
-      : data.stage2_skipped
-        ? fmt(t(lang, "undo.notSent"), { stage, why: t(lang, `skip.${data.stage2_skipped}` as MessageKey) ?? t(lang, "skip.other") })
-        : fmt(t(lang, "pipeline.moved"), { stage });
-    const historyId = data.undo?.history_id;
-    setToast(toast(message, { undo: historyId ? () => undoMove(tripId, historyId) : undefined, data: { stage: data.stage, "stage2-sent": data.stage2_sent ? "true" : "false" } }));
-    router.refresh();
-    return true;
+  function showClosed() {
+    if (!closedRef.current) return;
+    closedRef.current.open = true;
+    closedRef.current.querySelector("summary")?.focus();
   }
 
-  function bulkDone(result: BulkPreview) {
-    setBulk(null);
-    const stage = stageLabel(lang, result.to);
-    const batch = result.batch_id;
-    setToast(
-      toast(fmt(t(lang, "pipeline.bulkMoved"), { n: result.moved ?? result.eligible.length, stage }), {
-        undo: batch
-          ? async () => {
-              const res = await bffSend<{ undone: number; dispatch_cancelled: number }>("POST", "pipeline/bulk-stage/undo", { batch_id: batch });
-              setToast(res.ok ? toast(t(lang, "pipeline.bulkUndone"), { data: { undone: res.data.undone } }) : toast(t(lang, moveErrorKey(res.detail)), { tone: "error" }));
-              router.refresh();
-            }
-          : undefined,
-        data: { moved: result.moved ?? 0 },
-      }),
-    );
-    router.refresh();
-  }
-
-  const active = board.filter.waiting_on;
-  const issue = board.filter.issue ?? null;
+  const menuOf = (card: Card) => <CardMoveMenu card={card} lang={lang} onMove={moves.pick} />;
   return (
     <div style={{ display: "grid", gap: 12, minWidth: 0 }}>
-      <nav aria-label={t(lang, "pipeline.waitingOn")} style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", fontSize: 13 }}>
-        <span style={{ color: K.muted, marginRight: 4 }}>{t(lang, "pipeline.waitingOn")}:</span>
-        <Chip href={boardHref({ owner: board.filter.owner, issue })} on={!active} testId="chip-all">
-          {t(lang, "pipeline.all")} {board.total}
+      <FilterRow board={board} lang={lang} mode={mode} />
+      <SegmentedControl
+        label={t(lang, "pipeline.view")}
+        size="sm"
+        testId="board-view"
+        value={mode}
+        onChange={show}
+        options={[{ value: "board", label: t(lang, "pipeline.view.board") }, { value: "list", label: t(lang, "pipeline.view.list") }]}
+      />
+      {mode === "list" ? (
+        <BoardList stages={state.stages} region={moves.region} lang={lang} locale={locale} now={now} money={money} renderMenu={menuOf} />
+      ) : (
+        <>
+          <Hint lang={lang} />
+          <BoardColumns
+            state={state}
+            lang={lang}
+            money={money}
+            region={moves.region}
+            canDrop={(to) => !!drag.current && canMove(drag.current.from, to)}
+            onDrop={drop}
+            onShowCompleted={showClosed}
+            actions={(column) => <ColumnActions column={column} board={board} lang={lang} canTag={canTag} onPick={(to) => moves.pickBulk(column, to)} />}
+            renderCard={(card) => (
+              <TripCard key={card.trip_id} card={card} lang={lang} locale={locale} now={now} gate={stage2Gate(board)} missing={missingOf(card.trip_id)} menu={menuOf(card)} onDrag={() => (drag.current = { tripId: card.trip_id, from: card.stage })} />
+            )}
+          />
+          {state.stages.every((s) => s.count === 0) && <p style={{ margin: 0, fontSize: 12, color: K.muted }}>{t(lang, "pipeline.noneMatch")}</p>}
+        </>
+      )}
+      {board.closed && <ClosedGroup ref={closedRef} closed={board.closed} lang={lang} locale={locale} />}
+      <UndoToast state={moves.toastState} lang={lang} onClose={moves.closeToast} testId="board-toast" />
+      {gate && <GateDialog refusal={gate.refusal} lang={lang} onClose={moves.closeGate} onConfirm={moves.confirmGate} />}
+      {bulk && <BulkDialog target={bulk} lang={lang} filtered={!bulk.one && isFiltered(board)} onClose={moves.closeBulk} onDone={moves.bulkDone} />}
+    </div>
+  );
+}
+
+/** The "Waiting on", owner and issue filters: links, so the server draws the filtered board. */
+function FilterRow({ board, lang, mode }: { board: Board; lang: Lang; mode: BoardMode }) {
+  const active = board.filter.waiting_on;
+  const issue = board.filter.issue ?? null;
+  // Every chip keeps the other filters and the view.
+  const href = (change: Partial<Board["filter"]>) => boardHref({ ...board.filter, ...change, view: mode });
+  return (
+    <nav aria-label={t(lang, "pipeline.waitingOn")} style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", fontSize: 13 }}>
+      <span style={{ color: K.muted, marginRight: 4 }}>{t(lang, "pipeline.waitingOn")}:</span>
+      <Chip href={href({ waiting_on: null })} on={!active} testId="chip-all">
+        {t(lang, "pipeline.all")} {board.total}
+      </Chip>
+      {WAITING_ON.filter((w) => w !== "none").map((w: WaitingOn) => (
+        <Chip key={w} href={href({ waiting_on: w })} on={active === w} testId={`chip-${w}`}>
+          {waitingLabel(lang, w)} {board.waiting_on_counts[w] ?? 0}
         </Chip>
-        {WAITING_ON.filter((w) => w !== "none").map((w: WaitingOn) => (
-          <Chip key={w} href={boardHref({ waiting_on: w, owner: board.filter.owner, issue })} on={active === w} testId={`chip-${w}`}>
-            {waitingLabel(lang, w)} {board.waiting_on_counts[w] ?? 0}
-          </Chip>
-        ))}
-        <span style={{ color: K.line2, margin: "0 6px" }}>|</span>
-        <span style={{ color: K.muted }}>{t(lang, "pipeline.owner")}:</span>
-        <Chip href={boardHref({ waiting_on: active, owner: "anyone", issue })} on={board.filter.owner === "anyone"} testId="owner-anyone">
-          {t(lang, "pipeline.owner.anyone")}
-        </Chip>
-        <Chip href={boardHref({ waiting_on: active, owner: "me", issue })} on={board.filter.owner === "me"} testId="owner-me">
-          {t(lang, "pipeline.owner.me")}
-        </Chip>
-        <span style={{ color: K.line2, margin: "0 6px" }}>|</span>
-        <Chip href={boardHref({ waiting_on: active, owner: board.filter.owner, issue: issue === "passport" ? null : "passport" })} on={issue === "passport"} testId="chip-passport-issue">
-          {t(lang, "travel.pipeline.passportIssue")}
-        </Chip>
-        {/* AA-1070 (crm-13): the trips on a departure AA cancelled that the agent has not settled yet. */}
-        <Chip href={boardHref({ waiting_on: active, owner: board.filter.owner, issue: issue === "aa_cancelled" ? null : "aa_cancelled" })} on={issue === "aa_cancelled"} testId="chip-aa-cancelled">
-          {t(lang, "aaCancel.filter")}
-        </Chip>
-        {/* AA-1093: the trips that use an AA tour Adventure Asia no longer offers. */}
-        <Chip href={boardHref({ waiting_on: active, owner: board.filter.owner, issue: issue === "aa_tour_retired" ? null : "aa_tour_retired" })} on={issue === "aa_tour_retired"} testId="chip-aa-tour-retired">
-          {t(lang, "tourRetired.filter")}
-        </Chip>
-      </nav>
-      <p style={{ margin: 0, fontSize: 12, color: K.muted }}>{t(lang, "pipeline.dragHint")}</p>
-      <div
-        data-testid="board"
-        style={{ display: "grid", gridAutoFlow: "column", gridAutoColumns: "minmax(250px, 1fr)", gap: 12, overflowX: "auto", scrollSnapType: "x mandatory", paddingBottom: 6 }}
-      >
-        {stages.map((column) => {
-          const targets = (MOVES[column.stage] ?? []).filter((s) => s !== "cancelled");
-          return (
-            <section
-              key={column.stage}
-              data-testid={`column-${column.stage}`}
-              aria-label={stageLabel(lang, column.stage)}
-              onDragOver={(e) => {
-                const d = drag.current;
-                if (d && canMove(d.from, column.stage)) e.preventDefault();
-              }}
-              onDrop={(e) => {
-                e.preventDefault();
-                const d = drag.current;
-                drag.current = null;
-                if (d) void move(d.tripId, d.from, column.stage);
-              }}
-              style={{ scrollSnapAlign: "start", background: K.bg, border: `1px solid ${K.line}`, borderRadius: 10, padding: 10, display: "grid", alignContent: "start", gap: 8, minHeight: 160 }}
-            >
-              <header style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 6 }}>
-                <h2 style={{ margin: 0, fontSize: 13, fontWeight: 600, color: K.ink }}>{stageLabel(lang, column.stage)}</h2>
-                <span style={{ display: "flex", gap: 6, alignItems: "baseline" }}>
-                  <span style={{ fontSize: 12, color: K.muted }}>{column.count}</span>
-                  {canTag && column.cards.length > 0 && (
-                    <BulkTagButton
-                      subject="trip"
-                      lang={lang}
-                      label={t(lang, "tag.title")}
-                      testId={`bulk-tag-${column.stage}`}
-                      selection={{ filter: { stage: column.stage, ...(board.filter.owner === "me" ? { owner: "me" } : {}) } }}
-                      scope={stageLabel(lang, column.stage)}
-                    />
-                  )}
-                  {column.cards.length > 0 && targets.length > 0 && (
-                    <ColumnMenu
-                      lang={lang}
-                      stage={column.stage}
-                      targets={targets}
-                      onPick={(to) => setBulk({ from: column.stage, to, scope: bulkScope(column, board.filter) })}
-                    />
-                  )}
-                </span>
-              </header>
-              {column.cards.map((card) => (
-                <TripCard key={card.trip_id} card={card} lang={lang} locale={locale} now={now} gate={stage2Gate(boardSeen)} missing={missingOf(card.trip_id)} onDrag={() => (drag.current = { tripId: card.trip_id, from: column.stage })} />
-              ))}
-              {column.truncated && (
-                <span style={{ fontSize: 12, color: K.muted }}>{fmt(t(lang, "pipeline.more"), { n: column.count - column.cards.length })}</span>
-              )}
-              {column.cards.length === 0 && <span style={{ fontSize: 11.5, color: K.muted2 }}>{t(lang, "pipeline.later")}</span>}
-            </section>
-          );
-        })}
-      </div>
-      {board.closed && <ClosedGroup closed={board.closed} lang={lang} locale={locale} />}
-      <UndoToast state={toastState} lang={lang} onClose={() => setToast(null)} testId="board-toast" />
-      {gate && (
-        <GateDialog
-          refusal={gate.refusal}
+      ))}
+      <span style={{ color: K.line2, margin: "0 6px" }}>|</span>
+      <span style={{ color: K.muted }}>{t(lang, "pipeline.owner")}:</span>
+      <Chip href={href({ owner: "anyone" })} on={board.filter.owner === "anyone"} testId="owner-anyone">
+        {t(lang, "pipeline.owner.anyone")}
+      </Chip>
+      <Chip href={href({ owner: "me" })} on={board.filter.owner === "me"} testId="owner-me">
+        {t(lang, "pipeline.owner.me")}
+      </Chip>
+      <span style={{ color: K.line2, margin: "0 6px" }}>|</span>
+      <Chip href={href({ issue: issue === "passport" ? null : "passport" })} on={issue === "passport"} testId="chip-passport-issue">
+        {t(lang, "travel.pipeline.passportIssue")}
+      </Chip>
+      {/* AA-1070 (crm-13): the trips on a departure AA cancelled that the agent has not settled yet. */}
+      <Chip href={href({ issue: issue === "aa_cancelled" ? null : "aa_cancelled" })} on={issue === "aa_cancelled"} testId="chip-aa-cancelled">
+        {t(lang, "aaCancel.filter")}
+      </Chip>
+      {/* AA-1093: the trips that use an AA tour Adventure Asia no longer offers. */}
+      <Chip href={href({ issue: issue === "aa_tour_retired" ? null : "aa_tour_retired" })} on={issue === "aa_tour_retired"} testId="chip-aa-tour-retired">
+        {t(lang, "tourRetired.filter")}
+      </Chip>
+    </nav>
+  );
+}
+
+const isFiltered = ({ filter }: Board) => !!filter.waiting_on || filter.owner === "me" || !!filter.issue;
+
+/** How a card moves; a phone cannot drag one, so its line names the menu only. */
+function Hint({ lang }: { lang: Lang }) {
+  return (
+    <p data-testid="board-hint" style={{ margin: 0, fontSize: 12, color: K.muted }}>
+      <style href="crm-board-hint" precedence="default">{HINT_CSS}</style>
+      <span data-crm-hint="wide">{t(lang, "pipeline.dragHint")}</span>
+      <span data-crm-hint="phone">{t(lang, "pipeline.moveHint")}</span>
+    </p>
+  );
+}
+const HINT_CSS = "[data-crm-hint=phone]{display:none}@media (max-width:767px){[data-crm-hint=wide]{display:none}[data-crm-hint=phone]{display:inline}}";
+
+/** The buttons of a column that has cards: tag its trips, move its trips. */
+function ColumnActions({ column, board, lang, canTag, onPick }: { column: BoardColumn; board: Board; lang: Lang; canTag: boolean; onPick: (to: Stage) => void }) {
+  if (column.cards.length === 0) return null;
+  const targets = MOVES[column.stage].filter((s) => s !== "cancelled");
+  return (
+    <>
+      {canTag && (
+        <BulkTagButton
+          subject="trip"
           lang={lang}
-          onClose={() => setGate(null)}
-          onConfirm={async (reason) => {
-            // Closed either way: a refusal of the override shows in the toast.
-            await move(gate.tripId, gate.from, gate.to, reason);
-            setGate(null);
-          }}
+          label={t(lang, "tag.title")}
+          testId={`bulk-tag-${column.stage}`}
+          selection={{ filter: { stage: column.stage, ...(board.filter.owner === "me" ? { owner: "me" } : {}) } }}
+          scope={stageLabel(lang, column.stage)}
         />
       )}
-      {bulk && <BulkDialog target={bulk} lang={lang} filtered={filtered} onClose={() => setBulk(null)} onDone={bulkDone} />}
-    </div>
+      <ColumnMenu lang={lang} stage={column.stage} targets={targets} onPick={onPick} />
+    </>
   );
 }
 
@@ -291,9 +241,9 @@ function ColumnMenu({ lang, stage, targets, onPick }: { lang: Lang; stage: Board
   );
 }
 
-function ClosedGroup({ closed, lang, locale }: { closed: NonNullable<Board["closed"]>; lang: Lang; locale: DateLocale }) {
+function ClosedGroup({ ref, closed, lang, locale }: { ref: React.Ref<HTMLDetailsElement>; closed: NonNullable<Board["closed"]>; lang: Lang; locale: DateLocale }) {
   return (
-    <details data-testid="board-closed" style={{ background: K.bg, border: `1px solid ${K.line}`, borderRadius: 10, padding: "8px 10px" }}>
+    <details ref={ref} data-testid="board-closed" style={{ background: K.bg, border: `1px solid ${K.line}`, borderRadius: 10, padding: "8px 10px" }}>
       <summary style={{ cursor: "pointer", fontSize: 13, fontWeight: 600, color: K.ink }}>
         {t(lang, "pipeline.closed")} <span style={{ fontWeight: 400, color: K.muted }}>{closed.count}</span>
         <span style={{ fontWeight: 400, color: K.muted, fontSize: 12 }}>
@@ -337,7 +287,7 @@ function Chip({ href, on, children, testId }: { href: string; on: boolean; child
   );
 }
 
-function TripCard({ card, lang, locale, now, gate, missing = [], onDrag }: { card: Card; lang: Lang; locale: DateLocale; now: number; gate: number | null; missing?: string[]; onDrag: () => void }) {
+function TripCard({ card, lang, locale, now, gate, missing = [], menu, onDrag }: { card: Card; lang: Lang; locale: DateLocale; now: number; gate: number | null; missing?: string[]; menu: React.ReactNode; onDrag: () => void }) {
   const due = dueIn(lang, card.next_due_at, now);
   const when = whenLabel(card, locale);
   const quiet = quietDays(card);
@@ -347,6 +297,7 @@ function TripCard({ card, lang, locale, now, gate, missing = [], onDrag }: { car
   // The API sends it on Inquiry / Qualifying cards only.
   const s2 = typeof card.stage2_percent === "number" ? card.stage2_percent : null;
   return (
+    <div style={{ position: "relative", display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
     <a
       href={`/pipeline/${card.trip_id}`}
       draggable
@@ -360,7 +311,11 @@ function TripCard({ card, lang, locale, now, gate, missing = [], onDrag }: { car
       data-quiet={quiet !== null ? "true" : undefined}
       style={{ display: "grid", gap: 4, background: K.card, border: `1px solid ${K.line}`, borderRadius: 8, boxShadow: K.elev1, padding: "9px 10px", textDecoration: "none", color: K.ink, cursor: "grab" }}
     >
-      <strong style={{ fontSize: 13.5, fontWeight: 600, overflowWrap: "anywhere" }}>{card.title}</strong>
+      <strong style={{ fontSize: 13.5, fontWeight: 600, overflowWrap: "anywhere" }}>
+        {/* Room for the Move menu, which sits over the card's corner. */}
+        <span aria-hidden="true" style={{ float: "right", width: 32, height: 28 }} />
+        {card.title}
+      </strong>
       <span style={{ fontSize: 12.5, color: K.body, overflowWrap: "anywhere" }} data-testid="trip-card-party">
         {[partyLabel(card), when, card.budget_band ? codeLabel(lang, "budget", card.budget_band) : null].filter(Boolean).join(" · ")}
       </span>
@@ -421,5 +376,7 @@ function TripCard({ card, lang, locale, now, gate, missing = [], onDrag }: { car
         </span>
       )}
     </a>
+    <span style={{ position: "absolute", top: 6, right: 6 }}>{menu}</span>
+    </div>
   );
 }
