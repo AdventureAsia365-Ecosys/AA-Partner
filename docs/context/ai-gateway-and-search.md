@@ -197,7 +197,7 @@ Root ADR 0026 and the design `AA-Ecosys/docs/research/agency-qa-assistant-v1-des
 `docs/implementation-notes/AA-704.md`. A member asks how the app works or about their own work; the assistant answers
 from help text and from ten read-only look-ups. It never writes and never acts.
 
-- **Off by default** (setting `crm.assistant.enabled`, crm-112, per agency, read fail closed; every `crm.assistant.*`
+- **Off by default** (setting `crm.assistant.enabled`, crm-113, per agency, read fail closed; every `crm.assistant.*`
   value is maker-checker). AI must also be on for the agency.
 - **Routes** (`app/routers/assistant.py`, action `assistant_use`, every role): `GET /assistant/config`,
   `POST /assistant/turns` (question and page, call 1: the model names look-ups or a refusal code) and
