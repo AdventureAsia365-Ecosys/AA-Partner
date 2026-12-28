@@ -8,7 +8,7 @@ export const ASSISTANT_MESSAGES = defineMessages(
   {
     ask: "Ask",
     open: "Ask a question",
-    title: "Ask about the app or your work",
+    title: "Ask a question",
     intro: "Ask how something works, or what is open in your own work. Each question stands alone: earlier questions are not remembered.",
     aboutTrip: "About: this trip",
     aboutPiece: "About: this piece",
@@ -77,7 +77,7 @@ export const ASSISTANT_MESSAGES = defineMessages(
   {
     ask: "Hỏi",
     open: "Hỏi trợ lý",
-    title: "Hỏi về ứng dụng hoặc công việc của bạn",
+    title: "Hỏi trợ lý",
     intro: "Hỏi cách dùng một tính năng, hoặc việc nào của bạn đang mở. Mỗi câu hỏi là riêng biệt: các câu trước không được ghi nhớ.",
     aboutTrip: "Về: chuyến đi này",
     aboutPiece: "Về: bài viết này",

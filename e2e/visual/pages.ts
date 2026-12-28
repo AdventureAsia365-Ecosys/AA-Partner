@@ -36,7 +36,7 @@ const studio = (slug: string, path: string): VisualPage => ({ slug, route: path.
 /** AA-704: the assistant's panel in one state (web/app/kit-gallery/assistantStates.ts). */
 const assistant = (state: string): VisualPage =>
   ({ slug: `assistant-${state}`, route: "/kit-gallery", path: `/kit-gallery?assistant=${state}`, auth: "public", gallery: true });
-export const ASSISTANT_STATES = ["ask", "answered", "refused", "busy", "unavailable", "too-long"];
+export const ASSISTANT_STATES = ["button", "ask", "answered", "refused", "busy", "unavailable", "too-long"];
 
 export const PAGES: VisualPage[] = [
   // Public (no session).

@@ -23,9 +23,11 @@ const ANSWERED: Extract<ShownTurn, { outcome: "answered" }> = {
   unavailable: [],
 };
 
-type State = Pick<AssistantPanelProps, "page" | "text"> & { phase: Phase };
+type State = Pick<AssistantPanelProps, "page" | "text"> & { phase: Phase; closed?: boolean };
 
 export const ASSISTANT_STATES = {
+  // The panel closed: the button in the top bar, which must not scroll sideways at 390.
+  button: { page: HOME, text: "", phase: { kind: "ask" }, closed: true },
   ask: { page: HOME, text: "", phase: { kind: "ask" } },
   answered: { page: TRIP_PAGE, text: "", phase: { kind: "result", question: QUESTION, turn: ANSWERED } },
   refused: {
