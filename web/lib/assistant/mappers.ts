@@ -1,7 +1,8 @@
 // web/lib/assistant/mappers.ts
 // AA-704 — from the response a page's read gives to what the assistant may be told: one pure function per look-up. Each
 // builds a new object from named fields (never a spread of the response), so a name, an e-mail, a phone number, a title
-// or a note a response carries has no way out of the web server. The one free text sent is a channel's own last error.
+// or a note a response carries has no way out of the web server. The one free text sent is a channel's own last error,
+// which CIS writes as a fixed sentence; what Facebook itself said after "returned an error" stays out (channelError).
 import {
   code, codes, compact, count, currency, day, dayOrMoment, flag, list, moment, money, number, rec, sum, take, text, uuid,
   type Rec,
@@ -160,12 +161,19 @@ export function studioPieceState(raw: Rec): Rec {
   });
 }
 
+/** CIS stores a Facebook error as "Facebook returned an error: <Facebook's text>": that text can repeat the page id the
+ *  agency typed, so only the sentence before it is told. */
+function channelError(value: unknown): string | undefined {
+  const told = text(ERROR_TEXT_CHARS)(value);
+  return typeof told === "string" ? told.replace(/^(\w+ returned an error):[\s\S]*$/, "$1") : undefined;
+}
+
 export function studioIntegrationStatus(raw: Rec, channel: string): Rec {
   const connected = flag(raw.connected);
   if (connected === undefined) return {};
   return {
     channel,
     connected,
-    ...take(raw, { connected_at: moment, last_verified_at: moment, last_verify_error: text(ERROR_TEXT_CHARS) }),
+    ...take(raw, { connected_at: moment, last_verified_at: moment, last_verify_error: channelError }),
   };
 }

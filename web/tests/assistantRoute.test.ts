@@ -3,6 +3,7 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET, POST } from "@/app/api/assistant/route";
+import { POST as bffPost } from "@/app/bff/[...path]/route";
 import { ANSWER_FLOOR_MS, PLAN_BUDGET_MS, runTurn, TURN_BUDGET_MS } from "@/lib/assistant/run";
 import { parseAsk } from "@/lib/assistant/ask";
 import { BFF_ROUTES, matchBff, SERVER_ONLY_ROUTES } from "@/lib/bff";
@@ -67,6 +68,16 @@ describe("the API routes of the assistant", () => {
     (method, path) => {
       expect(matchBff(method, path, SERVER_ONLY_ROUTES)?.card).toBe("AA-704");
       expect(matchBff(method, path, BFF_ROUTES)).toBeNull();
+    },
+  );
+
+  it.each([[["assistant", "turns"]], [["assistant/turns"]], [["Assistant", "turns"]], [["assistant", "turns", ""]], [["assistant", ".", "turns"]]])(
+    "the browser cannot reach them through /bff as %j",
+    async (path) => {
+      const up = upstream({});
+      const res = await bffPost(request(`/bff/${path.join("/")}`, { method: "POST", body: ASK }), { params: Promise.resolve({ path }) });
+      expect([400, 404]).toContain(res.status);
+      expect(up.keys()).toEqual([]);
     },
   );
 });
@@ -159,6 +170,17 @@ describe("POST /api/assistant: who may ask", () => {
 });
 
 describe("one question", () => {
+  it.each([["plan", { "POST turns": refusal(401, "session_revoked") }],
+    ["answer", { "POST turns": ok(planned({ tool: "my_tasks" })), ...TASKS, [ANSWER]: refusal(401, "session_revoked") }]])(
+    "a session revoked at the %s loses its cookies",
+    async (_step, routes) => {
+      upstream(routes);
+      const res = await ask();
+      expect([res.status, await res.json()]).toEqual([401, { detail: "session_revoked" }]);
+      expect(res.headers.getSetCookie().some((c) => c.startsWith("__Host-aa_crm_s=") && /Max-Age=0/i.test(c))).toBe(true);
+    },
+  );
+
   it("runs the plan, its look-ups and the answer, and returns the closed turn", async () => {
     const up = upstream({ "POST turns": ok(planned({ tool: "my_tasks" }, { tool: "whoami" })), ...TASKS, [ANSWER]: ok(closed()) });
     const res = await ask({ studio: true, results: [{ tool: "my_tasks" }], page: { area: "crm", key: "trip", trip_id: TRIP.toUpperCase(), note: "x" } });

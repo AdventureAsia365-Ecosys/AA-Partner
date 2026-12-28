@@ -70,6 +70,13 @@ describe("each look-up", () => {
     const [r] = await runLookups([call("studio_integration_status", { channel: "wordpress" })], ctx);
     expect(r.data!.last_verify_error).toBe(`${"a".repeat(199)}😀`);
   });
+
+  it("tells that Facebook refused, never Facebook's own text", async () => {
+    const said = "Facebook returned an error: (#803) Some of the aliases you requested do not exist: zz-page mira@example.test";
+    const { ctx } = context({ "GET cis:v1/integrations/facebook": ok({ connected: true, last_verify_error: said }) });
+    const [r] = await runLookups([call("studio_integration_status", { channel: "facebook" })], ctx);
+    expect(r.data!.last_verify_error).toBe("Facebook returned an error");
+  });
 });
 
 describe("a look-up that cannot be read", () => {

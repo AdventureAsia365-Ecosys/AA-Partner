@@ -11,6 +11,7 @@ import type { NextRequest, NextResponse } from "next/server";
 import { ASK_BODY_BYTES, parseAsk } from "@/lib/assistant/ask";
 import { readAssistantConfig } from "@/lib/assistant/config";
 import { runTurn, type TurnResult } from "@/lib/assistant/run";
+import { readCapped } from "@/lib/bffBody";
 import { requestConfig, type WebConfig } from "@/lib/config";
 import { classifyHost } from "@/lib/hosts";
 import { isRevoked, revokedCookies, SESSION_REVOKED } from "@/lib/reauth";
@@ -94,9 +95,9 @@ export async function POST(req: NextRequest) {
   if ("refusal" in admitted) return admitted.refusal;
   const { session } = admitted;
 
-  const text = await req.text();
-  if (Buffer.byteLength(text) > ASK_BODY_BYTES) return json({ detail: "body_too_large" }, 413);
-  const body = parsed(text);
+  const read = await readCapped(req.body, ASK_BODY_BYTES);
+  if (read === "too_large") return json({ detail: "body_too_large" }, 413);
+  const body = read === "aborted" ? null : parsed(await read.text());
   const ask = parseAsk(body);
   if (!ask) return json({ detail: "invalid_question" }, 422);
   if (!session.tid || (body as { agency?: unknown }).agency !== session.tid) return json({ detail: "agency_changed" }, 409);
