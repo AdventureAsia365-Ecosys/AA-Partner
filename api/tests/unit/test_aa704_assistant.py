@@ -12,6 +12,7 @@ import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -36,6 +37,10 @@ TURN = uuid.UUID("00000000-0000-4000-8000-0000000704a3")
 ALL = tools.offered(trip=True, piece=True)
 KEYS = list(links.PAGES)
 PROBE = "zanzibar lantern probe"
+# What the agency web sends per look-up, shared with web/tests/assistantLookups.test.ts.
+WEB_CASES = json.loads(
+    (Path(__file__).parents[3] / "web/tests/fixtures/assistantLookups.json").read_text(encoding="utf-8")
+)["cases"]
 
 
 def _plan(**reply: Any) -> plan.Plan | None:
@@ -110,6 +115,25 @@ def test_a_result_keeps_codes_numbers_and_dates_and_nothing_else() -> None:
     assert held["stage"] == "proposal" and held["nights"] == 4 and held["destinations"] == ["nepal"]
     assert not {"waiting_on", "end_date", "title", "open_tasks", "passport_issues"} & set(held)
     assert held["history"][0]["to_stage"] == "proposal" and "note" not in held["history"][0]
+
+
+@pytest.mark.parametrize("case", WEB_CASES, ids=lambda c: c["name"])
+def test_what_the_agency_web_sends_fits_the_shapes(case: dict[str, Any]) -> None:
+    sent = case["expected"]
+    kept = tools.project(case["tool"], sent)
+    if case["tool"] == "my_tasks":  # the trips of the tasks become links and are never in a prompt
+        assert [str(t) for t in tools.task_trip_ids(sent)] == [t["trip_id"] for t in sent["next"] if "trip_id" in t]
+        sent = {**sent, "next": [{k: v for k, v in t.items() if k != "trip_id"} for t in sent["next"]]}
+    assert kept == sent
+
+
+def test_the_agency_web_has_a_case_for_every_look_up() -> None:
+    assert {c["tool"] for c in WEB_CASES} == set(tools.TOOLS)
+
+
+def test_passport_issues_is_a_number_of_travellers() -> None:
+    assert tools.project("trip_status", {"passport_issues": 2}) == {"passport_issues": 2}
+    assert tools.project("trip_status", {"passport_issues": ["expired"]}) == {}
 
 
 def test_money_and_number_shapes() -> None:

@@ -535,6 +535,11 @@ export const SERVER_ONLY_ROUTES: readonly BffRoute[] = [
   // is a browser line (BFF_ROUTES, AA-1189 D6) since S299; crmCall reads both lists.
   // The OAuth start / completion are browser lines (BFF_ROUTES) since S310, for the CRM's Settings > Your calendar.
   { method: "GET", pattern: /^calendar\/connections$/, tenant: true, card: "AA-1011" },
+  // AA-704 (root ADR 0026): the agency assistant, asked by app/api/assistant only. Never a browser line: the server runs
+  // the planned look-ups itself, so a member cannot post results of their own making.
+  { method: "GET", pattern: /^assistant\/config$/, tenant: true, card: "AA-704" },
+  { method: "POST", pattern: /^assistant\/turns$/, tenant: true, card: "AA-704" },
+  { method: "POST", pattern: new RegExp(`^assistant/turns/${UUID}/answer$`), tenant: true, card: "AA-704" },
 ];
 
 export function matchBff(method: string, subPath: string, routes: readonly BffRoute[] = BFF_ROUTES): BffRoute | null {

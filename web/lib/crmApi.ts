@@ -11,12 +11,16 @@ import type { WebConfig } from "./config";
 import type { DateLocale } from "./dates";
 import type { Role } from "./nav";
 import type { PlanLapse } from "./planLapse";
+import { serverRetryAfter } from "./retryAfter";
 import type { Session } from "./session";
 
 const API_TIMEOUT_MS = 10_000;
 const SERVER_ROUTES = [...BFF_ROUTES, ...SERVER_ONLY_ROUTES];
 
-export type ApiResult<T> = { ok: true; status: number; data: T } | { ok: false; status: number; detail: string };
+/** `retryAfter` (AA-704): the seconds of the API's Retry-After on a 429 / 503; absent when it sent none. */
+export type ApiResult<T> =
+  | { ok: true; status: number; data: T }
+  | { ok: false; status: number; detail: string; retryAfter?: number };
 
 export interface Membership {
   tenant_id: string;
@@ -48,6 +52,13 @@ export interface Me {
   preview?: boolean;
   /** AA-1189 D6: the agency's CRM plan ended (grace / ended, lib/planLapse.ts); null or absent while the plan is live. */
   plan_lapse?: PlanLapse | null;
+}
+
+/** The API's refusal: its status, its code, and its Retry-After when it sent one. */
+function failure(res: Response, json: unknown): Extract<ApiResult<never>, { ok: false }> {
+  const detail = typeof (json as { detail?: unknown })?.detail === "string" ? (json as { detail: string }).detail : "error";
+  const retryAfter = serverRetryAfter(res);
+  return { ok: false, status: res.status, detail, ...(retryAfter === null ? {} : { retryAfter }) };
 }
 
 export async function crmCall<T>(
@@ -86,10 +97,7 @@ export async function crmCall<T>(
   } catch {
     json = null;
   }
-  if (!res.ok) {
-    const detail = typeof (json as { detail?: unknown })?.detail === "string" ? (json as { detail: string }).detail : "error";
-    return { ok: false, status: res.status, detail };
-  }
+  if (!res.ok) return failure(res, json);
   return { ok: true, status: res.status, data: json as T };
 }
 
