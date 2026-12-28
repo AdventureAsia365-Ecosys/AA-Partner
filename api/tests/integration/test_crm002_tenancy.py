@@ -81,6 +81,8 @@ PLATFORM_TABLES = {
     "job": "ADR 0003a job table template (crm-001); ids-only payloads, no tenant rows",
     "status_transition": "reference data for the status trigger (crm-002), no tenant column",
     "llm_usage_daily": "LLM usage rollup over every agency (crm-005), no tenant column, no PII",
+    "assistant_usage_monthly": "the agency assistant's month spend over every agency (crm-111, AA-704), no tenant "
+    "column, no PII",
     "audit_export_tenant": "audit export registry, one row per agency, ids and times only (crm-007, AA-940)",
     "membership_feed_state": "the CIS membership feed cursor, one platform row, no tenant column (crm-013, AA-978)",
     "entitlement_feed_state": "the CIS account feed cursor, one platform row, no tenant column (crm-043, AA-1028)",

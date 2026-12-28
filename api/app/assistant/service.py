@@ -44,7 +44,7 @@ from app.tenancy import TenantContext
 
 log = logging.getLogger("app.assistant")
 
-STAGE = "crm_assistant"  # crm.llm_stage_profile / llm_route (crm-112); its audit events name it
+STAGE = "crm_assistant"  # crm.llm_stage_profile / llm_route (crm-113); its audit events name it
 ROLE = "writer"
 TABLE = "assistant_turn"
 AREAS = ("crm", "studio")

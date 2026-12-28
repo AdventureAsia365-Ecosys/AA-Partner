@@ -1,4 +1,4 @@
-"""AA-704 (root ADR 0026) the agency assistant on PostgreSQL with the RDS role shape, after crm-111, 112 and 113: the
+"""AA-704 (root ADR 0026) the agency assistant on PostgreSQL with the RDS role shape, after crm-111 and 112: the
 real ``tenant_tx()``, gateway, ledger, vault and personal data filter (known values and the detectors; the model and the
 guardrail are fakes, so nothing is paid).
 
@@ -23,6 +23,7 @@ from typing import Any
 
 import asyncpg
 import pytest
+import pytest_asyncio
 
 from app import platform_settings as ps
 from app import tenant_gate
@@ -106,6 +107,24 @@ def served() -> Iterator[None]:
     settings_serve.serve(ON)
     yield
     settings_serve.reset()
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def _routed(admin: asyncpg.Connection) -> None:
+    """The stage on a copy of the draft's route, as crm-113 leaves it; that file ships after this code."""
+    await admin.execute(
+        "INSERT INTO crm.llm_stage_profile "
+        "(stage, role, is_active, max_attempts, route_deadline_s, degrade_mode, updated_by) "
+        "SELECT 'crm_assistant', role, is_active, max_attempts, 20, degrade_mode, 'test' "
+        "FROM crm.llm_stage_profile WHERE stage = 'crm_draft_reply' ON CONFLICT (stage) DO NOTHING"
+    )
+    await admin.execute(
+        "INSERT INTO crm.llm_stage_route (stage, position, provider, model, family, price_in_per_mtok, "
+        "price_out_per_mtok, connection_key, sends_temperature, is_enabled, updated_by) "
+        "SELECT 'crm_assistant', position, provider, model, family, price_in_per_mtok, price_out_per_mtok, "
+        "connection_key, sends_temperature, is_enabled, 'test' "
+        "FROM crm.llm_stage_route WHERE stage = 'crm_draft_reply' ON CONFLICT (stage, position) DO NOTHING"
+    )
 
 
 async def _ai_on(pool: asyncpg.Pool, owner: Any, tenant: uuid.UUID) -> None:

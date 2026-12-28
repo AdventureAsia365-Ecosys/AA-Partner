@@ -76,7 +76,7 @@ SEARCH_ENABLED = "crm.search.enabled"
 SEARCH_RESULTS_PER_KIND = "crm.search.results_per_kind"
 SEARCH_QUERY_MAX_CHARS = "crm.search.query_max_chars"
 SEARCH_MIN_TEXT_CHARS = "crm.search.min_text_chars"
-# AA-704 (crm-113, root ADR 0026): the agency assistant. Readers: app/assistant/ and app/llm/stage_caps.py.
+# AA-704 (crm-112, root ADR 0026): the agency assistant. Readers: app/assistant/ and app/llm/stage_caps.py.
 ASSISTANT_ENABLED = "crm.assistant.enabled"
 ASSISTANT_MONTH_CAP = "crm.assistant.month_cap_usd"
 ASSISTANT_TURN_RESERVE = "crm.assistant.turn_reserve_usd"

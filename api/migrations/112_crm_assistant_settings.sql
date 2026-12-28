@@ -1,14 +1,14 @@
--- Migration crm-113: AA-704 slice 1 (root ADR 0026) — the twelve settings of the agency assistant, edited by the tech
+-- Migration crm-112: AA-704 slice 1 (root ADR 0026) — the twelve settings of the agency assistant, edited by the tech
 -- lead on the CIS Platform > Settings page (CRM tab).
 --
--- Owner: AA-Partner (api/migrations/113_crm_assistant_settings.sql). AA-CIS-Infra db/migrations/crm/ holds the byte copy
--- Migration Apply runs. Key crm-113; if the number moves, tools/github/mig_number.py renumbers it at ship.
+-- Owner: AA-Partner (api/migrations/112_crm_assistant_settings.sql). AA-CIS-Infra db/migrations/crm/ holds the byte copy
+-- Migration Apply runs. Key crm-112; if the number moves, tools/github/mig_number.py renumbers it at ship.
 --
 -- What:
 --   1. Twelve crm.setting_definition rows, area "assistant", every one maker-checker (settings-seed block, read by
 --      api/scripts/gen_settings_defaults.py into app/platform_settings/compiled_defaults.json; guides in
 --      app/platform_settings/guides.json). The switch crm.assistant.enabled is OFF by default, per platform and agency.
---   2. Register crm-113.
+--   2. Register crm-112.
 --
 -- Behaviour on apply: none (the readers serve the compiled defaults, the same values, until a value is approved; the
 -- assistant stays off).
@@ -32,14 +32,14 @@ SET LOCAL statement_timeout = '1min';
 DO $$
 BEGIN
     IF current_user <> 'crm_owner' THEN
-        RAISE EXCEPTION 'crm-113: must run as crm_owner (Migration Apply live-owner switch), runs as %', current_user;
+        RAISE EXCEPTION 'crm-112: must run as crm_owner (Migration Apply live-owner switch), runs as %', current_user;
     END IF;
     IF NOT EXISTS (SELECT 1 FROM shared.schema_versions WHERE version = 'crm-064') THEN
-        RAISE EXCEPTION 'crm-113: crm-064 (the settings registry) lands first';
+        RAISE EXCEPTION 'crm-112: crm-064 (the settings registry) lands first';
     END IF;
     IF EXISTS (SELECT 1 FROM shared.schema_versions
-                WHERE version = 'crm-113' AND description NOT LIKE 'AA-704 assistant settings:%') THEN
-        RAISE EXCEPTION 'crm-113: the key crm-113 is already held by another migration (not AA-704): renumber one';
+                WHERE version = 'crm-112' AND description NOT LIKE 'AA-704 assistant settings:%') THEN
+        RAISE EXCEPTION 'crm-112: the key crm-112 is already held by another migration (not AA-704): renumber one';
     END IF;
 END $$;
 
@@ -76,12 +76,12 @@ ON CONFLICT (key) DO NOTHING;
 DO $$
 BEGIN
     IF (SELECT count(*) FROM crm.setting_definition WHERE key LIKE 'crm.assistant.%') <> 12 THEN
-        RAISE EXCEPTION 'crm-113: the twelve assistant settings are not defined';
+        RAISE EXCEPTION 'crm-112: the twelve assistant settings are not defined';
     END IF;
 END $$;
 
 INSERT INTO shared.schema_versions (version, applied_at, description)
-VALUES ('crm-113', now(), 'AA-704 assistant settings: the twelve crm.assistant.* definitions (switch off by default, month cap 10 USD)')
+VALUES ('crm-112', now(), 'AA-704 assistant settings: the twelve crm.assistant.* definitions (switch off by default, month cap 10 USD)')
 ON CONFLICT (version) DO NOTHING;
 
 COMMIT;
