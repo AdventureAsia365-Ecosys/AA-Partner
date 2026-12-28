@@ -726,8 +726,8 @@ async def studio_invitation(request: Request, tenant_id: uuid.UUID, body: Studio
     ``owner_invitation_not_allowed`` / ``invitation_not_invited``), since the desk caller can reach this route without
     CIS's owner-tier check.
 
-    AA-1035 (root ADR 0006a A10d): the Dev-only CIS customer_success E2E identity (``Caller.e2e_no_write``) writes
-    nothing: 403 ``e2e_read_only`` before any check, with or without an address."""
+    Root ADR 0006a A10d / A10j: an E2E identity that writes nothing (``Caller.e2e_no_write``) gets 403
+    ``e2e_read_only`` before any check, address or not (second lock: the class guard refuses it first)."""
     if caller.e2e_no_write:
         log.warning("studio_invitation_e2e_no_write_refused")
         raise HTTPException(status_code=403, detail=e2e_staff.E2E_READ_ONLY)

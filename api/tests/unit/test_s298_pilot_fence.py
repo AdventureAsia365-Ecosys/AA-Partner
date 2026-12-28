@@ -40,7 +40,7 @@ class Clock:
 
 
 def test_every_address_of_the_e2e_domain_counts() -> None:
-    for email in (E2E, e2e_staff.E2E_CIS_ADMIN_EMAIL, e2e_staff.E2E_CIS_CS_EMAIL, e2e_staff.E2E_OWNER_EMAIL,
+    for email in (E2E, *e2e_staff.E2E_STAFF_IDENTITIES,
                   " NEW-ONE@E2E-MAIL.LUMIGUIDES.IT.COM ", "x@e2e-mail.lumiguides.it.com"):  # fmt: skip
         assert pilot_fence.is_e2e_identity(email), email
     for email in (None, "", 7, REAL, "x@e2e-mail.lumiguides.it.com.evil.test", "x@sub.e2e-mail.lumiguides.it.com",

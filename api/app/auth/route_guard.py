@@ -14,13 +14,17 @@ The guard, in order:
 5. AA-1019 (root ADR 0006a A10c): the Dev-only CRM staff E2E identity outside ``dev`` / ``test`` / ``local`` ->
    **403** ``e2e_read_only`` (the token cannot exist elsewhere: this is the second lock); AA-1035 (A10d) the Dev-only
    CIS customer_success E2E identity likewise; AA-1176 (A10h) the Dev-only E2E owner likewise, and also with any group
-   set other than exactly ``cis-admin`` + ``booking-admin`` or a non-ASCII look-alike address;
+   set other than exactly ``cis-admin`` + ``booking-admin`` or a non-ASCII look-alike address; AA-1110 (A10j) the
+   Dev-only E2E business owner likewise, and also with any group set other than exactly ``cis-admin`` or a non-ASCII
+   look-alike address;
 5'. S298 (AA-1054 follow-up, root ADR 0006a A15, :mod:`app.auth.pilot_fence`): a WORKFORCE token of the E2E mailbox
    domain while the CIS pilot fence is on -> **403** ``e2e_pilot_fence``, while it is unknown or unreadable -> **403**
    ``e2e_pilot_fence_unknown`` (fail closed); every other caller passes without reading the switch;
 5a. AA-1111 (root ADR 0006c, :mod:`app.auth.admin_mfa`): a WORKFORCE session holding an operations group
    (``crm-platform-admin``, ``crm-ops``, ``cis-admin``) whose token's ``amr`` lacks ``otp`` (no authenticator code) ->
    **403** ``mfa_required`` while ``crm.platform.admin_mfa_required`` is on; off, it is only logged;
+5b. AA-1110: an ``e2e_no_write`` identity (A10d, A10j) with a method outside :data:`READ_METHODS` -> **403**
+   ``e2e_read_only``, before the route runs;
 6. AA-969 (CRM-37a): on the agency class only, more than ``crm.rate.member_per_minute`` requests in a minute by
    one member for one agency (``iss`` + ``sub`` + the canonical ``X-AA-Tenant-Id`` uuid, ``app.state.member_limiter``)
    -> **429** ``rate_limited``. The agency is part of the key only once this task verified the caller's membership of
@@ -61,6 +65,10 @@ UNVERIFIED = "unverified"
 bearer = HTTPBearer(auto_error=False, scheme_name="CognitoAccessToken", description="Cognito access token")
 
 
+# The methods that change nothing (RFC 9110 safe methods): all an ``e2e_no_write`` identity may use.
+READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
 @dataclass(frozen=True)
 class Caller:
     """A verified caller allowed into one route class. ``iss`` + ``sub`` are the identity (never the e-mail)."""
@@ -78,7 +86,8 @@ class Caller:
     # agency that is not synthetic for it (403 ``e2e_synthetic_only``, :mod:`app.tenancy`).
     e2e_synthetic_only: bool = False
     # AA-1035 (A10d; :mod:`app.auth.e2e_staff`): the Dev-only CIS customer_success E2E identity. No write at all:
-    # require_group and the studio invitation relay refuse it (403 ``e2e_read_only``). Deliberately not
+    # the class guard refuses every method outside READ_METHODS, and require_group and the studio invitation relay
+    # refuse it too (403 ``e2e_read_only``). Also AA-1110 (A10j), the Dev-only E2E business owner. Deliberately not
     # ``e2e_read_only``, which opens the A10b-1 invitation path (:func:`app.members.studio.check_e2e_invitation`).
     e2e_no_write: bool = False
     # AA-1467 (A10h-2; :mod:`app.auth.e2e_staff`): the Dev-only E2E owner (either allowed group set). require_group
@@ -134,9 +143,7 @@ def guard_for(route_class: RouteClass) -> Callable[..., Awaitable[Caller]]:
         if route_class.groups_any and not route_class.groups_any.intersection(principal.groups):
             log.warning("route_guard_missing_group class=%s client=%s", route_class.name, client_kind)
             raise HTTPException(status_code=403, detail="missing_group")
-        e2e_crm_staff, e2e_cis_cs, e2e_cis_admin, e2e_owner = _e2e_identities(
-            request, route_class, issuer_kind, principal
-        )
+        e2e = _e2e_identities(request, route_class, issuer_kind, principal)
         # S298 (AA-1054 follow-up, root ADR 0006a A15): the CIS pilot fence, right after the Dev-only lock above and
         # before every other E2E rule (MFA exemption, flags).
         await pilot_fence.check(
@@ -150,8 +157,13 @@ def guard_for(route_class: RouteClass) -> Callable[..., Awaitable[Caller]]:
             principal.sub,
             principal.groups,
             credentials.credentials,
-            e2e=e2e_crm_staff or e2e_cis_cs or e2e_cis_admin or e2e_owner,
+            e2e=e2e.any,
         )
+        # AA-1110 (A10j) / AA-1035 (A10d): an E2E identity with no CRM write is refused on every write method here, so a
+        # route added later without require_group stays closed to it.
+        if e2e.no_write and request.method not in READ_METHODS:
+            log.warning("route_guard_e2e_no_write_refused class=%s", route_class.name)
+            raise HTTPException(status_code=403, detail=e2e_staff.E2E_READ_ONLY)
         auth_time, session_id = token_session(
             credentials.credentials
         )  # verified just above (vendored verifier untouched)
@@ -162,10 +174,10 @@ def guard_for(route_class: RouteClass) -> Callable[..., Awaitable[Caller]]:
             iss=principal.iss,
             sub=principal.sub,
             groups=principal.groups,
-            e2e_read_only=e2e_cis_admin,
-            e2e_synthetic_only=e2e_crm_staff,
-            e2e_no_write=e2e_cis_cs,
-            e2e_owner=e2e_owner,
+            e2e_read_only=e2e.cis_admin,
+            e2e_synthetic_only=e2e.crm_staff,
+            e2e_no_write=e2e.no_write,
+            e2e_owner=e2e.owner,
             auth_time=auth_time,
             session_id=session_id,
         )
@@ -178,18 +190,42 @@ def guard_for(route_class: RouteClass) -> Callable[..., Awaitable[Caller]]:
     return guard
 
 
+@dataclass(frozen=True)
+class E2EIdentities:
+    """Which Dev-only E2E staff identity a verified token is, one field per address of
+    :data:`app.auth.e2e_staff.E2E_STAFF_IDENTITIES` (at most one is True)."""
+
+    crm_staff: bool = False  # A10c
+    cis_cs: bool = False  # A10d
+    cis_admin: bool = False  # A10b
+    owner: bool = False  # A10h
+    business_owner: bool = False  # A10j (AA-1110)
+
+    @property
+    def any(self) -> bool:
+        """Any of them (exempt from the administrator MFA rule)."""
+        return self.crm_staff or self.cis_cs or self.cis_admin or self.owner or self.business_owner
+
+    @property
+    def no_write(self) -> bool:
+        """The identities that write nothing here (``Caller.e2e_no_write``)."""
+        return self.cis_cs or self.business_owner
+
+
 def _e2e_identities(
     request: Request, route_class: RouteClass, issuer_kind: str | None, principal: Any
-) -> tuple[bool, bool, bool, bool]:
-    """Which Dev-only E2E identity a WORKFORCE token is (A10c CRM staff, A10d CIS customer_success, A10b CIS admin,
-    A10h E2E owner). 403 ``e2e_read_only`` for A10c / A10d / A10h outside ``dev`` / ``test`` / ``local``, and for A10h
-    with any group set other than exactly ``cis-admin`` + ``booking-admin`` (AA-1176) or the same plus
-    ``crm-platform-admin`` (AA-1467, A10h-2), or a non-ASCII address."""
+) -> E2EIdentities:
+    """Which Dev-only E2E identity a WORKFORCE token is (:class:`E2EIdentities`). 403 ``e2e_read_only`` for A10c /
+    A10d / A10h / A10j outside ``dev`` / ``test`` / ``local``, and for A10h with any
+    group set other than exactly ``cis-admin`` + ``booking-admin`` (AA-1176) or the same plus ``crm-platform-admin``
+    (AA-1467, A10h-2), or a non-ASCII address; for A10j (AA-1110) with any group set other than
+    exactly ``cis-admin``, or a non-ASCII address."""
     workforce = issuer_kind == WORKFORCE
     crm_staff = workforce and e2e_staff.is_e2e_crm_staff(principal.email)
     cis_cs = workforce and e2e_staff.is_e2e_cis_cs(principal.email)
     cis_admin = workforce and e2e_staff.is_e2e_cis_admin(principal.email)
     owner = workforce and e2e_staff.is_e2e_owner_like(principal.email)
+    business_owner = workforce and e2e_staff.is_e2e_business_owner_like(principal.email)
     dev = _environment(request) in DEV_ONLY_ENVIRONMENTS
     for flagged, event, refused in (
         (crm_staff, "route_guard_e2e_crm_staff_refused", not dev),
@@ -199,11 +235,18 @@ def _e2e_identities(
             "route_guard_e2e_owner_refused",
             not dev or not e2e_staff.e2e_owner_allowed(principal.email, principal.groups),
         ),
+        (
+            business_owner,
+            "route_guard_e2e_business_owner_refused",
+            not dev or not e2e_staff.e2e_business_owner_allowed(principal.email, principal.groups),
+        ),
     ):
         if flagged and refused:
             log.warning("%s class=%s", event, route_class.name)
             raise HTTPException(status_code=403, detail=e2e_staff.E2E_READ_ONLY)
-    return crm_staff, cis_cs, cis_admin, owner
+    return E2EIdentities(
+        crm_staff=crm_staff, cis_cs=cis_cs, cis_admin=cis_admin, owner=owner, business_owner=business_owner
+    )
 
 
 def _member_rate_limit(request: Request, caller: Caller) -> None:
@@ -285,7 +328,7 @@ def require_group(group: str, *, e2e_owner_synthetic: bool = False) -> Callable[
 
     The Dev-only E2E CIS admin is refused with 403 ``e2e_read_only`` whatever groups its token holds (root ADR 0006a
     A10b: read-only; the trigger never issues it a write group, this is the second lock), and so is the Dev-only CIS
-    customer_success E2E identity (A10d, ``e2e_no_write``).
+    customer_success E2E identity and the E2E business owner (A10d, A10j, ``e2e_no_write``).
 
     AA-1467 (A10h-2): the Dev-only E2E owner holding the group is refused with 403 ``e2e_read_only`` too, unless the
     route opts in with ``e2e_owner_synthetic=True`` (only :data:`app.auth.e2e_staff.E2E_OWNER_PLATFORM_WRITES`); such a

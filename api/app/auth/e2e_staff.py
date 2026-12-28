@@ -48,10 +48,24 @@ on every ``crm-platform-admin`` write (403 ``e2e_read_only``) except the two of 
 (403 ``e2e_synthetic_only``: ``is_synthetic`` true on create; :func:`app.tenancy.synthetic_agency` on the invite)
 and the first owner is an E2E mailbox address (:func:`is_e2e_mailbox_address`, 403 ``e2e_read_only``), the A10b-1
 rule (E2E writes are for synthetic tenants only; the pilot is never synthetic). Same removal as A10b.
+
+AA-1110 (S326, root ADR 0006a A10j): a fifth Dev-only WORKFORCE E2E identity, the **E2E business owner**
+:data:`E2E_BUSINESS_OWNER_EMAIL`, issued with exactly ``cis-admin`` by the same trigger map and only on Dev. It exists
+to use the staff add / lock right in CIS; in the CRM it **writes nothing**, the A10d treatment: ``Caller.e2e_no_write``
+(never ``e2e_read_only``, which would open the A10b-1 invitation path, and never ``e2e_owner``). The guard refuses its
+token outside ``dev`` / ``test`` / ``local``, with any other group set or a non-ASCII look-alike address (403
+``e2e_read_only``), refuses every method that is not a read (:data:`app.auth.route_guard.READ_METHODS`), and exempts it
+from the administrator MFA switch like the other Dev-only E2E identities. Its reads are the plain ``cis-admin`` reads of
+A10b (the A10d CIS scope is for the desk groups only). It is never a studio invitee. Same removal as A10b.
+
+A new E2E staff address goes into :data:`E2E_STAFF_IDENTITIES` and gets a field in
+:class:`app.auth.route_guard.E2EIdentities`; ``tests/unit/test_aa1110_e2e_business_owner.py`` fails when an
+``E2E_*_EMAIL`` constant of this module is missing from either.
 """
 
 from __future__ import annotations
 
+import unicodedata
 from typing import Any
 
 E2E_CIS_ADMIN_EMAIL = "e2e-cis-admin@e2e-mail.lumiguides.it.com"
@@ -75,6 +89,18 @@ E2E_OWNER_GROUP_SETS = frozenset({E2E_OWNER_GROUPS, E2E_OWNER_CRM_ADMIN_GROUPS})
 # The crm-platform-admin writes the A10h-2 owner may reach (method, route path under /crm/ops/v1), each on its
 # synthetic terms; every other crm-platform-admin write refuses it (app.auth.route_guard.require_group).
 E2E_OWNER_PLATFORM_WRITES = frozenset({("POST", "/tenants"), ("POST", "/tenants/{tenant_id}/owner-invite")})
+# AA-1110 (A10j): the Dev-only E2E business owner (cis-admin; no CRM write at all). Same address as AA-CIS-App
+# api/core/e2e_staff.py and AA-CIS-Infra workforce.py.
+E2E_BUSINESS_OWNER_EMAIL = "e2e-business-owner@e2e-mail.lumiguides.it.com"
+E2E_BUSINESS_OWNER_GROUPS = frozenset({"cis-admin"})
+# Every E2E staff address the CRM knows -> its field in app.auth.route_guard.E2EIdentities (the one list).
+E2E_STAFF_IDENTITIES: dict[str, str] = {
+    E2E_CIS_ADMIN_EMAIL: "cis_admin",
+    E2E_CRM_STAFF_EMAIL: "crm_staff",
+    E2E_CIS_CS_EMAIL: "cis_cs",
+    E2E_OWNER_EMAIL: "owner",
+    E2E_BUSINESS_OWNER_EMAIL: "business_owner",
+}
 # The 403 detail when that identity reaches an agency that is not synthetic.
 E2E_SYNTHETIC_ONLY = "e2e_synthetic_only"
 # The 403 detail of every refusal (the same string CIS answers, so the BFF and the E2E helpers need no new one).
@@ -111,15 +137,31 @@ def e2e_owner_allowed(email: Any, groups: Any) -> bool:
     return isinstance(email, str) and email.isascii() and frozenset(groups or ()) in E2E_OWNER_GROUP_SETS
 
 
+def is_e2e_business_owner_like(email: Any) -> bool:
+    """True for the A10j address and any non-ASCII spelling that folds to it: compatibility forms (NFKC, e.g. full-width
+    letters), case folding (U+017F LONG S) and invisible format characters. The address holds no ``k``, so the
+    lower-casing of A10h alone (U+212A KELVIN SIGN) would catch no look-alike of it."""
+    if not isinstance(email, str):
+        return False
+    folded = unicodedata.normalize("NFKC", email).casefold()
+    visible = "".join(c for c in folded if unicodedata.category(c) != "Cf")
+    return visible.strip() == E2E_BUSINESS_OWNER_EMAIL
+
+
+def e2e_business_owner_allowed(email: Any, groups: Any) -> bool:
+    """A10j: the raw value is ASCII and the groups are exactly :data:`E2E_BUSINESS_OWNER_GROUPS`."""
+    return isinstance(email, str) and email.isascii() and frozenset(groups or ()) == E2E_BUSINESS_OWNER_GROUPS
+
+
 def is_e2e_mailbox_address(address: Any) -> bool:
     """True when ``address`` is ``<local>@`` exactly :data:`E2E_MAIL_DOMAIN` (ASCII only, one ``@``, non-empty local
-    part). The staff E2E addresses themselves (A10b, A10c, A10d, A10h) are not
+    part). The staff E2E addresses themselves (:data:`E2E_STAFF_IDENTITIES`) are not
     invitees. ASCII is checked BEFORE lower-casing: U+212A KELVIN SIGN
     lower-cases to ASCII ``k`` and must not alias an E2E mailbox (the trigger's rule)."""
     if not isinstance(address, str) or not address.isascii():
         return False
     value = _normalise(address)
-    if value.count("@") != 1 or value in (E2E_CIS_ADMIN_EMAIL, E2E_CRM_STAFF_EMAIL, E2E_CIS_CS_EMAIL, E2E_OWNER_EMAIL):
+    if value.count("@") != 1 or value in E2E_STAFF_IDENTITIES:
         return False
     local, domain = value.split("@")
     return bool(local) and domain == E2E_MAIL_DOMAIN
