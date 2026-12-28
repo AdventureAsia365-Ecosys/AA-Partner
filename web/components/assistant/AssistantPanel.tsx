@@ -33,41 +33,54 @@ const EXAMPLES: Readonly<Record<AssistantArea, readonly AssistantText[]>> = {
 };
 
 export function AssistantPanel(props: AssistantPanelProps) {
-  const { page, owner, studioOrigin, phase, text, onText, onSend, onClose } = props;
+  const { page, phase, text, onText, onClose } = props;
   const t = useT(ASSISTANT_MESSAGES);
-  const lang = useLang();
   const box = useRef<HTMLTextAreaElement>(null);
-  const place: LinkPlace = { area: page.area, studioOrigin, onNavigate: onClose };
   const aiOff = phase.kind === "problem" && phase.problem === "aiOff";
-  const answered = phase.kind === "result" && phase.turn.outcome === "answered";
-  const about = page.trip_id ? t("aboutTrip") : page.piece_id ? t("aboutPiece") : null;
   return (
     <Drawer open onClose={onClose} title={t("title")} width={520} initialFocusRef={box} testId="assistant-panel">
       <div style={{ display: "grid", gap: SPACE.lg, minWidth: 0 }}>
-        {!aiOff && (
-          <>
-            <p style={quiet}>{t("intro")}</p>
-            {about && <p data-testid="assistant-about" style={{ ...quiet, color: K.body, fontWeight: 600 }}>{about}</p>}
-            {/* One notice at a time: above the box until an answer is shown, then under the answer. */}
-            {!answered && <AiNotice lang={lang} testId="assistant-notice" />}
-            <QuestionForm {...props} box={box} />
-          </>
-        )}
+        {!aiOff && <Question {...props} box={box} />}
         {/* Always there, so a screen reader hears the text when it comes in. */}
         <p role="status" data-testid="assistant-status" style={quiet}>{phase.kind === "loading" ? t("loading") : ""}</p>
         {phase.kind === "ask" && !text && (
           <Examples area={page.area} onPick={(example) => { onText(example); box.current?.focus(); }} />
         )}
-        {phase.kind === "problem" && <AssistantProblem problem={phase.problem} owner={owner} place={place} onRetry={onSend} />}
-        {phase.kind === "result" && (
-          <AssistantResult question={phase.question} turn={phase.turn} pageTripId={page.trip_id} place={place} />
-        )}
+        <Outcome {...props} />
       </div>
     </Drawer>
   );
 }
 
-function QuestionForm({ maxChars, text, onText, phase, onSend, box }: AssistantPanelProps & { box: RefObject<HTMLTextAreaElement | null> }) {
+/** The one answer, or why there is none. */
+function Outcome({ page, owner, studioOrigin, phase, onSend, onClose }: AssistantPanelProps) {
+  const place: LinkPlace = { area: page.area, studioOrigin, onNavigate: onClose };
+  if (phase.kind === "problem") return <AssistantProblem problem={phase.problem} owner={owner} place={place} onRetry={onSend} />;
+  if (phase.kind !== "result") return null;
+  return <AssistantResult question={phase.question} turn={phase.turn} pageTripId={page.trip_id} place={place} />;
+}
+
+type QuestionProps = AssistantPanelProps & { box: RefObject<HTMLTextAreaElement | null> };
+
+/** What the panel is for, the page the question is about, and the box. */
+function Question(props: QuestionProps) {
+  const { page, phase } = props;
+  const t = useT(ASSISTANT_MESSAGES);
+  const lang = useLang();
+  const answered = phase.kind === "result" && phase.turn.outcome === "answered";
+  const about = page.trip_id ? t("aboutTrip") : page.piece_id ? t("aboutPiece") : null;
+  return (
+    <>
+      <p style={quiet}>{t("intro")}</p>
+      {about && <p data-testid="assistant-about" style={{ ...quiet, color: K.body, fontWeight: 600 }}>{about}</p>}
+      {/* One notice at a time: above the box until an answer is shown, then under the answer. */}
+      {!answered && <AiNotice lang={lang} testId="assistant-notice" />}
+      <QuestionForm {...props} />
+    </>
+  );
+}
+
+function QuestionForm({ maxChars, text, onText, phase, onSend, box }: QuestionProps) {
   const t = useT(ASSISTANT_MESSAGES);
   const keysId = useId();
   const length = questionLength(text);

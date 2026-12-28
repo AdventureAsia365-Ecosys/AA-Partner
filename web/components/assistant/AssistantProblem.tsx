@@ -3,11 +3,15 @@
 // AA-704 — why there is no answer, in words and with a next step. The API's code is never shown.
 import type { ReactNode } from "react";
 import { Button, Callout, SPACE, useT } from "@/app/_kit";
-import { ASSISTANT_MESSAGES } from "@/lib/i18nAssistant";
+import { ASSISTANT_MESSAGES, type AssistantText } from "@/lib/i18nAssistant";
 import { PageLink, type LinkPlace } from "./PageLink";
 import type { PanelProblem } from "./useAssistant";
 
 const QUIET: ReadonlySet<PanelProblem> = new Set(["busy", "dayCap", "monthCap", "aiBudget", "aiOff"]);
+/** The assistant's own caps: Help still answers. */
+const CAPS: ReadonlySet<PanelProblem> = new Set(["dayCap", "monthCap"]);
+/** The words of the owner's link to the AI settings. */
+const OWNER_LINK: Partial<Record<PanelProblem, AssistantText>> = { monthCap: "ownerBudget", aiBudget: "ownerBudget", aiOff: "ownerAiOff" };
 
 interface ProblemProps {
   problem: PanelProblem;
@@ -30,29 +34,29 @@ export function AssistantProblem(props: ProblemProps) {
   );
 }
 
+/** Nothing for "busy" and "tooLong": the words say it (wait, or shorten the text in the box). */
 function NextStep({ problem, owner, place, onRetry }: ProblemProps): ReactNode {
   const t = useT(ASSISTANT_MESSAGES);
-  const help = <PageLink href="/help" place={place} testId="assistant-help">{t("openHelp")}</PageLink>;
-  const aiSettings = (words: string) => <PageLink href="/settings/ai" place={place} testId="assistant-ai-settings">{words}</PageLink>;
-  switch (problem) {
-    case "busy":
-    case "tooLong":
-      return null; // the words say it: wait, or shorten the text in the box
-    case "dayCap":
-      return help;
-    case "monthCap":
-      return <>{help}{owner && aiSettings(t("ownerBudget"))}</>;
-    case "aiBudget":
-      return owner ? aiSettings(t("ownerBudget")) : <span>{t("askOwner")}</span>;
-    case "aiOff":
-      return owner ? aiSettings(t("ownerAiOff")) : <span>{t("askOwner")}</span>;
-    case "agencyChanged":
-      return <Button size="sm" testId="assistant-reload" onClick={() => window.location.reload()}>{t("reload")}</Button>;
-    case "signedOut":
-      return <SignIn words={t("signIn")} />;
-    case "error":
-      return <Button size="sm" testId="assistant-try-again" onClick={onRetry}>{t("tryAgain")}</Button>;
+  if (problem === "agencyChanged") {
+    return <Button size="sm" testId="assistant-reload" onClick={() => window.location.reload()}>{t("reload")}</Button>;
   }
+  if (problem === "signedOut") return <SignIn words={t("signIn")} />;
+  if (problem === "error") return <Button size="sm" testId="assistant-try-again" onClick={onRetry}>{t("tryAgain")}</Button>;
+  return (
+    <>
+      {CAPS.has(problem) && <PageLink href="/help" place={place} testId="assistant-help">{t("openHelp")}</PageLink>}
+      <AiSettings problem={problem} owner={owner} place={place} />
+    </>
+  );
+}
+
+/** The owner gets the link; another member is told whom to ask, unless Help is already the next step. */
+function AiSettings({ problem, owner, place }: Omit<ProblemProps, "onRetry">) {
+  const t = useT(ASSISTANT_MESSAGES);
+  const words = OWNER_LINK[problem];
+  if (!words) return null;
+  if (owner) return <PageLink href="/settings/ai" place={place} testId="assistant-ai-settings">{t(words)}</PageLink>;
+  return CAPS.has(problem) ? null : <span>{t("askOwner")}</span>;
 }
 
 /** In a new tab, so the text in the box survives; the session is shared, so sending again works afterwards. */

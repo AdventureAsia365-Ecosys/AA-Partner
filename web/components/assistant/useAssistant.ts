@@ -5,7 +5,7 @@
 // answer that comes later; a new question replaces the old answer.
 import { useEffect, useRef, useState } from "react";
 import { useLang } from "@/app/_kit";
-import { askAssistant, questionLength, readSetup, type AskProblem, type AssistantSetup } from "@/lib/assistant/client";
+import { askAssistant, questionLength, readSetup, type AskOutcome, type AskProblem, type AssistantSetup } from "@/lib/assistant/client";
 import { askPage, type AskPage, type AssistantArea } from "@/lib/assistant/page";
 import type { ShownTurn } from "@/lib/assistant/turn";
 
@@ -25,6 +25,12 @@ const LASTING: ReadonlySet<PanelProblem> = new Set(["busy", "dayCap", "monthCap"
 
 /** Send is off while this lasts. */
 export const sendBlocked = (phase: Phase) => phase.kind === "loading" || (phase.kind === "problem" && LASTING.has(phase.problem));
+
+/** A question that can be sent: not empty, not over the limit. */
+function fits(text: string, maxChars: number): boolean {
+  const length = questionLength(text);
+  return length > 0 && length <= maxChars;
+}
 
 function firstPhase(setup: AssistantSetup): Phase {
   if (!setup.aiEnabled) return { kind: "problem", problem: "aiOff" };
@@ -73,17 +79,7 @@ export function useAssistant(area: AssistantArea) {
     setPhase((p) => (p.kind === "problem" && LASTING.has(p.problem) ? p : ASK));
   }
 
-  async function send() {
-    const length = questionLength(text);
-    if (!setup || !page || wanted.current !== 0 || sendBlocked(phase) || length === 0 || length > setup.maxQuestionChars) return;
-    asked.current += 1;
-    const mine = asked.current;
-    wanted.current = mine;
-    setPhase({ kind: "loading" });
-    const question = text.trim();
-    const out = await askAssistant({ question, lang, page, agency: setup.agency });
-    if (wanted.current !== mine) return;
-    wanted.current = 0;
+  function show(question: string, out: AskOutcome) {
     if (out.ok) {
       setPhase({ kind: "result", question, turn: out.turn });
       if (out.turn.outcome === "answered") setText("");
@@ -93,6 +89,19 @@ export function useAssistant(area: AssistantArea) {
     } else {
       setPhase({ kind: "problem", problem: out.problem, retryAfter: out.retryAfter });
     }
+  }
+
+  async function send() {
+    if (!setup || !page || wanted.current !== 0 || sendBlocked(phase) || !fits(text, setup.maxQuestionChars)) return;
+    asked.current += 1;
+    const mine = asked.current;
+    wanted.current = mine;
+    setPhase({ kind: "loading" });
+    const question = text.trim();
+    const out = await askAssistant({ question, lang, page, agency: setup.agency });
+    if (wanted.current !== mine) return;
+    wanted.current = 0;
+    show(question, out);
   }
 
   return { setup, open, page, text, setText, phase, openPanel, close, send };
