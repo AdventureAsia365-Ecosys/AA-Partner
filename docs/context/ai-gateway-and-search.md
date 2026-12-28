@@ -214,6 +214,12 @@ from help text and from ten read-only look-ups. It never writes and never acts.
   look-ups use a studio token made for the session's own agency for that one question; another agency's is never used.
   `GET /api/assistant?area=` tells the panel whether to show: any doubt is `{show: false}`. It never returns the
   retention days (nothing is purged before slice 3).
+- **The panel** (`web/components/assistant/`, words in `web/lib/i18nAssistant.ts`): the "Ask" button in the shared top
+  bar of CRM and Content studio pages, rendered only when `GET /api/assistant` says so. One question, one answer, no
+  memory, nothing in browser storage. The page's trip or piece comes from the address only (`web/lib/assistant/page.ts`).
+  The answer is plain text; only `links` with an address of a CRM or Content studio page become links
+  (`web/lib/assistant/turn.ts`). A new refusal code, look-up or link key of the API needs its words in the web
+  (`web/tests/assistantWords.test.ts` compares the lists). States without a call: `/kit-gallery?assistant=<state>`.
 - **A turn is answered once**, within 10 minutes, by the member who asked, with results of its own plan only: checked in
   `service.claim` and held by `crm.guard_assistant_turn` (crm-111). Another member's or agency's id answers 404.
 - **Money**: length, the member's day cap (under a lock) and the platform month cap (`crm.assistant_usage_monthly`, one
@@ -226,8 +232,8 @@ from help text and from ten read-only look-ups. It never writes and never acts.
   markup, web and e-mail addresses. Only names of people and places are put back in a shown answer.
 - **What is kept**: codes, ids, cost and time in clear; the question after the filter and the answer shown, both with
   their placeholders, sealed in the vault. No text in a log line, an audit event or `crm.llm_call` (both calls carry
-  the turn id as `job_id`). The purge job (`crm.assistant.turn_retention_days`), the usage views and the panel follow in
-  slices 2 and 3.
+  the turn id as `job_id`). The purge job (`crm.assistant.turn_retention_days`) and the usage views follow in
+  slice 3.
 - **Help text**: `app/assistant/corpus.generated.json`, made by `api/scripts/gen_assistant_corpus.py` from the two agency
   guides of AA-Ecosys and this repo's `web/lib/i18nHelp.ts` and `web/lib/whatsNew.ts`; searched in memory (BM25,
   accent-insensitive). Every guide heading is classified in the script, so a new one stops it until somebody says who
