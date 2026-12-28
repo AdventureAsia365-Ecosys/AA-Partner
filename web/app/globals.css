@@ -110,6 +110,8 @@ a { color: inherit; }
 @media (max-width: 767px) {
   [data-agency="topbar"] { padding: 0 8px; gap: 4px; }
   [data-agency="account-name"] { display: none !important; }
+  /* AA-704: the assistant's button is its icon on a phone (its aria-label names it). */
+  [data-agency="assistant-label"] { display: none; }
   /* The crumb root ("Tours /") is dropped on a phone; the page title keeps the room. */
   [data-agency="topbar"] [data-testid="topbar-breadcrumb"] > span:nth-child(-n+2) { display: none; }
 }

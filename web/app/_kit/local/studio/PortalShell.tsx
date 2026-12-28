@@ -29,6 +29,7 @@ import { STUDIO_MESSAGES } from "./studio.messages";
 import { useStudioLocale } from "./StudioLang";
 import { STUDIO_APPS_KEY, SWITCH_AGENCY_HREF, fetchStudioApps } from "./studioApps";
 import { MY_VERSIONS_KEY, useActivityView, useBilling, useCatalog, usePoolTotal, useTenantMe } from "./useShellData";
+import { AssistantAsk } from "@/components/assistant/AssistantAsk";
 import { agencyMenu } from "@/lib/agencyMenu";
 import { planName } from "@/lib/plan";
 import { PRODUCT_NAME } from "@/lib/product";
@@ -124,6 +125,7 @@ function StudioShell({ children }: { children: React.ReactNode }) {
             lead={<StudioCrumb />}
             search={<StudioSearch onOpen={c.openPalette} />}
             bell={<NotificationsBell activity={activity} />}
+            assistant={<AssistantAsk area="studio" owner={apps?.crmRole === "owner"} studioOrigin="" />}
             account={account}
             onOpenMenu={c.openDrawer}
             menuControls={c.sidebarId}

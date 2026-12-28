@@ -184,7 +184,8 @@ describe("one question", () => {
   it("runs the plan, its look-ups and the answer, and returns the closed turn", async () => {
     const up = upstream({ "POST turns": ok(planned({ tool: "my_tasks" }, { tool: "whoami" })), ...TASKS, [ANSWER]: ok(closed()) });
     const res = await ask({ studio: true, results: [{ tool: "my_tasks" }], page: { area: "crm", key: "trip", trip_id: TRIP.toUpperCase(), note: "x" } });
-    expect([res.status, res.headers.get("cache-control"), await res.json()]).toEqual([200, "no-store", closed()]);
+    // The panel says which look-ups could not be read (whoami has no answer here); the API's turn does not.
+    expect([res.status, res.headers.get("cache-control"), await res.json()]).toEqual([200, "no-store", { ...closed(), unavailable: ["whoami"] }]);
     const plan = up.seen.find((s) => s.key === "POST turns")!;
     expect(plan.body).toEqual({ question: QUESTION, lang: "en", page: { area: "crm", key: "trip", trip_id: TRIP, piece_id: null }, studio: false });
     expect(up.seen.find((s) => s.key === ANSWER)!.body).toEqual({
@@ -220,7 +221,7 @@ describe("one question", () => {
     expect((await ask()).status).toBe(200);
     expect(help.seen.at(-1)!.body!.results).toEqual([]);
     const down = upstream({ "POST turns": ok(planned({ tool: "my_tasks" })), "GET tasks?scope=mine&status=open": "down", [ANSWER]: ok(closed()) });
-    expect((await ask()).status).toBe(200);
+    expect(await (await ask()).json()).toEqual({ ...closed(), unavailable: ["my_tasks"] });
     expect(down.seen.at(-1)!.body!.results).toEqual([{ tool: "my_tasks", status: "unavailable" }]);
   });
 
