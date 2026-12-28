@@ -109,7 +109,8 @@ WRITE_EXPORT = re.compile(r"export\s+(?:const\s+|(?:async\s+)?function\s+)(POST|
 REEXPORT = re.compile(r"export\s*\{[^}]*\bas\s+(POST|PUT|PATCH|DELETE)\b")
 FIRST_WORK = re.compile(
     r"requireAdmin\(|requireTenant\(|requireStudio\(|partnerSession\(|\.cookies\.get\(|"
-    r"req\.(?:text|json|arrayBuffer|formData)\(|handleRefreshKeepAlive\("
+    r"req\.(?:text|json|arrayBuffer|formData)\(|handleRefreshKeepAlive\(|"
+    r"readCapped\(|\badmit\("
 )
 
 
