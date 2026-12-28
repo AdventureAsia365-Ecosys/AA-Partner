@@ -59,7 +59,7 @@ def month_of(value: str | None, now: dt.datetime | None = None) -> dt.date:
 
 
 def next_month(month: dt.date) -> dt.date:
-    return (month + dt.timedelta(days=32)).replace(day=1)
+    return dt.date(month.year + month.month // 12, month.month % 12 + 1, 1)
 
 
 async def usage(pool: asyncpg.Pool, caller: Caller, *, month: dt.date, by: By) -> dict[str, Any]:

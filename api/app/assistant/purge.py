@@ -43,7 +43,7 @@ from app.jobs.kinds import ASSISTANT_PURGE
 from app.jobs.queue import Job
 from app.jobs.worker import Handler
 from app.lifecycle import growth
-from app.lifecycle.job import BATCH
+from app.lifecycle.job import BATCH, HISTORY_DAYS, MAX_ATTEMPTS
 from app.lifecycle.pilot import is_pilot
 from app.observability import ops_alerts
 from app.tenancy import lifecycle_tx
@@ -52,8 +52,6 @@ log = logging.getLogger(__name__)
 
 ACTOR = "job:crm_assistant_purge"
 SCHEDULER = "scheduler:crm-assistant-purge"
-MAX_ATTEMPTS = 3
-HISTORY_DAYS = 30
 NOT_COUNTED = "window_not_counted"
 
 COUNT_SQL = """
