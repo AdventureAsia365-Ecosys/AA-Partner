@@ -51,11 +51,24 @@ describe("the words", () => {
     }
   });
 
-  it("names the page's own trip and numbers the trips of tasks", () => {
+  it("names the page's own trip and numbers the other trips", () => {
     const trips = [TRIP, TRIP.replace("c1", "c2"), TRIP.replace("c1", "c3")].map((id) => ({ key: "crm.trip", href: `/pipeline/${id}` }));
     expect(linkLabels([...trips, { key: "x.new", href: "/home" }], TRIP)).toEqual([
       { from: "own", key: "link.trip" }, { from: "task", n: 1 }, { from: "task", n: 2 }, { from: "own", key: "link.page" },
     ]);
+  });
+});
+
+describe("the trips of the next tasks", () => {
+  // Tasks 1 = no trip, 2 and 3 = trip A, 4 = trip B: the API sends one link for A and one for B, without the task.
+  const links = ["c2", "c3"].map((end) => ({ key: "crm.trip", href: `/pipeline/${TRIP.replace("c1", end)}` }));
+
+  it("are numbered as trips and never named after a task's place in the list", () => {
+    const labels = linkLabels(links, null);
+    expect(labels).toEqual([{ from: "task", n: 1 }, { from: "task", n: 2 }]);
+    const { en, vi } = ASSISTANT_MESSAGES;
+    expect(labels.map((_, i) => en["link.taskTrip"](i + 1))).toEqual(["Trip 1 from your tasks", "Trip 2 from your tasks"]);
+    expect([en, vi].map((m) => m["link.taskTrip"](1)).join("\n")).not.toMatch(/(task|công việc) \d/i);
   });
 });
 

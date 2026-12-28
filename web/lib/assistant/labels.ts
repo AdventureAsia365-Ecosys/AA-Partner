@@ -38,12 +38,15 @@ const OWN: Readonly<Record<string, AssistantText>> = {
 /** Every link key the panel has words for (a test compares it with the API's list). */
 export const LABELLED_KEYS: readonly string[] = [...Object.keys(CRM), ...Object.keys(STUDIO), ...Object.keys(OWN), "crm.trip"];
 
-/** The label of each link, in order. A trip that is not the page's own comes from the member's next tasks. */
+/**
+ * The label of each link, in order. A trip that is not the page's own comes from the member's next tasks. `n` numbers those
+ * trips, never the tasks: a task without a trip has no link and two tasks on one trip share one (links.py `build`).
+ */
 export function linkLabels(links: readonly TurnLink[], pageTripId: string | null): LinkLabel[] {
-  let task = 0;
+  let trips = 0;
   return links.map(({ key, href }): LinkLabel => {
     if (key === "crm.trip") {
-      return pageTripId && href === `/pipeline/${pageTripId}` ? { from: "own", key: "link.trip" } : { from: "task", n: ++task };
+      return pageTripId && href === `/pipeline/${pageTripId}` ? { from: "own", key: "link.trip" } : { from: "task", n: ++trips };
     }
     if (Object.hasOwn(CRM, key)) return { from: "nav", key: CRM[key] };
     if (Object.hasOwn(STUDIO, key)) return { from: "studio", key: STUDIO[key] };
