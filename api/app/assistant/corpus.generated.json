@@ -1,0 +1,653 @@
+{
+ "generated_by": "api/scripts/gen_assistant_corpus.py",
+ "chunks": [
+  {
+   "id": "docs/guides/crm-runbook.md#1-who-uses-it",
+   "lang": "en",
+   "title": "CRM guide: Who uses it",
+   "text": "The CRM for agencies (shown to users as AA Partner) is the app Adventure Asia gives to partner travel agencies to run their own clients, with Adventure Asia tours inside it.\nAgency team: owner, agent, assistant: The agency app, Inquiries, clients, proposals, payments, bookings, team and settings\nThe agency's travellers: Pages opened from links the agency sends, Inquiry forms, proposals, the traveller portal. They never get an account\nThe agency owns its clients' data; Adventure Asia only processes it. Adventure Asia staff therefore see usage numbers, never trips or revenue, unless the owner allows support access."
+  },
+  {
+   "id": "docs/guides/crm-runbook.md#joining-an-agency-every-member",
+   "lang": "en",
+   "title": "CRM guide: Joining an agency (every member)",
+   "text": "1. Open the e-mail \"Your invitation to AA Partner\" and choose Open invitation.\n2. The page shows the address to sign in with and a one-time password, shown only once. Keep the page open and choose Continue to sign in.\n3. Sign in with the one-time password, then choose your own password.\n4. Set up an authenticator app on your phone and type its code. Two-step sign-in is always required.\n5. Choose Accept invitation, then Go to AA Partner.\nIf you lose the one-time password before the first sign-in, ask the owner for a new invitation."
+  },
+  {
+   "id": "docs/guides/crm-runbook.md#the-owner-invites-the-team",
+   "lang": "en",
+   "title": "CRM guide: The owner invites the team",
+   "text": "1. Settings › Team & roles › Team, roles and plan.\n2. Invite someone: the e-mail address and the role (owner, agent or assistant), then Send invitation.\n3. The invitation shows as Invited until the person accepts. The owner can change a role or remove a member here; open trips and clients of a removed member move to the reassign queue on the same page."
+  },
+  {
+   "id": "docs/guides/crm-runbook.md#agency-team",
+   "lang": "en",
+   "title": "CRM guide: Sign in and out (agency team)",
+   "text": "1. Open AA Partner and choose Sign in.\n2. Type your e-mail, your password and the code from your authenticator app.\n3. If you belong to several agencies, choose one. A locked agency shows \"This agency is locked by AA\".\n4. To sign out, choose Sign out in the menu. This also signs you out of the Content studio."
+  },
+  {
+   "id": "docs/guides/crm-runbook.md#travellers",
+   "lang": "en",
+   "title": "CRM guide: How travellers sign in",
+   "text": "Travellers open the links the agency sends. The traveller portal asks for a code sent to their e-mail."
+  },
+  {
+   "id": "docs/guides/crm-runbook.md#5-roles",
+   "lang": "en",
+   "title": "CRM guide: Roles",
+   "text": "Owner: Everything: team and plan, payments settings, import, data and privacy, the access log, allowing AA support, the getting-started checklist\nAgent: Sales work on trips and clients, proposals, payments and bookings; sees margins and Commissions; no team or owner settings\nAssistant: The daily work of the team, without Commissions, Marketing or any margin, net cost or commission figure"
+  },
+  {
+   "id": "docs/guides/crm-runbook.md#6-the-menu-agency-app",
+   "lang": "en",
+   "title": "CRM guide: The menu (agency app)",
+   "text": "- Home: what needs you, the getting-started checklist, the last 12 months.\n- CRM: Pipeline, Clients, Inbox, Tasks, Travelling now, Calendar, Departures.\n- Money: Payments, Bookings, My account with AA (owner and agent: your AA bookings, AA's invoices to you and your billing status with AA), AA prices (owner and agent), Commissions (owner and agent), Partners (sub-agents, referrers and online agencies who bring you clients, and the commission you pay them).\n- Grow: Reports, Marketing, Suppliers, Services (your own extras with their prices, ready to add to a trip), Library, Automations.\n- Apps: Open Content studio (when the agency is also a tenant) and, for the owner, Trip planner: request add-on.\n- Settings and Help & what's new.\nThe app opens in English. Change the language and date format in Settings › Language and dates."
+  },
+  {
+   "id": "docs/guides/crm-runbook.md#6-the-menu-agency-app~2",
+   "lang": "en",
+   "title": "CRM guide: The menu (agency app)",
+   "text": "Search finds clients by a whole e-mail address, a whole phone number with + and the country code, or whole name words, and also trips, bookings, suppliers and services (once search is switched on for your agency). Amounts use the currencies Adventure Asia has switched on, USD by default. Actions that move money, publish a legal text or delete something ask you to confirm first; some show Undo for a few seconds afterwards."
+  },
+  {
+   "id": "docs/guides/crm-runbook.md#first-day-owner",
+   "lang": "en",
+   "title": "CRM guide: First day (owner)",
+   "text": "1. Open Home and the Get started checklist. Three steps are required; the others can wait (Later).\n2. Read and accept Shared responsibility (once, owner only).\n3. Settings › Getting started › Connections and privacy: connect your own mailbox, card payments or bank transfer, SMS and WhatsApp. These are your agency's own accounts; Adventure Asia does not provide them.\n4. Settings › Getting started › Import clients (owner): upload a CSV or Excel file. A dry run shows the result before anything is stored."
+  },
+  {
+   "id": "docs/guides/crm-runbook.md#receive-inquiries",
+   "lang": "en",
+   "title": "CRM guide: Receive inquiries",
+   "text": "1. Settings › Inquiry forms › Inquiry forms and embed code, then New form.\n2. Copy the embed code onto your website, or share the form link.\n3. Each inquiry appears on Pipeline in the Inquiry column. A repeat inquiry from the same person joins the open trip."
+  },
+  {
+   "id": "docs/guides/crm-runbook.md#work-a-trip-from-inquiry-to-booking",
+   "lang": "en",
+   "title": "CRM guide: Work a trip from inquiry to booking",
+   "text": "1. On Pipeline, open the trip card. Move it through Qualifying, Proposal, Booked, Pre-departure, Travelling, Completed (or Lost / Cancelled).\n2. Build the proposal in the trip: days and Adventure Asia items (tours, hotels and extra nights, transfers, guides, tickets, meals and activities, with live prices and holds). Your own items are flights, visas, travel insurance and your service fee, on an Other block; you book them yourself and they are never sent to Adventure Asia. For hotel nights before or after a tour, use Ask AA for extra nights.\n3. Send to the client. The client opens the proposal link, picks options and accepts. A change after sending needs a New version. The client cannot accept an AA item that AA has not confirmed yet (see AA items and AA's suppliers).\n4. When the client pays: Record payment. Adventure Asia lines are confirmed after the deposit.\n5. Send portal link gives the traveller their portal: documents, flights, the agreement to sign, and the trip itinerary, also offline on a phone."
+  },
+  {
+   "id": "docs/guides/crm-runbook.md#aa-items-and-aas-suppliers",
+   "lang": "en",
+   "title": "CRM guide: AA items and AA's suppliers",
+   "text": "When you quote an AA item, and again when the client holds their places, Adventure Asia asks its own suppliers (hotels, transport, guides) to confirm. On the trip's Bookings panel the AA line shows the answer under its status:\n\"Waiting for supplier · due <time>\": AA has asked its supplier; the time (in your agency's time zone) is when the supplier should answer\n\"Supplier confirmed\": The supplier has confirmed; AA can confirm the line\n\"Supplier confirmed at a new price: AA will update the quote\": Wait for AA's new quote; nothing to do yet\n\"Supplier declined: ask AA for another option\": Ask your Adventure Asia contact for another option, then quote it\n- Confirm with AA is offered only once the suppliers have confirmed (also at a new price). If AA still refuses, the panel says \"AA confirms once its suppliers have confirmed this line.\""
+  },
+  {
+   "id": "docs/guides/crm-runbook.md#aa-items-and-aas-suppliers~2",
+   "lang": "en",
+   "title": "CRM guide: AA items and AA's suppliers",
+   "text": "- On the client's proposal page, an AA item AA has not confirmed yet reads \"AA is confirming availability (not bookable yet)\". The client can still choose Check availability and continue to hold their places; the hold box then says AA is confirming availability with its suppliers and that they can accept once it has. If they try to accept earlier, the page tells them AA is still confirming. The page tells the client \"Your agent will let you know\", so tell them when AA has confirmed: the item then reads \"Confirmed when you pay\".\n- An AA item AA cannot check with a supplier (for example a tour AA priced by hand) stays not bookable on the client page. Book it for the client from the trip's Bookings panel."
+  },
+  {
+   "id": "docs/guides/crm-runbook.md#aa-prices-owner-and-agent",
+   "lang": "en",
+   "title": "CRM guide: AA prices (owner and agent)",
+   "text": "1. Money › AA prices lists Adventure Asia's price for your agency per tour, season and number of travellers (private tour), with your agency's discount and the suggested retail price. The price per person is for a twin room, with the single supplement, child and infant prices beside it. The prices are indicative: a quote is the binding price. AA's booking conditions (deposit, balance, cancellation fees) are under the table.\n2. AA tours are private tours: the price per person depends on how many travellers book together. There is no group price and no group-size rule.\n3. Under each tour, \"Includes: 4 nights BB, 2 dinners\" (for example) says which hotel nights, with their board, and which meals the price covers. What's included opens the detail: each board spelled out (BB = bed and breakfast, HB = half board, and so on), the meals, and AA's \"Included\" and \"Not included\" lists. A tour without this line shows its price as before; ask Adventure Asia what it covers.\n4. Download CSV saves the same list as a file. Three of its columns hold what each price includes and AA's included and not-included lines (several lines joined with \" | \"). Print prints the table."
+  },
+  {
+   "id": "docs/guides/crm-runbook.md#aa-prices-owner-and-agent~2",
+   "lang": "en",
+   "title": "CRM guide: AA prices (owner and agent)",
+   "text": "5. In the proposal builder, when you add an AA item or choose Refresh AA prices, the status line may say \"Possible double dinner (...)\": the hotel night already includes dinner and AA also prices a dinner that day. The price stays as quoted and AA checks it with its supplier. The warning is not kept: it does not show again after a reload."
+  },
+  {
+   "id": "docs/guides/crm-runbook.md#clients",
+   "lang": "en",
+   "title": "CRM guide: Clients",
+   "text": "1. Clients lists names only. New client adds one by hand.\n2. Contact details, identity documents and health information open only on Reveal, with a reason. Every reveal is written to the access log."
+  },
+  {
+   "id": "docs/guides/crm-runbook.md#money-and-follow-up",
+   "lang": "en",
+   "title": "CRM guide: Money and follow-up",
+   "text": "- Payments and Bookings: what is paid, owed and booked. Commissions (owner and agent).\n- My account with AA: your AA bookings, AA's invoices to you and your billing status with AA (owner and agent).\n- Travelling now, Departures and Calendar: who is away today, the departures your trips travel on, and what is coming; the calendar can feed Google, Outlook or Apple Calendar through a private link. Each member can also have the CRM add their departures and tasks to their own Google or Microsoft 365 calendar: connect it in Settings › Your calendar (every role; the Calendar page links to it), or in the Content studio, Account › Integrations. On Google's consent page, tick the permission to see and edit events in your calendars: without it nothing is connected and the page asks you to connect again. The status reads Up to date, Needs a reconnect (sign in again with Reconnect) or Adventure Asia is finishing the setup (nothing to do on your side). Disconnect asks first, then removes the events the CRM added.\n- Reports: the agency's own numbers."
+  },
+  {
+   "id": "docs/guides/crm-runbook.md#allow-adventure-asia-support-owner",
+   "lang": "en",
+   "title": "CRM guide: Allow Adventure Asia support (owner)",
+   "text": "1. Settings › Data and privacy › AA support access.\n2. Allow AA support for 1 to 7 days, read only. Showing names stays off unless you turn it on.\n3. An amber banner shows on every page while support is allowed. End now stops it at once.\nA red banner means emergency access: Adventure Asia opened it without your permission for a security, data or legal reason, for at most 60 minutes. The owner gets an e-mail and the banner closes by itself."
+  },
+  {
+   "id": "docs/guides/crm-runbook.md#when-the-crm-plan-ends",
+   "lang": "en",
+   "title": "CRM guide: When the CRM plan ends",
+   "text": "If the agency's CRM plan ends (cancelled or not renewed), the CRM stays open for a few grace days:\n1. Every page shows a banner: \"Your agency's CRM plan has ended. The CRM stays open until <date>.\", with how to renew.\n2. After that date the CRM pages close and show \"Your CRM plan has ended\". Closing the CRM deletes nothing: the agency's data stays as it was. Scheduled sends and calendar updates stop.\n3. On that page the owner finds Renew the CRM (request the CRM again; the request goes to Adventure Asia), Take your data out (the agency export), and the steps to leave AA Partner. Each member can disconnect their own Google or Microsoft 365 calendar there. Other members read \"Ask your agency owner\". Open Content studio and Switch agency stay available.\n4. Your clients' proposal links and inquiry forms keep working. A client's request to erase their data can still be answered.\nWhen the plan is live again, the CRM opens again as before."
+  },
+  {
+   "id": "docs/guides/crm-runbook.md#leave-or-delete-data-owner",
+   "lang": "en",
+   "title": "CRM guide: Leave or delete data (owner)",
+   "text": "Accounting records stay.\nA trip, booking line or supplier with an issued invoice (any invoice that has a number), a recorded payment, a commission or a supplier bill cannot be deleted:\nthese are accounting records your agency must keep (for the period your country's accounting law sets, often 5 to 7 years from the end of the fiscal year;\nthe CRM keeps them 10 years and names the period AA sets, never shorter).\nThe trip page says so instead of offering Delete;\ncancel the trip (or the line) instead.\nA client of a finished, lost or cancelled trip that keeps such a record (or a signed agreement, or an Adventure Asia booking) can still be erased:\nthe trip stays without them, with its accounting records (and the name each invoice was issued to).\nThe client's own records go.\nIf they travelled alone, everything else written on the trip goes too.\nIf other travellers remain, only the proposal, confirmation and voucher PDFs, the supplier manifest, AI drafts and voucher details go;"
+  },
+  {
+   "id": "docs/guides/crm-runbook.md#leave-or-delete-data-owner~2",
+   "lang": "en",
+   "title": "CRM guide: Leave or delete data (owner)",
+   "text": "the trip title, notes, tasks, messages, other trip documents (such as tickets, visa letters or waivers), proposal text and day notes, and the trip's forms, call slots, scheduled sends and workflows stay for them, and the erasure receipt lists them for you to review.\nA finished, lost or cancelled trip with nothing to keep must be deleted first, and an open trip finished or cancelled first.\nInvoice PDFs and supplier confirmations behind a supplier bill cannot be deleted either.\nWhen you leave AA Partner, download the agency export first (a new one if you issued an invoice or recorded a payment after it was prepared):\nit holds these records and you keep it for that period.\nIf you do not leave yourself, AA erases the agency after the exit window shown on the plan-ended page, whether or not you took the export.\nSettings › Data and privacy holds the data rules, the trash, legal holds, client erasure, the agency export and leaving AA Partner. A request raised by Adventure Asia shows there with Confirm or Decline."
+  },
+  {
+   "id": "docs/guides/crm-runbook.md#leave-or-delete-data-owner~3",
+   "lang": "en",
+   "title": "CRM guide: Leave or delete data (owner)",
+   "text": "A deleted item stays in the trash for 30 days by default; the owner can choose from 7 to 30 days on the same page. Until then the owner, or the member who deleted it, can restore it; after that it is deleted for good. A new number applies to items deleted after the change. A client erasure and leaving AA Partner do not go through the trash: they delete at once."
+  },
+  {
+   "id": "docs/guides/crm-runbook.md#8-when-something-looks-wrong",
+   "lang": "en",
+   "title": "CRM guide: When something looks wrong",
+   "text": "A page says the CRM service did not answer: Try again in a minute; if it stays, tell your Adventure Asia contact\n\"This agency is locked by AA\": The owner contacts Adventure Asia\nLost phone or authenticator app: The agency owner resets it: Settings › Team & roles › the member › Reset authenticator (every session of the member ends; they sign in with their password and set up a new app). The only owner, or a member the agency removed, asks Adventure Asia support\nAn invitation does not arrive: Check spam; the owner sends a new invitation\nAn AA line still says \"Waiting for supplier\" after its due time: Adventure Asia's booking team follows up with the supplier; the agency asks its Adventure Asia contact\n\"Supplier declined: ask AA for another option\": The agency asks Adventure Asia for another option and quotes it\nA client cannot accept: \"AA is still confirming availability\": Expected until AA's suppliers confirm; the agency tells the client once the item reads \"Confirmed when you pay\"\n\"Possible double dinner\" in the builder: Nothing to change: the price stands as quoted and AA checks it with its supplier"
+  },
+  {
+   "id": "docs/guides/crm-runbook.md#8-when-something-looks-wrong~2",
+   "lang": "en",
+   "title": "CRM guide: When something looks wrong",
+   "text": "AA prices: \"AA cannot be reached right now\": Try again in a minute; if it stays, tell your Adventure Asia contact\nThe grace banner, or \"Your CRM plan has ended\": The owner requests the CRM again under Renew the CRM, or contacts Adventure Asia\nAgencies contact their Adventure Asia contact."
+  },
+  {
+   "id": "docs/guides/crm-runbook.vi.md#1-ai-dùng",
+   "lang": "vi",
+   "title": "Hướng dẫn CRM: Ai dùng",
+   "text": "CRM cho đại lý (người dùng thấy tên AA Partner) là ứng dụng Adventure Asia cấp cho các đại lý du lịch đối tác để quản lý khách hàng của chính họ, có sẵn tour Adventure Asia bên trong.\nĐội ngũ đại lý: owner, agent, assistant: Ứng dụng đại lý, Yêu cầu, khách hàng, báo giá, thanh toán, đặt chỗ, đội ngũ và cài đặt\nKhách du lịch của đại lý: Các trang mở từ đường link đại lý gửi, Biểu mẫu yêu cầu, báo giá, cổng khách du lịch. Họ không bao giờ có tài khoản\nĐại lý sở hữu dữ liệu khách hàng của mình; Adventure Asia chỉ xử lý dữ liệu đó. Vì vậy nhân sự Adventure Asia chỉ thấy số liệu sử dụng, không bao giờ thấy chuyến đi hay doanh thu, trừ khi owner cho phép truy cập hỗ trợ."
+  },
+  {
+   "id": "docs/guides/crm-runbook.vi.md#tham-gia-một-đại-lý-mọi-thành-viên",
+   "lang": "vi",
+   "title": "Hướng dẫn CRM: Tham gia một đại lý (mọi thành viên)",
+   "text": "1. Mở e-mail \"Your invitation to AA Partner\" và chọn Open invitation.\n2. Trang hiện địa chỉ để đăng nhập và một mật khẩu dùng một lần, chỉ hiện một lần. Giữ trang mở và chọn Continue to sign in.\n3. Đăng nhập bằng mật khẩu dùng một lần, rồi tự chọn mật khẩu của mình.\n4. Cài một ứng dụng xác thực trên điện thoại và nhập mã của nó. Luôn bắt buộc đăng nhập hai bước.\n5. Chọn Accept invitation, rồi Go to AA Partner.\nNếu mất mật khẩu dùng một lần trước lần đăng nhập đầu, hãy xin owner một lời mời mới."
+  },
+  {
+   "id": "docs/guides/crm-runbook.vi.md#owner-mời-đội-ngũ",
+   "lang": "vi",
+   "title": "Hướng dẫn CRM: Owner mời đội ngũ",
+   "text": "1. Settings › Team & roles › Team, roles and plan.\n2. Invite someone: địa chỉ e-mail và vai trò (owner, agent hoặc assistant), rồi Send invitation.\n3. Lời mời hiện trạng thái Invited cho tới khi người đó chấp nhận. Owner đổi vai trò hoặc gỡ một thành viên tại đây; chuyến đi và khách hàng đang mở của thành viên bị gỡ chuyển vào hàng đợi giao lại trên cùng trang."
+  },
+  {
+   "id": "docs/guides/crm-runbook.vi.md#đội-ngũ-đại-lý",
+   "lang": "vi",
+   "title": "Hướng dẫn CRM: Đăng nhập và đăng xuất (đội ngũ đại lý)",
+   "text": "1. Mở AA Partner và chọn Sign in.\n2. Nhập e-mail, mật khẩu và mã từ ứng dụng xác thực.\n3. Nếu bạn thuộc nhiều đại lý, chọn một. Một đại lý bị khoá hiện \"This agency is locked by AA\".\n4. Để đăng xuất, chọn Sign out trong menu. Thao tác này cũng đăng xuất bạn khỏi Content studio."
+  },
+  {
+   "id": "docs/guides/crm-runbook.vi.md#khách-du-lịch",
+   "lang": "vi",
+   "title": "Hướng dẫn CRM: Khách du lịch đăng nhập thế nào",
+   "text": "Khách du lịch mở đường link đại lý gửi. Cổng khách du lịch hỏi một mã gửi tới e-mail của họ."
+  },
+  {
+   "id": "docs/guides/crm-runbook.vi.md#5-vai-trò",
+   "lang": "vi",
+   "title": "Hướng dẫn CRM: Vai trò",
+   "text": "Owner: Mọi thứ: đội ngũ và gói, cài đặt thanh toán, nhập dữ liệu, dữ liệu và quyền riêng tư, nhật ký truy cập, cho phép hỗ trợ AA, danh sách việc bắt đầu\nAgent: Việc bán hàng trên chuyến đi và khách hàng, báo giá, thanh toán và đặt chỗ; thấy biên lợi nhuận và Commissions; không có cài đặt đội ngũ hay cài đặt của owner\nAssistant: Việc hằng ngày của đội, không có Commissions, Marketing hay bất kỳ số biên lợi nhuận, giá net hoặc hoa hồng nào"
+  },
+  {
+   "id": "docs/guides/crm-runbook.vi.md#6-menu-ứng-dụng-đại-lý",
+   "lang": "vi",
+   "title": "Hướng dẫn CRM: Menu (ứng dụng đại lý)",
+   "text": "- Home: việc cần bạn xử lý, danh sách việc bắt đầu, 12 tháng qua.\n- CRM: Pipeline, Clients, Inbox, Tasks, Travelling now, Calendar, Departures.\n- Money: Payments, Bookings, My account with AA (owner và agent: các đặt chỗ AA của bạn, hoá đơn AA gửi bạn và tình trạng thanh toán của bạn với AA), AA prices (owner và agent), Commissions (owner và agent), Partners (đại lý con, người giới thiệu và đại lý trực tuyến mang khách tới cho bạn, và hoa hồng bạn trả họ).\n- Grow: Reports, Marketing, Suppliers, Services (các dịch vụ thêm của riêng bạn kèm giá, sẵn sàng thêm vào chuyến đi), Library, Automations.\n- Apps: Open Content studio (khi đại lý cũng là tenant) và, với owner, Trip planner: request add-on.\n- Settings và Help & what's new.\nỨng dụng mở bằng tiếng Anh. Đổi ngôn ngữ và định dạng ngày ở Settings › Language and dates."
+  },
+  {
+   "id": "docs/guides/crm-runbook.vi.md#6-menu-ứng-dụng-đại-lý~2",
+   "lang": "vi",
+   "title": "Hướng dẫn CRM: Menu (ứng dụng đại lý)",
+   "text": "Search tìm khách hàng theo nguyên địa chỉ e-mail, nguyên số điện thoại có dấu + và mã quốc gia, hoặc nguyên các từ trong tên, và cả chuyến đi, đặt chỗ, nhà cung cấp và dịch vụ (khi tìm kiếm đã được bật cho đại lý của bạn). Số tiền dùng các loại tiền tệ Adventure Asia đã bật, mặc định là USD. Các thao tác chuyển tiền, xuất bản một văn bản pháp lý hoặc xoá một thứ gì đó sẽ hỏi bạn xác nhận trước; một số thao tác hiện Undo trong vài giây sau đó."
+  },
+  {
+   "id": "docs/guides/crm-runbook.vi.md#ngày-đầu-tiên-owner",
+   "lang": "vi",
+   "title": "Hướng dẫn CRM: Ngày đầu tiên (owner)",
+   "text": "1. Mở Home và danh sách Get started. Ba bước là bắt buộc; các bước khác có thể để sau (Later).\n2. Đọc và chấp nhận Shared responsibility (một lần, chỉ owner).\n3. Settings › Getting started › Connections and privacy: kết nối hộp thư riêng, thanh toán thẻ hoặc chuyển khoản, SMS và WhatsApp. Đây là tài khoản của chính đại lý bạn; Adventure Asia không cung cấp chúng.\n4. Settings › Getting started › Import clients (owner): tải lên một file CSV hoặc Excel. Một lần chạy thử cho thấy kết quả trước khi lưu bất cứ thứ gì."
+  },
+  {
+   "id": "docs/guides/crm-runbook.vi.md#nhận-yêu-cầu",
+   "lang": "vi",
+   "title": "Hướng dẫn CRM: Nhận yêu cầu",
+   "text": "1. Settings › Inquiry forms › Inquiry forms and embed code, rồi New form.\n2. Copy mã nhúng vào website của bạn, hoặc chia sẻ đường link biểu mẫu.\n3. Mỗi yêu cầu hiện trên Pipeline ở cột Inquiry. Yêu cầu lặp lại từ cùng một người được gộp vào chuyến đi đang mở."
+  },
+  {
+   "id": "docs/guides/crm-runbook.vi.md#xử-lý-một-chuyến-đi-từ-yêu-cầu-tới-đặt-chỗ",
+   "lang": "vi",
+   "title": "Hướng dẫn CRM: Xử lý một chuyến đi từ yêu cầu tới đặt chỗ",
+   "text": "1. Trên Pipeline, mở thẻ chuyến đi. Chuyển nó qua Qualifying, Proposal, Booked, Pre-departure, Travelling, Completed (hoặc Lost / Cancelled).\n2. Dựng báo giá trong chuyến đi: các ngày và các mục Adventure Asia (tour, khách sạn và đêm thêm, đưa đón, hướng dẫn viên, vé, bữa ăn và hoạt động, có giá thực và giữ chỗ). Mục riêng của bạn là vé máy bay, visa, bảo hiểm du lịch và phí dịch vụ của bạn, đặt trên một khối Other; bạn tự đặt chúng và chúng không bao giờ được gửi tới Adventure Asia. Với đêm khách sạn trước hoặc sau một tour, dùng Ask AA for extra nights.\n3. Send to the client. Khách mở đường link báo giá, chọn phương án và chấp nhận. Muốn đổi sau khi đã gửi thì cần New version. Khách không chấp nhận được một mục AA mà AA chưa xác nhận (xem Mục AA và nhà cung cấp của AA).\n4. Khi khách thanh toán: Record payment. Các dòng tour Adventure Asia được xác nhận sau khi có tiền cọc.\n5. Send portal link cấp cho khách du lịch cổng của họ: giấy tờ, chuyến bay, thoả thuận cần ký, và lịch trình chuyến đi, xem được cả khi không có mạng trên điện thoại."
+  },
+  {
+   "id": "docs/guides/crm-runbook.vi.md#mục-aa-và-nhà-cung-cấp-của-aa",
+   "lang": "vi",
+   "title": "Hướng dẫn CRM: Mục AA và nhà cung cấp của AA",
+   "text": "Khi bạn báo giá một mục AA, và một lần nữa khi khách giữ chỗ, Adventure Asia hỏi các nhà cung cấp của mình (khách sạn, vận chuyển, hướng dẫn viên) để xác nhận. Trên khung Bookings của chuyến đi, dòng AA hiện câu trả lời dưới trạng thái của nó:\n\"Waiting for supplier · due <time>\": AA đã hỏi nhà cung cấp; thời điểm (theo múi giờ của đại lý) là hạn nhà cung cấp phải trả lời\n\"Supplier confirmed\": Nhà cung cấp đã xác nhận; AA có thể xác nhận dòng này\n\"Supplier confirmed at a new price: AA will update the quote\": Chờ báo giá mới của AA; chưa cần làm gì\n\"Supplier declined: ask AA for another option\": Hỏi người phụ trách của bạn ở Adventure Asia một phương án khác, rồi báo giá phương án đó\n- Confirm with AA chỉ hiện khi nhà cung cấp đã xác nhận (kể cả xác nhận với giá mới). Nếu AA vẫn từ chối, khung báo \"AA confirms once its suppliers have confirmed this line.\""
+  },
+  {
+   "id": "docs/guides/crm-runbook.vi.md#mục-aa-và-nhà-cung-cấp-của-aa~2",
+   "lang": "vi",
+   "title": "Hướng dẫn CRM: Mục AA và nhà cung cấp của AA",
+   "text": "- Trên trang báo giá của khách, một mục AA mà AA chưa xác nhận hiện \"AA is confirming availability (not bookable yet)\". Khách vẫn chọn được Check availability and continue để giữ chỗ; khi đó khung giữ chỗ báo AA đang xác nhận chỗ với nhà cung cấp và khách chấp nhận được khi AA đã xác nhận xong. Nếu khách thử chấp nhận sớm hơn, trang báo AA vẫn đang xác nhận. Trang báo khách \"Your agent will let you know\", vì vậy hãy báo khách khi AA đã xác nhận: lúc đó mục hiện \"Confirmed when you pay\".\n- Một mục AA mà AA không hỏi nhà cung cấp được (ví dụ một tour AA tính giá bằng tay) vẫn không đặt được trên trang của khách. Hãy đặt giúp khách từ khung Bookings của chuyến đi."
+  },
+  {
+   "id": "docs/guides/crm-runbook.vi.md#giá-aa-owner-và-agent",
+   "lang": "vi",
+   "title": "Hướng dẫn CRM: Giá AA (owner và agent)",
+   "text": "1. Money › AA prices liệt kê giá Adventure Asia dành cho đại lý của bạn theo tour, mùa và số khách (tour riêng), kèm chiết khấu của đại lý và giá bán lẻ gợi ý. Giá mỗi người là giá ở phòng đôi, có phụ thu phòng đơn, giá trẻ em và em bé bên cạnh. Giá chỉ để tham khảo: báo giá mới là giá ràng buộc. Điều kiện đặt chỗ của AA (tiền cọc, phần còn lại, phí huỷ) nằm dưới bảng.\n2. Tour AA là tour riêng: giá mỗi người phụ thuộc số khách đặt cùng nhau. Không có giá đoàn và không có quy tắc theo quy mô đoàn.\n3. Dưới mỗi tour, \"Includes: 4 nights BB, 2 dinners\" (ví dụ) cho biết giá đã gồm những đêm khách sạn nào, kèm chế độ ăn, và những bữa ăn nào. What's included mở phần chi tiết: từng chế độ ăn viết đầy đủ (BB = phòng và bữa sáng, HB = bữa sáng và bữa tối, v.v.), các bữa ăn, và danh sách \"Included\" và \"Not included\" của AA. Tour không có dòng này vẫn hiện giá như trước; hãy hỏi Adventure Asia giá đó gồm những gì.\n4. Download CSV lưu cùng danh sách thành một file. Ba cột của file ghi những gì mỗi giá đã gồm và các dòng đã gồm / không gồm của AA (nhiều dòng nối bằng \" | \"). Print in bảng."
+  },
+  {
+   "id": "docs/guides/crm-runbook.vi.md#giá-aa-owner-và-agent~2",
+   "lang": "vi",
+   "title": "Hướng dẫn CRM: Giá AA (owner và agent)",
+   "text": "5. Trong trình dựng báo giá, khi bạn thêm một mục AA hoặc chọn Refresh AA prices, dòng trạng thái có thể báo \"Possible double dinner (...)\": đêm khách sạn đã gồm bữa tối và AA cũng tính một bữa tối trong ngày đó. Giá giữ nguyên như đã báo và AA kiểm tra lại với nhà cung cấp. Cảnh báo không được lưu: tải lại trang thì không hiện nữa."
+  },
+  {
+   "id": "docs/guides/crm-runbook.vi.md#khách-hàng",
+   "lang": "vi",
+   "title": "Hướng dẫn CRM: Khách hàng",
+   "text": "1. Clients chỉ liệt kê tên. New client thêm một khách bằng tay.\n2. Thông tin liên lạc, giấy tờ tuỳ thân và thông tin sức khoẻ chỉ mở khi bấm Reveal, kèm lý do. Mỗi lần mở được ghi vào nhật ký truy cập."
+  },
+  {
+   "id": "docs/guides/crm-runbook.vi.md#tiền-và-theo-dõi",
+   "lang": "vi",
+   "title": "Hướng dẫn CRM: Tiền và theo dõi",
+   "text": "- Payments và Bookings: đã trả, còn nợ và đã đặt. Commissions (owner và agent).\n- My account with AA: các đặt chỗ AA của bạn, hoá đơn AA gửi bạn và tình trạng thanh toán của bạn với AA (owner và agent).\n- Travelling now, Departures và Calendar: ai đang đi hôm nay, các đoàn khởi hành mà chuyến đi của bạn tham gia, và việc sắp tới; lịch có thể đồng bộ sang Google, Outlook hoặc Apple Calendar qua một đường link riêng. Mỗi thành viên cũng có thể để CRM thêm đoàn khởi hành và công việc của mình vào lịch Google hoặc Microsoft 365 riêng: kết nối ở Settings › Your calendar (mọi vai trò; trang Calendar có đường dẫn tới đó), hoặc ở Content studio, Account › Integrations. Trên trang xin quyền của Google, hãy đánh dấu quyền xem và sửa sự kiện trong lịch của bạn: thiếu quyền này thì không có gì được kết nối và trang sẽ đề nghị bạn kết nối lại. Trạng thái hiện Up to date (đã cập nhật), Needs a reconnect (cần đăng nhập lại bằng Reconnect) hoặc Adventure Asia is finishing the setup (Adventure Asia đang hoàn tất thiết lập, bạn không cần làm gì). Disconnect hỏi lại trước, rồi gỡ các sự kiện CRM đã thêm.\n- Reports: số liệu riêng của đại lý."
+  },
+  {
+   "id": "docs/guides/crm-runbook.vi.md#cho-phép-bộ-phận-hỗ-trợ-adventure-asia-owner",
+   "lang": "vi",
+   "title": "Hướng dẫn CRM: Cho phép bộ phận hỗ trợ Adventure Asia (owner)",
+   "text": "1. Settings › Data and privacy › AA support access.\n2. Allow AA support trong 1 tới 7 ngày, chỉ đọc. Việc hiện tên vẫn tắt trừ khi bạn bật.\n3. Một dải màu hổ phách hiện trên mọi trang khi đang cho phép hỗ trợ. End now dừng ngay lập tức.\nDải màu đỏ nghĩa là truy cập khẩn cấp: Adventure Asia mở nó mà không cần bạn cho phép, vì lý do bảo mật, dữ liệu hoặc pháp lý, trong tối đa 60 phút. Owner nhận một e-mail và dải này tự đóng."
+  },
+  {
+   "id": "docs/guides/crm-runbook.vi.md#khi-gói-crm-kết-thúc",
+   "lang": "vi",
+   "title": "Hướng dẫn CRM: Khi gói CRM kết thúc",
+   "text": "Nếu gói CRM của đại lý kết thúc (bị huỷ hoặc không gia hạn), CRM vẫn mở thêm vài ngày ân hạn:\n1. Mọi trang hiện một dải thông báo: \"Your agency's CRM plan has ended. The CRM stays open until <date>.\", kèm cách gia hạn.\n2. Sau ngày đó các trang CRM đóng lại và hiện \"Your CRM plan has ended\". Đóng CRM không xoá gì: dữ liệu của đại lý giữ nguyên. Các lượt gửi theo lịch và việc cập nhật lịch dừng lại.\n3. Trên trang đó owner thấy Renew the CRM (xin lại CRM; yêu cầu được gửi tới Adventure Asia), Take your data out (bản xuất dữ liệu đại lý), và các bước rời AA Partner. Mỗi thành viên có thể ngắt kết nối lịch Google hoặc Microsoft 365 của chính mình tại đó. Các thành viên khác đọc \"Ask your agency owner\". Open Content studio và Switch agency vẫn dùng được.\n4. Đường link báo giá và biểu mẫu yêu cầu của khách vẫn hoạt động. Yêu cầu xoá dữ liệu của một khách vẫn được trả lời.\nKhi gói hoạt động lại, CRM mở lại như trước."
+  },
+  {
+   "id": "docs/guides/crm-runbook.vi.md#rời-đi-hoặc-xoá-dữ-liệu-owner",
+   "lang": "vi",
+   "title": "Hướng dẫn CRM: Rời đi hoặc xoá dữ liệu (owner)",
+   "text": "Chứng từ kế toán được giữ lại.\nChuyến đi, dịch vụ đặt chỗ hoặc nhà cung cấp có hoá đơn đã phát hành (mọi hoá đơn đã có số), thanh toán đã ghi nhận, hoa hồng hoặc hoá đơn nhà cung cấp thì không xoá được:\nđây là chứng từ kế toán đại lý phải lưu (theo thời hạn luật kế toán của nước đại lý quy định, thường 5 đến 7 năm kể từ khi kết thúc năm tài chính;\nCRM giữ 10 năm và nêu thời hạn do AA đặt, không bao giờ ngắn hơn).\nTrang chuyến đi nêu lý do thay cho nút Delete;\nhãy huỷ chuyến (hoặc huỷ dịch vụ).\nKhách của chuyến đã xong, đã mất hoặc đã huỷ mà chuyến có chứng từ như vậy (hoặc thoả thuận đã ký, hoặc đặt chỗ Adventure Asia) vẫn xoá được:\nchuyến được giữ lại nhưng không còn khách đó, cùng chứng từ kế toán (và tên người được xuất trên từng hoá đơn).\nBản ghi riêng của khách bị xoá.\nNếu khách đi một mình, mọi thứ khác đã ghi trên chuyến cũng bị xoá.\nNếu chuyến còn khách khác, chỉ tệp PDF báo giá, xác nhận và voucher, danh sách gửi nhà cung cấp, bản nháp AI và chi tiết voucher bị xoá;"
+  },
+  {
+   "id": "docs/guides/crm-runbook.vi.md#rời-đi-hoặc-xoá-dữ-liệu-owner~2",
+   "lang": "vi",
+   "title": "Hướng dẫn CRM: Rời đi hoặc xoá dữ liệu (owner)",
+   "text": "tên chuyến, ghi chú, việc cần làm, tin nhắn, các tài liệu khác của chuyến (như vé, thư mời visa hay bản miễn trừ), nội dung báo giá và ghi chú từng ngày, cùng biểu mẫu, lịch hẹn, lượt gửi đã lên lịch và quy trình của chuyến được giữ cho họ, và biên nhận xoá liệt kê chúng để bạn rà soát.\nChuyến đã xong, đã mất hoặc đã huỷ mà không có gì phải giữ thì phải xoá chuyến trước;\nchuyến đang mở thì hoàn tất hoặc huỷ trước.\nTệp PDF hoá đơn và xác nhận nhà cung cấp đứng sau hoá đơn nhà cung cấp cũng không xoá được.\nKhi rời AA Partner, hãy tải bản xuất dữ liệu đại lý trước (tải bản mới nếu bạn phát hành hoá đơn hoặc ghi nhận thanh toán sau khi bản xuất được chuẩn bị):\nbản xuất chứa các chứng từ này và bạn lưu giữ nó trong thời hạn đó.\nNếu bạn không tự rời đi, AA xoá đại lý sau thời hạn rời đi ghi trên trang hết gói, dù bạn đã lấy bản xuất hay chưa.\nSettings › Data and privacy chứa các quy tắc dữ liệu, thùng rác, lưu giữ pháp lý, xoá dữ liệu khách hàng, xuất dữ liệu đại lý và rời AA Partner. Một yêu cầu do Adventure Asia nêu ra hiện ở đây với Confirm hoặc Decline."
+  },
+  {
+   "id": "docs/guides/crm-runbook.vi.md#rời-đi-hoặc-xoá-dữ-liệu-owner~3",
+   "lang": "vi",
+   "title": "Hướng dẫn CRM: Rời đi hoặc xoá dữ liệu (owner)",
+   "text": "Một mục đã xoá nằm trong thùng rác 30 ngày theo mặc định; owner chọn được từ 7 tới 30 ngày ngay trên trang này. Trong thời gian đó owner, hoặc thành viên đã xoá mục đó, khôi phục được; sau đó mục bị xoá hẳn. Con số mới áp cho các mục bị xoá sau khi đổi. Xoá dữ liệu của một khách hàng và rời AA Partner không đi qua thùng rác: chúng xoá ngay."
+  },
+  {
+   "id": "docs/guides/crm-runbook.vi.md#8-khi-có-gì-đó-sai",
+   "lang": "vi",
+   "title": "Hướng dẫn CRM: Khi có gì đó sai",
+   "text": "Một trang báo dịch vụ CRM không trả lời: Thử lại sau một phút; nếu vẫn vậy, báo người phụ trách của bạn ở Adventure Asia\n\"This agency is locked by AA\": Owner liên hệ Adventure Asia\nMất điện thoại hoặc ứng dụng xác thực: Owner đặt lại: Settings › Team & roles › thành viên › Reset authenticator (mọi phiên của thành viên kết thúc; họ đăng nhập bằng mật khẩu và cài ứng dụng mới). Owner duy nhất, hoặc thành viên đã bị đại lý xoá khỏi nhóm, nhờ bộ phận hỗ trợ Adventure Asia\nLời mời không tới: Xem thư mục spam; owner gửi một lời mời mới\nMột dòng AA vẫn hiện \"Waiting for supplier\" sau hạn: Bộ phận đặt chỗ của Adventure Asia theo dõi với nhà cung cấp; đại lý hỏi người phụ trách của họ ở Adventure Asia\n\"Supplier declined: ask AA for another option\": Đại lý hỏi Adventure Asia một phương án khác và báo giá phương án đó\nKhách không chấp nhận được: \"AA is still confirming availability\": Bình thường cho tới khi nhà cung cấp của AA xác nhận; đại lý báo khách khi mục hiện \"Confirmed when you pay\"\n\"Possible double dinner\" trong trình dựng báo giá: Không cần đổi gì: giá giữ nguyên như đã báo và AA kiểm tra lại với nhà cung cấp"
+  },
+  {
+   "id": "docs/guides/crm-runbook.vi.md#8-khi-có-gì-đó-sai~2",
+   "lang": "vi",
+   "title": "Hướng dẫn CRM: Khi có gì đó sai",
+   "text": "AA prices: \"AA cannot be reached right now\": Thử lại sau một phút; nếu vẫn vậy, báo người phụ trách của bạn ở Adventure Asia\nDải thông báo ân hạn, hoặc \"Your CRM plan has ended\": Owner xin lại CRM ở Renew the CRM, hoặc liên hệ Adventure Asia\nĐại lý liên hệ người phụ trách của họ ở Adventure Asia."
+  },
+  {
+   "id": "docs/guides/content-studio-runbook.md#1-who-uses-it",
+   "lang": "en",
+   "title": "Content studio guide: Who uses it",
+   "text": "The Content studio (the tenant portal) is where a partner brand that buys content from Adventure Asia picks tours, rewrites them in its own brand voice, approves the tour text its TripPlanner site shows, writes social posts and articles, and publishes them to its own website or Facebook Page.\nThe studio shares one host, one account and one sign-out with the CRM for agencies: an agency that has both opens the studio from the CRM menu (Open Content studio), and the studio sidebar lists the agency's other apps (Open CRM for a person with CRM access)."
+  },
+  {
+   "id": "docs/guides/content-studio-runbook.md#3-get-an-account",
+   "lang": "en",
+   "title": "Content studio guide: Get an account",
+   "text": "1. The member opens the invitation e-mail (\"Invitation to the AA Partner Content studio\"), follows its link and, on the page Your invitation to AA Partner, chooses Open invitation.\n2. The page shows the sign-in address and a one-time password, shown only once. Keep the page open, choose Continue to sign in, sign in with it, then choose your own password.\n3. Set up an authenticator app on your phone (Google Authenticator, Microsoft Authenticator, 1Password or similar) and type its code. Two-step sign-in is always required.\n4. Choose Accept invitation. The page says Your Content studio access is ready; choose Open the Content studio.\nIf the address already has an AA Partner account (for example from the CRM), the person signs in with that account and only accepts. If the one-time password is lost before the first sign-in, a new invitation is needed from Adventure Asia (the old link stops working)."
+  },
+  {
+   "id": "docs/guides/content-studio-runbook.md#4-sign-in-and-out",
+   "lang": "en",
+   "title": "Content studio guide: Sign in and out",
+   "text": "1. Open the Content studio.\n2. On the sign-in page type your e-mail address, your password and the code from your authenticator app.\n3. If your account belongs to several studios, choose one on Choose a Content studio.\n4. To sign out, open the account menu (your name, top right) and choose Sign out, or use Account settings. This also signs you out of the CRM on the same host.\nThe studio opens in English. To switch to Vietnamese, open the account menu and use Language and dates.\nA page that says No Content studio access means the account has no studio membership: sign in with the address the invitation was sent to, or ask Adventure Asia for an invitation."
+  },
+  {
+   "id": "docs/guides/content-studio-runbook.md#5-roles",
+   "lang": "en",
+   "title": "Content studio guide: Roles",
+   "text": "owner: Everything in the studio, including Integrations, the account pages, add-on requests (Add-ons) and the Trip planner settings\neditor: Picks tours and writes, edits and publishes content, approves or rejects tour text for the TripPlanner site, sees AA prices; cannot change Integrations, the account or the Trip planner settings\nviewer: Reads only: cannot approve or reject tour text, and does not see AA prices\nRoles are set by Adventure Asia. The studio's Members page lists the tenant's members and their roles; Request a change writes an e-mail to Adventure Asia to add, change or remove a member."
+  },
+  {
+   "id": "docs/guides/content-studio-runbook.md#6-the-menu",
+   "lang": "en",
+   "title": "Content studio guide: The menu",
+   "text": "- Overview: Dashboard (usage, your monthly bill and the tours waiting for your approval at a glance).\n- Tours: Marketplace (every tour you can pick, and the tours you picked), My Tours (your rewritten versions and their state on your site), AA prices (what Adventure Asia charges your agency per tour).\n- Brand: Brand Identity (voice, tone, calls to action, rules), Facts (prices, seasons, visas, transfers and terms your writer may cite).\n- Create: Social Posts, Articles.\n- Content: My Content (everything written, ready to review and publish).\n- Account: Billing, Activity, Account settings, Members, Add-ons, Integrations.\nOn a phone the bottom bar shows Dashboard, Tours, Create and Content; More opens the rest. Press ⌘K (Ctrl+K) to search for any page. The bell in the top bar lists notifications (for example a rewrite is ready to review, or the AI writing allowance is used up)."
+  },
+  {
+   "id": "docs/guides/content-studio-runbook.md#set-up-the-brand-once",
+   "lang": "en",
+   "title": "Content studio guide: Set up the brand once",
+   "text": "1. Open Brand Identity and fill in the voice, tone, calls to action and rules.\n2. Open Facts and add the facts your writing may use (prices, seasons, terms), each with its source."
+  },
+  {
+   "id": "docs/guides/content-studio-runbook.md#pick-and-rewrite-tours",
+   "lang": "en",
+   "title": "Content studio guide: Pick and rewrite tours",
+   "text": "1. Open Marketplace. It lists the tours Adventure Asia offers your agency. Filter by name, country or length; new tours carry a \"New\" mark for 14 days.\n2. Open a tour and choose Rewrite this tour (or select several). The quota note shows how many rewrites are left this period.\n3. The rewritten version appears in My Tours and under In my catalog on Marketplace. You may change the wording; the tour facts (days, places, figures, what is included) come from Adventure Asia and cannot be edited."
+  },
+  {
+   "id": "docs/guides/content-studio-runbook.md#approve-tour-text-for-your-tripplanner-site",
+   "lang": "en",
+   "title": "Content studio guide: Approve tour text for your TripPlanner site",
+   "text": "AI-written tour text goes live on your TripPlanner site only after you approve it (Adventure Asia can switch this off for your agency on your written request). Your own edits and the versions you approved are always shown. A tour that is waiting for your approval, or that you rejected, is not on your site.\n1. In My Tours the status column shows where each version stands: Live on my site, Waiting for my approval or Not on my site (open the tour for the reason: no TripPlanner site yet, tour paused by Adventure Asia, rejected, a newer version is shown, or the version is not ready for your site yet).\n2. Open a tour that is Waiting for my approval and read the text. Edit and save it if you want to change the wording: approving shows the saved text.\n3. In the My TripPlanner site panel choose Show on my site and confirm. The tour appears on your planner and its tour page within 30 minutes (your site refreshes its tour list every 30 minutes). Reject keeps a version off your site (or takes a live one down within 30 minutes); you can show it again later. A version that is not ready for your site yet has no Show on my site button."
+  },
+  {
+   "id": "docs/guides/content-studio-runbook.md#approve-tour-text-for-your-tripplanner-site~2",
+   "lang": "en",
+   "title": "Content studio guide: Approve tour text for your TripPlanner site",
+   "text": "4. The Dashboard's My Tours card counts the tours waiting for your approval. Only the owner and editors can approve or reject; a viewer sees the note \"Only the account owner or an editor can approve text for your site\".\n5. Every decision is a row in Account › Activity: \"Approved a tour for my site\" or \"Kept a tour off my site\", with who did it and when. Filter by the type Tours to see only these."
+  },
+  {
+   "id": "docs/guides/content-studio-runbook.md#check-aa-prices",
+   "lang": "en",
+   "title": "Content studio guide: Check AA prices",
+   "text": "1. Open Tours › AA prices. It shows Adventure Asia's prices for your agency per tour, season and number of travellers, in USD.\n2. Use the search box and the country filter to narrow the list. Export CSV saves exactly the rows shown; Print prints them.\n3. The owner and editors see the prices. A viewer is asked to contact the owner; an agency Adventure Asia has not yet set up for B2B prices sees a note saying so."
+  },
+  {
+   "id": "docs/guides/content-studio-runbook.md#write-and-publish-content",
+   "lang": "en",
+   "title": "Content studio guide: Write and publish content",
+   "text": "1. Open Create › Social Posts or Create › Articles, pick a tour or an angle and choose Write.\n2. Review the piece in My Content. Write again asks for a new version.\n3. Connect your channels once in Integrations (Connect WordPress, Connect your Facebook Page) and run Test connection.\n4. Open Publish from My Content and publish the piece. It shows as Published.\n5. The Publish page also lists Pages to put back online (WordPress pages moved to draft while their tour was off sale; choose Put back online when you are ready) and Posts about tours no longer offered (choose Move to draft, rewrite the post, or keep it). Automatic drafts for discontinued tours are off unless you turn them on in Account settings (Discontinued tours)."
+  },
+  {
+   "id": "docs/guides/content-studio-runbook.md#keep-an-eye-on-the-account",
+   "lang": "en",
+   "title": "Content studio guide: Keep an eye on the account",
+   "text": "- Billing: your plan, the rewrite meter (used, quota, reset date) and your monthly bill. - While launch pricing lasts, the plan price reads \"reference price · free at launch\" and Compare plans says \"reference prices, free at launch\". - Your monthly bill lists every product at its reference price, then any discount, then a Free at launch row with the amount waived as a minus (for example \"− $409.50\"). The Monthly total is $0. - The Dashboard shows the same bill in short form, and its plan fee tile says \"reference price, free at launch\".\n- Activity: everything that happened (sign-ins, writing, publishing, tour approvals, account changes), with filters by type and date and a CSV export.\n- Add-ons: whether your agency has the CRM and the Trip planner. The owner can request an add-on; Adventure Asia answers on the same page. With the Trip planner on, Manage the Trip planner opens its settings (where leads go, its look, its leads and this month's use).\n- Integrations: your WordPress site, your Facebook Page and, for members who also work in the CRM, a one-way Calendar link to Google or Microsoft 365."
+  },
+  {
+   "id": "docs/guides/content-studio-runbook.md#8-when-something-looks-wrong",
+   "lang": "en",
+   "title": "Content studio guide: When something looks wrong",
+   "text": "The page reloads or asks you to sign in again: Your session ended; sign in again\nContent studio unavailable: The studio could not check your access; try again in a minute\nA card says \"Could not load …\": That data could not be read just now; choose Retry. If it keeps failing, tell Adventure Asia\nA rewrite or a post fails: Check Billing (quota used up?); then tell Adventure Asia with the page, time and a screenshot\n\"Your plan's AI writing allowance for this month is used up\": New rewrites and posts wait until the allowance resets next month, or ask Adventure Asia for a bigger plan from Billing (Change plan)\n\"This edit changes a tour fact\": Only the wording can change; the tour facts come from Adventure Asia\n\"Read this piece through once more before it goes live\": Read the piece again; if it is right, an owner chooses Publish anyway on the Publish page\nPublishing fails: Run Test connection in Integrations; reconnect the channel if the test fails\nA rewritten tour is not on your TripPlanner site: Open it in My Tours: Waiting for my approval means choose Show on my site; the panel names any other reason. Right after you approve or reject, allow up to 30 minutes"
+  },
+  {
+   "id": "docs/guides/content-studio-runbook.md#8-when-something-looks-wrong~2",
+   "lang": "en",
+   "title": "Content studio guide: When something looks wrong",
+   "text": "No Show on my site button: You are a viewer (ask the owner or an editor), or the version is not ready for your site yet\nLost phone or authenticator app: Ask Adventure Asia to reset the second step\nPartner brands contact their Adventure Asia contact."
+  },
+  {
+   "id": "docs/guides/content-studio-runbook.vi.md#1-ai-dùng",
+   "lang": "vi",
+   "title": "Hướng dẫn Content studio: Ai dùng",
+   "text": "Content studio (cổng tenant) là nơi một thương hiệu đối tác mua nội dung từ Adventure Asia chọn tour, viết lại tour theo giọng thương hiệu của mình, duyệt nội dung tour mà trang TripPlanner của mình hiện, viết bài mạng xã hội và bài viết, rồi đăng lên website hoặc Facebook Page của mình.\nStudio dùng chung một host, một tài khoản và một lần đăng xuất với CRM cho đại lý: một đại lý có cả hai thì mở studio từ menu CRM (Open Content studio), và thanh bên của studio liệt kê các ứng dụng khác của đại lý (Open CRM với người có quyền vào CRM)."
+  },
+  {
+   "id": "docs/guides/content-studio-runbook.vi.md#3-lấy-tài-khoản",
+   "lang": "vi",
+   "title": "Hướng dẫn Content studio: Lấy tài khoản",
+   "text": "1. Thành viên mở e-mail mời (\"Invitation to the AA Partner Content studio\"), bấm vào đường link trong đó và, ở trang Your invitation to AA Partner, chọn Open invitation.\n2. Trang hiện địa chỉ để đăng nhập và một mật khẩu dùng một lần, chỉ hiện một lần. Giữ trang mở, chọn Continue to sign in, đăng nhập bằng mật khẩu đó, rồi tự chọn mật khẩu của mình.\n3. Cài một ứng dụng xác thực trên điện thoại (Google Authenticator, Microsoft Authenticator, 1Password hoặc tương tự) và nhập mã của nó. Luôn bắt buộc đăng nhập hai bước.\n4. Chọn Accept invitation. Trang báo Your Content studio access is ready; chọn Open the Content studio.\nNếu địa chỉ đó đã có tài khoản AA Partner (ví dụ từ CRM), người đó đăng nhập bằng tài khoản ấy và chỉ cần chấp nhận. Nếu mất mật khẩu dùng một lần trước lần đăng nhập đầu, cần một lời mời mới từ Adventure Asia (đường link cũ hết dùng được)."
+  },
+  {
+   "id": "docs/guides/content-studio-runbook.vi.md#4-đăng-nhập-và-đăng-xuất",
+   "lang": "vi",
+   "title": "Hướng dẫn Content studio: Đăng nhập và đăng xuất",
+   "text": "1. Mở Content studio.\n2. Trên trang đăng nhập, nhập địa chỉ e-mail, mật khẩu và mã từ ứng dụng xác thực.\n3. Nếu tài khoản của bạn thuộc nhiều studio, chọn một ở trang Choose a Content studio.\n4. Để đăng xuất, mở menu tài khoản (tên của bạn, góc trên bên phải) và chọn Sign out, hoặc dùng Account settings. Thao tác này cũng đăng xuất bạn khỏi CRM trên cùng host.\nStudio mở bằng tiếng Anh. Để chuyển sang tiếng Việt, mở menu tài khoản và dùng Language and dates.\nTrang báo No Content studio access nghĩa là tài khoản chưa là thành viên studio nào: hãy đăng nhập bằng địa chỉ đã nhận lời mời, hoặc xin Adventure Asia một lời mời."
+  },
+  {
+   "id": "docs/guides/content-studio-runbook.vi.md#5-vai-trò",
+   "lang": "vi",
+   "title": "Hướng dẫn Content studio: Vai trò",
+   "text": "owner: Mọi thứ trong studio, gồm Integrations, các trang tài khoản, yêu cầu tiện ích bổ sung (Add-ons) và cài đặt Trip planner\neditor: Chọn tour và viết, sửa, đăng nội dung, duyệt hoặc từ chối nội dung tour cho trang TripPlanner, xem AA prices; không đổi được Integrations, tài khoản hay cài đặt Trip planner\nviewer: Chỉ đọc: không duyệt hay từ chối được nội dung tour, và không xem được AA prices\nVai trò do Adventure Asia đặt. Trang Members của studio liệt kê các thành viên của tenant và vai trò của họ; Request a change soạn một e-mail gửi Adventure Asia để thêm, đổi hoặc xoá thành viên."
+  },
+  {
+   "id": "docs/guides/content-studio-runbook.vi.md#6-menu",
+   "lang": "vi",
+   "title": "Hướng dẫn Content studio: Menu",
+   "text": "- Overview: Dashboard (mức sử dụng, hoá đơn hằng tháng và các tour đang chờ bạn duyệt trong một màn hình).\n- Tours: Marketplace (mọi tour bạn chọn được, và các tour bạn đã chọn), My Tours (các bản bạn đã viết lại và trạng thái của chúng trên trang của bạn), AA prices (giá Adventure Asia tính cho đại lý của bạn theo từng tour).\n- Brand: Brand Identity (giọng văn, sắc thái, lời kêu gọi hành động, quy tắc), Facts (giá, mùa, visa, đưa đón và điều khoản mà bộ viết của bạn được trích dẫn).\n- Create: Social Posts, Articles.\n- Content: My Content (mọi thứ đã viết, sẵn sàng để duyệt và đăng).\n- Account: Billing, Activity, Account settings, Members, Add-ons, Integrations.\nTrên điện thoại, thanh dưới cùng có Dashboard, Tours, Create và Content; More mở phần còn lại. Bấm ⌘K (Ctrl+K) để tìm bất kỳ trang nào. Chuông ở thanh trên cùng liệt kê thông báo (ví dụ một bản viết lại đã sẵn sàng để duyệt, hoặc đã dùng hết hạn mức viết bằng AI)."
+  },
+  {
+   "id": "docs/guides/content-studio-runbook.vi.md#thiết-lập-thương-hiệu-một-lần",
+   "lang": "vi",
+   "title": "Hướng dẫn Content studio: Thiết lập thương hiệu một lần",
+   "text": "1. Mở Brand Identity và điền giọng văn, sắc thái, lời kêu gọi hành động và quy tắc.\n2. Mở Facts và thêm các dữ kiện mà bài viết của bạn được dùng (giá, mùa, điều khoản), mỗi dữ kiện kèm nguồn."
+  },
+  {
+   "id": "docs/guides/content-studio-runbook.vi.md#chọn-và-viết-lại-tour",
+   "lang": "vi",
+   "title": "Hướng dẫn Content studio: Chọn và viết lại tour",
+   "text": "1. Mở Marketplace. Trang liệt kê các tour Adventure Asia cung cấp cho đại lý của bạn. Lọc theo tên, nước hoặc độ dài; tour mới có dấu \"New\" trong 14 ngày.\n2. Mở một tour và chọn Rewrite this tour (hoặc chọn nhiều tour). Ghi chú hạn mức cho biết kỳ này còn bao nhiêu lượt viết lại.\n3. Bản viết lại hiện ở My Tours và ở mục In my catalog của Marketplace. Bạn được đổi câu chữ; các dữ kiện của tour (số ngày, địa điểm, con số, dịch vụ bao gồm) do Adventure Asia cung cấp và không sửa được."
+  },
+  {
+   "id": "docs/guides/content-studio-runbook.vi.md#duyệt-nội-dung-tour-cho-trang-tripplanner",
+   "lang": "vi",
+   "title": "Hướng dẫn Content studio: Duyệt nội dung tour cho trang TripPlanner",
+   "text": "Nội dung tour do AI viết chỉ hiện trên trang TripPlanner của bạn sau khi bạn duyệt (Adventure Asia có thể tắt bước này cho đại lý của bạn khi bạn yêu cầu bằng văn bản). Bản bạn tự sửa và bản bạn đã duyệt luôn được hiện. Tour đang chờ bạn duyệt, hoặc bạn đã từ chối, không hiện trên trang của bạn.\n1. Ở My Tours, cột trạng thái cho biết mỗi phiên bản đang ở đâu: Live on my site, Waiting for my approval hoặc Not on my site (mở tour để xem lý do: chưa có trang TripPlanner, Adventure Asia tạm dừng tour, đã từ chối, trang đang hiện một phiên bản mới hơn, hoặc phiên bản chưa sẵn sàng để lên trang).\n2. Mở một tour đang Waiting for my approval và đọc nội dung. Muốn đổi câu chữ thì sửa và lưu: khi duyệt, trang sẽ hiện nội dung đã lưu.\n3. Ở khung My TripPlanner site, chọn Show on my site rồi xác nhận. Tour hiện trên trang lên kế hoạch và trang tour của bạn trong vòng 30 phút (trang của bạn làm mới danh sách tour mỗi 30 phút). Reject giữ một phiên bản khỏi trang (hoặc gỡ một bản đang hiện trong vòng 30 phút); bạn có thể cho hiện lại sau. Phiên bản chưa sẵn sàng để lên trang thì không có nút Show on my site."
+  },
+  {
+   "id": "docs/guides/content-studio-runbook.vi.md#duyệt-nội-dung-tour-cho-trang-tripplanner~2",
+   "lang": "vi",
+   "title": "Hướng dẫn Content studio: Duyệt nội dung tour cho trang TripPlanner",
+   "text": "4. Thẻ My Tours ở Dashboard đếm số tour chờ bạn duyệt. Chỉ owner và editor duyệt hoặc từ chối được; viewer thấy ghi chú \"Only the account owner or an editor can approve text for your site\".\n5. Mỗi quyết định là một dòng trong Account › Activity: \"Approved a tour for my site\" hoặc \"Kept a tour off my site\", kèm người thực hiện và thời điểm. Lọc theo loại Tours để chỉ xem các dòng này."
+  },
+  {
+   "id": "docs/guides/content-studio-runbook.vi.md#xem-giá-aa",
+   "lang": "vi",
+   "title": "Hướng dẫn Content studio: Xem giá AA",
+   "text": "1. Mở Tours › AA prices. Trang hiện giá của Adventure Asia cho đại lý của bạn theo từng tour, mùa và số khách, bằng USD.\n2. Dùng ô tìm kiếm và bộ lọc nước để thu hẹp danh sách. Export CSV lưu đúng các dòng đang hiện; Print in các dòng đó.\n3. Owner và editor xem được giá. Viewer được nhắn liên hệ owner; đại lý mà Adventure Asia chưa thiết lập giá B2B thấy một ghi chú báo điều đó."
+  },
+  {
+   "id": "docs/guides/content-studio-runbook.vi.md#viết-và-đăng-nội-dung",
+   "lang": "vi",
+   "title": "Hướng dẫn Content studio: Viết và đăng nội dung",
+   "text": "1. Mở Create › Social Posts hoặc Create › Articles, chọn một tour hoặc một góc viết rồi chọn Write.\n2. Duyệt bài trong My Content. Write again yêu cầu một phiên bản mới.\n3. Kết nối các kênh một lần trong Integrations (Connect WordPress, Connect your Facebook Page) và chạy Test connection.\n4. Mở Publish từ My Content và đăng bài. Bài hiện trạng thái Published.\n5. Trang Publish còn liệt kê Pages to put back online (các trang WordPress đã chuyển về bản nháp khi tour tạm ngừng bán; chọn Put back online khi bạn sẵn sàng) và Posts about tours no longer offered (chọn Move to draft, viết lại bài, hoặc giữ nguyên). Tự động chuyển bản nháp cho tour đã ngừng mặc định tắt, trừ khi bạn bật trong Account settings (Discontinued tours)."
+  },
+  {
+   "id": "docs/guides/content-studio-runbook.vi.md#theo-dõi-tài-khoản",
+   "lang": "vi",
+   "title": "Hướng dẫn Content studio: Theo dõi tài khoản",
+   "text": "- Billing: gói của bạn, đồng hồ lượt viết lại (đã dùng, hạn mức, ngày đặt lại) và hoá đơn hằng tháng. - Trong giai đoạn giá ra mắt, giá gói ghi \"reference price · free at launch\" và Compare plans ghi \"reference prices, free at launch\". - Your monthly bill liệt kê từng sản phẩm theo giá tham khảo, rồi giảm giá (nếu có), rồi một dòng Free at launch với số tiền được miễn ghi dạng số trừ (ví dụ \"− $409.50\"). Monthly total là $0. - Dashboard hiện cùng hoá đơn đó ở dạng rút gọn, và ô phí gói ghi \"reference price, free at launch\".\n- Activity: mọi việc đã xảy ra (đăng nhập, viết bài, đăng bài, duyệt tour, thay đổi tài khoản), có bộ lọc theo loại và ngày, và xuất CSV.\n- Add-ons: đại lý của bạn đã có CRM và Trip planner chưa. Owner có thể yêu cầu một tiện ích bổ sung; Adventure Asia trả lời ngay trên trang đó. Khi đã có Trip planner, Manage the Trip planner mở phần cài đặt của nó (lead gửi về đâu, giao diện, các lead và mức dùng tháng này).\n- Integrations: trang WordPress, Facebook Page của bạn và, với thành viên cũng làm việc trong CRM, một kết nối Calendar một chiều tới Google hoặc Microsoft 365."
+  },
+  {
+   "id": "docs/guides/content-studio-runbook.vi.md#8-khi-có-gì-đó-sai",
+   "lang": "vi",
+   "title": "Hướng dẫn Content studio: Khi có gì đó sai",
+   "text": "Trang tải lại hoặc yêu cầu đăng nhập lại: Phiên của bạn đã hết; đăng nhập lại\nContent studio unavailable: Studio chưa kiểm được quyền của bạn; thử lại sau một phút\nMột thẻ báo \"Could not load …\": Lúc này chưa đọc được dữ liệu đó; chọn Retry. Nếu vẫn lỗi, báo Adventure Asia\nViết lại hoặc viết bài bị lỗi: Xem Billing (đã hết hạn mức?); sau đó báo Adventure Asia kèm trang, thời điểm và ảnh chụp màn hình\n\"Your plan's AI writing allowance for this month is used up\": Lượt viết lại và bài mới sẽ chờ tới khi hạn mức đặt lại vào tháng sau, hoặc xin Adventure Asia nâng gói từ Billing (Change plan)\n\"This edit changes a tour fact\": Chỉ được đổi câu chữ; dữ kiện của tour do Adventure Asia cung cấp\n\"Read this piece through once more before it goes live\": Đọc lại bài; nếu đúng, owner chọn Publish anyway ở trang Publish\nĐăng bài bị lỗi: Chạy Test connection trong Integrations; kết nối lại kênh nếu kiểm tra lỗi\nMột tour đã viết lại không hiện trên trang TripPlanner: Mở tour trong My Tours: Waiting for my approval nghĩa là chọn Show on my site; khung đó ghi rõ lý do khác nếu có. Ngay sau khi duyệt hoặc từ chối, chờ tối đa 30 phút"
+  },
+  {
+   "id": "docs/guides/content-studio-runbook.vi.md#8-khi-có-gì-đó-sai~2",
+   "lang": "vi",
+   "title": "Hướng dẫn Content studio: Khi có gì đó sai",
+   "text": "Không có nút Show on my site: Bạn là viewer (nhờ owner hoặc editor), hoặc phiên bản chưa sẵn sàng để lên trang\nMất điện thoại hoặc ứng dụng xác thực: Báo Adventure Asia để đặt lại bước thứ hai\nThương hiệu đối tác liên hệ người phụ trách của họ ở Adventure Asia."
+  },
+  {
+   "id": "web/help.en#pipeline",
+   "lang": "en",
+   "title": "The pipeline",
+   "text": "Every trip is a card on the Pipeline board, in stages from Inquiry to Completed (or Lost or Cancelled). Each card says who the next step is waiting on. Open a card for the trip itself: its travellers, messages and proposal. Inquiries from your website form arrive as new cards."
+  },
+  {
+   "id": "web/help.en#clients",
+   "lang": "en",
+   "title": "Clients and their details",
+   "text": "Every traveller who sends an inquiry becomes a client record your agency controls. Lists show names only: contact details, identity documents and health open on Reveal, and each view is written to your agency's access log (Settings > Access log)."
+  },
+  {
+   "id": "web/help.en#proposals",
+   "lang": "en",
+   "title": "Proposals",
+   "text": "Open a trip and its Proposal tab. Build a version with its lines, total, deposit and booking terms, then choose Send to the client; the client reads and accepts it on their own page. To change a proposal you have sent, make a New version: the old one is marked Replaced."
+  },
+  {
+   "id": "web/help.en#inbox",
+   "lang": "en",
+   "title": "The inbox",
+   "text": "Client mail forwarded to your agency lands on its trip. The Inbox holds only mail that could not be matched to a client or a trip: link it to a client, and the whole thread moves to that client."
+  },
+  {
+   "id": "web/help.en#tasks",
+   "lang": "en",
+   "title": "Tasks and automations",
+   "text": "Tasks lists everything to do across your trips, by due date. A task due relative to departure waits until the trip has dates. Automations add tasks for you when a trip enters a stage, on a date of the trip, or on a client's special date."
+  },
+  {
+   "id": "web/help.en#data",
+   "lang": "en",
+   "title": "Your data",
+   "text": "Where your agency's data is kept, how it is protected and which companies may receive it are on two public pages you can share with your clients. Your agency's own rules (trash, archive, exports, support access) are in Settings > Data and privacy."
+  },
+  {
+   "id": "web/help.vi#pipeline",
+   "lang": "vi",
+   "title": "Quy trình bán",
+   "text": "Mỗi chuyến đi là một thẻ trên bảng Quy trình bán, đi qua các giai đoạn từ Yêu cầu mới tới Hoàn tất (hoặc Không chốt, Đã huỷ). Mỗi thẻ ghi bước tiếp theo đang chờ ai. Mở thẻ để vào chính chuyến đi: khách đi, tin nhắn và báo giá. Yêu cầu từ biểu mẫu trên website của bạn hiện thành thẻ mới."
+  },
+  {
+   "id": "web/help.vi#clients",
+   "lang": "vi",
+   "title": "Khách hàng và thông tin của khách",
+   "text": "Mỗi khách gửi yêu cầu thành một hồ sơ khách hàng do đại lý quản lý. Danh sách chỉ hiện tên: thông tin liên hệ, giấy tờ tuỳ thân và sức khoẻ chỉ hiện khi bấm Xem, và mỗi lần xem được ghi vào nhật ký truy cập của đại lý (Settings > Access log)."
+  },
+  {
+   "id": "web/help.vi#proposals",
+   "lang": "vi",
+   "title": "Báo giá",
+   "text": "Mở một chuyến đi và thẻ Báo giá. Lập một phiên bản với các dòng dịch vụ, tổng tiền, tiền cọc và điều khoản đặt chỗ, rồi chọn Gửi cho khách; khách đọc và chấp nhận trên trang riêng của mình. Muốn đổi báo giá đã gửi, hãy tạo Phiên bản mới: bản cũ được đánh dấu Đã thay."
+  },
+  {
+   "id": "web/help.vi#inbox",
+   "lang": "vi",
+   "title": "Hộp thư đến",
+   "text": "Thư của khách chuyển tiếp tới đại lý sẽ nằm trên chuyến đi của nó. Hộp thư đến chỉ giữ thư chưa ghép được với khách hay chuyến đi: gắn thư với một khách, cả chuỗi thư chuyển sang khách đó."
+  },
+  {
+   "id": "web/help.vi#tasks",
+   "lang": "vi",
+   "title": "Công việc và tự động hoá",
+   "text": "Trang Công việc liệt kê mọi việc cần làm trên các chuyến đi, theo hạn. Việc có hạn tính theo ngày khởi hành sẽ chờ tới khi chuyến đi có ngày. Tự động hoá thêm công việc giúp bạn khi chuyến đi sang một giai đoạn, vào một ngày của chuyến đi, hoặc vào ngày đặc biệt của khách."
+  },
+  {
+   "id": "web/help.vi#data",
+   "lang": "vi",
+   "title": "Dữ liệu của bạn",
+   "text": "Dữ liệu của đại lý được lưu ở đâu, được bảo vệ thế nào và những công ty nào có thể nhận dữ liệu đó có trên hai trang công khai, bạn có thể gửi cho khách. Quy tắc riêng của đại lý (thùng rác, lưu trữ, xuất dữ liệu, quyền hỗ trợ) nằm ở Settings > Data and privacy."
+  },
+  {
+   "id": "web/whats-new.en#help-centre",
+   "lang": "en",
+   "title": "More help topics, and how we handle your data",
+   "text": "Help now covers the pipeline, clients, proposals, the inbox and tasks. Two public pages say where your agency's data is kept and which companies may receive it."
+  },
+  {
+   "id": "web/whats-new.vi#help-centre",
+   "lang": "vi",
+   "title": "Thêm chủ đề hướng dẫn, và cách chúng tôi xử lý dữ liệu",
+   "text": "Trang Hướng dẫn nay có thêm quy trình bán, khách hàng, báo giá, hộp thư và công việc. Hai trang công khai cho biết dữ liệu của đại lý được lưu ở đâu và những công ty nào có thể nhận dữ liệu đó."
+  },
+  {
+   "id": "web/whats-new.en#ai-supplier-voices",
+   "lang": "en",
+   "title": "AI drafts for supplier confirmations, and writing voices",
+   "text": "With the AI assistant on, the CRM can draft a confirmation request to a supplier and turn your notes into suggested AA options. Each member can keep a few writing voices for reply drafts. A person always reviews a draft before anything is sent."
+  },
+  {
+   "id": "web/whats-new.vi#ai-supplier-voices",
+   "lang": "vi",
+   "title": "AI soạn thư xác nhận nhà cung cấp, và giọng văn",
+   "text": "Khi bật trợ lý AI, CRM có thể soạn thư xin xác nhận gửi nhà cung cấp và biến ghi chú của bạn thành gợi ý lựa chọn AA. Mỗi thành viên giữ được vài giọng văn cho bản nháp trả lời. Luôn có người xem lại bản nháp trước khi gửi."
+  },
+  {
+   "id": "web/whats-new.en#signed-pdf",
+   "lang": "en",
+   "title": "Signed PDF of an e-signed agreement",
+   "text": "Once a client signs, the agency and the client can download the signed PDF of the agreement."
+  },
+  {
+   "id": "web/whats-new.vi#signed-pdf",
+   "lang": "vi",
+   "title": "Tệp PDF đã ký của thoả thuận ký điện tử",
+   "text": "Khi khách đã ký, đại lý và khách đều tải được tệp PDF đã ký của thoả thuận."
+  },
+  {
+   "id": "web/whats-new.en#aa-tour-on-trip",
+   "lang": "en",
+   "title": "The AA tour and departure on the trip header",
+   "text": "A trip built on an Adventure Asia tour shows that tour and its departure at the top of the trip."
+  },
+  {
+   "id": "web/whats-new.vi#aa-tour-on-trip",
+   "lang": "vi",
+   "title": "Tour và chuyến khởi hành của AA trên đầu trang chuyến đi",
+   "text": "Chuyến đi dựng từ một tour của Adventure Asia hiện tour đó và chuyến khởi hành ngay đầu trang chuyến đi."
+  },
+  {
+   "id": "web/whats-new.en#retired-tours",
+   "lang": "en",
+   "title": "Trips on tours Adventure Asia no longer offers",
+   "text": "When Adventure Asia stops offering a tour, the trips built on it are flagged so you can offer the client another one in time."
+  },
+  {
+   "id": "web/whats-new.vi#retired-tours",
+   "lang": "vi",
+   "title": "Chuyến đi trên tour Adventure Asia không còn bán",
+   "text": "Khi Adventure Asia ngừng bán một tour, các chuyến đi dựng từ tour đó được đánh dấu để bạn kịp đề xuất tour khác cho khách."
+  },
+  {
+   "id": "web/whats-new.en#tags",
+   "lang": "en",
+   "title": "Tags on trips and clients",
+   "text": "Tag trips and clients with your own words, use the system tags, start workflows from a tag, and find clients who are ready to travel again."
+  },
+  {
+   "id": "web/whats-new.vi#tags",
+   "lang": "vi",
+   "title": "Nhãn cho chuyến đi và khách hàng",
+   "text": "Gắn nhãn của riêng bạn cho chuyến đi và khách hàng, dùng nhãn hệ thống, chạy quy trình từ một nhãn, và tìm khách sẵn sàng đi tiếp."
+  },
+  {
+   "id": "web/whats-new.en#inclusions",
+   "lang": "en",
+   "title": "Included and not included lists on proposals",
+   "text": "Keep your own lists of what a trip includes and does not include, and add them to a proposal; the client sees them on the proposal page and in the PDF."
+  },
+  {
+   "id": "web/whats-new.vi#inclusions",
+   "lang": "vi",
+   "title": "Danh sách bao gồm và không bao gồm trên báo giá",
+   "text": "Giữ danh sách riêng về những gì chuyến đi bao gồm và không bao gồm, rồi thêm vào báo giá; khách thấy danh sách trên trang báo giá và trong tệp PDF."
+  },
+  {
+   "id": "web/whats-new.en#aa-cancel-guide",
+   "lang": "en",
+   "title": "A guided flow when Adventure Asia cancels a departure",
+   "text": "If Adventure Asia cancels a departure, each trip on it gets a card that walks you through telling the client and choosing what happens next."
+  },
+  {
+   "id": "web/whats-new.vi#aa-cancel-guide",
+   "lang": "vi",
+   "title": "Hướng dẫn từng bước khi Adventure Asia huỷ một chuyến khởi hành",
+   "text": "Nếu Adventure Asia huỷ một chuyến khởi hành, mỗi chuyến đi trên đó có một thẻ hướng dẫn bạn báo cho khách và chọn bước tiếp theo."
+  },
+  {
+   "id": "web/whats-new.en#travel-ops",
+   "lang": "en",
+   "title": "Travel operations",
+   "text": "Departure rosters, vouchers and other PDFs, the rooming list, a passport check and a visa tracker for the trips about to travel."
+  },
+  {
+   "id": "web/whats-new.vi#travel-ops",
+   "lang": "vi",
+   "title": "Điều hành chuyến đi",
+   "text": "Danh sách đoàn theo chuyến khởi hành, voucher và các tệp PDF khác, danh sách phòng, kiểm tra hộ chiếu và theo dõi visa cho các chuyến sắp đi."
+  },
+  {
+   "id": "web/whats-new.en#service-catalogue",
+   "lang": "en",
+   "title": "Your service catalogue",
+   "text": "Keep the services you sell often in a catalogue, add them to a proposal in one step, and send booking requests to your suppliers."
+  },
+  {
+   "id": "web/whats-new.vi#service-catalogue",
+   "lang": "vi",
+   "title": "Danh mục dịch vụ của bạn",
+   "text": "Lưu các dịch vụ hay bán vào danh mục, thêm vào báo giá chỉ một bước, và gửi yêu cầu đặt chỗ cho nhà cung cấp."
+  }
+ ]
+}

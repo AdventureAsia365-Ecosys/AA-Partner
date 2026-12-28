@@ -14,7 +14,10 @@
   render it;
 - AA-1346: ``web/lib/legal/aiUse.generated.json`` = the public AI summary of AA-Ecosys
   ``docs/architecture/ai-use-register.md`` (rows ``studio`` and ``crm``), as the same script writes it. The legal
-  pages' "AI" sections show it.
+  pages' "AI" sections show it;
+- AA-704: ``app/assistant/corpus.generated.json`` = the agency assistant's help text, as
+  ``scripts/gen_assistant_corpus.py`` makes it of the two agency guides of AA-Ecosys and this repo's in-app help. A
+  guide edit that brings a new heading, a staff clause or personal data fails here too.
 
 The UI kit is not checked here any more (AA-994 S2a, root ADR 0016 decision 5): ``web/app/_kit/core/`` is synced by
 the root ``tools/kit/kit-sync.sh`` and pinned to a CIS commit by ``kit.lock.json``; Web Build checks it offline
@@ -156,13 +159,19 @@ def github_fetch(
 root_fetch: Fetcher = functools.partial(github_fetch, repo=ROOT_REPO, branch=ROOT_BRANCH)
 
 
-def _annex_module():  # noqa: ANN202 — the sibling script, loaded by path (scripts/ is not a package)
-    spec = importlib.util.spec_from_file_location("gen_legal_annex", Path(__file__).with_name("gen_legal_annex.py"))
+def _sibling(name: str) -> ModuleType:
+    """A script beside this one, loaded by path (scripts/ is not a package)."""
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(f"{name}.py"))
     if spec is None or spec.loader is None:
-        raise RuntimeError("scripts/gen_legal_annex.py is missing")
+        raise RuntimeError(f"scripts/{name}.py is missing")
     mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod  # a dataclass looks its module up
     spec.loader.exec_module(mod)
     return mod
+
+
+def _annex_module() -> ModuleType:
+    return _sibling("gen_legal_annex")
 
 
 def check_annex(fetch: Fetcher, out: TextIO, local: Path | None = None) -> int:
@@ -185,6 +194,38 @@ def check_ai_use(fetch: Fetcher, out: TextIO, local: Path | None = None) -> int:
         gen.extract_ai,
         "gen_legal_annex.py --register <AA-Ecosys>/",
     )
+
+
+def check_assistant_corpus(fetch: Fetcher, out: TextIO, local: Path | None = None) -> int:
+    """AA-704: the assistant's help text equals what the guides on AA-Ecosys master and the in-app help here give."""
+    gen = _sibling("gen_assistant_corpus")
+    path = local or gen.OUT
+
+    def read(source: str) -> str:
+        raw = fetch(source)
+        if raw is None:
+            raise FetchError(f"{source} not found on {ORG}/{ROOT_REPO}@{ROOT_BRANCH}")
+        return raw.decode("utf-8")
+
+    try:
+        want = gen.render(gen.build(read))
+        have = path.read_text(encoding="utf-8") if path.is_file() else ""
+        problem = (
+            None if have == want else "differs from its sources; run python3 scripts/gen_assistant_corpus.py <root>"
+        )
+    except (FetchError, gen.CorpusError) as exc:
+        problem = str(exc)
+    return _report("api/app/assistant/corpus.generated.json", problem, out)
+
+
+def _report(rel: str, problem: str | None, out: TextIO) -> int:
+    if problem is None:
+        print(f"ok    {rel}", file=out)
+        return 0
+    print(f"FAIL  {rel}: {problem}", file=out)
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        print(f"::error file={rel}::{problem}", file=out)
+    return 1
 
 
 def _check_generated(
@@ -214,13 +255,7 @@ def _check_generated(
             have = local.read_text(encoding="utf-8") if local.is_file() else ""
             if have != want:
                 problem = f"differs from the public summary of {where}; run python3 scripts/{command}{source}"
-    if problem:
-        print(f"FAIL  {rel}: {problem}", file=out)
-        if os.environ.get("GITHUB_ACTIONS") == "true":
-            print(f"::error file={rel}::{problem}", file=out)
-        return 1
-    print(f"ok    {rel}", file=out)
-    return 0
+    return _report(rel, problem, out)
 
 
 def run(
@@ -246,12 +281,13 @@ def run(
 
 
 def main(fetch: Fetcher = github_fetch, out: TextIO = sys.stdout, fetch_root: Fetcher = root_fetch) -> int:
-    """Both sets: the API's copies (under api/) and the web's (under web/), and the two generated summaries."""
+    """Both sets: the API's copies (under api/) and the web's (under web/), and the generated files."""
     api = run(API_DIR, fetch, out)
     web = run(WEB_DIR, fetch, out, WEB_COPIES, "web")
     annex = check_annex(fetch_root, out)
     ai_use = check_ai_use(fetch_root, out)
-    return 1 if (api or web or annex or ai_use) else 0
+    corpus = check_assistant_corpus(fetch_root, out)
+    return 1 if (api or web or annex or ai_use or corpus) else 0
 
 
 if __name__ == "__main__":

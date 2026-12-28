@@ -1568,6 +1568,198 @@
     "when": "Đổi sau khi chủ doanh nghiệp xem lại cách tư vấn viên và trợ lý làm việc; thay đổi áp cho menu của mọi đại lý đang dùng mặc định.",
     "example": "Với mặc định, tư vấn viên thấy Pipeline, Clients, Inbox, Tasks, Calendar và AA prices; trợ lý thấy thêm Travelling (AA prices khi công tắc của đại lý đang bật)."
    }
+  },
+  "crm.assistant.enabled": {
+   "en": {
+    "what": "Whether one agency's app has the assistant: a panel where a member asks how something works or how their own work stands. It reads with the member's own rights and cannot change, send or book anything.",
+    "raise": "Turning it on lets every member of the agency ask questions. Each question costs a small amount from the agency's AI budget and from the monthly cap of the assistant.",
+    "lower": "Turning it off hides the panel and refuses every question at once. Questions already kept stay until their retention ends.",
+    "when": "Turn it on for one agency at a time, after the paid red-team run has passed and the terms name the assistant. Turn it off at once if an answer shows something it should not.",
+    "example": "With the default of off, no agency has the assistant until an administrator switches it on for that agency."
+   },
+   "vi": {
+    "what": "Ứng dụng của một đại lý có trợ lý hay không: một khung nơi thành viên hỏi cách làm một việc hoặc tình trạng công việc của mình. Trợ lý đọc bằng đúng quyền của thành viên và không đổi, gửi hay đặt được gì.",
+    "raise": "Bật lên thì mọi thành viên của đại lý đặt câu hỏi được. Mỗi câu hỏi tốn một khoản nhỏ từ ngân sách AI của đại lý và từ mức trần tháng của trợ lý.",
+    "lower": "Tắt đi thì khung ẩn và mọi câu hỏi bị từ chối ngay. Câu hỏi đã lưu vẫn giữ tới hết thời hạn lưu.",
+    "when": "Bật cho từng đại lý một, sau khi đợt kiểm thử tấn công trả phí đã đạt và điều khoản đã nêu trợ lý. Tắt ngay nếu một câu trả lời hiện điều không nên hiện.",
+    "example": "Với mặc định là tắt, không đại lý nào có trợ lý cho tới khi quản trị viên bật cho đại lý đó."
+   }
+  },
+  "crm.assistant.month_cap_usd": {
+   "en": {
+    "what": "The most the assistant may cost in one calendar month (UTC) for all agencies together, counting model calls and the personal data filter. At the cap every new question is refused until the next month.",
+    "raise": "More questions can be answered in a month before the assistant stops. The bill of the platform can grow up to the new cap.",
+    "lower": "The assistant stops earlier in the month. A value of 0 stops it for everyone at once.",
+    "when": "Raise it when the month's use nears the cap and the questions are useful; lower it when the spend grows without a clear benefit.",
+    "example": "With the default of 10 USD, about 5,000 questions fit in one month at about 0.002 USD each."
+   },
+   "vi": {
+    "what": "Mức tối đa trợ lý được tốn trong một tháng dương lịch (UTC) cho mọi đại lý cộng lại, tính cả lượt gọi mô hình và bộ lọc dữ liệu cá nhân. Chạm trần thì mọi câu hỏi mới bị từ chối tới tháng sau.",
+    "raise": "Trả lời được nhiều câu hỏi hơn trong tháng trước khi trợ lý dừng. Chi phí của nền tảng có thể tăng tới mức trần mới.",
+    "lower": "Trợ lý dừng sớm hơn trong tháng. Giá trị 0 dừng trợ lý với mọi đại lý ngay lập tức.",
+    "when": "Tăng khi mức dùng trong tháng gần chạm trần và câu hỏi có ích; giảm khi chi phí tăng mà không thấy lợi ích rõ.",
+    "example": "Với mặc định 10 USD, khoảng 5.000 câu hỏi vừa trong một tháng, mỗi câu khoảng 0,002 USD."
+   }
+  },
+  "crm.assistant.turn_reserve_usd": {
+   "en": {
+    "what": "The amount one running call of the assistant holds from the monthly cap until its real cost is known. It keeps several questions asked at the same moment from passing the cap together.",
+    "raise": "The cap is kept more strictly when many people ask at once, but near the cap questions are refused a little earlier.",
+    "lower": "Questions are accepted closer to the cap, but one call that costs more than the reserve can pass it by the difference.",
+    "when": "Raise it if one call ever costs more than the reserve; otherwise leave it.",
+    "example": "With the default of 0.02 USD and a cap of 10 USD, a question is refused once spend and running calls together pass 9.98 USD."
+   },
+   "vi": {
+    "what": "Khoản một lượt gọi đang chạy của trợ lý giữ từ mức trần tháng cho tới khi biết chi phí thật. Nhờ đó nhiều câu hỏi cùng lúc không cùng vượt trần.",
+    "raise": "Mức trần được giữ chặt hơn khi nhiều người hỏi cùng lúc, nhưng gần trần thì câu hỏi bị từ chối sớm hơn một chút.",
+    "lower": "Câu hỏi được nhận sát mức trần hơn, nhưng một lượt gọi tốn hơn khoản giữ có thể vượt trần phần chênh lệch.",
+    "when": "Tăng nếu có lượt gọi nào tốn hơn khoản giữ; nếu không thì để nguyên.",
+    "example": "Với mặc định 0,02 USD và trần 10 USD, câu hỏi bị từ chối khi chi phí cộng các lượt đang chạy vượt 9,98 USD (0.02 USD mỗi lượt)."
+   }
+  },
+  "crm.assistant.turns_per_member_day": {
+   "en": {
+    "what": "How many questions one member may ask in one day. The day changes at midnight UTC.",
+    "raise": "A member who works a lot with the assistant is stopped less often. One person can use more of the agency's AI budget in a day.",
+    "lower": "One person can use less of the AI budget in a day, but a busy member may reach the limit before the day ends.",
+    "when": "Raise it for one agency when its members say they reach the limit; lower it when one account asks far more than a person could.",
+    "example": "With the default of 30, a member can ask about four questions an hour over a working day."
+   },
+   "vi": {
+    "what": "Một thành viên được hỏi bao nhiêu câu trong một ngày. Ngày đổi lúc nửa đêm UTC.",
+    "raise": "Thành viên dùng trợ lý nhiều ít bị dừng hơn. Một người có thể dùng nhiều hơn ngân sách AI của đại lý trong một ngày.",
+    "lower": "Một người dùng ít ngân sách AI hơn trong ngày, nhưng thành viên bận có thể chạm giới hạn trước khi hết ngày.",
+    "when": "Tăng cho riêng một đại lý khi thành viên của họ báo chạm giới hạn; giảm khi một tài khoản hỏi nhiều hơn mức một người có thể.",
+    "example": "Với mặc định 30, một thành viên hỏi được khoảng bốn câu mỗi giờ trong một ngày làm việc."
+   }
+  },
+  "crm.assistant.max_question_chars": {
+   "en": {
+    "what": "The longest question a member may send, in characters. A longer one is refused before anything is paid, with a note of the limit.",
+    "raise": "Members can describe a problem in more detail. Each question can cost a little more, since the personal data filter is paid by length.",
+    "lower": "Questions cost a little less, but a member may have to shorten what they wrote.",
+    "when": "Raise it when members are often told their question is too long; lower it if long pasted texts are sent instead of questions.",
+    "example": "With the default of 500 characters, a member can write about five sentences."
+   },
+   "vi": {
+    "what": "Độ dài tối đa của một câu hỏi, tính bằng ký tự. Câu dài hơn bị từ chối trước khi tốn tiền, kèm thông báo giới hạn.",
+    "raise": "Thành viên mô tả vấn đề được kỹ hơn. Mỗi câu hỏi có thể tốn hơn một chút, vì bộ lọc dữ liệu cá nhân tính tiền theo độ dài.",
+    "lower": "Mỗi câu hỏi rẻ hơn một chút, nhưng thành viên có thể phải viết ngắn lại.",
+    "when": "Tăng khi thành viên hay bị báo câu hỏi quá dài; giảm nếu người dùng dán văn bản dài thay cho câu hỏi.",
+    "example": "Với mặc định 500 ký tự, thành viên viết được khoảng năm câu."
+   }
+  },
+  "crm.assistant.max_tools_per_turn": {
+   "en": {
+    "what": "How many look-ups one question may use, out of ten (tasks, trip status, invoices, quota and others). The rest that the model names are dropped.",
+    "raise": "A question that touches several parts of the work gets a fuller answer. The answer takes longer and sends more figures to the model.",
+    "lower": "Answers come faster and cost less, but a broad question may be answered only in part.",
+    "when": "Raise it when answers to broad questions miss a part; lower it when answers are slow.",
+    "example": "With the default of 3, one question can read the member's tasks, the open trip and its invoices together."
+   },
+   "vi": {
+    "what": "Một câu hỏi được dùng bao nhiêu lượt tra cứu, trong mười loại (công việc, tình trạng chuyến đi, hoá đơn, hạn mức và các loại khác). Phần còn lại mô hình nêu ra bị bỏ.",
+    "raise": "Câu hỏi chạm nhiều phần công việc được trả lời đầy đủ hơn. Câu trả lời lâu hơn và gửi nhiều số liệu hơn cho mô hình.",
+    "lower": "Trả lời nhanh và rẻ hơn, nhưng câu hỏi rộng có thể chỉ được trả lời một phần.",
+    "when": "Tăng khi câu trả lời cho câu hỏi rộng bị thiếu một phần; giảm khi trả lời chậm.",
+    "example": "Với mặc định 3, một câu hỏi đọc được công việc của thành viên, chuyến đi đang mở và hoá đơn của nó cùng lúc."
+   }
+  },
+  "crm.assistant.tool_timeout_ms": {
+   "en": {
+    "what": "How long the agency web waits for one look-up, in milliseconds. A look-up that takes longer is left out, and the answer says that this part could not be read.",
+    "raise": "Slow look-ups are left out less often, but the member waits longer for the answer.",
+    "lower": "The member waits less, but on a slow day more answers miss a part.",
+    "when": "Raise it when answers often say a part could not be read while the pages themselves open; lower it when members complain about waiting.",
+    "example": "With the default of 4000, a look-up has four seconds to answer."
+   },
+   "vi": {
+    "what": "Ứng dụng web chờ một lượt tra cứu bao lâu, tính bằng mili giây. Lượt chậm hơn bị bỏ qua, và câu trả lời nói phần đó chưa đọc được.",
+    "raise": "Lượt tra cứu chậm ít bị bỏ hơn, nhưng thành viên chờ câu trả lời lâu hơn.",
+    "lower": "Thành viên chờ ít hơn, nhưng ngày hệ thống chậm thì nhiều câu trả lời thiếu một phần.",
+    "when": "Tăng khi câu trả lời hay báo chưa đọc được một phần trong khi các trang vẫn mở được; giảm khi thành viên than phải chờ.",
+    "example": "Với mặc định 4000, một lượt tra cứu có bốn giây để trả lời."
+   }
+  },
+  "crm.assistant.retrieval_top_k": {
+   "en": {
+    "what": "How many passages from the guides and help topics go to the model with one question. Fewer are sent when fewer match well enough.",
+    "raise": "The model sees more of the guides, which helps questions that touch several pages. Each answer costs a little more.",
+    "lower": "Each answer costs a little less, but the passage that holds the answer may be left out.",
+    "when": "Raise it when answers miss a step that the guide explains; lower it when answers mix in things that were not asked.",
+    "example": "With the default of 5, the model reads about one page of guide text for each question."
+   },
+   "vi": {
+    "what": "Bao nhiêu đoạn từ tài liệu hướng dẫn và chủ đề trợ giúp được đưa cho mô hình cùng một câu hỏi. Ít đoạn khớp đủ tốt thì gửi ít hơn.",
+    "raise": "Mô hình thấy nhiều phần của tài liệu hơn, có ích cho câu hỏi chạm nhiều trang. Mỗi câu trả lời tốn hơn một chút.",
+    "lower": "Mỗi câu trả lời rẻ hơn một chút, nhưng đoạn chứa câu trả lời có thể bị bỏ ra ngoài.",
+    "when": "Tăng khi câu trả lời thiếu một bước mà tài liệu có nêu; giảm khi câu trả lời lẫn điều không được hỏi.",
+    "example": "Với mặc định 5, mô hình đọc khoảng một trang tài liệu cho mỗi câu hỏi."
+   }
+  },
+  "crm.assistant.retrieval_min_score": {
+   "en": {
+    "what": "How well a guide passage must match the words of the question before it is given to the model. The score is a word match (BM25): 0 lets everything through.",
+    "raise": "Only close matches are used. The assistant says more often that it has no answer.",
+    "lower": "Loose matches are used too. The assistant answers more often, with a higher chance that the passage is about something else.",
+    "when": "Raise it when answers quote a passage that has nothing to do with the question; lower it when the assistant says it has no answer to things the guides explain.",
+    "example": "With the default of 1.5, a question that shares only one common word with a passage does not match it."
+   },
+   "vi": {
+    "what": "Một đoạn tài liệu phải khớp với các từ của câu hỏi tới mức nào mới được đưa cho mô hình. Điểm là mức khớp từ (BM25): 0 cho qua tất cả.",
+    "raise": "Chỉ dùng các đoạn khớp sát. Trợ lý hay nói chưa có câu trả lời hơn.",
+    "lower": "Dùng cả các đoạn khớp lỏng. Trợ lý trả lời nhiều hơn, nhưng dễ dùng nhầm đoạn nói về việc khác.",
+    "when": "Tăng khi câu trả lời dẫn một đoạn không liên quan tới câu hỏi; giảm khi trợ lý nói chưa có câu trả lời cho điều tài liệu có nêu.",
+    "example": "Với mặc định 1.5, câu hỏi chỉ chung một từ thường gặp với một đoạn thì không khớp đoạn đó."
+   }
+  },
+  "crm.assistant.plan_max_tokens": {
+   "en": {
+    "what": "The longest reply, in tokens, of the first model call for a question. This call writes no answer: it only names the look-ups to run or the reason to refuse.",
+    "raise": "The short reply is cut less often. It costs almost nothing more.",
+    "lower": "A reply that is cut cannot be read, and the question then ends with an error.",
+    "when": "Raise it when questions often end with an error before any look-up; there is rarely a reason to lower it.",
+    "example": "With the default of 300 tokens, the reply has room for several look-ups, which needs about 150."
+   },
+   "vi": {
+    "what": "Độ dài tối đa, tính bằng token, của lượt gọi mô hình đầu tiên cho một câu hỏi. Lượt này không viết câu trả lời: nó chỉ nêu các lượt tra cứu cần chạy hoặc lý do từ chối.",
+    "raise": "Câu trả lời ngắn này ít bị cắt hơn. Chi phí gần như không tăng.",
+    "lower": "Câu bị cắt thì không đọc được, và câu hỏi kết thúc bằng lỗi.",
+    "when": "Tăng khi câu hỏi hay kết thúc bằng lỗi trước khi tra cứu; hiếm khi có lý do để giảm.",
+    "example": "Với mặc định 300 token, có đủ chỗ cho vài lượt tra cứu, vốn cần khoảng 150."
+   }
+  },
+  "crm.assistant.answer_max_tokens": {
+   "en": {
+    "what": "The longest answer, in tokens, the model may write to a question. An answer cut at this length is not shown; the member is asked to try a narrower question.",
+    "raise": "Long answers are cut less often. Each answer can cost a little more.",
+    "lower": "Answers cost less, but more of them are cut and not shown.",
+    "when": "Raise it when questions with several steps end without an answer; lower it when answers are longer than they need to be.",
+    "example": "With the default of 700 tokens, an answer can hold about eight short steps with their sources."
+   },
+   "vi": {
+    "what": "Độ dài tối đa, tính bằng token, mô hình được viết cho một câu hỏi. Câu trả lời bị cắt ở độ dài này không được hiện; thành viên được mời hỏi hẹp hơn.",
+    "raise": "Câu trả lời dài ít bị cắt hơn. Mỗi câu có thể tốn hơn một chút.",
+    "lower": "Mỗi câu trả lời rẻ hơn, nhưng nhiều câu bị cắt và không hiện hơn.",
+    "when": "Tăng khi câu hỏi có nhiều bước kết thúc mà không có câu trả lời; giảm khi câu trả lời dài hơn mức cần.",
+    "example": "Với mặc định 700 token, một câu trả lời chứa được khoảng tám bước ngắn kèm nguồn."
+   }
+  },
+  "crm.assistant.turn_retention_days": {
+   "en": {
+    "what": "How many days a question and its answer are kept. Both are stored encrypted, after personal details were replaced by placeholders. Members see this number in the panel.",
+    "raise": "Members can look back further, and there is more to learn from about missing guide pages. More text is kept for longer.",
+    "lower": "Less text is kept. Members lose older questions sooner.",
+    "when": "Change it only together with the privacy pages, which name the period; lower it if an agency's rules ask for a shorter one.",
+    "example": "With the default of 90 days, a question asked on 1 March is deleted at the end of May."
+   },
+   "vi": {
+    "what": "Câu hỏi và câu trả lời được giữ bao nhiêu ngày. Cả hai được lưu mã hoá, sau khi thông tin cá nhân đã được thay bằng ký hiệu. Thành viên thấy con số này trong khung trợ lý.",
+    "raise": "Thành viên xem lại được xa hơn, và có thêm dữ liệu để biết tài liệu còn thiếu gì. Nhiều văn bản được giữ lâu hơn.",
+    "lower": "Giữ ít văn bản hơn. Thành viên mất các câu hỏi cũ sớm hơn.",
+    "when": "Chỉ đổi cùng lúc với các trang về quyền riêng tư, nơi nêu thời hạn này; giảm nếu quy định của một đại lý đòi hỏi ngắn hơn.",
+    "example": "Với mặc định 90 ngày, câu hỏi đặt ngày 1 tháng 3 bị xoá vào cuối tháng 5."
+   }
   }
  }
 }

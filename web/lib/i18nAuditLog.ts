@@ -32,6 +32,7 @@ export const auditLogEn = {
   "log.obj.agency_supplier": "supplier",
   "log.obj.agreement_doc": "agreement",
   "log.obj.ai_draft": "AI draft",
+  "log.obj.assistant_turn": "question to the assistant",
   "log.obj.audit_export": "access log archive",
   "log.obj.booking_line": "booking line",
   "log.obj.booking_line_voucher": "voucher",
@@ -140,6 +141,7 @@ export const auditLogEn = {
   "log.say.ai_draft_discard": "discarded an AI draft",
   "log.say.ai_settings": "tried to change the AI settings",
   "log.say.ai_use": "tried to use AI",
+  "log.say.assistant_use": "tried to use the assistant",
   "log.say.audit_retention": "archived old access log entries",
   "log.say.bulk_stage_change": "moved several trips on the pipeline",
   "log.say.calendar_feed": "changed a calendar feed",
@@ -728,6 +730,7 @@ export const auditLogEn = {
   "why.travel_advisory": "travel advisory",
   // The AI actor's stage (actor_ref "ai:<stage>"); an unknown stage reads "AI".
   "log.actor.ai.budget": "AI (budget check)",
+  "log.actor.ai.crm_assistant": "AI (assistant)",
   "log.actor.ai.crm_draft_reply": "AI (reply drafts)",
   "log.actor.ai.crm_notes_options": "AI (trip notes options)",
   "log.actor.ai.crm_supplier_confirm": "AI (supplier confirmations)",

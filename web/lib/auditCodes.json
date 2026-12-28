@@ -26,6 +26,7 @@
     "ai_use",
     "archive",
     "assign",
+    "assistant_use",
     "audit_export",
     "audit_retention",
     "audit_view",
@@ -332,6 +333,7 @@
     "agency_supplier",
     "agreement_doc",
     "ai_draft",
+    "assistant_turn",
     "audit_export",
     "audit_log",
     "booking_line",
@@ -826,6 +828,7 @@
   ],
   "ai_stages": [
     "budget",
+    "crm_assistant",
     "crm_draft_reply",
     "crm_notes_options",
     "crm_supplier_confirm"

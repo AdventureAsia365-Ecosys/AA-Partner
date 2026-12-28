@@ -284,6 +284,7 @@ class GatewayResult:
     placeholder_map_id: str | None = None
     budget_alert: int | None = None  # 75 / 90 / 100 when this call raised the month's alert to that level
     truncated: bool = False
+    scrubbed_prompt: str | None = field(default=None, repr=False)  # AA-704: as sent, for a sealed copy; never logged
 
     @property
     def fallback(self) -> str | None:
@@ -414,7 +415,9 @@ class LlmGateway:
                 log.warning("llm gateway: placeholder map not stored (%s), output dropped", type(exc).__name__)
                 return GatewayResult(**{**result.__dict__, "outcome": ERROR, "error_class": MAP_STORE_FAILED})
             map_id = str(sealed.placeholder_map_id)
-        return GatewayResult(**{**result.__dict__, "text": done.text, "placeholder_map_id": map_id})
+        return GatewayResult(
+            **{**result.__dict__, "text": done.text, "placeholder_map_id": map_id, "scrubbed_prompt": scrubbed.text}
+        )
 
     # ── the stage profile ───────────────────────────────────────────────────────────────────────
     async def _profile(self, ctx: AnyContext, stage: str, role: str) -> tuple[StageProfile | None, str | None]:
@@ -530,7 +533,7 @@ class LlmGateway:
             who = self._entry_provider(entry)
             begun = self.clock()
             try:
-                done = await stage_caps.complete(who, stage, text, system)  # AA-965: the stage's output cap
+                done = await stage_caps.complete(who, stage, text, system, common["meta"].prompt_version)
             except Exception as exc:  # noqa: BLE001 — recorded by class only
                 billed = getattr(exc, "billed", None)
                 billed = billed if isinstance(billed, Completion) else None

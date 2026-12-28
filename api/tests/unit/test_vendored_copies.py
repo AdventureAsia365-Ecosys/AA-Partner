@@ -164,7 +164,9 @@ def test_the_root_fetch_reads_the_root_repo_on_master(monkeypatch: pytest.Monkey
     assert check.root_fetch.keywords == {"repo": "AA-Ecosys", "branch": "master"}
 
 
-def test_web_lib_copies_exist_and_main_checks_every_set() -> None:
+def test_web_lib_copies_exist_and_main_checks_every_set(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[object] = []  # the assistant's help text has its own tests (test_aa704_corpus.py)
+    monkeypatch.setattr(check, "check_assistant_corpus", lambda fetch, _out: seen.append(fetch) or 0)
     assert all((check.WEB_DIR / name).is_file() for name in check.WEB_COPIES)
     assert check.WEB_COPIES["lib/bffPath.ts"] == "frontend/lib/bffPath.ts"
     by_source = {src: (check.API_DIR / name).read_bytes() for name, src in check.COPIES.items()}
@@ -178,6 +180,7 @@ def test_web_lib_copies_exist_and_main_checks_every_set() -> None:
     out = io.StringIO()
     assert check.main(by_source.get, out, _root_annex) == 1
     assert "FAIL  web/lib/bffPath.ts" in out.getvalue()
+    assert seen == [_root_annex, _root_annex]
 
 
 def test_the_ui_kit_is_left_to_the_kit_lock_checks() -> None:
