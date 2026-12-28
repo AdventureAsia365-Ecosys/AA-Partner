@@ -338,7 +338,7 @@ def test_the_pipeline_filter_keeps_the_aa_cancelled_cards(monkeypatch: pytest.Mo
                 "next_due_at": None, "submissions": 0, "last_inquiry_at": None, "stage_entered_at": None,
                 "last_activity_at": None, "quiet_days": 0, "s2": 0}  # fmt: skip
 
-    conn = ScriptedConn().on("ORDER BY", [card(TRIP, "booked"), card(OTHER, "proposal")])
+    conn = ScriptedConn().on("WITH visible AS", [card(TRIP, "booked"), card(OTHER, "proposal")])
     out = run(pipeline.board(tenant_ctx(conn), FakeVault(), pipeline.BoardFilter(issue="aa_cancelled")))
     shown = [(c["trip_id"], c["aa_cancelled"]) for s in out["stages"] for c in s["cards"]]
     assert shown == [(str(TRIP), True)] and out["filter"]["issue"] == "aa_cancelled"

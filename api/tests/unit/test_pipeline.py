@@ -5,8 +5,10 @@ The SQL, the DB-enforced edges and RLS are covered on PostgreSQL by tests/integr
 
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import UTC, date, datetime
+from decimal import Decimal
 from typing import Any
 
 import asyncpg
@@ -102,6 +104,52 @@ async def test_board_groups_cards_decrypts_names_and_audits_once() -> None:
     assert stages["proposal"]["cards"][0]["quiet"] and stages["proposal"]["cards"][0]["stage2_percent"] is None
     assert stages["inquiry"]["cards"][0]["stage2_percent"] == 40 and not stages["inquiry"]["cards"][0]["quiet"]
     assert [c["stage"] for c in view["closed"]["cards"]] == ["lost"] and "lost" not in stages
+
+
+def _value_conn(inquiry: uuid.UUID, proposal: uuid.UUID) -> ScriptedConn:
+    return (
+        ScriptedConn()
+        .on("WITH visible AS", [board_row(trip_id=inquiry), board_row(trip_id=proposal, stage="proposal")])
+        .on("SELECT stage, count(*)", [{"stage": "inquiry", "n": 1}, {"stage": "proposal", "n": 60}])
+        .on("SELECT t.trip_id, live.value_usd", [{"trip_id": proposal, "value_usd": Decimal("1200.50")}])
+        .on("SELECT t.stage, coalesce(sum", [{"stage": "proposal", "value_usd": Decimal("90000"), "value_missing": 4}])
+    )
+
+
+async def test_board_values_cover_the_whole_stage_for_money_roles() -> None:
+    first, second = uuid.uuid4(), uuid.uuid4()
+    conn = _value_conn(first, second)
+    view = await pipeline.board(
+        tenant_ctx(conn, role="agent"), FakeVault(), pipeline.BoardFilter(waiting_on="agency", owner="me")
+    )
+    stages = {s["stage"]: s for s in view["stages"]}
+    assert stages["proposal"]["cards"][0]["value_usd"] == "1200.50"
+    assert stages["inquiry"]["cards"][0]["value_usd"] is None
+    assert (stages["proposal"]["value_usd"], stages["proposal"]["value_missing"]) == ("90000.00", 4)
+    assert (stages["booked"]["value_usd"], stages["booked"]["value_missing"]) == ("0.00", 0)
+    # The sum reads the trips the counts read: the same waiting_on and owner.
+    assert conn.sql("SELECT t.stage, coalesce(sum") == [(list(pipeline.BOARD_STAGES), "agency", MEMBER)]
+
+
+async def test_board_values_with_an_issue_filter_sum_the_cards_left(monkeypatch: pytest.MonkeyPatch) -> None:
+    first, second = uuid.uuid4(), uuid.uuid4()
+    conn = _value_conn(first, second)
+
+    async def flagged(_ctx: Any, _ids: list[uuid.UUID]) -> set[uuid.UUID]:
+        return {first, second}
+
+    monkeypatch.setattr(pipeline.aa_cancel, "flagged", flagged)
+    view = await pipeline.board(tenant_ctx(conn), FakeVault(), pipeline.BoardFilter(issue="aa_cancelled"))
+    totals = {s["stage"]: (s["count"], s["value_usd"], s["value_missing"]) for s in view["stages"]}
+    assert totals["proposal"] == (1, "1200.50", 0) and totals["inquiry"] == (1, "0.00", 1)
+    assert conn.sql("SELECT t.stage, coalesce(sum") == []
+
+
+async def test_board_shows_an_assistant_no_value_and_reads_none() -> None:
+    conn = _value_conn(uuid.uuid4(), uuid.uuid4())
+    view = await pipeline.board(tenant_ctx(conn, role="assistant"), FakeVault(), pipeline.BoardFilter())
+    assert "value_" not in json.dumps(view)
+    assert conn.sql("crm.proposal") == []
 
 
 async def test_empty_board_writes_no_list_view() -> None:
