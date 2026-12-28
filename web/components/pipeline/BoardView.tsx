@@ -8,12 +8,13 @@
 // who the trip waits on, a quiet flag after the agency's quiet days (setting) and the Stage 2 percentage on Inquiry / Qualifying; the Closed group
 // (completed / lost / cancelled) sits under the board.
 // AA-1391 (visual refresh v2): the trip cards and the closed cards lift off their column with the kit elevation level 1
-// (K.elev1); the column menu is a popover, level 2 (K.elev2).
+// (K.elev1).
 // AA-1331 (WCAG 2.5.7): every card has a Move menu beside its link (CardMoveMenu.tsx), so nothing needs a drag; the row
 // of stages is BoardColumns.tsx, the moves and dialogs useBoardMoves.ts, and "Board | List" shows the same trips as a
-// table (BoardList.tsx, ?view=list; switching asks the server nothing).
+// table (BoardList.tsx, ?view=list; switching asks the server nothing). The column menu is the kit RowMenu: its panel is
+// fixed, so a narrow column at the board's edge never cuts it.
 import { useEffect, useRef, useState } from "react";
-import { Badge, K, ListButton, SegmentedControl } from "@/app/_kit";
+import { Badge, K, RowMenu, SegmentedControl } from "@/app/_kit";
 import { BoardColumns } from "@/components/pipeline/BoardColumns";
 import { BoardList } from "@/components/pipeline/BoardList";
 import { CardMoveMenu } from "@/components/pipeline/CardMoveMenu";
@@ -208,36 +209,12 @@ function ColumnActions({ column, board, lang, canTag, onPick }: { column: BoardC
           scope={stageLabel(lang, column.stage)}
         />
       )}
-      <ColumnMenu lang={lang} stage={column.stage} targets={targets} onPick={onPick} />
+      <RowMenu
+        testId={`column-menu-${column.stage}`}
+        label={t(lang, "pipeline.bulkMenu")}
+        items={targets.map((to) => ({ label: fmt(t(lang, "pipeline.bulkTo"), { stage: stageLabel(lang, to) }), onSelect: () => onPick(to) }))}
+      />
     </>
-  );
-}
-
-function ColumnMenu({ lang, stage, targets, onPick }: { lang: Lang; stage: BoardStage; targets: Stage[]; onPick: (to: Stage) => void }) {
-  const ref = useRef<HTMLDetailsElement>(null);
-  return (
-    <details ref={ref} data-testid={`column-menu-${stage}`} style={{ position: "relative" }}>
-      <summary aria-label={t(lang, "pipeline.bulkMenu")} title={t(lang, "pipeline.bulkMenu")} style={{ listStyle: "none", cursor: "pointer", color: K.muted, fontSize: 14, padding: "0 4px", lineHeight: 1 }}>
-        ⋯
-      </summary>
-      <div role="menu" style={{ position: "absolute", right: 0, top: "100%", zIndex: 10, background: K.card, border: `1px solid ${K.line}`, borderRadius: 8, padding: 4, display: "grid", minWidth: 180, boxShadow: K.elev2 }}>
-        {targets.map((to) => (
-          <ListButton
-            key={to}
-            role="menuitem"
-            density="compact"
-            testId={`bulk-to-${to}`}
-            onClick={() => {
-              if (ref.current) ref.current.open = false;
-              onPick(to);
-            }}
-            style={{ fontSize: 12.5 }}
-          >
-            {fmt(t(lang, "pipeline.bulkTo"), { stage: stageLabel(lang, to) })}
-          </ListButton>
-        ))}
-      </div>
-    </details>
   );
 }
 
@@ -309,7 +286,7 @@ function TripCard({ card, lang, locale, now, gate, missing = [], menu, onDrag }:
       data-trip-id={card.trip_id}
       data-waiting={card.waiting_on}
       data-quiet={quiet !== null ? "true" : undefined}
-      style={{ display: "grid", gap: 4, background: K.card, border: `1px solid ${K.line}`, borderRadius: 8, boxShadow: K.elev1, padding: "9px 10px", textDecoration: "none", color: K.ink, cursor: "grab" }}
+      style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 4, background: K.card, border: `1px solid ${K.line}`, borderRadius: 8, boxShadow: K.elev1, padding: "9px 10px", textDecoration: "none", color: K.ink, cursor: "grab" }}
     >
       <strong style={{ fontSize: 13.5, fontWeight: 600, overflowWrap: "anywhere" }}>
         {/* Room for the Move menu, which sits over the card's corner. */}

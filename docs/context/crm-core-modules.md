@@ -24,6 +24,16 @@
   fixed reason (R23), `lost -> inquiry`; the DB enforces the edges (409 `transition_not_allowed`). Assign: the owner
   assigns anyone; others may take an unassigned trip. Settings > Forms (`web/app/(crm)/settings/forms`): hosted
   link, embed code, owner-only create / on-off / allowed origins.
+- **Board without a mouse** (AA-1331, WCAG 2.5.7): every card has a Move menu beside its link
+  (`components/pipeline/CardMoveMenu.tsx`, one item per `MOVES[stage]` except cancelled; Lost asks its reason in the
+  bulk dialog for that one trip); dragging still works. State, dialogs, Undo and the focus after a move are in
+  `useBoardMoves.ts`, the optimistic columns in `web/lib/boardMoves.ts`. The row (`BoardColumns.tsx`) fits 1440 px: the
+  six open stages at 160 px or more, an empty stage as a 44 px rail, and a Completed rail (count, drop target, opens
+  the Closed group). `?view=list` shows the same loaded cards on the kit DataTable (`BoardList.tsx`), sortable;
+  switching asks the server nothing. **USD values** (`api/app/pipeline_value.py`): a trip is worth the client price of
+  its live USD proposal (accepted, else sent, else published; never a draft, never converted). Owner and agent
+  (`VIEW_MARGIN`) get `value_usd` per card, and `value_usd` + `value_missing` per stage over all its trips under the
+  filter (with an issue filter: the cards left); the assistant's answer has no such key and no query runs.
 - **Trip page in five tabs** (AA-1329, `web/components/pipeline/TripPanel.tsx`, rules in `web/lib/tripTabs.ts`):
   Overview, Quote (a frame: Tour and Price sections over the Proposal card), Bookings, Money, Travellers & documents,
   on the kit Tabs with the open tab in `?tab=` (read on the server; `tripHref` links to a tab). The header is the kit

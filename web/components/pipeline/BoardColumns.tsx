@@ -14,7 +14,9 @@ import { stageLabel, type Card, type Stage } from "@/lib/pipeline";
 const RAIL = "44px";
 const CSS =
   `[data-crm-board]{grid-template-columns:var(--crm-board-cols)}` +
-  `@media (max-width:767px){[data-crm-board]{grid-template-columns:var(--crm-board-cols-phone);scroll-snap-type:x mandatory}}`;
+  `@media (max-width:767px){[data-crm-board]{grid-template-columns:var(--crm-board-cols-phone);scroll-snap-type:x mandatory}}` +
+  // A kit badge is one line; in a 160 px column its words wrap instead of being cut.
+  `[data-crm-board] [data-kit-badge]{white-space:normal!important}`;
 
 const box: React.CSSProperties = {
   scrollSnapAlign: "start",

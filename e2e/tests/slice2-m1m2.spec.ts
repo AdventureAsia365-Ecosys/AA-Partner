@@ -233,8 +233,13 @@ test.describe("CRM-15 modules 1 + 2 on Dev", () => {
       await shot(page, "08-filled-from-call");
 
       await page.goto(`${PARTNER}/pipeline`);
-      await page.getByTestId("column-menu-qualifying").locator("summary").click();
-      await page.getByTestId("bulk-to-proposal").click();
+      // AA-1331: the column menu is a script's (the kit row menu), so it is asked again until the page is hydrated.
+      const toProposal = page.getByRole("menuitem", { name: "Move all to Proposal" });
+      await expect(async () => {
+        if (!(await toProposal.isVisible())) await page.getByTestId("column-menu-qualifying").getByRole("button").click();
+        await expect(toProposal).toBeVisible({ timeout: 1_000 });
+      }).toPass({ timeout: 15_000 });
+      await toProposal.click();
       const preview = page.getByTestId("bulk-preview");
       await expect(preview).toBeVisible({ timeout: 10_000 });
       expect(Number(await preview.getAttribute("data-eligible"))).toBeGreaterThanOrEqual(1);
