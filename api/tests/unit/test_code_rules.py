@@ -191,6 +191,7 @@ LIFECYCLE_MODULES = frozenset(
         "app/lifecycle/pilot.py",  # + AA-969 d16: the pilot marker read and the nightly pilot backup
         "app/portability/restore_drill.py",  # + AA-969 d16: the one-agency restore drill
         "app/lifecycle/tenant_erase.py",  # + AA-1093 stage 2: the CRM step of the CIS tenant erasure saga
+        "app/assistant/purge.py",  # + AA-704: the daily purge of old questions to the assistant
     }
 )
 # AA-978: one CIS membership event in one agency (actor platform:feed-tenant-membership, any agency status).
@@ -209,7 +210,10 @@ STAFF_SESSION_MODULES = frozenset({"app/support/sessions.py"})
 SUPPORT_READ_MODULES = frozenset({"app/support/reads.py"})
 # AA-956 (CRM-26): AA ground operations reading an agency's ops releases (actor ops:<sub>, S-02).
 # AA-1144: the staff list of the extra-night requests to AA (B11) reads with the same AA ops context.
-OPS_RELEASE_STAFF_MODULES = frozenset({"app/ops_release/staff.py", "app/booking/extra_nights.py"})
+OPS_RELEASE_STAFF_MODULES = frozenset(
+    # AA-704: the staff view of the assistant (counts and cost per agency)
+    {"app/ops_release/staff.py", "app/booking/extra_nights.py", "app/assistant/staff_view.py"}
+)
 CONTEXT_TYPES = frozenset(
     {
         "TenantContext",

@@ -383,6 +383,24 @@ async def last_result(pool: asyncpg.Pool, kind: str, *, skip_reason_code: str) -
     return _payload(raw) if raw is not None else None
 
 
+async def latest_run(pool: asyncpg.Pool, kind: str) -> dict[str, Any] | None:
+    """The newest finished run of ``kind``, whatever its end: ``status``, ``finished_at`` and its ``result`` (counts and
+    codes, ``{}`` for a failed one). AA-704: the staff view of the assistant."""
+    row = await pool.fetchrow(
+        """
+        SELECT status, finished_at, result::text AS result FROM crm.job
+         WHERE kind = $1 AND status IN ('succeeded', 'failed') AND finished_at IS NOT NULL
+         ORDER BY finished_at DESC, id
+         LIMIT 1
+        """,
+        kind,
+    )
+    if row is None:
+        return None
+    result = _payload(row["result"]) if row["result"] is not None else {}
+    return {"status": row["status"], "finished_at": row["finished_at"], "result": result}
+
+
 async def kind_summary(pool: asyncpg.Pool) -> list[dict[str, Any]]:
     """Per kind: queued, running, failed in the last 24 h, age of the oldest due queued row (crm.ops.v1
     ``JobKindRow``; CIS sees CRM jobs, card CRM-08). Counts only."""

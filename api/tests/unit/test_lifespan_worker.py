@@ -120,6 +120,7 @@ def test_worker_runs_for_the_app_lifetime_when_enabled() -> None:
         "crm_tenant_erase",  # AA-1093 stage 2
         "crm_campaign_tick",  # AA-968
         "crm_calendar_push",  # AA-1011
+        "crm_assistant_purge",  # AA-704
     }
     # Only the deploy-gate exempt kinds queue ahead (the heartbeat and, AA-978, the CIS membership pull); the daily
     # retention run is a due-now maintenance hook (review round: a queued-ahead daily row would block the deploy gate
@@ -152,6 +153,7 @@ def test_worker_runs_for_the_app_lifetime_when_enabled() -> None:
         "TenantEraseSchedule",  # AA-1093 stage 2
         "HourlyCampaignTick",  # AA-968
         "HourlyCalendarPush",  # AA-1011
+        "DailyAssistantPurge",  # AA-704
     ]
     assert worker.no_release == frozenset()
     # AA-751: the backlog metrics sampler runs for the app lifetime too and is cancelled on shutdown.

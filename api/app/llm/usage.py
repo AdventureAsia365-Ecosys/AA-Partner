@@ -1,6 +1,7 @@
-"""Platform reads for ``/crm/ops/v1`` (crm.ops.v1): the LLM usage rollup (``crm.llm_usage_daily``, crm-005).
+"""Platform reads for ``/crm/ops/v1`` (crm.ops.v1): the LLM usage rollup (``crm.llm_usage_daily``, crm-005), and for
+the staff console the assistant's month (``crm.assistant_usage_monthly``, crm-111).
 
-A platform table (no tenant column, no personal data, summed over every agency), so it is read on a pool connection
+Platform tables (no tenant column, no personal data, summed over every agency), so they are read on a pool connection
 outside any tenant context; listed in the DB lint's platform modules.
 """
 
@@ -35,3 +36,14 @@ async def llm_usage(pool: asyncpg.Pool, start: date, end: date) -> list[dict[str
         }
         for r in rows
     ]
+
+
+ASSISTANT_MONTH_SQL = "SELECT turns, cost_usd, reserved_usd FROM crm.assistant_usage_monthly WHERE month = $1"
+
+
+async def assistant_month(pool: asyncpg.Pool, month: date) -> dict[str, Any]:
+    """AA-704: the assistant's questions and spend of one UTC month over every agency; zero without a row."""
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow(ASSISTANT_MONTH_SQL, month)
+    turns, cost, reserved = (row["turns"], row["cost_usd"], row["reserved_usd"]) if row is not None else (0, 0, 0)
+    return {"questions": int(turns), "cost_usd": f"{cost:.6f}", "reserved_usd": f"{reserved:.6f}"}

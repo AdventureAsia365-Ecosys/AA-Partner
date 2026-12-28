@@ -115,6 +115,7 @@ from app.routers import (
     reports,
     search,
     staff,
+    staff_assistant,
     staff_ops,
     studio_aa_prices,
     studio_tripplanner,
@@ -221,6 +222,8 @@ def create_app(
                     audit_retention_dry_run=ps.dry_run(settings.audit_retention_dry_run, ps.AUDIT_RETENTION_DRY_RUN),
                     documents=app.state.documents,
                     lifecycle_dry_run=ps.dry_run(settings.lifecycle_dry_run, ps.LIFECYCLE_DRY_RUN),
+                    # AA-704: the same Terraform floor (every hard delete of agency data), its own admin switch
+                    assistant_purge_dry_run=ps.dry_run(settings.lifecycle_dry_run, ps.ASSISTANT_PURGE_DRY_RUN),
                     dek_cache_ttl_s=settings.dek_cache_ttl_seconds,
                     sender=app.state.dispatch_sender,
                     fx_provider=settings.fx_provider,
@@ -426,6 +429,7 @@ def create_app(
     app.include_router(support_access.router)
     app.include_router(staff.router)
     app.include_router(staff_ops.router)
+    app.include_router(staff_assistant.router)  # AA-704: the usage of the agency assistant, counts and cost
     app.include_router(ops_release.router)
     app.include_router(travel_ops.router)  # AA-1070: departure roster, vouchers, PDFs, rooming, passports, visas
     app.include_router(commissions.router)

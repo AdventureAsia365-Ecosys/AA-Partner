@@ -15,6 +15,7 @@ import pytest_asyncio
 
 from app.jobs import handlers, queue
 from app.jobs.kinds import (
+    ASSISTANT_PURGE,
     AUDIT_EXPORT,
     AUDIT_RETENTION,
     BOOKING_SYNC,
@@ -227,6 +228,7 @@ async def test_production_schedule_leaves_the_queue_idle_for_deploys_and_db_migr
     # AA-940: at minute 30 the hourly audit export is due too, and the daily audit retention at hour 0; AA-942: the
     # daily lifecycle run too.
     assert sorted((r["kind"], r["due"]) for r in rows) == [
+        (ASSISTANT_PURGE, True),  # AA-704: the daily purge of old questions to the assistant, due now
         (AUDIT_EXPORT, True),
         (AUDIT_RETENTION, True),
         (BOOKING_SYNC, False),  # AA-947: Recurring every minute, its next slot queued ahead (exempt)
@@ -273,6 +275,7 @@ async def test_production_schedule_leaves_the_queue_idle_for_deploys_and_db_migr
         TENANT_ERASE: 1,
         CAMPAIGN_TICK: 1,
         CALENDAR_PUSH: 1,
+        ASSISTANT_PURGE: 1,
     }
     while await worker.run_once():
         pass

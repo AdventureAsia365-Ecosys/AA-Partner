@@ -449,6 +449,22 @@
     "example": "Với mặc định là bật, các lượt chạy vòng đời chỉ đếm; không dữ liệu đại lý nào bị xoá khi còn bật."
    }
   },
+  "crm.retention.assistant_dry_run": {
+   "en": {
+    "what": "On: the daily purge only counts the questions to the agency assistant that are older than the assistant question history setting. Off: it deletes them for good, while the Terraform floor LIFECYCLE_DRY_RUN is off too. A question under a legal hold is always kept.",
+    "raise": "Turning it on stops the deleting. Old questions and answers, stored encrypted, stay longer than the number of days members are told.",
+    "lower": "Turning it off deletes every question past its days at the next daily run, for all agencies. A deleted question cannot be brought back.",
+    "when": "Turn it off after you have read the counts of the last run on the staff console page Assistant and they look right. Turn it on again if a run counts far more than you expect.",
+    "example": "With the default of on, a run that finds 12 questions older than 90 days reports 12 and deletes none."
+   },
+   "vi": {
+    "what": "Bật: lượt dọn hằng ngày chỉ đếm các câu hỏi gửi trợ lý của đại lý đã cũ hơn số ngày ở cài đặt lưu lịch sử câu hỏi. Tắt: nó xoá hẳn các câu hỏi đó, khi mức sàn LIFECYCLE_DRY_RUN của Terraform cũng tắt. Câu hỏi đang bị giữ theo yêu cầu pháp lý luôn được giữ lại.",
+    "raise": "Bật lên là ngừng xoá. Câu hỏi và câu trả lời cũ, lưu dạng mã hoá, ở lại lâu hơn số ngày đã báo cho thành viên.",
+    "lower": "Tắt đi là xoá mọi câu hỏi quá hạn ở lượt chạy hằng ngày kế tiếp, của mọi đại lý. Câu hỏi đã xoá không lấy lại được.",
+    "when": "Tắt sau khi đã đọc số đếm của lượt chạy gần nhất ở trang Trợ lý trên bảng điều khiển nhân viên và thấy đúng. Bật lại nếu một lượt đếm ra nhiều hơn hẳn dự kiến.",
+    "example": "Với mặc định là bật, một lượt thấy 12 câu hỏi cũ hơn 90 ngày sẽ báo 12 và không xoá câu nào."
+   }
+  },
   "crm.retention.partner_account_cleanup_dry_run": {
    "en": {
     "what": "On: the partner account clean-up only counts the never-used partner pool accounts it would delete. Off: it deletes them, while the Terraform floor PARTNER_ACCOUNT_CLEANUP_DRY_RUN is off too.",

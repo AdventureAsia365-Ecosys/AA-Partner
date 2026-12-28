@@ -171,11 +171,12 @@ CHECKS: dict[str, Check] = {
     # AA-1396 (data standards DM-7.2): a live retention run stopped on the growth rule (app.lifecycle.growth).
     "retention_growth_stopped": Check(
         "CRM retention run stopped: too many deletions",
-        "A live CRM retention run (kind names crm_lifecycle, per agency, or crm_audit_retention) would have deleted "
-        "more than the multiplier (crm.retention.growth_factor) times the previous run's count and more than its "
-        "floor, so it deleted nothing; the next daily runs stop the same way. Read the job result (reason_code "
-        "growth_stopped) and the agency's crm_lifecycle_stopped row or the lifecycle_growth_stopped / "
-        "audit_retention_growth_stopped log line. If the count is right, approve it: turn the kind's dry-run switch "
+        "A live CRM retention run (kind names crm_lifecycle, per agency, crm_audit_retention or crm_assistant_purge) "
+        "would have deleted more than the multiplier (crm.retention.growth_factor) times the previous run's count and "
+        "more than its floor, so it deleted nothing; the next daily runs stop the same way. Read the job result "
+        "(reason_code growth_stopped) and the agency's crm_lifecycle_stopped row or the lifecycle_growth_stopped / "
+        "audit_retention_growth_stopped / assistant_purge_growth_stopped log line. "
+        "If the count is right, approve it: turn the kind's dry-run switch "
         "on for one run, check its DRY RUN count, then off again (that DRY RUN becomes the baseline); otherwise find "
         "what marked so much data for deletion.",
     ),
