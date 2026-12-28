@@ -51,20 +51,23 @@ function issueCounts(stages: readonly (Rec | null)[]): Rec | undefined {
   };
 }
 
+/** Trips per stage, the open ones and the closed ones. */
+function byStage(stages: readonly (Rec | null)[], closed: Rec): Rec | undefined {
+  const named: [unknown, unknown][] = [...stages.map((s): [unknown, unknown] => [s?.stage, s?.count]), ...Object.entries(closed)];
+  const kept = compact(Object.fromEntries(named.filter(([stage]) => code(stage) !== undefined).map(([stage, n]) => [stage, count(n)])));
+  return Object.keys(kept).length ? kept : undefined;
+}
+
 export function pipelineOverview(raw: Rec): Rec {
-  const stages = list(raw.stages)?.map(rec);
-  const byStage: Rec = {};
-  for (const s of stages ?? []) if (s && code(s.stage) !== undefined) byStage[s.stage as string] = count(s.count);
-  for (const [stage, n] of Object.entries(rec(rec(raw.closed)?.counts) ?? {})) if (code(stage) !== undefined) byStage[stage] = count(n);
-  const kept = compact(byStage);
+  const stages = (list(raw.stages) ?? []).map(rec);
   const waiting = rec(raw.waiting_on_counts);
   return compact({
     owner: code(rec(raw.filter)?.owner),
     // The response's own total does not follow the waiting_on filter; the open stages' counts do.
-    total: stages ? sum(stages.map((s) => s?.count)) : undefined,
-    by_stage: Object.keys(kept).length ? kept : undefined,
+    total: sum(stages.map((s) => s?.count)),
+    by_stage: byStage(stages, rec(rec(raw.closed)?.counts) ?? {}),
     by_waiting_on: waiting ? take(waiting, Object.fromEntries(WAITING_ON.map((w) => [w, count]))) : undefined,
-    issues: stages?.length ? issueCounts(stages) : undefined,
+    issues: stages.length ? issueCounts(stages) : undefined,
   });
 }
 

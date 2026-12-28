@@ -3,7 +3,7 @@
 // (lib/assistant/tools.ts), the answer (paid call 2). The browser makes one request and gets the closed turn or the
 // API's refusal with its code and Retry-After. Neither the question, the answer nor a look-up is logged.
 import type { WebConfig } from "../config";
-import { crmCall } from "../crmApi";
+import { crmCall, type ApiResult } from "../crmApi";
 import type { Session } from "../session";
 import { studioAccess } from "../studioAccess";
 import type { Ask } from "./ask";
@@ -32,6 +32,7 @@ export interface TurnDeps {
 }
 
 const TIMED_OUT: TurnResult = { ok: false, status: 504, detail: "api_timeout" };
+const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 const INVALID: TurnResult = { ok: false, status: 502, detail: "invalid_answer" };
 
 /** The planned calls ({tool, args} each), or null when the plan has another shape. */
@@ -41,59 +42,85 @@ function plannedCalls(raw: unknown): PlannedCall[] | null {
   return calls.every((c) => c !== null) ? calls : null;
 }
 
-export async function runTurn(ask: Ask, deps: TurnDeps): Promise<TurnResult> {
-  const { cfg, session, fetchImpl = fetch, now = Date.now } = deps;
-  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
-  const startedAt = now();
-  const left = () => TURN_BUDGET_MS - (now() - startedAt);
+/** The turn id and the look-ups of an open turn, or null when the plan has another shape. */
+function openTurn(turn: Rec): { turnId: string; calls: PlannedCall[] } | null {
+  const turnId = uuid(turn.turn_id) as string | undefined;
+  const calls = plannedCalls(turn.calls);
+  return turn.status === "planned" && turnId !== undefined && calls !== null ? { turnId, calls } : null;
+}
 
-  /** One of the two writes; no answer from the API becomes 504 (late) or 502 (unreachable), as in the BFF. */
-  const post = async (path: string, body: unknown, budgetMs: number): Promise<TurnResult> => {
-    const timeoutMs = Math.max(1, Math.floor(Math.min(budgetMs, left())));
-    const from = now();
+/** No answer from the API is 504 (late) or 502 (unreachable), as in the BFF; a refusal keeps its own status. */
+function refusalOf(r: Extract<ApiResult<unknown>, { ok: false }>, late: boolean): TurnResult {
+  if (r.status !== 0) return r;
+  return late ? TIMED_OUT : { ...r, status: 502 };
+}
+
+const isBusy = (r: TurnResult) => !r.ok && r.status === 429 && r.detail === "tenant_busy";
+
+/** One question's time and its two writes to the API. */
+class Budget {
+  private readonly startedAt: number;
+
+  constructor(
+    private readonly deps: TurnDeps,
+    private readonly now: () => number = deps.now ?? Date.now,
+  ) {
+    this.startedAt = this.now();
+  }
+
+  left(): number {
+    return TURN_BUDGET_MS - (this.now() - this.startedAt);
+  }
+
+  async post(path: string, body: unknown, mostMs: number = TURN_BUDGET_MS): Promise<TurnResult> {
+    const { cfg, session, fetchImpl } = this.deps;
+    const timeoutMs = Math.max(1, Math.floor(Math.min(mostMs, this.left())));
+    const from = this.now();
     const r = await crmCall<unknown>(cfg, session, "POST", path, { body, fetchImpl, timeoutMs });
-    if (r.ok) {
-      const turn = rec(r.data);
-      return turn ? { ok: true, turn } : INVALID;
-    }
-    if (r.status === 0) return now() - from >= timeoutMs ? TIMED_OUT : { ...r, status: 502 };
-    return r;
-  };
+    if (!r.ok) return refusalOf(r, this.now() - from >= timeoutMs);
+    const turn = rec(r.data);
+    return turn ? { ok: true, turn } : INVALID;
+  }
 
+  /** The answer step. tenant_busy stored nothing (the API takes its slot before any check): sent once more in time. */
+  async answer(turnId: string, body: unknown): Promise<TurnResult> {
+    const send = async (): Promise<TurnResult> => {
+      if (this.left() < ANSWER_FLOOR_MS) return TIMED_OUT;
+      const r = await this.post(`assistant/turns/${turnId}/answer`, body);
+      return r.ok && r.turn.status !== "closed" ? INVALID : r;
+    };
+    const first = await send();
+    if (first.ok || !isBusy(first)) return first;
+    const waitMs = (first.retryAfter ?? 1) * 1000;
+    if (this.left() - waitMs < ANSWER_FLOOR_MS) return first;
+    await (this.deps.sleep ?? pause)(waitMs);
+    return send();
+  }
+}
+
+export async function runTurn(ask: Ask, deps: TurnDeps): Promise<TurnResult> {
+  const { cfg, session, fetchImpl = fetch } = deps;
+  const budget = new Budget(deps);
   const [config, access] = await Promise.all([
     readAssistantConfig(cfg, session, fetchImpl),
     studioAccess(cfg.cisApiUrl, session, fetchImpl),
   ]);
-  if (!config.ok) return config.status === 0 ? { ...config, status: 502 } : config;
+  if (!config.ok) return refusalOf(config, false);
   if (!config.data.enabled) return { ok: false, status: 403, detail: "assistant_disabled" };
   const studio = access === "yes";
 
-  const planned = await post("assistant/turns", { ...ask, studio }, PLAN_BUDGET_MS);
+  const planned = await budget.post("assistant/turns", { ...ask, studio }, PLAN_BUDGET_MS);
   if (!planned.ok || planned.turn.status === "closed") return planned;
-  const turnId = uuid(planned.turn.turn_id);
-  const calls = plannedCalls(planned.turn.calls);
-  if (planned.turn.status !== "planned" || turnId === undefined || calls === null) return INVALID;
-
-  const results = await runLookups(calls, {
+  const open = openTurn(planned.turn);
+  if (!open) return INVALID;
+  const results = await runLookups(open.calls, {
     cfg,
     session,
     tripId: ask.page.trip_id,
     pieceId: ask.page.piece_id,
     studio,
-    timeoutMs: Math.max(1, Math.min(config.data.toolTimeoutMs, left())),
+    timeoutMs: Math.max(1, Math.min(config.data.toolTimeoutMs, budget.left())),
     fetchImpl,
   });
-
-  const answer = async (): Promise<TurnResult> => {
-    if (left() < ANSWER_FLOOR_MS) return TIMED_OUT;
-    const r = await post(`assistant/turns/${turnId}/answer`, { results, studio }, left());
-    return r.ok && r.turn.status !== "closed" ? INVALID : r;
-  };
-  const first = await answer();
-  // tenant_busy stored nothing (the API takes its slot before any check): the same results may be sent once more.
-  if (first.ok || first.status !== 429 || first.detail !== "tenant_busy") return first;
-  const waitMs = (first.retryAfter ?? 1) * 1000;
-  if (left() - waitMs < ANSWER_FLOOR_MS) return first;
-  await sleep(waitMs);
-  return answer();
+  return budget.answer(open.turnId, { results, studio });
 }

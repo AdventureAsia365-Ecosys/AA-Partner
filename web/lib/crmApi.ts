@@ -54,6 +54,13 @@ export interface Me {
   plan_lapse?: PlanLapse | null;
 }
 
+/** The API's refusal: its status, its code, and its Retry-After when it sent one. */
+function failure(res: Response, json: unknown): Extract<ApiResult<never>, { ok: false }> {
+  const detail = typeof (json as { detail?: unknown })?.detail === "string" ? (json as { detail: string }).detail : "error";
+  const retryAfter = serverRetryAfter(res);
+  return { ok: false, status: res.status, detail, ...(retryAfter === null ? {} : { retryAfter }) };
+}
+
 export async function crmCall<T>(
   cfg: WebConfig,
   session: Session,
@@ -90,11 +97,7 @@ export async function crmCall<T>(
   } catch {
     json = null;
   }
-  if (!res.ok) {
-    const detail = typeof (json as { detail?: unknown })?.detail === "string" ? (json as { detail: string }).detail : "error";
-    const retryAfter = serverRetryAfter(res);
-    return { ok: false, status: res.status, detail, ...(retryAfter === null ? {} : { retryAfter }) };
-  }
+  if (!res.ok) return failure(res, json);
   return { ok: true, status: res.status, data: json as T };
 }
 

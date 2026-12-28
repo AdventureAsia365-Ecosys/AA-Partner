@@ -10,7 +10,7 @@
 import type { NextRequest, NextResponse } from "next/server";
 import { ASK_BODY_BYTES, parseAsk } from "@/lib/assistant/ask";
 import { readAssistantConfig } from "@/lib/assistant/config";
-import { runTurn } from "@/lib/assistant/run";
+import { runTurn, type TurnResult } from "@/lib/assistant/run";
 import { requestConfig, type WebConfig } from "@/lib/config";
 import { classifyHost } from "@/lib/hosts";
 import { isRevoked, revokedCookies, SESSION_REVOKED } from "@/lib/reauth";
@@ -34,11 +34,18 @@ function revoked(cfg: WebConfig, session: Session): NextResponse {
   return withCookies(json({ detail: SESSION_REVOKED }, 401), revokedCookies(cfg, session.em));
 }
 
-export async function GET(req: NextRequest) {
-  if (!onPartnerHost(req)) return json({ detail: "not_found" }, 404);
-  const cfg = requestConfig(req);
+/** The signed-in person on the agency host, or the refusal. */
+function admit(cfg: WebConfig, req: NextRequest): { session: Session } | { refusal: NextResponse } {
+  if (!onPartnerHost(req)) return { refusal: json({ detail: "not_found" }, 404) };
   const session = liveSession(cfg, req);
-  if (!session) return json({ detail: "session_expired" }, 401);
+  return session ? { session } : { refusal: json({ detail: "session_expired" }, 401) };
+}
+
+export async function GET(req: NextRequest) {
+  const cfg = requestConfig(req);
+  const admitted = admit(cfg, req);
+  if ("refusal" in admitted) return admitted.refusal;
+  const { session } = admitted;
   const area = req.nextUrl.searchParams.get("area");
   if (!session.tid || (area !== "crm" && area !== "studio")) return json({ show: false });
 
@@ -52,36 +59,46 @@ export async function GET(req: NextRequest) {
     max_question_chars: config.data.maxQuestionChars,
     turns_left_today: config.data.turnsLeftToday,
   };
-  if (area === "crm") return json(shown);
-  const studio = await requireStudio(req);
-  if (!studio.ok) return json({ show: false });
-  return withRenewed(json(studio.tenantId === session.tid ? shown : { show: false }), studio.renewed, studio.cfg);
+  return area === "crm" ? json(shown) : onStudioPage(req, session.tid, shown);
 }
 
-export async function POST(req: NextRequest) {
-  const refused = refuseForeignWrite(requestConfig(req), req);
-  if (refused) return refused;
-  if (!onPartnerHost(req)) return json({ detail: "not_found" }, 404);
-  const cfg = requestConfig(req);
-  const session = liveSession(cfg, req);
-  if (!session) return json({ detail: "session_expired" }, 401);
+/** On a studio page the open studio must be the session's agency: the answers are about that one. */
+async function onStudioPage(req: NextRequest, agency: string, shown: object): Promise<NextResponse> {
+  const studio = await requireStudio(req);
+  if (!studio.ok) return json({ show: false });
+  return withRenewed(json(studio.tenantId === agency ? shown : { show: false }), studio.renewed, studio.cfg);
+}
 
-  const text = await req.text();
-  if (Buffer.byteLength(text) > ASK_BODY_BYTES) return json({ detail: "body_too_large" }, 413);
-  let body: unknown = null;
+/** The body as JSON; null when it is not (refused then like any other body that is not a question). */
+function parsed(text: string): unknown {
   try {
-    body = JSON.parse(text);
+    return JSON.parse(text);
   } catch {
-    // not JSON: refused below like any other body that is not a question
+    return null;
   }
-  const ask = parseAsk(body);
-  if (!ask) return json({ detail: "invalid_question" }, 422);
-  if (!session.tid || (body as { agency?: unknown }).agency !== session.tid) return json({ detail: "agency_changed" }, 409);
+}
 
-  const result = await runTurn(ask, { cfg, session });
+function answered(cfg: WebConfig, session: Session, result: TurnResult): NextResponse {
   if (result.ok) return json(result.turn);
   if (isRevoked(result)) return revoked(cfg, session);
   const res = json({ detail: result.detail }, result.status);
   if (result.retryAfter !== undefined) res.headers.set("Retry-After", String(result.retryAfter));
   return res;
+}
+
+export async function POST(req: NextRequest) {
+  const refused = refuseForeignWrite(requestConfig(req), req);
+  if (refused) return refused;
+  const cfg = requestConfig(req);
+  const admitted = admit(cfg, req);
+  if ("refusal" in admitted) return admitted.refusal;
+  const { session } = admitted;
+
+  const text = await req.text();
+  if (Buffer.byteLength(text) > ASK_BODY_BYTES) return json({ detail: "body_too_large" }, 413);
+  const body = parsed(text);
+  const ask = parseAsk(body);
+  if (!ask) return json({ detail: "invalid_question" }, 422);
+  if (!session.tid || (body as { agency?: unknown }).agency !== session.tid) return json({ detail: "agency_changed" }, 409);
+  return answered(cfg, session, await runTurn(ask, { cfg, session }));
 }
