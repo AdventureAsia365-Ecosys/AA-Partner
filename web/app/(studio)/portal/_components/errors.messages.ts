@@ -11,13 +11,17 @@ export const ERROR_MESSAGES = defineMessages(
     saveFailed: (status: number) => `Save failed (${status})`,
     publishFailed: (status: number) => `Publish failed (${status})`,
     postNotThrough: "The post didn't go through — try again in a moment.",
+    // AA-1338: why the agency's own channel did not take a publish or an unpublish (studioError.ts channelFailure)
+    channelUnreachable: "We could not reach your site or Page. Check that it opens in a browser, then try again.",
+    channelRefused: "Your site or Page refused the connection. Connect the channel again under Where your posts go, then try again.",
+    channelFailed: "Your site or Page did not accept the change. Try again in a moment.",
     // AA-1088 (M3): the piece needs a final read before it goes live (CIS 409 content_needs_final_check)
     needsFinalCheckOwner:
-      "Read this piece through once more before it goes live: we could not confirm every detail in it against the trip (dates, places, what is included). If it reads right, choose Publish anyway on the Publish page.",
+      "Read this piece through once more before it goes live: we could not confirm every detail in it against the trip (dates, places, what is included). If it reads right, choose Publish anyway.",
     needsFinalCheckEditor:
       "Read this piece through once more before it goes live: we could not confirm every detail in it against the trip (dates, places, what is included). An account owner can then publish it.",
     exportFailed: (status: number) => `Export failed (${status})`,
-    ctaMissing: "Add a call to action first: open it from Create and write it there.",
+    ctaMissing: "Add a call to action first: open it from Create in My Content and write it there.",
     rewriteStartFailed: (status: number) => `Could not start the rewrite (${status})`,
     retryFailed: (status: number) => `Retry failed (${status})`,
     rewriteBusy: "A rewrite of this tour is already in progress.",
@@ -41,12 +45,15 @@ export const ERROR_MESSAGES = defineMessages(
     saveFailed: (status: number) => `Không lưu được (${status})`,
     publishFailed: (status: number) => `Đăng bài không thành công (${status})`,
     postNotThrough: "Bài chưa đăng được — vui lòng thử lại sau giây lát.",
+    channelUnreachable: "Chúng tôi không kết nối được tới trang của bạn. Hãy kiểm tra trang có mở được trên trình duyệt không, rồi thử lại.",
+    channelRefused: "Trang của bạn từ chối kết nối. Hãy kết nối lại kênh trong mục Nơi đăng bài của bạn, rồi thử lại.",
+    channelFailed: "Trang của bạn chưa nhận thay đổi này. Vui lòng thử lại sau giây lát.",
     needsFinalCheckOwner:
-      "Hãy đọc lại bài này một lần trước khi đăng: chúng tôi chưa xác nhận được mọi chi tiết trong bài so với tour (ngày, địa điểm, dịch vụ bao gồm). Nếu bài đã đúng, chọn Vẫn đăng ở trang Đăng bài.",
+      "Hãy đọc lại bài này một lần trước khi đăng: chúng tôi chưa xác nhận được mọi chi tiết trong bài so với tour (ngày, địa điểm, dịch vụ bao gồm). Nếu bài đã đúng, chọn Vẫn đăng.",
     needsFinalCheckEditor:
       "Hãy đọc lại bài này một lần trước khi đăng: chúng tôi chưa xác nhận được mọi chi tiết trong bài so với tour (ngày, địa điểm, dịch vụ bao gồm). Sau đó chủ tài khoản có thể đăng bài.",
     exportFailed: (status: number) => `Xuất không thành công (${status})`,
-    ctaMissing: "Hãy thêm lời kêu gọi hành động trước: mở bài từ mục Sáng tạo và viết ở đó.",
+    ctaMissing: "Hãy thêm lời kêu gọi hành động trước: mở bài từ Tạo nội dung trong Nội dung của tôi và viết ở đó.",
     factLocked:
       "Bản sửa này đổi một dữ kiện của tour (số ngày, địa điểm, con số hoặc mục có hay không bao gồm). Chỉ được sửa câu chữ: dữ kiện do Adventure Asia cung cấp.",
     rewriteStartFailed: (status: number) => `Không bắt đầu viết lại được (${status})`,

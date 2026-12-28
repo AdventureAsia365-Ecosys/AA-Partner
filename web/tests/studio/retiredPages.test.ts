@@ -172,7 +172,7 @@ describe("Bell › pages about a tour no longer offered", () => {
     expect(text()).toContain("still online");
     expect(text()).toContain("move it to draft with one click, or keep it");
     expect(text()).not.toContain("will be moved");
-    expect(q("a")?.getAttribute("href")).toBe("/portal/content/publish#retired-pages");
+    expect(q("a")?.getAttribute("href")).toBe("/portal/content?view=ready-to-publish&channels=open#retired-pages");
     expect(calls).toHaveLength(0);
     await click(q("[data-testid=bell-move-to-draft-button-p-1]"));
     // AA-1218: the bell asks like the Publish page (the dialog is portalled to the body).

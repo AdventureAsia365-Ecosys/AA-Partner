@@ -201,7 +201,7 @@ export function monthStart(now: Date): string {
   return ymd(new Date(now.getFullYear(), now.getMonth(), 1));
 }
 
-/** The issue's two views plus "All content". */
+/** The issue's two views plus "All content" and every published piece (AA-1338: the old Publish page's list). */
 export function builtInViews(now: Date, lang: Lang = "en"): ContentView[] {
   const t = tr(lang);
   return [
@@ -212,6 +212,13 @@ export function builtInViews(now: Date, lang: Lang = "en"): ContentView[] {
       builtIn: true,
       filters: { ...NO_FILTERS, status: "ready" },
       sorting: [{ id: "created", desc: true }],
+    },
+    {
+      id: "published",
+      name: t("viewAllPublished"),
+      builtIn: true,
+      filters: { ...NO_FILTERS, status: "published" },
+      sorting: [{ id: "published", desc: true }],
     },
     {
       id: "published-this-month",
@@ -322,7 +329,7 @@ export function exportFormat(r: Pick<ContentRow, "channel" | "content_text">): "
 
 /** Why a piece cannot be written again (null = it can). A published piece is refused: the rewrite would become the
  *  request's latest version while the old post stays live, and publishing it would put a second post up for the
- *  same request (review S251). The tenant unpublishes first (Publish > Published), then writes again. */
+ *  same request (review S251). The tenant unpublishes first (the row's Unpublish), then writes again. */
 export function regenerateBlock(r: ContentRow, lang: Lang = "en"): string | null {
   const t = tr(lang);
   if (contentStatus(r) === "published") return t("unpublishFirst");
@@ -340,4 +347,49 @@ export function canRegenerate(r: ContentRow): boolean {
  *  the API). Unknown (older CIS without published_piece_id) reads false. */
 export function liveIsEarlierVersion(r: Pick<ContentRow, "piece_id" | "published_at" | "published_piece_id">): boolean {
   return !!r.published_at && !!r.published_piece_id && r.published_piece_id !== r.piece_id;
+}
+
+// ── Publish log (AA-1338: one list) ──────────────────────────────────────────────────────────────
+
+/** The fields of a publish-log row (GET /v1/publish-log) these rules read. */
+export interface PublishLogRow {
+  publish_id: string;
+  piece_id: string;
+  request_id?: string | null;
+  status: "published" | "unpublished" | string;
+  published_at: string | null;
+  unpublished_at: string | null;
+}
+
+/** A list row with its live post (what Unpublish acts on) and the day its last post was taken down. */
+export type WithPost<T, L> = T & { post?: L | null; unpublished_at?: string | null };
+
+/**
+ * Put the publish log onto the pieces, so the state and the Unpublish action sit on the piece itself.
+ *   - `rows`: every piece, with its live post (the one the piece names, else the newest of its request) or the day
+ *     its last post was taken down;
+ *   - `others`: live posts no piece of the list stands for (a second live post of a request written again before the
+ *     "unpublish first" rule). The list shows them as rows of their own: a live post can always be unpublished.
+ * `log` is newest first, as the API sends it.
+ */
+export function joinPublishLog<T extends ContentRow, L extends PublishLogRow>(
+  items: readonly T[], log: readonly L[],
+): { rows: WithPost<T, L>[]; others: L[] } {
+  const live = log.filter((p) => p.status === "published");
+  const claimed = new Set<string>();
+  const rows = items.map((it): WithPost<T, L> => {
+    const free = live.filter((p) => !claimed.has(p.publish_id));
+    const named = it.published_piece_id ?? it.piece_id;
+    const post = free.find((p) => p.piece_id === named)
+      ?? (it.published_at ? free.find((p) => !!p.request_id && p.request_id === it.request_id) : undefined);
+    if (post) {
+      claimed.add(post.publish_id);
+      // The two reads refresh one after the other: a post the log already has makes the piece published.
+      return { ...it, post, published_at: it.published_at ?? post.published_at };
+    }
+    if (it.published_at) return { ...it, post: null };
+    const down = log.find((p) => p.status === "unpublished" && p.piece_id === it.piece_id);
+    return { ...it, post: null, unpublished_at: down?.unpublished_at ?? null };
+  });
+  return { rows, others: live.filter((p) => !claimed.has(p.publish_id)) };
 }

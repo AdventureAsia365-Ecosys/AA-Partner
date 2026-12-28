@@ -129,14 +129,14 @@ const EMPTY_PAGES: EmptyPage[] = [
     copy: 'Once you rewrite your first tour, it shows up here with its price and status.', scope: KIT_EMPTY,
   },
   {
-    id: 'create-social', label: 'Social Posts (Slate)', path: '/portal/create/social',
+    id: 'create-social', label: 'Social Posts (Slate)', path: '/portal/content/create?type=social',
     copy: 'We add topics here as your tours are written and updated.', scope: KIT_EMPTY,
     extra: async (page) => {
       await expect(page.getByRole('button', { name: 'Update topics' })).toBeVisible({ timeout: 15000 });
     },
   },
   {
-    id: 'create-article', label: 'Articles (Slate)', path: '/portal/create/article',
+    id: 'create-article', label: 'Articles (Slate)', path: '/portal/content/create?type=article',
     copy: 'We add topics here as your tours are written and updated.', scope: KIT_EMPTY,
     extra: async (page) => {
       await expect(page.getByRole('button', { name: 'Update topics' })).toBeVisible({ timeout: 15000 });

@@ -3,10 +3,9 @@
 // owner yes, agent trip Activity only, assistant no"). Owner only: other roles see the kit lock note (AA-1240), and the page does not call
 // the API for them (the API refuses too and logs the refusal). The first page is a server render; filters live in
 // the URL; older entries and the download go through the BFF (lib/bff.ts).
-import Link from "next/link";
 import { ErrorState, RoleLockNote } from "@/app/_kit";
-import { PageTitle } from "@/components/PageTitle";
 import { AccessLogView } from "@/components/settings/AccessLogView";
+import { SettingsPage } from "@/components/settings/SettingsPage";
 import { type AuditPage, cleanFilter, filterQuery } from "@/lib/accessLog";
 import type { Member } from "@/lib/pipeline";
 import { crmCall } from "@/lib/crmApi";
@@ -20,18 +19,11 @@ export default async function AccessLogPage({ searchParams }: { searchParams: Pr
   const ctx = await crmContext();
   if (ctx.apiDown) return null;
   const filter = cleanFilter(await searchParams);
-  const back = (
-    <Link href="/settings" style={{ fontSize: 13 }}>
-      ← {t(ctx.lang, "settings.title")}
-    </Link>
-  );
   if (ctx.role !== "owner") {
     return (
-      <div data-testid="crm-access-log" style={{ display: "grid", gap: 14, maxWidth: 980 }}>
-        {back}
-        <PageTitle title={t(ctx.lang, "log.title")} />
+      <SettingsPage testId="crm-access-log" title={t(ctx.lang, "log.title")}>
         <RoleLockNote need="see" role={t(ctx.lang, "roleGate.agencyOwner")} testId="access-log-owner-only" />
-      </div>
+      </SettingsPage>
     );
   }
   const { session } = await serverContext();
@@ -44,9 +36,7 @@ export default async function AccessLogPage({ searchParams }: { searchParams: Pr
       ])
     : [null, null];
   return (
-    <div data-testid="crm-access-log" style={{ display: "grid", gap: 14, maxWidth: 980 }}>
-      {back}
-      <PageTitle title={t(ctx.lang, "log.title")} subtitle={t(ctx.lang, "log.subtitle")} />
+    <SettingsPage testId="crm-access-log" title={t(ctx.lang, "log.title")} subtitle={t(ctx.lang, "log.subtitle")}>
       {!res || !res.ok ? (
         <ErrorState message={t(ctx.lang, "log.error")} />
       ) : (
@@ -59,6 +49,6 @@ export default async function AccessLogPage({ searchParams }: { searchParams: Pr
           locale={ctx.locale}
         />
       )}
-    </div>
+    </SettingsPage>
   );
 }

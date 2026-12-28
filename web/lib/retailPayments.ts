@@ -1,6 +1,6 @@
 // web/lib/retailPayments.ts
 // AA-1067 (crm-049 / crm-050) — the shapes and pure helpers of the retail payment features: the payment schedule
-// with instalments (the builder's lines, Settings > Payments' template, the trip's live status), the traveller
+// with instalments (the builder's lines, the template of Settings > Invoices and payment schedule, the trip's live status), the traveller
 // cancellation policy (Settings > Cancellation policy) and the charge of the cancel dialog. Amounts are decimal
 // strings the API computed; nothing is re-computed here (only the typed input is checked before it is sent).
 
@@ -29,7 +29,7 @@ export interface ScheduleAmount extends ScheduleLine {
   amount: string;
 }
 
-/** One line of the agency template (Settings > Payments). */
+/** One line of the agency template (Settings > Invoices and payment schedule). */
 export interface TemplateLine {
   kind: ScheduleKind;
   percent?: string;

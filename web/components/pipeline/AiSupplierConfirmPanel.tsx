@@ -11,6 +11,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { AiNotice, Badge, Button, Drawer, Field, Input, K, Select, Textarea, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
+import { useAiCard } from "@/components/pipeline/useAiCard";
 import {
   aiExtraErrorKey,
   aiExtraFallbackKey,
@@ -29,6 +30,9 @@ const note: React.CSSProperties = { margin: 0, fontSize: 13, color: K.muted, ove
 const TEXT_BOUND = 60_000; // the API's request bound; the admin setting (crm.ai.supplier_confirm_max_chars) is checked there
 
 type LinePick = { action: ApplyAction | null; reference: string };
+
+/** A proposal that is to be saved or discarded. */
+const waitsForDecision = (result: SupplierConfirmResult | null) => result?.outcome === "ok" && Boolean(result.ai_draft_id);
 
 export function AiSupplierConfirmPanel({
   tripId,
@@ -57,6 +61,22 @@ export function AiSupplierConfirmPanel({
   const [done, setDone] = useState<"accepted" | "discarded" | null>(null);
   const chosen = supplier || readable[0]?.agency_supplier_id || "";
 
+  const usable = result?.outcome === "ok";
+  const card = useAiCard({
+    open,
+    typed: text,
+    result,
+    decidable: waitsForDecision(result),
+    done,
+    busy,
+    onLeave: () => {
+      reset();
+      setText("");
+      setBusy(false);
+      setOpen(false);
+    },
+  });
+
   function reset() {
     setResult(null);
     setPicks({});
@@ -72,12 +92,14 @@ export function AiSupplierConfirmPanel({
     }
     setBusy(true);
     reset();
+    const current = card.begin();
     const res = await bffSend<SupplierConfirmResult>(
       "POST",
       `trips/${tripId}/ai/supplier-confirmation`,
       { agency_supplier_id: chosen, text: text.trim() },
       { renew: true },
     );
+    if (!current()) return;
     setBusy(false);
     if (!res.ok) {
       if (!res.redirecting) setError(tr(aiExtraErrorKey(res.detail)));
@@ -104,29 +126,33 @@ export function AiSupplierConfirmPanel({
     }
     setBusy(true);
     setError(null);
+    const current = card.begin();
     const res = await bffSend("POST", `ai/drafts/${result.ai_draft_id}/apply`, { lines: body }, { renew: true });
+    if (res.ok) router.refresh();
+    if (!current()) return;
     setBusy(false);
     if (!res.ok) {
       if (!res.redirecting) setError(tr(aiExtraErrorKey(res.detail)));
       return;
     }
     setDone("accepted");
-    router.refresh();
+    card.decided();
   }
 
   async function discard() {
     if (!result?.ai_draft_id) return;
     setBusy(true);
+    const current = card.begin();
     const res = await bffSend("POST", `ai/drafts/${result.ai_draft_id}/discard`, {}, { renew: true });
+    if (!current()) return;
     setBusy(false);
     if (!res.ok) {
       if (!res.redirecting) setError(tr(aiExtraErrorKey(res.detail)));
       return;
     }
     setDone("discarded");
+    card.decided();
   }
-
-  const usable = result?.outcome === "ok";
 
   return (
     <Panel title={tr("aiX.sc.title")} testId="ai-supplier-confirm">
@@ -148,7 +174,7 @@ export function AiSupplierConfirmPanel({
           {tr("aiX.sc.open")}
         </Button>
       </div>
-      <Drawer open={open} onClose={() => setOpen(false)} title={tr("aiX.sc.title")} width={620}>
+      <Drawer open={open} onClose={card.close} title={tr("aiX.sc.title")} width={620}>
         <div data-testid="ai-supplier-confirm-drawer" style={{ display: "grid", gap: 14, minWidth: 0 }}>
           <ConfirmForm
             readable={readable}
@@ -176,6 +202,7 @@ export function AiSupplierConfirmPanel({
           )}
         </div>
       </Drawer>
+      {card.unsavedDialog}
     </Panel>
   );
 }

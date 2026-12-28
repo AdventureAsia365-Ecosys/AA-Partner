@@ -35,8 +35,21 @@ export type { NeedsBand, NeedsQueue, NeedsRow, NeedsSource } from "./core/needsY
 export { Section } from "./core/Section";
 // AA-1221 (S300 audit P0-11): the card-level "could not load" with Retry; a failed read never looks empty or all clear.
 export { LoadError, type LoadErrorProps } from "./core/LoadError";
+// AA-1337: the "more actions" menu of a record's header (client record).
+export { RowMenu, type RowMenuItem } from "./core/RowMenu";
+// AA-1334: the money worklists: a list's filters kept in the URL (Bookings) and the billing note (My account with AA).
+export { FilterBar } from "./core/FilterBar";
+export { Callout } from "./core/Callout";
 // AA-952: the kit form controls (Field, Input, Select, Textarea, Checkbox, Radio) for new forms (lint no-raw-form-control).
 export * from "./core/FormControls";
+// AA-1238: the form hook (errors at their field, the unsaved-changes guard) and the settings page with one Save in a
+// sticky footer. components/settings/SettingsPage.tsx is the CRM's own heading on this frame.
+export {
+  useKitForm, type KitForm, type KitFormHandle, type KitFormOptions, type KitFormResult,
+} from "./core/useKitForm";
+export type { FieldErrors } from "./core/formState";
+export { useLeaveGuard } from "./core/useLeaveGuard";
+export { SettingsPage, SettingsSection, type SettingsPageProps, type SettingsSectionProps } from "./core/SettingsPage";
 // AA-1219: the enabled currencies (CIS setting, AA-1191): one picker for every currency field, a mark for old values.
 export { CurrencySelect, CurrencyNotEnabled, type CurrencySelectProps } from "./core/CurrencySelect";
 export { EnabledCurrenciesProvider, useEnabledCurrencies } from "./core/useEnabledCurrencies";
@@ -74,6 +87,8 @@ export { I18nProvider, useT, useLang, useSetLang, useLocalized, useFormat } from
 export type { ThemeChoice, ResolvedTheme } from "./core/theme";
 // AA-1237: the kit link (the CRM shell sets next/link once, so Tabs variant="links" navigates on the client).
 export { KitLink, KitLinkProvider, type KitLinkComponent, type KitLinkProps } from "./core/KitLink";
+// AA-1244 (S300 UI audit P2-11): the label / value rows of a record.
+export { Fact, FactList } from "./core/FactList";
 // AA-1242: the calendar day field (lint rule 16 no-native-date-input) and the country picker (ISO 3166-1 alpha-2).
 export { DateField, dateReadBack } from "./core/DateField";
 export { CountrySelect, type CountrySelectProps } from "./core/CountrySelect";

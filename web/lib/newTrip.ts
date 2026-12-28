@@ -77,6 +77,12 @@ export function emptyNewTrip(client?: { travelerId: string; name: string }): New
   };
 }
 
+/** AA-1238: something was filled in since the drawer opened. The first source is chosen for the member: no change. */
+export function newTripChanged(state: NewTripState, sources: TripSourceOption[], client?: { travelerId: string; name: string }): boolean {
+  const source = state.source === sources[0]?.code ? "" : state.source;
+  return JSON.stringify({ ...state, source }) !== JSON.stringify(emptyNewTrip(client));
+}
+
 function whole(value: string, lo: number, hi: number): number | null {
   const v = value.trim();
   if (!/^\d+$/.test(v)) return null;

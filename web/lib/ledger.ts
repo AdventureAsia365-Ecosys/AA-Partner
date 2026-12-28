@@ -1,6 +1,6 @@
 // web/lib/ledger.ts
 // AA-944 (card CRM-16) — the shapes of the ledger API (api/app/ledger) and the small pure helpers the Bookings tab,
-// A-11 Bookings, A-13 Suppliers and Settings > Payments share. Money arrives as keyed objects (cost, sell,
+// A-11 Bookings, A-13 Suppliers and Settings > Currency and exchange rates share. Money arrives as keyed objects (cost, sell,
 // commission_expected, margin_base); the API's margin serializer removes cost / commission / margin for the assistant,
 // and lines carry no `money` block at all for her, so a missing key always means "not shown", never "zero".
 
@@ -105,6 +105,41 @@ export interface LedgerView {
   totals?: LedgerTotals;
 }
 
+/** AA-1334 (GET /bookings/by-trip): the ledger a page of trips at a time; the lines come in trip order. */
+export type LedgerFilter = "active" | "all" | LineStatus;
+export const LEDGER_FILTERS: readonly LedgerFilter[] = ["active", "planning", "requested", "confirmed", "cancelled", "all"];
+
+export interface LedgerByTrip extends LedgerView {
+  status: LedgerFilter;
+  /** Lines per status within the search. */
+  counts: Record<LedgerFilter, number>;
+  /** Trips the filter leaves, over every page. */
+  trips: number;
+  page: number;
+  page_size: number;
+}
+
+/** The address of one page of the ledger; the defaults (active, page 1) stay out of it. */
+export function ledgerHref(f: { status: LedgerFilter; q: string; page: number }): string {
+  const query = new URLSearchParams();
+  if (f.status !== "active") query.set("status", f.status);
+  if (f.q) query.set("q", f.q);
+  if (f.page > 1) query.set("page", String(f.page));
+  const text = query.toString();
+  return text ? `/bookings?${text}` : "/bookings";
+}
+
+/** What the live lines of a trip sell for, per currency (a cancelled line sells nothing; currencies are never added). */
+export function sellTotals(lines: readonly Line[]): { currency: string; amount: string }[] {
+  const cents = new Map<string, number>();
+  for (const l of lines) {
+    const sell = l.money?.sell;
+    if (!sell || l.status === "cancelled") continue;
+    cents.set(sell.currency, (cents.get(sell.currency) ?? 0) + Math.round(Number(sell.amount) * 100));
+  }
+  return [...cents].map(([currency, c]) => ({ currency, amount: (c / 100).toFixed(2) }));
+}
+
 export interface Supplier {
   agency_supplier_id: string;
   kind: "aa" | "own";
@@ -181,7 +216,7 @@ const ERRORS = new Set([
   "supplier_in_use",
   "aa_supplier_builtin",
   "role_forbidden",
-  "currency_not_enabled", // AA-1191: Settings > Payments base currency
+  "currency_not_enabled", // AA-1191: Settings > Currency and exchange rates base currency
   // AA-1398 (crm-100): a booking line or a supplier that carries an accounting record is never deleted.
   "has_supplier_bill",
   "has_commission",

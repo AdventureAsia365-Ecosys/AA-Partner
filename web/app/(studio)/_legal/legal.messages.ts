@@ -1,6 +1,6 @@
 // web/app/(studio)/_legal/legal.messages.ts
 // AA-1036 (R3) — the frame of the studio's draft legal pages (draft banner, version line, footer links) in English and
-// Vietnamese. The documents themselves are ../legal/*/<name>.messages.ts.
+// Vietnamese. The documents themselves, each with its own version and date, are ../legal/*/<name>.messages.ts.
 import { defineMessages } from "@/app/_kit/core/i18n";
 
 export const LEGAL_MESSAGES = defineMessages(
@@ -10,9 +10,9 @@ export const LEGAL_MESSAGES = defineMessages(
       "This is a working draft. Adventure Asia's legal counsel has not reviewed or approved it, and it may change before the Partner Portal leaves its development phase. Parts marked [to be confirmed] are still open. Questions:",
     translationNote: "",
     logoAlt: "Adventure Asia",
+    draftStatus: "Draft",
     versionLine: (version: string, updated: string) => `Adventure Asia Partner Portal · ${version} · last updated ${updated}`,
-    version: "Draft v0.7",
-    updated: "12 November 2026",
+    aiFeatures: "AI features",
     nav: "Legal",
     privacy: "Privacy notice",
     terms: "Partner terms",
@@ -27,9 +27,9 @@ export const LEGAL_MESSAGES = defineMessages(
     translationNote:
       "Bản tiếng Việt này là bản dịch để tham khảo. Nếu có khác biệt, bản tiếng Anh được áp dụng.",
     logoAlt: "Adventure Asia",
+    draftStatus: "Bản nháp",
     versionLine: (version: string, updated: string) => `Cổng đối tác Adventure Asia · ${version} · cập nhật lần cuối ${updated}`,
-    version: "Bản nháp v0.7",
-    updated: "12 tháng 11 năm 2026",
+    aiFeatures: "Tính năng AI",
     nav: "Pháp lý",
     privacy: "Thông báo quyền riêng tư",
     terms: "Điều khoản đối tác",

@@ -12,6 +12,7 @@ import { Panel } from "@/components/PageTitle";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
+import { onboardingHref } from "@/lib/settingsNav";
 import { ACK_VERSION, importErrorKey, type OnboardingView, type Step } from "@/lib/onboarding";
 
 export function OnboardingChecklist({
@@ -71,7 +72,7 @@ export function OnboardingChecklist({
           <p style={{ margin: "3px 0 0", fontSize: 13, color: K.muted }}>{tr(`onb.stepHelp.${step.key}`)}</p>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 8, alignItems: "center" }}>
             {!step.done && (
-              <a href={step.href} style={{ fontSize: 13, color: K.accentDeep, fontWeight: 500 }}>
+              <a href={onboardingHref(step)} style={{ fontSize: 13, color: K.accentDeep, fontWeight: 500 }}>
                 {t(lang, "onb.go")} →
               </a>
             )}

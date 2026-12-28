@@ -3,10 +3,9 @@
 // versions. Every member reads them (the trip's Proposal tab picks the terms); only the owner
 // drafts and publishes (the API checks TERMS_PUBLISH), other roles see the published list under the kit lock note
 // (AA-1240, RoleLockNote need="change": they may read, not change).
-import Link from "next/link";
 import { ErrorState, RoleLockNote } from "@/app/_kit";
-import { PageTitle } from "@/components/PageTitle";
 import { AgreementsView } from "@/components/settings/AgreementsView";
+import { SettingsPage } from "@/components/settings/SettingsPage";
 import { crmCall } from "@/lib/crmApi";
 import { crmContext } from "@/lib/crmContext";
 import { t } from "@/lib/i18n";
@@ -22,11 +21,7 @@ export default async function AgreementsSettingsPage() {
   if (!session) return null;
   const docs = await crmCall<{ agreements: Agreement[]; merge_fields?: MergeField[] }>(ctx.cfg, session, "GET", "agreements");
   return (
-    <div data-testid="crm-agreements-settings" style={{ display: "grid", gap: 14, maxWidth: 820 }}>
-      <Link href="/settings" style={{ fontSize: 13 }}>
-        ← {t(ctx.lang, "settings.title")}
-      </Link>
-      <PageTitle title={t(ctx.lang, "agreements.title")} subtitle={t(ctx.lang, "agreements.subtitle")} />
+    <SettingsPage testId="crm-agreements-settings" title={t(ctx.lang, "agreements.title")} subtitle={t(ctx.lang, "agreements.subtitle")}>
       {!docs.ok ? (
         <ErrorState message={t(ctx.lang, "error.api")} />
       ) : ctx.role === "owner" ? (
@@ -43,6 +38,6 @@ export default async function AgreementsSettingsPage() {
             ))}
         </div>
       )}
-    </div>
+    </SettingsPage>
   );
 }

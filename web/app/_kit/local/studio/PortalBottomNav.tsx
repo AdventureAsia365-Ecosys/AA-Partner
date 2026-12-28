@@ -1,6 +1,6 @@
 "use client";
 // web/app/_kit/local/studio/PortalBottomNav.tsx
-// AA-759 — phone (< 768 px) bottom bar: Dashboard · Tours · Create · Content · More. Fixed to the
+// AA-759 — phone (< 768 px) bottom bar: Dashboard · Tours · Content · More. Fixed to the
 // bottom, hidden ≥ 768 px (globals.css `data-pshell="bottom-nav"`). Each target is ≥ 44 px tall; the
 // active one is gold. "More" opens the off-canvas drawer with the whole nav.
 

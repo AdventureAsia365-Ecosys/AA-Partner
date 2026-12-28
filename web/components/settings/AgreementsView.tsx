@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Badge, Button, K, useHydrated } from "@/app/_kit";
 import { useConfirm } from "@/components/useConfirm";
+import { useTouched } from "@/components/settings/UnsavedGuard";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, MESSAGES, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -42,6 +43,7 @@ export function AgreementsView({
   const hydrated = useHydrated();
   const tr = (key: string) => t(lang, key as MessageKey);
   const [busy, setBusy] = useState(false);
+  const draft = useTouched();
   const [error, setError] = useState<string | null>(null);
   const { confirm, dialog } = useConfirm();
 
@@ -86,7 +88,10 @@ export function AgreementsView({
       version_label: String(data.get("version_label") ?? "").trim(),
       body_text: String(data.get("body_text") ?? ""),
     });
-    if (ok) form.reset();
+    if (ok) {
+      form.reset();
+      draft.clear();
+    }
   }
 
   const { current, older } = splitVersions(docs);
@@ -116,7 +121,7 @@ export function AgreementsView({
           {error}
         </p>
       )}
-      <form onSubmit={create} data-testid="agreement-form" style={{ display: "grid", gap: 8, padding: 12, border: `1px dashed ${K.line2}`, borderRadius: 10 }}>
+      <form onSubmit={create} onChange={draft.onChange} data-testid="agreement-form" style={{ display: "grid", gap: 8, padding: 12, border: `1px dashed ${K.line2}`, borderRadius: 10 }}>
         <strong style={{ fontSize: 13.5, color: K.ink }}>{tr("agreements.new")}</strong>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <label style={{ display: "grid", gap: 2, fontSize: 12.5 }}>

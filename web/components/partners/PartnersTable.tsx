@@ -7,8 +7,9 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, DataTable, Field, K, Modal, Select, useHydrated, useToast, formatMoney } from "@/app/_kit";
+import { Badge, Button, DataTable, EmptyState, Field, K, Modal, RowMenu, Select, useHydrated, useToast, formatMoney, SPACE } from "@/app/_kit";
 import { PartnerForm } from "@/components/partners/PartnerForm";
+import { Refusal } from "@/components/Refusal";
 import { useConfirm } from "@/components/useConfirm";
 import { bffDownload, bffSend } from "@/lib/bffClient";
 import type { DateLocale } from "@/lib/dates";
@@ -50,7 +51,8 @@ export function PartnersTable({
   const owner = canManage(role);
   const [editing, setEditing] = useState<{ partner: PartnerDetail | null } | null>(null);
   const [linksOf, setLinksOf] = useState<Partner | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // AA-1334: a refusal shows in the row whose action was refused (`at`: the partner).
+  const [error, setError] = useState<{ at: string; text: string } | null>(null);
 
   const { confirm, dialog } = useConfirm();
 
@@ -58,7 +60,7 @@ export function PartnersTable({
     setError(null);
     const res = await bffSend(method, `sales-partners/${p.sales_partner_id}`, body);
     if (!res.ok) {
-      setError(tr(partnerErrorKey(res.detail)));
+      setError({ at: p.sales_partner_id, text: tr(partnerErrorKey(res.detail)) });
       return;
     }
     toast.success(tr(done), undo ? { duration: 8000, action: { label: tr("confirm.undo"), onClick: undo } } : undefined);
@@ -85,12 +87,12 @@ export function PartnersTable({
   async function edit(p: Partner) {
     const res = await bffSend<PartnerDetail>("GET", `sales-partners/${p.sales_partner_id}`);
     if (res.ok) setEditing({ partner: res.data });
-    else setError(tr(partnerErrorKey(res.detail)));
+    else setError({ at: p.sales_partner_id, text: tr(partnerErrorKey(res.detail)) });
   }
 
   async function statement(p: Partner) {
     const res = await bffDownload(`sales-partners/${p.sales_partner_id}/statement`, { filename: `partner-statement-${p.sales_partner_id.slice(0, 8)}.csv` });
-    if (!res.ok && !res.redirecting) setError(tr("partners.statementError"));
+    if (!res.ok && !res.redirecting) setError({ at: p.sales_partner_id, text: tr("partners.statementError") });
   }
 
   const columns: ColumnDef<Partner, unknown>[] = [
@@ -151,38 +153,31 @@ export function PartnersTable({
             cell: ({ row }) => {
               const p = row.original;
               return (
-                <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                  {owner && (
-                    <>
-                      <Button size="sm" variant="ghost" disabled={!hydrated} onClick={() => edit(p)} testId="partner-edit">
-                        {tr("partners.edit")}
-                      </Button>
-                      <Button size="sm" variant="ghost" disabled={!hydrated} onClick={() => setLinksOf(p)} testId="partner-links">
-                        {tr("partners.links")}
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={!hydrated}
-                        onClick={() => toggleStatus(p)}
-                      >
-                        {tr(p.status === "active" ? "partners.deactivate" : "partners.activate")}
-                      </Button>
-                      {p.trip_count === 0 && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          disabled={!hydrated}
-                          onClick={() => void remove(p)}
-                        >
-                          {tr("partners.delete")}
+                <span style={{ display: "grid", gap: SPACE.sm, minWidth: 0 }}>
+                  <span style={{ display: "flex", gap: SPACE.sm, flexWrap: "wrap", alignItems: "center" }}>
+                    {owner ? (
+                      <>
+                        <Button size="sm" variant="secondary" disabled={!hydrated} onClick={() => edit(p)} testId="partner-edit">
+                          {tr("partners.edit")}
                         </Button>
-                      )}
-                    </>
-                  )}
-                  <Button size="sm" variant="ghost" disabled={!hydrated} onClick={() => statement(p)} testId="partner-statement">
-                    {tr("partners.statement")}
-                  </Button>
+                        <RowMenu
+                          label={`${tr("money.more")}: ${p.name}`}
+                          testId="partner-menu"
+                          items={[
+                            { label: tr("partners.links"), onSelect: () => setLinksOf(p) },
+                            { label: tr("partners.statement"), onSelect: () => void statement(p) },
+                            { label: tr(p.status === "active" ? "partners.deactivate" : "partners.activate"), onSelect: () => toggleStatus(p) },
+                            ...(p.trip_count === 0 ? [{ label: tr("partners.delete"), danger: true, divider: true, onSelect: () => void remove(p) }] : []),
+                          ]}
+                        />
+                      </>
+                    ) : (
+                      <Button size="sm" variant="ghost" disabled={!hydrated} onClick={() => statement(p)} testId="partner-statement">
+                        {tr("partners.statement")}
+                      </Button>
+                    )}
+                  </span>
+                  <Refusal text={error?.at === p.sales_partner_id ? error.text : null} testId="partner-error" />
                 </span>
               );
             },
@@ -200,17 +195,12 @@ export function PartnersTable({
           </Button>
         </div>
       )}
-      {error && (
-        <p role="alert" style={{ margin: 0, fontSize: 13, color: K.danger }}>
-          {error}
-        </p>
-      )}
       {partners.length === 0 ? (
-        <p style={{ margin: 0, fontSize: 13, color: K.muted }} data-testid="partners-empty">
-          {tr("partners.empty")}
-        </p>
+        <div data-testid="partners-empty">
+          <EmptyState title={tr("partners.empty")} />
+        </div>
       ) : (
-        <DataTable tableId="sales-partners" data={partners} columns={columns} getRowId={(p) => p.sales_partner_id} paginate={false} tableMinWidth={560} />
+        <DataTable tableId="sales-partners" data={partners} columns={columns} getRowId={(p) => p.sales_partner_id} paginate={false} columnPicker={false} caption={tr("partners.title")} tableMinWidth={560} />
       )}
       {editing && <PartnerForm open partner={editing.partner} base={base} lang={lang} onClose={() => setEditing(null)} />}
       {linksOf && <PartnerLinks partner={linksOf} forms={forms} clientOrigin={clientOrigin} lang={lang} locale={locale} onClose={() => setLinksOf(null)} />}

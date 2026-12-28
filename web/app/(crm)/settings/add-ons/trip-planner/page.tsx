@@ -2,11 +2,9 @@
 // TripPlanner module. The CRM API relays to CIS (the planner's address, domains, lead route, theme, locale) and to
 // TripPlanner (leads, usage, the webhook signing key). The owner and agents see it (the API refuses the assistant and
 // asks no one); only the owner changes it (the view is read-only for an agent, and the API refuses anyway).
-import Link from "next/link";
 import { ErrorState } from "@/app/_kit";
-import { PageTitle } from "@/components/PageTitle";
 import { TripPlannerModuleView } from "@/components/settings/TripPlannerModuleView";
-import { CRM_ADD_ONS_PATH } from "@/lib/addOns";
+import { SettingsPage } from "@/components/settings/SettingsPage";
 import { type ApiResult, crmCall } from "@/lib/crmApi";
 import { crmContext } from "@/lib/crmContext";
 import { type DateLocale } from "@/lib/dates";
@@ -44,12 +42,8 @@ export default async function TripPlannerPage() {
   const active = page?.ok === true && page.data.module.active;
   const leads = active ? await crmCall<PlannerLeadList>(ctx.cfg, session, "GET", "trip-planner/leads") : null;
   return (
-    <div data-testid="crm-trip-planner" style={{ display: "grid", gap: 14, maxWidth: 960 }}>
-      <Link href={CRM_ADD_ONS_PATH} style={{ fontSize: 13 }}>
-        ← {t(ctx.lang, "addons.title")}
-      </Link>
-      <PageTitle title={t(ctx.lang, "tp.title")} subtitle={t(ctx.lang, "tp.subtitle")} />
+    <SettingsPage testId="crm-trip-planner" title={t(ctx.lang, "tp.title")} subtitle={t(ctx.lang, "tp.subtitle")}>
       <Body page={page} leads={leads} owner={ctx.role === "owner"} lang={ctx.lang} locale={ctx.locale} />
-    </div>
+    </SettingsPage>
   );
 }

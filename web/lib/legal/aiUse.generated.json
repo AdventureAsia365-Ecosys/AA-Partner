@@ -1,0 +1,77 @@
+{
+ "source": {
+  "repo": "AdventureAsia365-Ecosys/AA-Ecosys",
+  "branch": "master",
+  "path": "docs/architecture/ai-use-register.md"
+ },
+ "surfaces": {
+  "studio": [
+   {
+    "key": "studio-writing",
+    "title": "Writing your content",
+    "purpose": "Rewrites catalogue tours in your brand voice, suggests angles, and writes blog and social pieces.",
+    "providers": [
+     "Anthropic (Claude), through the Anthropic API or Amazon Bedrock"
+    ],
+    "data": "Tour content, your brand settings and your instructions for each piece.",
+    "check": "You review each piece before it is published."
+   },
+   {
+    "key": "studio-checks",
+    "title": "Checking the drafts",
+    "purpose": "Scores and checks each draft against the tour content and your brand settings.",
+    "providers": [
+     "OpenAI, through the OpenAI API or Amazon Bedrock",
+     "Anthropic (Claude), through the Anthropic API or Amazon Bedrock",
+     "Amazon (Nova), through Amazon Bedrock",
+     "Jev (TypeSafe), for some partners"
+    ],
+    "data": "The drafts, tour content and your brand settings.",
+    "check": "You review each piece before it is published."
+   }
+  ],
+  "crm": [
+   {
+    "key": "crm-replies",
+    "title": "Reply drafts",
+    "purpose": "Drafts client replies and follow-ups.",
+    "providers": [
+     "Anthropic (Claude), through Amazon Bedrock",
+     "Amazon (Nova), through Amazon Bedrock"
+    ],
+    "data": "The conversation and trip details, after the CRM replaces the personal details it knows or finds with placeholders. It may not find every detail.",
+    "check": "A person in your agency reviews each draft and sends it."
+   },
+   {
+    "key": "crm-ideas",
+    "title": "Ideas from call notes",
+    "purpose": "Suggests tour items for a day of a proposal from your notes.",
+    "providers": [
+     "Amazon (Nova), through Amazon Bedrock"
+    ],
+    "data": "Your notes and the list of items on offer, after the CRM replaces the personal details it knows or finds with placeholders. It may not find every detail.",
+    "check": "A person in your agency adds an idea to the proposal, or not."
+   },
+   {
+    "key": "crm-supplier",
+    "title": "Reading supplier confirmations",
+    "purpose": "Reads a confirmation from one of your own suppliers and proposes the booking status and reference.",
+    "providers": [
+     "Amazon (Nova), through Amazon Bedrock"
+    ],
+    "data": "The text of the message, never its attachments, after the CRM replaces the personal details it knows or finds with placeholders. It may not find every detail.",
+    "check": "A person in your agency confirms the change before it is saved."
+   },
+   {
+    "key": "crm-filter",
+    "title": "Finding personal details",
+    "purpose": "Looks for personal details in a text before any CRM text goes to an AI model.",
+    "providers": [
+     "Amazon (Bedrock Guardrails)"
+    ],
+    "data": "The text to check.",
+    "check": "Automatic. If this step fails, the text is not sent to the model."
+   }
+  ]
+ }
+}

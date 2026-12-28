@@ -236,6 +236,7 @@ export default async function TripPage({
               locale={ctx.locale}
               timeZone={d.timezone ?? "UTC"}
               closed={closed}
+              client={trip.data.party.find((p) => p.role === "lead")?.display_name ?? null}
             />
             )}
           </ReadSection>

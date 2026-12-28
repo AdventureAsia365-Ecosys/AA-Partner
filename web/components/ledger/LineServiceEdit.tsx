@@ -8,6 +8,8 @@
 import { useState } from "react";
 import { Button, K } from "@/app/_kit";
 import { DateInput } from "@/components/DateInput";
+import { useFormChanged } from "@/components/useFormChanged";
+import { useUnsavedClose } from "@/components/useUnsavedClose";
 import { canBundle } from "@/lib/agencyItems";
 import type { DateLocale } from "@/lib/dates";
 import { canEditService, lineChangeBody, type Line, type Supplier } from "@/lib/ledger";
@@ -65,6 +67,8 @@ function BundledBox({ line, tr }: Pick<Props, "line" | "tr">) {
 
 export function LineServiceEdit({ line, suppliers, closed, disabled, locale, tr, onSave }: Props) {
   const [open, setOpen] = useState(false);
+  const typed = useFormChanged();
+  const { ifClean, unsavedDialog } = useUnsavedClose(typed.changed, { saving: disabled }); // AA-1238
   if (!canEditService(line, closed)) return null;
   if (!open) {
     return (
@@ -74,8 +78,10 @@ export function LineServiceEdit({ line, suppliers, closed, disabled, locale, tr,
     );
   }
 
-  async function save(form: FormData) {
-    const body = lineChangeBody(form, line);
+  // onSubmit, not `action`: React empties the fields after an action, a refused one too.
+  async function save(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const body = lineChangeBody(new FormData(event.currentTarget), line);
     if (Object.keys(body).length === 0 || (await onSave(line.booking_line_id, body))) setOpen(false);
   }
 
@@ -84,31 +90,34 @@ export function LineServiceEdit({ line, suppliers, closed, disabled, locale, tr,
   }
 
   return (
-    <form action={save} style={{ display: "grid", gap: 8, marginTop: 8, maxWidth: 360, width: "100%", whiteSpace: "normal" }} data-testid="line-edit-form">
-      <DateInput
-        locale={locale}
-        name="due_on"
-        label={tr("agencyItem.dueAt")}
-        help={tr("agencyItem.dueHint")}
-        readAs={tr("settings.readAs")}
-        invalid={tr("settings.invalidDate")}
-        defaultValue={line.due_at ? line.due_at.slice(0, 10) : ""}
-      />
-      {line.status === "planning" && <SupplierPick line={line} suppliers={suppliers} tr={tr} />}
-      {canBundle(line.category) && <BundledBox line={line} tr={tr} />}
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        <Button type="submit" size="sm" variant="primary" disabled={disabled}>
-          {tr("ledger.save")}
-        </Button>
-        {line.due_at && (
-          <Button size="sm" variant="ghost" disabled={disabled} onClick={clearDue} testId="line-edit-clear-due">
-            {tr("agencyItem.clearDue")}
+    <>
+      <form {...typed.formProps} onSubmit={save} style={{ display: "grid", gap: 8, marginTop: 8, maxWidth: 360, width: "100%", whiteSpace: "normal" }} data-testid="line-edit-form">
+        <DateInput
+          locale={locale}
+          name="due_on"
+          label={tr("agencyItem.dueAt")}
+          help={tr("agencyItem.dueHint")}
+          readAs={tr("settings.readAs")}
+          invalid={tr("settings.invalidDate")}
+          defaultValue={line.due_at ? line.due_at.slice(0, 10) : ""}
+        />
+        {line.status === "planning" && <SupplierPick line={line} suppliers={suppliers} tr={tr} />}
+        {canBundle(line.category) && <BundledBox line={line} tr={tr} />}
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <Button type="submit" size="sm" variant="primary" disabled={disabled}>
+            {tr("ledger.save")}
           </Button>
-        )}
-        <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>
-          {tr("ledger.close")}
-        </Button>
-      </div>
-    </form>
+          {line.due_at && (
+            <Button size="sm" variant="ghost" disabled={disabled} onClick={() => ifClean(() => void clearDue())} testId="line-edit-clear-due">
+              {tr("agencyItem.clearDue")}
+            </Button>
+          )}
+          <Button size="sm" variant="ghost" onClick={() => ifClean(() => setOpen(false))}>
+            {tr("ledger.close")}
+          </Button>
+        </div>
+      </form>
+      {unsavedDialog}
+    </>
   );
 }

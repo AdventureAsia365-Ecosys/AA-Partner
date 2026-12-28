@@ -15,7 +15,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { baseline, waitForCode } from "../helpers/mailbox";
 import { chooseFirstPassword, managedLoginFirstPassword } from "../helpers/joinPassword";
-import { signIn, skipPasskeyOffer } from "../helpers/signin";
+import { fillSettled, signIn, skipPasskeyOffer } from "../helpers/signin";
 import { freshTotp, parseSetupSecret } from "../helpers/totp";
 
 export type StaffMode = "none" | "browser" | "a10b";
@@ -257,17 +257,6 @@ export async function a10bStaffSignIn(page: Page, admin: string, email: string):
 
 async function click(page: Page, name: RegExp): Promise<void> {
   await page.getByRole("button", { name }).first().click();
-}
-
-// S253: the managed login page renders the field before its script takes over, and a value typed in that window is
-// dropped (Next then answers "Missing email address" and the old code waited 15 minutes for a password field).
-// Fill once the page is idle, and fill again until the field holds the value.
-async function fillSettled(page: Page, field: ReturnType<Page["getByLabel"]>, value: string): Promise<void> {
-  await page.waitForLoadState("networkidle").catch(() => {});
-  await expect(async () => {
-    if ((await field.inputValue()) !== value) await field.fill(value);
-    await expect(field).toHaveValue(value, { timeout: 1_000 });
-  }).toPass({ timeout: 15_000 });
 }
 
 function newPassword(): string {

@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import annex from "@/lib/legal/annex3.generated.json";
 import { annexPages, annexSummary, inline, parseAnnexMarkdown } from "@/lib/legal/annexMarkdown";
-import { annexDoc, annexVersion } from "@/app/(studio)/_legal/annexDoc";
+import { annexDoc, annexMeta } from "@/app/(studio)/_legal/annexDoc";
 import { docShape, docText } from "@/app/(studio)/_legal/legalDoc";
 import { isPublicPartnerPath } from "@/lib/hosts";
 
@@ -85,7 +85,9 @@ describe("the committed annex summary", () => {
     const runs = (doc: ReturnType<typeof annexDoc>) => doc.intro.map((r) => (typeof r === "string" ? r : "b" in r ? r.b : r.a)).join("");
     expect(runs(annexDoc("data", "vi"))).toContain("tiếng Anh");
     expect(runs(annexDoc("data", "en"))).not.toContain("tiếng Anh");
-    expect(annexVersion("en").version).toBe(annex.version.replace(/^draft /, "Draft "));
+    const doc = annexDoc("data", "en");
+    expect(doc.version).toBe(annex.version.replace(/^draft /, "Draft "));
+    expect(annexMeta(doc, "en")).toBe(`Data processing agreement, Annex 3 · ${doc.version} · ${doc.updated}`);
   });
 });
 
@@ -99,13 +101,15 @@ describe("the public pages", () => {
     state.lang = lang;
     const data = renderToStaticMarkup(await DataPage());
     expect(data).toContain('data-testid="legal-draft-banner"');
-    expect(data).toContain("Where it is kept.");
+    expect(data).toMatch(/<section id="where-it-is-kept"[^>]*><h2 id="where-it-is-kept-title">Where it is kept<\/h2>/);
     expect(data).toContain('href="/legal/subprocessors"');
     expect(data).not.toContain("legal-row-card");
     const sub = renderToStaticMarkup(await SubprocessorsPage());
     expect((sub.match(/data-testid="legal-row-card"/g) ?? []).length).toBeGreaterThanOrEqual(5);
     expect(sub).toContain("Amazon Bedrock");
     expect(sub).toContain('href="/legal/data"');
-    expect(sub).not.toContain("<table");
+    // AA-1346: a table from 1024 px, cards below it; an open "Where" has a badge that says so.
+    expect(sub).toMatch(/data-legal-rows="table"[\s\S]*<table[\s\S]*data-legal-rows="cards"/);
+    expect(sub).toContain(lang === "en" ? "Location to be confirmed" : "Chưa xác nhận nơi xử lý");
   });
 });

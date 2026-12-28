@@ -50,6 +50,17 @@ export function bodyOf(view: RoleTabsView, draft: RoleTabsDraft): { role_tabs: P
   return Object.keys(out).length > 0 ? { role_tabs: out } : null;
 }
 
+/** The view with the tabs last saved from this page: what a new draft differs from until the page has refreshed. */
+export function savedView(view: RoleTabsView, saved: RoleTabsDraft): RoleTabsView {
+  return {
+    ...view,
+    roles: {
+      agent: { ...view.roles.agent, tabs: saved.agent },
+      assistant: { ...view.roles.assistant, tabs: saved.assistant },
+    },
+  };
+}
+
 /** Whether the draft of `role` is its standard tab list (what the badge says: "Standard tabs" or "Your choice"). */
 export function isStandard(draft: RoleTabsDraft, role: SetRole, view: RoleTabsView): boolean {
   return same(draft[role], view.roles[role].standard);

@@ -13,6 +13,7 @@ import { createContext, useContext, useState } from "react";
 import {
   Badge, Button, ConfirmModal, DataTable, EmptyState, Field, Input, K, KpiTile, Radio, RoleLockNote, Section, Select, useHydrated, useToast,
 } from "@/app/_kit";
+import { useUnsaved } from "@/components/settings/UnsavedGuard";
 import { bffSend, type BffResult } from "@/lib/bffClient";
 import { type DateLocale, formatDate } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -175,6 +176,7 @@ function RouteSection({ site, owner, lang, onSaved }: { site: TripPlannerModule;
   const send = useContext(SendContext);
   const [channel, setChannel] = useState<LeadChannel>(route.lead_channel);
   const [targets, setTargets] = useState({ webhook: route.lead_webhook_url ?? "", email: route.lead_email ?? "" });
+  const { markSaved } = useUnsaved({ channel, targets });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
   const [field, setField] = useState<string | null>(null);
@@ -193,7 +195,9 @@ function RouteSection({ site, owner, lang, onSaved }: { site: TripPlannerModule;
     setBusy(false);
     setMsg(out.msg);
     setField(out.detail ? refusalField(out.detail) : null);
-    if (out.msg?.tone === "success") onSaved();
+    if (out.msg?.tone !== "success") return;
+    markSaved();
+    onSaved();
   }
 
   const target = channel === "webhook" ? "webhook" : "email";
@@ -226,6 +230,8 @@ function LookSection({ site, owner, lang, onSaved }: { site: TripPlannerModule; 
   const [colours, setColours] = useState<Partial<Record<ThemeToken, string>>>(
     Object.fromEntries(EDITED_TOKENS.map((k) => [k, site.theme[k] ?? ""])));
   const [locale, setLocale] = useState<PlannerLocale>(site.locale);
+  const lookOf = (theme: Partial<Record<ThemeToken, string>>) => ({ theme: EDITED_TOKENS.map((k) => theme[k] ?? ""), locale });
+  const { markSaved } = useUnsaved(lookOf(colours));
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
   const tr = (key: MessageKey) => t(lang, key);
@@ -241,6 +247,7 @@ function LookSection({ site, owner, lang, onSaved }: { site: TripPlannerModule; 
       if (!res.redirecting) setMsg({ tone: "danger", text: tr(refusalKey(res.detail)) });
       return false;
     }
+    markSaved(lookOf(theme));
     setMsg({ tone: "success", text: tr("tp.look.saved") });
     onSaved();
     return true;

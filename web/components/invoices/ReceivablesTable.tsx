@@ -9,7 +9,7 @@ import Link from "next/link";
 import { Badge, DataTable, K, Tabs, formatMoney } from "@/app/_kit";
 import { formatDate, formatInstant, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
-import { claimNote, STATUS_TONE, type InvoiceStatus, type Receivable } from "@/lib/invoices";
+import { claimNote, STATUS_TONE, type AgingBucket, type InvoiceStatus, type Receivable, type ReceivablesView } from "@/lib/invoices";
 import { moneyLang } from "@/lib/money";
 import { tripHref } from "@/lib/tripTabs";
 
@@ -25,18 +25,47 @@ export const RECEIVABLES_TABLE_MIN_WIDTH = 560;
 
 const small: React.CSSProperties = { display: "block", fontSize: 12, color: K.muted, overflowWrap: "anywhere" };
 
-export function ReceivableFilters({ status, lang }: { status: InvoiceStatus | null; lang: Lang }) {
+export function bucketHref(key: string): string {
+  return `/payments?bucket=${encodeURIComponent(key)}`;
+}
+
+/** "Not due yet", "1–30 days late", "Over 90 days late": the days of the bucket itself (a platform setting). */
+export function bucketLabel(b: Pick<AgingBucket, "key" | "from_day" | "to_day">, lang: Lang): string {
+  if (b.key === "not_due") return t(lang, "money.aging.not_due");
+  return b.to_day === null
+    ? fmt(t(lang, "money.aging.over"), { days: b.from_day - 1 })
+    : fmt(t(lang, "money.aging.range"), { from: b.from_day, to: b.to_day });
+}
+
+/** AA-1334: all unpaid, one tab per aging bucket, then the other statuses, each with its count. An API without `aging`
+ * leaves the status tabs of before. */
+export function ReceivableFilters({
+  status,
+  bucket = null,
+  aging = [],
+  counts,
+  lang,
+}: {
+  status: InvoiceStatus | null;
+  bucket?: string | null;
+  aging?: AgingBucket[];
+  counts?: ReceivablesView["counts"];
+  lang: Lang;
+}) {
+  const byStatus = (s: InvoiceStatus | null) => ({
+    key: s ?? "unpaid",
+    label: s ? t(lang, `invoice.status.${s}` as MessageKey) : t(lang, "receivables.unpaid"),
+    href: receivablesHref(s),
+    count: counts ? (counts[s ?? "unpaid"] ?? 0) : undefined,
+  });
+  const [unpaid, ...rest] = RECEIVABLE_FILTERS;
   return (
     <Tabs
       variant="links"
       testId="receivables-filters"
       ariaLabel={t(lang, "receivables.filter")}
-      active={status ?? "unpaid"}
-      tabs={RECEIVABLE_FILTERS.map((s) => ({
-        key: s ?? "unpaid",
-        label: s ? t(lang, `invoice.status.${s}` as MessageKey) : t(lang, "receivables.unpaid"),
-        href: receivablesHref(s),
-      }))}
+      active={bucket ?? status ?? "unpaid"}
+      tabs={[byStatus(unpaid), ...aging.map((b) => ({ key: b.key, label: bucketLabel(b, lang), href: bucketHref(b.key), count: b.count })), ...rest.map(byStatus)]}
     />
   );
 }
@@ -115,6 +144,8 @@ export function ReceivablesTable({ invoices, lang, locale, timeZone }: { invoice
         tableId="crm-receivables"
         getRowId={(inv) => inv.invoice_id}
         searchable={false}
+        columnPicker={false}
+        caption={tr("money.aging.caption")}
         compact
         tableMinWidth={RECEIVABLES_TABLE_MIN_WIDTH}
         emptyTitle={tr("receivables.emptyFilter")}

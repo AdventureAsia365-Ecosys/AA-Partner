@@ -1,388 +1,203 @@
 "use client";
-// web/components/clients/ClientProfileView.tsx — the client profile A-07 (AA-937, card CRM-09; design v3 WF-3,
-// lanes/ux-design.md WF-3). Panels: identity and contact (masked, Reveal with a reason, edit without revealing),
-// consent, the F2 profile (bands and codes), health codes (with the traveller's consent), relationships (the API
-// writes the inverse, R7), trips with the age band at departure (R32) and documents. Archive, merge, export and delete
-// arrive with CRM-14 / CRM-31 / CRM-35.
-import Link from "next/link";
+// web/components/clients/ClientProfileView.tsx — the client record A-07 (AA-937, card CRM-09; design v3 WF-3). AA-1337:
+// laid out like the trip page (AA-1329): one header (ClientHeader), then four tabs on the kit Tabs with the open one in
+// the URL (?tab=): Overview (identity and contact, trips, tags, consent), Travel profile (bands and codes, health),
+// Relationships, Documents. Every tab stays mounted (`hidden`): a tab change keeps an open form and asks the server
+// for nothing, so the page still writes one "view" audit event per load. Every identity field, contact detail and
+// health code stays masked until a member reveals it with a reason.
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { Badge, Button, K, serif, useToast } from "@/app/_kit";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { SPACE, Tabs, undoableToast, useToast } from "@/app/_kit";
+import { ClientHeader } from "@/components/clients/ClientHeader";
+import { ClientHealth } from "@/components/clients/ClientHealth";
+import { ClientIdentity } from "@/components/clients/ClientIdentity";
+import { ClientTravelProfile } from "@/components/clients/ClientTravelProfile";
+import { ClientConsent, ClientTrips } from "@/components/clients/ClientTrips";
+import type { ClientSend } from "@/components/clients/clientParts";
 import { DocumentsPanel } from "@/components/clients/DocumentsPanel";
-import { NewTripDrawer } from "@/components/pipeline/NewTripDrawer";
 import { RelationsPanel } from "@/components/clients/RelationsPanel";
-import { RevealField } from "@/components/clients/RevealField";
-import { Panel } from "@/components/PageTitle";
+import { TagBar } from "@/components/tags/TagBar";
 import { bffSend } from "@/lib/bffClient";
-import {
-  DIETARY,
-  MEDICAL,
-  MOBILITY,
-  PROFILE_CHOICES,
-  REVEAL_FIELDS,
-  bandLabel,
-  consentLabel,
-  label,
-  leadSourceLabel,
-  roleText,
-  type ClientProfile,
-  type ProfileChoice,
-} from "@/lib/clients";
+import { CLIENT_TAB_PARAM, CLIENT_TABS, clientTabFrom, type ClientTab } from "@/lib/clientRecord";
+import type { ClientProfile } from "@/lib/clients";
 import type { DateLocale } from "@/lib/dates";
 import { fmt, type Lang, type MessageKey, t } from "@/lib/i18n";
 import type { Role } from "@/lib/nav";
-import { memberLabel, stageLabel, whenLabel, type Member } from "@/lib/pipeline";
+import type { Member } from "@/lib/pipeline";
+import type { TagLink } from "@/lib/tags";
 
-const field: React.CSSProperties = {
-  font: "inherit",
-  fontSize: 13,
-  padding: "6px 8px",
-  borderRadius: 8,
-  border: `1px solid ${K.line2}`,
-  background: K.card,
-  color: K.ink,
-  maxWidth: "100%",
-  minWidth: 0,
-};
-const dl: React.CSSProperties = { display: "grid", gridTemplateColumns: "max-content 1fr", gap: "6px 14px", margin: 0, fontSize: 13.5 };
-// The F1 fields an agency member edits here (display name included); typed values are sent, never shown back.
-const EDITABLE = ["display_name", "given_name", "family_name", "email", "phone", "dob", "nationality", "passport_no", "passport_expiry", "passport_country", "emergency_contact"] as const;
-const CHOICE_PREFIX: Record<ProfileChoice, string> = {
-  budget_band: "budget",
-  pace: "style",
-  group_pref: "group",
-  fitness_band: "fitness",
-  trek_experience: "trek",
-  accommodation_tier: "tier",
-  occasion: "occasion",
-  budget_flex: "flex",
-  decision_maker: "decider",
-  booking_timeline: "timeline",
-};
-const PREFIX_OF_FLAG = { dietary_flags: "dietary", mobility_flags: "mobility" } as const;
-const HEALTH_GROUP = { dietary: "clients.healthDietary", mobility: "clients.healthMobility", medical: "clients.healthMedical" } as const;
+const GRID: React.CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(320px, 100%), 1fr))", gap: SPACE.md, alignItems: "start", minWidth: 0 };
+const STACK: React.CSSProperties = { display: "grid", gap: SPACE.md, minWidth: 0 };
 
-export function ClientProfileView({ view, members, role, lang, locale }: { view: ClientProfile; members: Member[]; role: Role; lang: Lang; locale: DateLocale }) {
-  const router = useRouter();
-  const { traveler, profile } = view;
+/** The words of a refused write. */
+function errorKey(status: number, detail: string): MessageKey {
+  if (detail === "consent_required") return "clientRecord.consentNeeded";
+  if (detail === "already_archived") return "clientRecord.alreadyArchived";
+  return status === 409 ? "clients.duplicate" : "clients.error.save";
+}
+
+export function ClientProfileView({
+  view,
+  members,
+  role,
+  lang,
+  locale,
+  initialTab = "overview",
+}: {
+  view: ClientProfile;
+  members: Member[];
+  role: Role;
+  lang: Lang;
+  locale: DateLocale;
+  /** The tab the URL asked for, read by the server so a link opens on it without a flash. */
+  initialTab?: ClientTab;
+}) {
+  const { traveler } = view;
   const id = traveler.traveler_id;
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [editIdentity, setEditIdentity] = useState(false);
-  const [identity, setIdentity] = useState<Record<string, string>>({});
-  const [editProfile, setEditProfile] = useState(false);
-  const [bands, setBands] = useState<Record<string, string>>({});
-  const [editHealth, setEditHealth] = useState(false);
-  const [codes, setCodes] = useState<{ dietary: string[]; mobility: string[]; medical: string[] }>({ dietary: [], mobility: [], medical: [] });
-  const [consentNow, setConsentNow] = useState(false);
+  const [tab, setTab] = useState<ClientTab>(initialTab);
+  // One flag per form: opening one never closes another, so nothing typed is lost.
+  const [editingIdentity, setEditingIdentity] = useState(false);
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [tags, setTags] = useState<TagLink[]>([]);
+  const { root, focusLater } = useFocusAfterEdit();
+  const { busy, error, send, archive, bringBack } = useClientWrites(traveler, lang);
+  const canArchive = role !== "assistant";
 
-  const toast = useToast();
-
-  // AA-1218: archiving stops every message to the client; it is reversible, so it goes at once with Undo on the toast.
-  async function archive() {
-    if (!(await send("POST", `travelers/${id}/archive`, { reason: "agent" }))) return;
-    toast.success(fmt(t(lang, "client.archivedToast"), { name: traveler.display_name }), {
-      duration: 8000,
-      action: { label: t(lang, "confirm.undo"), onClick: () => void send("POST", `travelers/${id}/unarchive`) },
-    });
+  function editIdentity(on: boolean) {
+    if (on) setTab("overview");
+    else focusLater("overview");
+    setEditingIdentity(on);
+  }
+  function editProfile(on: boolean) {
+    if (on) setTab("travel");
+    else focusLater("travel");
+    setEditingProfile(on);
   }
 
-  async function send(method: "POST" | "PATCH" | "PUT" | "DELETE", path: string, body?: unknown): Promise<boolean> {
+  return (
+    <div ref={root} data-testid="crm-client" style={{ display: "grid", gap: SPACE.md, maxWidth: 1080, minWidth: 0 }}>
+      <ClientHeader
+        traveler={traveler}
+        owner={members.find((m) => m.member_id === traveler.owner_member_id)}
+        tags={tags}
+        canArchive={canArchive}
+        busy={busy}
+        error={error}
+        lang={lang}
+        onEditIdentity={() => editIdentity(true)}
+        onEditProfile={() => editProfile(true)}
+        onArchive={archive}
+        onBringBack={bringBack}
+      />
+      <Tabs
+        variant="underline"
+        tabs={CLIENT_TABS.map((k) => ({
+          key: k,
+          label: <span data-testid={`client-tab-${k}`}>{t(lang, `clientRecord.tab.${k}` as MessageKey)}</span>,
+          count: { overview: undefined, travel: undefined, relations: view.relations.length || undefined, documents: view.documents.length || undefined }[k],
+        }))}
+        active={tab}
+        onChange={(k) => setTab(clientTabFrom(k))}
+        urlParam={CLIENT_TAB_PARAM}
+        ariaLabel={t(lang, "clientRecord.tabs")}
+        testId="client-tabs"
+      />
+      <TabPanel tab="overview" open={tab} lang={lang}>
+        <div style={GRID}>
+          <ClientIdentity traveler={traveler} editing={editingIdentity} onEditing={editIdentity} send={send} busy={busy} lang={lang} />
+          <div style={STACK}>
+            <ClientTrips view={view} newTrip={canArchive && traveler.archived} lang={lang} locale={locale} />
+            {/* AA-960: the client's tags (agency tags, and the app's "ready to travel again" with its reasons). */}
+            <TagBar subject="client" id={id} lang={lang} onLinks={setTags} />
+            <ClientConsent consent={view.consent} lang={lang} />
+          </div>
+        </div>
+      </TabPanel>
+      <TabPanel tab="travel" open={tab} lang={lang}>
+        <div style={GRID}>
+          <ClientTravelProfile travelerId={id} profile={view.profile} editing={editingProfile} onEditing={editProfile} send={send} busy={busy} lang={lang} />
+          <ClientHealth travelerId={id} onFile={traveler.has_health} consent={view.consent.health_data} send={send} busy={busy} lang={lang} />
+        </div>
+      </TabPanel>
+      <TabPanel tab="relations" open={tab} lang={lang}>
+        <RelationsPanel travelerId={id} relations={view.relations} lang={lang} />
+      </TabPanel>
+      <TabPanel tab="documents" open={tab} lang={lang}>
+        <DocumentsPanel documents={view.documents} travelerId={id} role={role} lang={lang} locale={locale} />
+      </TabPanel>
+    </div>
+  );
+}
+
+/** One tab's panel; every panel stays mounted (`hidden`), so an open form keeps its state on a tab change. */
+function TabPanel({ tab, open, lang, children }: { tab: ClientTab; open: ClientTab; lang: Lang; children: ReactNode }) {
+  return (
+    <div role="tabpanel" aria-label={t(lang, `clientRecord.tab.${tab}` as MessageKey)} data-testid={`client-panel-${tab}`} hidden={open !== tab}>
+      {children}
+    </div>
+  );
+}
+
+/** A closed form gives the focus back to its card's Edit button (the form had it). */
+function useFocusAfterEdit() {
+  const root = useRef<HTMLDivElement>(null);
+  const next = useRef<ClientTab | null>(null);
+  useEffect(() => {
+    const button = next.current && root.current?.querySelector<HTMLElement>(`[data-client-edit="${next.current}"] button`);
+    if (!button) return;
+    next.current = null;
+    button.focus();
+  });
+  return { root, focusLater: (card: ClientTab) => void (next.current = card) };
+}
+
+/** The record's writes: one at a time, the page re-read after each, a refusal in words for the caller
+ * to show (a form beside its Save); and Archive with Undo and Bring back, whose refusal shows under the header. */
+function useClientWrites(traveler: ClientProfile["traveler"], lang: Lang) {
+  const router = useRouter();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const id = traveler.traveler_id;
+  const named = (key: MessageKey) => fmt(t(lang, key), { name: traveler.display_name });
+
+  const send: ClientSend = async (method, path, body) => {
     setBusy(true);
     setError(null);
     const res = await bffSend(method, path, body);
     setBusy(false);
     if (!res.ok) {
-      setError(t(lang, res.detail === "consent_required" ? "clients.healthConsent" : res.status === 409 ? "clients.duplicate" : "clients.error.save"));
-      return false;
+      if (res.detail === "already_archived") router.refresh();
+      return { ok: false, error: res.redirecting ? null : t(lang, errorKey(res.status, res.detail)) };
     }
     router.refresh();
-    return true;
+    return { ok: true, error: null };
+  };
+
+  async function fromHeader(path: string, body?: unknown): Promise<boolean> {
+    const res = await send("POST", path, body);
+    setError(res.error);
+    return res.ok;
   }
 
-  const owner = members.find((m) => m.member_id === traveler.owner_member_id);
-  return (
-    <div data-testid="crm-client" style={{ display: "grid", gap: 14, maxWidth: 1080, minWidth: 0 }}>
-      <Link href="/clients" style={{ fontSize: 13, color: K.accentDeep }}>
-        ← {t(lang, "clients.back")}
-      </Link>
-      <header style={{ display: "grid", gap: 6 }}>
-        <h1 data-testid="client-name" style={{ margin: 0, fontFamily: serif, fontSize: 24, fontWeight: 500, color: K.ink, overflowWrap: "anywhere" }}>
-          {traveler.display_name}
-        </h1>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", fontSize: 13, color: K.muted }}>
-          {traveler.archived && <Badge tone="neutral">{t(lang, "clients.archivedBadge")}</Badge>}
-          <span>
-            {t(lang, "clients.owner")}: <span style={{ color: K.ink }}>{owner ? memberLabel(lang, owner) : t(lang, "pipeline.unassigned")}</span>
-          </span>
-          {traveler.lead_source && (
-            <span>
-              {t(lang, "clients.source")}: <span style={{ color: K.ink }}>{leadSourceLabel(lang, traveler.lead_source)}</span>
-            </span>
-          )}
-          {role !== "assistant" && (
-            // AA-942 (R23): archived clients are hidden from lists and stopped at the dispatcher.
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => void (traveler.archived ? send("POST", `travelers/${id}/unarchive`) : archive())}
-            >
-              {t(lang, traveler.archived ? "client.unarchive" : "client.archive")}
-            </Button>
-          )}
-        </div>
-        {traveler.archived && <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{t(lang, "client.archivedNote")}</p>}
-        {error && (
-          <p role="alert" style={{ margin: 0, color: K.danger, fontSize: 13 }}>
-            {error}
-          </p>
-        )}
-      </header>
+  // AA-1218, AA-1337: archiving stops every message to the client, so it is stored at once (nothing waits for the toast
+  // to close); the kit's Undo brings the client back. The outcome of Undo is a toast: the member may be on another page.
+  async function archive() {
+    if (!(await fromHeader(`travelers/${id}/archive`, { reason: "agent" }))) return;
+    undoableToast(toast, named("client.archivedToast"), { undoLabel: t(lang, "confirm.undo"), onCommit: () => {}, onUndo: () => void undoArchive() });
+  }
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 14, alignItems: "start" }}>
-        <Panel title={t(lang, "clients.identity")} testId="client-identity">
-          {!editIdentity ? (
-            <>
-              <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 8 }}>
-                {REVEAL_FIELDS.filter((f) => f !== "health").map((f) => (
-                  <li key={f}>
-                    <RevealField travelerId={id} field={f} filled={traveler.filled[f as Exclude<typeof f, "health">]} lang={lang} label={t(lang, `field.${f}` as MessageKey)} />
-                  </li>
-                ))}
-              </ul>
-              <p style={{ margin: "10px 0 8px", fontSize: 11.5, color: K.muted }}>{t(lang, "clients.identityNote")}</p>
-              <Button size="sm" variant="secondary" onClick={() => setEditIdentity(true)}>
-                {t(lang, "clients.edit")}
-              </Button>
-            </>
-          ) : (
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                const changes = Object.fromEntries(Object.entries(identity).filter(([, v]) => v.trim() !== ""));
-                if (Object.keys(changes).length && (await send("PATCH", `travelers/${id}`, changes))) {
-                  setIdentity({});
-                  setEditIdentity(false);
-                }
-              }}
-              style={{ display: "grid", gap: 8 }}
-            >
-              {EDITABLE.map((f) => (
-                <label key={f} style={{ display: "grid", gap: 3, fontSize: 12.5, color: K.muted }}>
-                  {t(lang, `field.${f}` as MessageKey)}
-                  <input
-                    value={identity[f] ?? ""}
-                    onChange={(e) => setIdentity((s) => ({ ...s, [f]: e.target.value }))}
-                    type={f === "dob" || f === "passport_expiry" ? "date" : f === "email" ? "email" : "text"}
-                    maxLength={f === "nationality" || f === "passport_country" ? 2 : 300}
-                    autoComplete="off"
-                    style={field}
-                  />
-                </label>
-              ))}
-              <span style={{ display: "flex", gap: 8 }}>
-                <Button size="sm" type="submit" variant="primary" disabled={busy}>
-                  {t(lang, "clients.save")}
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => setEditIdentity(false)}>
-                  {t(lang, "clients.cancel")}
-                </Button>
-              </span>
-            </form>
-          )}
-        </Panel>
+  async function undoArchive() {
+    const res = await bffSend("POST", `travelers/${id}/unarchive`);
+    if (!res.ok && res.redirecting) return;
+    // not_archived: someone brought the client back meanwhile, which is what Undo asked for.
+    if (!res.ok && res.detail !== "not_archived") {
+      toast.error(named("clientRecord.undoFailed"));
+      return;
+    }
+    toast.success(named("clientRecord.activeAgain"));
+    router.refresh();
+  }
 
-        <Panel title={t(lang, "clients.consent")} testId="client-consent">
-          <dl style={dl}>
-            <dt style={{ color: K.muted }}>{t(lang, "clients.consentContact")}</dt>
-            <dd style={{ margin: 0 }}>{consentLabel(lang, view.consent, "contact")}</dd>
-            <dt style={{ color: K.muted }}>{t(lang, "clients.consentMarketing")}</dt>
-            <dd style={{ margin: 0 }}>{consentLabel(lang, view.consent, "marketing")}</dd>
-            <dt style={{ color: K.muted }}>{t(lang, "clients.consentHealth")}</dt>
-            <dd style={{ margin: 0 }}>{consentLabel(lang, view.consent, "health_data")}</dd>
-          </dl>
-        </Panel>
-
-        <Panel title={t(lang, "clients.profile")} testId="client-profile">
-          {!editProfile ? (
-            <>
-              {profile ? (
-                <dl style={dl}>
-                  {(Object.keys(PROFILE_CHOICES) as ProfileChoice[]).map((k) => (
-                    <FragmentRow key={k} term={t(lang, `profile.${k}` as MessageKey)} value={label(lang, CHOICE_PREFIX[k], profile[k] ?? null)} />
-                  ))}
-                  <FragmentRow term={t(lang, "profile.residence_country")} value={profile.residence_country ?? "—"} />
-                  <FragmentRow term={t(lang, "profile.altitude_ok")} value={yesNo(lang, profile.altitude_ok)} />
-                  <FragmentRow term={t(lang, "profile.competing_quotes")} value={yesNo(lang, profile.competing_quotes)} />
-                  <FragmentRow term={t(lang, "profile.interests")} value={profile.interests.join(", ") || "—"} />
-                  {(["dietary_flags", "mobility_flags"] as const).map((k) => (
-                    <FragmentRow key={k} term={t(lang, `profile.${k}` as MessageKey)} value={profile[k].map((c) => label(lang, PREFIX_OF_FLAG[k], c)).join(", ") || "—"} />
-                  ))}
-                  <FragmentRow term={t(lang, "profile.repeat_count")} value={String(profile.repeat_count)} />
-                </dl>
-              ) : (
-                <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{t(lang, "clients.noProfile")}</p>
-              )}
-              <p style={{ margin: "10px 0 8px", fontSize: 11.5, color: K.muted }}>{t(lang, "clients.profileNote")}</p>
-              <Button size="sm" variant="secondary" onClick={() => setEditProfile(true)}>
-                {t(lang, "clients.edit")}
-              </Button>
-            </>
-          ) : (
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                const changes: Record<string, unknown> = {};
-                for (const [k, v] of Object.entries(bands)) {
-                  if (k === "interests") changes.interests = v.split(",").map((x) => x.trim().toLowerCase().replace(/\s+/g, "_")).filter(Boolean);
-                  else if (k === "altitude_ok" || k === "competing_quotes") changes[k] = v === "" ? null : v === "yes";
-                  else changes[k] = v === "" ? null : k === "residence_country" ? v.toUpperCase() : v;
-                }
-                if (Object.keys(changes).length && (await send("PATCH", `travelers/${id}/profile`, changes))) {
-                  setBands({});
-                  setEditProfile(false);
-                }
-              }}
-              style={{ display: "grid", gap: 8 }}
-            >
-              {(Object.keys(PROFILE_CHOICES) as ProfileChoice[]).map((k) => (
-                <label key={k} style={{ display: "grid", gap: 3, fontSize: 12.5, color: K.muted }}>
-                  {t(lang, `profile.${k}` as MessageKey)}
-                  <select value={bands[k] ?? profile?.[k] ?? ""} onChange={(e) => setBands((s) => ({ ...s, [k]: e.target.value }))} style={field}>
-                    <option value="">—</option>
-                    {PROFILE_CHOICES[k].map((code) => (
-                      <option key={code} value={code}>
-                        {label(lang, CHOICE_PREFIX[k], code)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ))}
-              {(["altitude_ok", "competing_quotes"] as const).map((k) => (
-                <label key={k} style={{ display: "grid", gap: 3, fontSize: 12.5, color: K.muted }}>
-                  {t(lang, `profile.${k}` as MessageKey)}
-                  <select value={bands[k] ?? (profile?.[k] === null || profile?.[k] === undefined ? "" : profile[k] ? "yes" : "no")} onChange={(e) => setBands((s) => ({ ...s, [k]: e.target.value }))} style={field}>
-                    <option value="">{t(lang, "common.unknown")}</option>
-                    <option value="yes">{t(lang, "common.yes")}</option>
-                    <option value="no">{t(lang, "common.no")}</option>
-                  </select>
-                </label>
-              ))}
-              <label style={{ display: "grid", gap: 3, fontSize: 12.5, color: K.muted }}>
-                {t(lang, "profile.residence_country")}
-                <input value={bands.residence_country ?? profile?.residence_country ?? ""} maxLength={2} onChange={(e) => setBands((s) => ({ ...s, residence_country: e.target.value }))} style={field} />
-              </label>
-              <label style={{ display: "grid", gap: 3, fontSize: 12.5, color: K.muted }}>
-                {t(lang, "profile.interests")}
-                <input value={bands.interests ?? profile?.interests.join(", ") ?? ""} onChange={(e) => setBands((s) => ({ ...s, interests: e.target.value }))} style={field} />
-              </label>
-              <span style={{ display: "flex", gap: 8 }}>
-                <Button size="sm" type="submit" variant="primary" disabled={busy}>
-                  {t(lang, "clients.save")}
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => setEditProfile(false)}>
-                  {t(lang, "clients.cancel")}
-                </Button>
-              </span>
-            </form>
-          )}
-        </Panel>
-
-        <Panel title={t(lang, "clients.health")} testId="client-health">
-          {traveler.has_health ? (
-            <RevealField travelerId={id} field="health" filled lang={lang} label={t(lang, "clients.healthOnFile")} />
-          ) : (
-            <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{t(lang, "clients.noHealth")}</p>
-          )}
-          <p style={{ margin: "10px 0 8px", fontSize: 11.5, color: K.muted }}>{t(lang, "clients.healthNote")}</p>
-          {!editHealth ? (
-            <Button size="sm" variant="secondary" onClick={() => setEditHealth(true)}>
-              {t(lang, "clients.edit")}
-            </Button>
-          ) : (
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (await send("PUT", `travelers/${id}/health`, { ...codes, consent_recorded: consentNow })) setEditHealth(false);
-              }}
-              style={{ display: "grid", gap: 8 }}
-            >
-              {([["dietary", DIETARY], ["mobility", MOBILITY], ["medical", MEDICAL]] as const).map(([group, list]) => (
-                <fieldset key={group} style={{ border: `1px solid ${K.line}`, borderRadius: 8, padding: "6px 10px", margin: 0 }}>
-                  <legend style={{ fontSize: 12, color: K.muted }}>{t(lang, HEALTH_GROUP[group])}</legend>
-                  <span style={{ display: "flex", flexWrap: "wrap", gap: "4px 12px" }}>
-                    {list.map((code) => (
-                      <label key={code} style={{ display: "flex", gap: 4, alignItems: "center", fontSize: 12.5, color: K.body }}>
-                        <input
-                          type="checkbox"
-                          checked={codes[group].includes(code)}
-                          onChange={(e) => setCodes((c) => ({ ...c, [group]: e.target.checked ? [...c[group], code] : c[group].filter((x) => x !== code) }))}
-                        />
-                        {label(lang, group, code)}
-                      </label>
-                    ))}
-                  </span>
-                </fieldset>
-              ))}
-              <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 12.5, color: K.body }}>
-                <input type="checkbox" checked={consentNow} onChange={(e) => setConsentNow(e.target.checked)} data-testid="health-consent" />
-                {t(lang, "clients.healthConsent")}
-              </label>
-              <span style={{ display: "flex", gap: 8 }}>
-                <Button size="sm" type="submit" variant="primary" disabled={busy}>
-                  {t(lang, "clients.saveHealth")}
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => setEditHealth(false)}>
-                  {t(lang, "clients.cancel")}
-                </Button>
-              </span>
-            </form>
-          )}
-        </Panel>
-
-        <RelationsPanel travelerId={id} relations={view.relations} lang={lang} />
-
-        <Panel title={t(lang, "clients.tripsTitle")} testId="client-trips">
-          {/* AA-1262: a new trip for this client (the drawer is for this client only). */}
-          <div style={{ marginBottom: 10 }}>
-            <NewTripDrawer lang={lang} size="sm" variant="secondary" client={{ travelerId: id, name: traveler.display_name }} />
-          </div>
-          {view.trips.length === 0 ? (
-            <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{t(lang, "clients.noTrips")}</p>
-          ) : (
-            <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 8 }}>
-              {view.trips.map((trip) => (
-                <li key={trip.trip_id} style={{ display: "grid", gap: 2, fontSize: 13.5 }}>
-                  <a href={`/pipeline/${trip.trip_id}`} style={{ color: K.ink, overflowWrap: "anywhere" }}>
-                    {trip.title}
-                  </a>
-                  <span style={{ fontSize: 12, color: K.muted }}>
-                    {[whenLabel(trip, locale), stageLabel(lang, trip.stage), roleText(lang, trip.role), trip.age_band_at_departure ? fmt(t(lang, "clients.ageAtDeparture"), { band: bandLabel(lang, trip.age_band_at_departure) }) : null]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-
-        <DocumentsPanel documents={view.documents} travelerId={id} role={role} lang={lang} locale={locale} />
-      </div>
-    </div>
-  );
-}
-
-function FragmentRow({ term, value }: { term: string; value: string }) {
-  return (
-    <>
-      <dt style={{ color: K.muted }}>{term}</dt>
-      <dd style={{ margin: 0, overflowWrap: "anywhere" }}>{value}</dd>
-    </>
-  );
-}
-
-function yesNo(lang: Lang, v: boolean | null): string {
-  if (v === null || v === undefined) return t(lang, "common.unknown");
-  return t(lang, v ? "common.yes" : "common.no");
+  return { busy, error, send, archive, bringBack: () => void fromHeader(`travelers/${id}/unarchive`) };
 }

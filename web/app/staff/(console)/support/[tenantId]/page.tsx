@@ -6,7 +6,7 @@
 // caller's latest session says why it is over (ended by the owner, by the caller, or its time is up; S262 finding D1).
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ErrorState, K } from "@/app/_kit";
+import { ErrorState, Fact, FactList } from "@/app/_kit";
 import { Panel, PageTitle } from "@/components/PageTitle";
 import { AgencyTrips } from "@/components/staff/AgencyTrips";
 import { OpenStep } from "@/components/staff/OpenStep";
@@ -20,15 +20,6 @@ import { staffContext } from "@/lib/staffContext";
 import { settingRows } from "@/lib/staffSettings";
 
 export const dynamic = "force-dynamic";
-
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div style={{ display: "grid", gridTemplateColumns: "minmax(110px, 180px) minmax(0, 1fr)", gap: 8, fontSize: 13 }}>
-      <span style={{ color: K.muted }}>{label}</span>
-      <span style={{ color: K.body, overflowWrap: "anywhere" }}>{children}</span>
-    </div>
-  );
-}
 
 export default async function StaffAgencyPage({ params }: { params: Promise<{ tenantId: string }> }) {
   const tenantId = uuidParam((await params).tenantId);
@@ -80,25 +71,25 @@ export default async function StaffAgencyPage({ params }: { params: Promise<{ te
       <SessionBanner session={live} agencyName={o.agency_name} lang={lang} locale={locale} />
       <PageTitle title={o.agency_name} subtitle={t(lang, "staff.audited")} />
       <Panel title={t(lang, "staff.agency.overview")}>
-        <div style={{ display: "grid", gap: 6 }}>
-          <Row label={t(lang, "staff.agency.status")}>{o.status}</Row>
-          <Row label={t(lang, "staff.agency.locale")}>{o.default_locale}</Row>
-          <Row label={t(lang, "staff.agency.pipeline")}>
+        <FactList layout="rows">
+          <Fact label={t(lang, "staff.agency.status")}>{o.status}</Fact>
+          <Fact label={t(lang, "staff.agency.locale")}>{o.default_locale}</Fact>
+          <Fact label={t(lang, "staff.agency.pipeline")}>
             {Object.entries(o.pipeline)
               .map(([stage, n]) => `${codeLabel(lang, "stage", stage)} ${n}`)
               .join(" · ") || "—"}
-          </Row>
-        </div>
+          </Fact>
+        </FactList>
       </Panel>
       {o.settings && (
         <Panel title={t(lang, "staff.agency.settings")}>
-          <div style={{ display: "grid", gap: 4 }}>
+          <FactList layout="rows">
             {settingRows(lang, o.settings, locale).map((r) => (
-              <Row key={r.key} label={r.label}>
+              <Fact key={r.key} label={r.label}>
                 <span data-setting={r.key}>{r.value}</span>
-              </Row>
+              </Fact>
             ))}
-          </div>
+          </FactList>
         </Panel>
       )}
       <Panel title={t(lang, "staff.agency.trips")}>

@@ -261,6 +261,6 @@ Design v3 card CRM-37b (R42 What's new + preview switch, R43 help pages). Implem
   a draft): rendered from the root DPA Annex 3 §5 public summary (`AA-Ecosys/docs/legal/dpa-annex-3-subprocessors.md`,
   between its `public-summary` markers) copied by `api/scripts/gen_legal_annex.py` into
   `web/lib/legal/annex3.generated.json` and read by `web/lib/legal/annexMarkdown.ts` (a small Markdown subset; a table
-  becomes one card per row). The CI job "Vendored CIS copies" fails when the copy differs from the root file on
+  is a table with a status badge from 1024 px and one card per row below it). The CI job "Vendored CIS copies" fails when the copy differs from the root file on
   `master`. The body is the annex's English (the version that applies); the frame is EN / VI. Settings > Data and
   privacy links both pages.

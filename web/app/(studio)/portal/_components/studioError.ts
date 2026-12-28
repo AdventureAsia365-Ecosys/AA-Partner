@@ -66,6 +66,18 @@ export function detailOf(body: unknown): string {
   return typeof d === "string" ? d.trim() : "";
 }
 
+/** AA-1338: the raw text of a failed call to the agency's own channel (a network library's message, a WordPress or
+ *  Facebook error body) as the kind of failure the agency can act on. The raw text itself is never shown: it is for our
+ *  logs (CIS keeps it in the publish log). */
+export function channelFailure(raw: string): "channelUnreachable" | "channelRefused" | "channelFailed" {
+  if (/cannot connect|name or service|name resolution|timed? ?out|connection (reset|refused)|server disconnected|ssl/i.test(raw)) return "channelUnreachable";
+  if (/\b40[13]\b|\(190\)|unauthori[sz]ed|forbidden|access token|credential|password/i.test(raw)) return "channelRefused";
+  return "channelFailed";
+}
+
+/** CIS's 502 when the channel did not confirm a removal or a put-back: its sentence carries the raw error of the call. */
+const CHANNEL_CALL_FAILED = /^Could not (?:remove the post from [^:]+|put the page back online): /;
+
 /**
  * The tenant sentence of an error, in the UI language:
  *   - a StudioError → the API's own sentence when it sent one, else its message key in `lang`;
@@ -94,12 +106,18 @@ export function plainError(e: unknown, fallback: string, lang: UiLang): string {
   return isStudioRoleForbidden(e) ? translator(ERROR_MESSAGES, lang)("studioRoleForbidden") : errorText(e, fallback, lang);
 }
 
+function apiErrorText(e: ApiError, lang: UiLang): string {
+  const say = translator(ERROR_MESSAGES, lang);
+  if (CHANNEL_CALL_FAILED.test(e.detail)) return say(channelFailure(e.detail.replace(CHANNEL_CALL_FAILED, "")));
+  return e.detail || say("requestFailed", e.status);
+}
+
 function errorText(e: unknown, fallback: string, lang: UiLang): string {
   let msg: string;
   if (e instanceof StudioError) {
     msg = e.detail || (translator(ERROR_MESSAGES, lang) as (k: string, ...a: unknown[]) => string)(e.code, e.status);
   } else if (e instanceof ApiError) {
-    msg = e.detail || translator(ERROR_MESSAGES, lang)("requestFailed", e.status);
+    msg = apiErrorText(e, lang);
   } else if (e instanceof TypeError) {
     msg = "";
   } else {

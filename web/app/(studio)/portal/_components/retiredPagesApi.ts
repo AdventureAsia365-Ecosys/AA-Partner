@@ -41,7 +41,7 @@ export interface TourRetirementSettings {
   default_notice_days: number;
 }
 
-/** The Publish page anchor of the section (the bell's notice links to /portal/content/publish#retired-pages). */
+/** My Content's anchor of the section (the bell's notice links to ROUTES.publish#retired-pages). */
 export const RETIRED_PAGES_ANCHOR = "retired-pages";
 
 /** Under the publish-log key: a refresh of ["publish-log"] (publish, unpublish, put back) refreshes this list too. */

@@ -117,7 +117,8 @@ async def get_refund_requests(
 ) -> dict[str, Any]:
     pool = await request_pool(request)
     async with tenant_tx(pool, caller, tenant_id, action=Action.TRIP_VIEW) as ctx:
-        return await service.list_refunds(ctx, status)
+        keys = request.app.state.keys
+        return await service.list_refunds(ctx, status, Vault(keys, ctx) if keys is not None else None)
 
 
 @router.post("/refund-requests/{refund_id}/approve")

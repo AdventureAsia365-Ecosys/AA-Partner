@@ -15,7 +15,7 @@ import { reasonText, tagErrorKey, tagLabel, type Subject, type Tag, type TagLink
 
 const NEW = "__new__";
 
-export function TagBar({ subject, id, lang }: { subject: Subject; id: string; lang: Lang }) {
+export function TagBar({ subject, id, lang, onLinks }: { subject: Subject; id: string; lang: Lang; /** AA-1337: the tags just loaded, for the record's header (a stable function). */ onLinks?: (links: TagLink[]) => void }) {
   const hydrated = useHydrated();
   const tr = (key: string) => t(lang, key as MessageKey);
   const base = `${subject === "trip" ? "trips" : "travelers"}/${id}/tags`;
@@ -36,12 +36,13 @@ export function TagBar({ subject, id, lang }: { subject: Subject; id: string; la
       ]);
       if (stopped) return;
       setLinks(mine.ok ? mine.data.tags : []);
+      if (mine.ok) onLinks?.(mine.data.tags);
       if (all.ok) setVocab(all.data.tags.filter((x) => x.kind === "agency" && !x.archived));
     })();
     return () => {
       stopped = true;
     };
-  }, [base, subject, tick]);
+  }, [base, subject, tick, onLinks]);
 
   function fail(detail: string, redirecting?: boolean) {
     if (!redirecting) setNotice({ tone: "danger", text: tr(tagErrorKey(detail)) });

@@ -4,7 +4,7 @@
 //     e2e user's secret crm/<env>/e2e-test-crm/<agency>-<role> written by tools/identity/crm_dev_identity.py);
 //   - EXTERNAL pool (before the switch): the e-mail code from the e2e mailbox.
 // Selectors are by label / role text (EN), as the managed login pages render them.
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { baseline, waitForCode } from "./mailbox";
 import { freshTotp } from "./totp";
 
@@ -18,6 +18,19 @@ async function next(page: Page, timeout?: number): Promise<void> {
   await page.getByRole("button", { name: /^(next|sign in|continue|submit|verify)$/i }).first().click({ timeout });
 }
 
+/**
+ * Fill a managed-login field so that the value stays. The page draws the field before its own script takes over, and a
+ * value typed in that window is dropped (S253: "Missing email address"). Fill once the page is idle, and again until the
+ * field holds the value.
+ */
+export async function fillSettled(page: Page, field: Locator, value: string): Promise<void> {
+  await page.waitForLoadState("networkidle", { timeout: NEXT_TRY_MS }).catch(() => undefined);
+  await expect(async () => {
+    if ((await field.inputValue()) !== value) await field.fill(value);
+    await expect(field).toHaveValue(value, { timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+}
+
 /** One try of the Next click before it is looked at again (AA-1470). */
 const NEXT_TRY_MS = 10_000;
 
@@ -25,13 +38,19 @@ export async function signIn(page: Page, who: Credentials): Promise<void> {
   const emailField = page.getByLabel(/email/i).first();
   await expect(emailField).toBeVisible({ timeout: 30_000 });
   if (who.password && who.totpSecret) {
-    await emailField.fill(who.email);
+    await fillSettled(page, emailField, who.email);
     const password = page.getByLabel(/^password$/i).first();
     // AA-1470 (E2E Dev run 50606404089, the UX studio walk): a Next click that landed before the managed-login page
     // could take it did nothing, and the password field never came. While it does not show, click Next again, within
     // the same 30 s (a page with e-mail and password on one form never needs the click).
+    // AA-1338 (run 51519797184, the same walk): clicking again cannot help when the page dropped the ADDRESS, so each
+    // try first puts it back when the field is still there without it.
     await expect(async () => {
-      if (!(await password.isVisible().catch(() => false))) await next(page, NEXT_TRY_MS);
+      if (!(await password.isVisible().catch(() => false))) {
+        const held = await emailField.inputValue({ timeout: 1_000 }).catch(() => null);
+        if (held !== null && held !== who.email) await emailField.fill(who.email, { timeout: 1_000 });
+        await next(page, NEXT_TRY_MS);
+      }
       await expect(password).toBeVisible({ timeout: NEXT_TRY_MS });
     }).toPass({ timeout: 30_000, intervals: [500] });
     await password.fill(who.password);
@@ -43,7 +62,7 @@ export async function signIn(page: Page, who: Credentials): Promise<void> {
     return;
   }
   const before = await baseline();
-  await emailField.fill(who.email);
+  await fillSettled(page, emailField, who.email);
   await next(page);
   const codeField = page.getByLabel(/code/i).first();
   await expect(codeField).toBeVisible({ timeout: 30_000 });

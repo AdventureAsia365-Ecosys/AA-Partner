@@ -2,12 +2,11 @@
 // the team may ask for AI drafts (off by default), the monthly AI budget, this month's use against it with the 75 / 90 /
 // 100 % alerts, and how drafts work. Every role sees it; only the owner changes it (the API refuses the others too).
 // AA-965 R41: the agency's writing voices for the reply draft (Voices: every member adds their own).
-import Link from "next/link";
 import { ErrorState } from "@/app/_kit";
-import { PageTitle } from "@/components/PageTitle";
 import { AiSettingsView } from "@/components/settings/AiSettingsView";
 import { ReadSection } from "@/components/ReadSection";
 import { AiVoicesPanel } from "@/components/settings/AiVoicesPanel";
+import { SettingsPage } from "@/components/settings/SettingsPage";
 import type { AiSettings } from "@/lib/ai";
 import type { VoicesView } from "@/lib/aiExtras";
 import { crmCall } from "@/lib/crmApi";
@@ -27,11 +26,7 @@ export default async function AiSettingsPage() {
     crmCall<VoicesView>(ctx.cfg, session, "GET", "ai/voices"), // AA-965 R41
   ]);
   return (
-    <div data-testid="crm-ai-settings" style={{ display: "grid", gap: 14, maxWidth: 820 }}>
-      <Link href="/settings" style={{ fontSize: 13 }}>
-        ← {t(ctx.lang, "settings.title")}
-      </Link>
-      <PageTitle title={t(ctx.lang, "ai.title")} subtitle={t(ctx.lang, "ai.subtitle")} />
+    <SettingsPage testId="crm-ai-settings" title={t(ctx.lang, "ai.title")} subtitle={t(ctx.lang, "ai.subtitle")}>
       {!settings.ok ? (
         <ErrorState message={t(ctx.lang, "error.api")} />
       ) : (
@@ -41,6 +36,6 @@ export default async function AiSettingsPage() {
       <ReadSection result={voices} what={t(ctx.lang, "loadError.voices")} testId="ai-voices-error">
         {(d) => <AiVoicesPanel view={d} lang={ctx.lang} />}
       </ReadSection>
-    </div>
+    </SettingsPage>
   );
 }

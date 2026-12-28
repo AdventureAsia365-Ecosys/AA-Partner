@@ -217,7 +217,7 @@
   `crm-platform-admin`) for an existing member, completes only after 14 days; every member sees the banner and may
   cancel (`/crm/v1/recovery`). AA's member deactivation can leave an agency without an owner: then only a recovery
   makes one.
-- **Web**: `web/app/(crm)/settings/team` (owner page, `components/team/TeamAdmin.tsx`), the recovery banner in the
+- **Web**: `web/app/(crm)/settings/team` (owner page, `components/team/TeamAdmin.tsx`; since AA-1238 the page's settings share one Save, the kit SettingsPage), the recovery banner in the
   `(crm)` layout, the join pages `web/app/join/*` (`lib/invite.ts`: token and claim answer in sealed cookies on
   `/join`, never in a URL; both answer cookies name their invitation, `GET /join` drops another invitation's, an
   `already_claimed` answer goes into its own notice cookie so it never overwrites a password, and "Open invitation"

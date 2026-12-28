@@ -9,6 +9,8 @@
 // AA-1062 (Draft v0.6, register v1.13): since CIS migration 383 (route control version 7) no OpenAI model writes; only
 // Claude models write, and a writing step with no Claude model available waits and is retried (queue_retry). The
 // "last resort" writer sentence is gone; tests/studio/studioLegalProviders.test.ts keeps it out.
+// AA-1346 (Draft v0.8): the document has its own version, date and "In brief" lines (sentences of the text, word for
+// word), and the AI section opens with the AI features from the register (LegalPage.tsx). The text itself did not change.
 // AA-1036 (R3): moved out of page.tsx as a structured document (../../_legal/legalDoc.ts) in English and Vietnamese.
 // English applies; the Vietnamese text is a faithful translation for reading (the page says so).
 // AA-1088 (M9, Draft v0.7): §2 describes today's sign-in (each person's own partner sign-in with a second step, roles set
@@ -35,6 +37,15 @@ function policyList(and: string, the: string): Inline[] {
 const EN: LegalDoc = {
   metaTitle: "Partner terms (draft) — Adventure Asia Partner Portal",
   title: "Partner terms",
+  version: "Draft v0.8",
+  updated: "26 December 2026",
+  inBrief: [
+    { section: "account", text: "Do not share a sign-in." },
+    { section: "ai", text: "Content is generated with AI and can contain mistakes." },
+    { section: "ai", text: "You review each piece before it is published, and you are its publisher." },
+    { section: "publishing", text: "Adventure Asia publishes a piece to your channels only when you tell it to publish that piece, using the access you connected." },
+    { section: "suspension", text: "Adventure Asia may suspend an account, which stops its sign-in and publishing at once, for example to protect the service or when these terms are broken." },
+  ],
   intro: [
     "These terms apply to partner businesses that use the Adventure Asia Partner Portal. They will form part of, or sit next to, the partner agreement you sign with Adventure Asia [relationship to be confirmed].",
   ],
@@ -103,6 +114,15 @@ const EN: LegalDoc = {
 const VI: LegalDoc = {
   metaTitle: "Điều khoản đối tác (bản nháp) — Cổng đối tác Adventure Asia",
   title: "Điều khoản đối tác",
+  version: "Bản nháp v0.8",
+  updated: "26 tháng 12 năm 2026",
+  inBrief: [
+    { section: "account", text: "Không dùng chung tài khoản đăng nhập." },
+    { section: "ai", text: "Nội dung được tạo bằng AI và có thể có sai sót." },
+    { section: "ai", text: "Bạn kiểm tra từng bài trước khi đăng, và bạn là bên đăng bài." },
+    { section: "publishing", text: "Adventure Asia chỉ đăng một bài lên các kênh của bạn khi bạn yêu cầu đăng bài đó, bằng quyền truy cập bạn đã kết nối." },
+    { section: "suspension", text: "Adventure Asia có thể tạm khoá một tài khoản, việc này dừng ngay việc đăng nhập và việc đăng bài của tài khoản, ví dụ để bảo vệ dịch vụ hoặc khi các điều khoản này bị vi phạm." },
+  ],
   intro: [
     "Các điều khoản này áp dụng cho doanh nghiệp đối tác sử dụng Cổng đối tác Adventure Asia. Điều khoản sẽ là một phần của, hoặc đi kèm, hợp đồng đối tác bạn ký với Adventure Asia [quan hệ giữa hai văn bản cần xác nhận].",
   ],

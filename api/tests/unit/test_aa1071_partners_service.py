@@ -44,7 +44,7 @@ def _commission(**over: Any) -> dict[str, Any]:
         "amount": Decimal("100"), "currency": "USD", "base_currency": "USD", "amount_base": Decimal("100"),
         "computed_at": dt.datetime(2026, 11, 1, tzinfo=dt.UTC), "due_on": dt.date(2020, 1, 1), "approved_at": None,
         "paid_on": None, "payout_ref": None, "cancel_reason": None, "status": "accrued", "created_at": None,
-        "start_date": dt.date(2027, 1, 5), "end_date": None, "stage": "booked",
+        "start_date": dt.date(2027, 1, 5), "end_date": None, "stage": "booked", "trip_title": "River week",
     }  # fmt: skip
     return {**row, **over}
 
@@ -224,6 +224,7 @@ async def test_list_and_statement() -> None:
     ctx = tenant_ctx(conn, role="agent")
     listed = await service.list_commissions(ctx, status="all", partner_id=None, trip_id=None)
     assert listed["totals"]["accrued"] == "100.00" and listed["unconverted"] == 1
+    assert listed["items"][0]["trip_title"] == "River week"  # AA-1334: the agency's own list only
     assert listed["items"][0]["overdue"] and listed["items"][1]["overdue"] is False
     assert conn.sql("JOIN crm.trip t")[0][0] is None  # all
     await service.list_commissions(ctx, status=None, partner_id=PARTNER, trip_id=None)
@@ -233,6 +234,7 @@ async def test_list_and_statement() -> None:
     conn.on("FROM crm.sales_partner WHERE sales_partner_id", _partner_row())
     name, body = await service.statement_csv(ctx, PARTNER, status=None)
     assert name.startswith("partner-statement-") and "'+CASH" in body and body.count("\r\n") == 3
+    assert "River week" not in body  # the partner's file never names the trip
 
 
 @pytest.mark.asyncio

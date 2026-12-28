@@ -36,6 +36,7 @@ import { workflowsEn, workflowsVi } from "./i18nWorkflows";
 import { retailPricingEn, retailPricingVi } from "./i18nRetailPricing";
 import { retailPaymentsEn, retailPaymentsVi } from "./i18nRetailPayments";
 import { financeEn, financeVi } from "./i18nFinance";
+import { moneyPagesEn, moneyPagesVi } from "./i18nMoneyPages";
 import { agencyItemsEn, agencyItemsVi } from "./i18nAgencyItems";
 import { catalogueEn, catalogueVi } from "./i18nCatalogue";
 import { travelOpsEn, travelOpsVi } from "./i18nTravelOps";
@@ -43,6 +44,7 @@ import { aaCancelEn, aaCancelVi } from "./i18nAaCancel";
 import { tourRetiredEn, tourRetiredVi } from "./i18nTourRetired";
 import { builderMapEn, builderMapVi } from "./i18nBuilderMap";
 import { tripSourceEn, tripSourceVi } from "./i18nTripSource";
+import { clientRecordEn, clientRecordVi } from "./i18nClientRecord";
 import { tripTabsEn, tripTabsVi } from "./i18nTripTabs";
 import { partnersEn, partnersVi } from "./i18nPartners";
 import { bookNowEn, bookNowVi } from "./i18nBookNow";
@@ -54,6 +56,7 @@ import { agencyUiEn, agencyUiVi } from "./i18nAgencyUi";
 import { campaignsEn, campaignsVi } from "./i18nCampaigns";
 import { passwordEn, passwordVi } from "./i18nPassword";
 import { authenticatorEn, authenticatorVi } from "./i18nAuthenticator";
+import { settingsPanesEn, settingsPanesVi } from "./i18nSettingsPanes";
 import { settingsUxEn, settingsUxVi } from "./i18nSettingsUx";
 import { helpEn, helpVi } from "./i18nHelp";
 import { auditLogEn } from "./i18nAuditLog";
@@ -99,7 +102,7 @@ const en = {
   ...agencyTodayEn, // AA-1395: the agency Today on Home and the AA prices switch (lib/i18nAgencyToday.ts)
   ...navEn, // AA-1450: the agency menu words, read on their own by the one agency sidebar (lib/i18nNav.ts)
   ...roleTabsEn, // AA-1433: Tabs by role (Settings > Team) and the page of a tab not in the menu (lib/i18nRoleTabs.ts)
-  ...plannerPricesEn, // AA-1152: the AA add-on drawer tab and Settings > Payments planner prices (lib/i18nPlannerPrices.ts)
+  ...plannerPricesEn, // AA-1152: the AA add-on drawer tab and Settings > Markup and rounding planner prices (lib/i18nPlannerPrices.ts)
   ...tripClosedEn, // AA-957 round 3: a cancelled trip on every card, lead sources (lib/i18nTripClosed.ts)
   ...pluralsEn, // AA-957 round 3: the singular of counted messages, read by plural() (lib/i18nPlurals.ts)
   ...staffEn, // AA-1019: the AA staff console, S-02 and S-04 (lib/i18nStaff.ts)
@@ -108,6 +111,7 @@ const en = {
   ...workflowsEn, // AA-959: Tasks, Automations, the trip's automations panel, workflow task kinds (lib/i18nWorkflows.ts)
   ...retailPricingEn, // AA-1066: traveller prices, price rules, the discount and its approval (lib/i18nRetailPricing.ts)
   ...retailPaymentsEn, // AA-1067: instalments, reminders, the cancellation policy and charge (lib/i18nRetailPayments.ts)
+  ...moneyPagesEn, // AA-1334: the money worklists (lib/i18nMoneyPages.ts)
   ...financeEn, // AA-1068: trip Money card, supplier bills, Bookings with AA, departures, profit, Home today (lib/i18nFinance.ts)
   ...catalogueEn, // AA-1069: the Services catalogue, From catalogue in the builder, supplier requests (lib/i18nCatalogue.ts)
   ...agencyItemsEn, // AA-1144: the agency's own items, the AA-only blocks, Ask AA for extra nights (lib/i18nAgencyItems.ts)
@@ -116,6 +120,7 @@ const en = {
   ...tourRetiredEn, // AA-1093: an AA tour Adventure Asia no longer offers (lib/i18nTourRetired.ts)
   ...builderMapEn, // AA-948: the proposal builder's map and its empty states (lib/i18nBuilderMap.ts)
   ...tripSourceEn, // AA-1089: the AA tour and departure the trip came from, on the trip header (lib/i18nTripSource.ts)
+  ...clientRecordEn, // AA-1337: the client directory table and the client record in tabs (lib/i18nClientRecord.ts)
   ...tripTabsEn, // AA-1329: the trip page in five tabs, its stage stepper, More menu and Quote frame (lib/i18nTripTabs.ts)
   ...partnersEn, // AA-1071: Partners, partner commissions, the trip's partner, the partner's own pages (lib/i18nPartners.ts)
   ...bookNowEn, // AA-1072: Book now on the tour page, Pay online, Settings > online payment and booking
@@ -127,6 +132,7 @@ const en = {
   ...campaignsEn, // AA-968: Marketing > Campaigns (lib/i18nCampaigns.ts)
   ...passwordEn, // AA-1276: Settings > Your password (lib/i18nPassword.ts)
   ...authenticatorEn, // AA-1397: authenticator reset, Settings and Team (lib/i18nAuthenticator.ts)
+  ...settingsPanesEn, // AA-1335: two-pane settings, the four Money pages, the leave step (lib/i18nSettingsPanes.ts)
   ...settingsUxEn, // AA-1096 S280: per-form fields and quota, refund limit, markup / price-check notes (lib/i18nSettingsUx.ts)
   ...helpEn, // AA-970 (CRM-37b): What's new, preview panel, help topics, public data pages (lib/i18nHelp.ts)
   ...auditLogEn, // AA-1129: the words of every audit code, so an access log line is a sentence (lib/i18nAuditLog.ts)
@@ -513,7 +519,6 @@ const en = {
   "forms.disabled": "Off",
   "forms.disable": "Turn off",
   "forms.enable": "Turn on",
-  "forms.saveOrigins": "Save websites",
   "forms.none": "No form yet. Create one and add it to your website.",
   "forms.noClientHost": "The client page address is not set up yet, so links cannot be shown.",
   "settings.forms": "Inquiry forms and embed code",
@@ -1427,7 +1432,7 @@ const en = {
   "task.return_date_missing": "Add the return date",
   "trip.urgent": "Urgent",
   "trip.quiet": "Quiet for {n} days",
-  // AA-944 (CRM-16): ledger, suppliers, Settings > Payments.
+  // AA-944 (CRM-16): ledger, suppliers, Settings > Currency and exchange rates.
   "task.add_commission": "Add the commission to a confirmed line",
   "task.verify_transfer": "Check the client's bank transfer",
   "task.payment_unfulfillable": "Paid, but the AA places are gone: refund or re-plan",
@@ -1452,7 +1457,7 @@ const en = {
   "ledger.level.off": "Off",
   "ledger.level.basic": "Basic",
   "ledger.level.strict": "Strict",
-  "ledger.levelHint": "Booking validation: {level} (Settings > Payments)",
+  "ledger.levelHint": "Booking validation: {level} (Settings > Currency and exchange rates)",
   "ledger.add": "Add line",
   "ledger.addSupplierFirst": "Add your own suppliers first",
   "ledger.supplier": "Supplier",
@@ -1485,7 +1490,7 @@ const en = {
   "ledger.error.line_incomplete": "Fill these in before confirming: {missing}.",
   "ledger.error.duplicate_confirmation_no": "This supplier already has a confirmed line with this confirmation number.",
   "ledger.error.aa_line_read_only": "Adventure Asia lines come from your AA bookings and are not edited here.",
-  "ledger.error.fx_rate_missing": "There is no exchange rate for this currency yet. Add one in Settings > Payments.",
+  "ledger.error.fx_rate_missing": "There is no exchange rate for this currency yet. Add one in Settings > Currency and exchange rates.",
   "ledger.error.line_not_editable": "This line cannot be changed in its current status.",
   "ledger.error.supplier_in_use": "Booking lines still use this supplier.",
   "ledger.error.aa_supplier_builtin": "Adventure Asia is built in and cannot be changed or deleted.",
@@ -1786,9 +1791,6 @@ const en = {
   "suppliers.category.visa": "Visa",
   "suppliers.category.dmc": "Destination company",
   "suppliers.category.other": "Other",
-  "payments.title": "Payments",
-  "payments.link": "Base currency, booking validation and exchange rates",
-  "payments.subtitle": "How booking lines are checked and how their money is converted.",
   "payments.ledger": "Booking lines",
   "payments.baseCurrency": "Base currency",
   "payments.baseHelp": "Totals and margins are kept in this currency. Changing it never re-converts confirmed lines: the Bookings totals then leave out lines confirmed in the earlier currency and show how many.",
@@ -1836,7 +1838,6 @@ const en = {
   "mail.smtp.password": "App password",
   "mail.smtp.address": "Send-from address",
   "mail.smtp.help": "Use an app password from your mail provider, not your normal password. The CRM signs in once to check it before saving it.",
-  "mail.save": "Save",
   "mail.test": "Send a test",
   "mail.testOk": "Test sent from the mailbox.",
   "mail.testFailed": "The test did not go through. Check the mailbox, then reconnect it.",
@@ -2816,7 +2817,7 @@ const en = {
   "invoice.error.schedule_not_due": "This payment is already paid or void.",
   "invoice.error.proposal_not_accepted": "The client has not accepted this proposal.",
   "invoice.error.schedule_invoice_fixed": "A deposit or balance invoice bills the agreed amount, tax included.",
-  "invoice.error.service_fee_disabled": "Service-fee invoices are off. Turn them on in Settings > Payments.",
+  "invoice.error.service_fee_disabled": "Service-fee invoices are off. Turn them on in Settings > Invoices and payment schedule.",
   "invoice.error.invalid_lines": "Add at least one line with a description and a price.",
   "invoice.error.invalid_quantity": "Enter a quantity above 0, with at most two decimals.",
   "invoice.error.invalid_unit_amount": "Enter a unit price above 0, with at most two decimals.",
@@ -3074,6 +3075,7 @@ const vi: Record<MessageKey, string> = {
   ...workflowsVi,
   ...retailPricingVi,
   ...retailPaymentsVi,
+  ...moneyPagesVi,
   ...financeVi,
   ...catalogueVi,
   ...agencyItemsVi,
@@ -3082,6 +3084,7 @@ const vi: Record<MessageKey, string> = {
   ...tourRetiredVi,
   ...builderMapVi,
   ...tripSourceVi,
+  ...clientRecordVi,
   ...tripTabsVi,
   ...partnersVi,
   ...bookNowVi,
@@ -3093,6 +3096,7 @@ const vi: Record<MessageKey, string> = {
   ...campaignsVi, // AA-968
   ...passwordVi,
   ...authenticatorVi,
+  ...settingsPanesVi,
   ...settingsUxVi,
   ...helpVi,
   ...auditLogVi,
@@ -3479,7 +3483,6 @@ const vi: Record<MessageKey, string> = {
   "forms.disabled": "Đã tắt",
   "forms.disable": "Tắt",
   "forms.enable": "Bật",
-  "forms.saveOrigins": "Lưu website",
   "forms.none": "Chưa có biểu mẫu. Hãy tạo một biểu mẫu và gắn lên website.",
   "forms.noClientHost": "Địa chỉ trang cho khách chưa được cài đặt nên chưa hiện được đường dẫn.",
   "settings.forms": "Biểu mẫu yêu cầu và mã nhúng",
@@ -4390,7 +4393,7 @@ const vi: Record<MessageKey, string> = {
   "task.return_date_missing": "Thêm ngày về",
   "trip.urgent": "Gấp",
   "trip.quiet": "Im lặng {n} ngày",
-  // AA-944 (CRM-16): ledger, suppliers, Settings > Payments.
+  // AA-944 (CRM-16): ledger, suppliers, Settings > Currency and exchange rates.
   "task.add_commission": "Thêm hoa hồng cho dịch vụ đã xác nhận",
   "task.verify_transfer": "Kiểm tra chuyển khoản của khách",
   "task.payment_unfulfillable": "Khách đã trả nhưng chỗ AA không còn: hoàn tiền hoặc lên kế hoạch khác",
@@ -4415,7 +4418,7 @@ const vi: Record<MessageKey, string> = {
   "ledger.level.off": "Tắt",
   "ledger.level.basic": "Cơ bản",
   "ledger.level.strict": "Nghiêm ngặt",
-  "ledger.levelHint": "Kiểm tra đặt chỗ: {level} (Cài đặt > Thanh toán)",
+  "ledger.levelHint": "Kiểm tra đặt chỗ: {level} (Cài đặt > Tiền tệ và tỷ giá)",
   "ledger.add": "Thêm dịch vụ",
   "ledger.addSupplierFirst": "Hãy thêm nhà cung cấp riêng trước",
   "ledger.supplier": "Nhà cung cấp",
@@ -4448,7 +4451,7 @@ const vi: Record<MessageKey, string> = {
   "ledger.error.line_incomplete": "Cần điền trước khi xác nhận: {missing}.",
   "ledger.error.duplicate_confirmation_no": "Nhà cung cấp này đã có dịch vụ xác nhận với mã này.",
   "ledger.error.aa_line_read_only": "Dịch vụ Adventure Asia đến từ đặt chỗ AA, không sửa ở đây.",
-  "ledger.error.fx_rate_missing": "Chưa có tỷ giá cho loại tiền này. Thêm trong Cài đặt > Thanh toán.",
+  "ledger.error.fx_rate_missing": "Chưa có tỷ giá cho loại tiền này. Thêm trong Cài đặt > Tiền tệ và tỷ giá.",
   "ledger.error.line_not_editable": "Không thể thay đổi dịch vụ ở trạng thái hiện tại.",
   "ledger.error.supplier_in_use": "Vẫn còn dịch vụ đặt chỗ dùng nhà cung cấp này.",
   "ledger.error.aa_supplier_builtin": "Adventure Asia có sẵn, không thể sửa hay xoá.",
@@ -4748,9 +4751,6 @@ const vi: Record<MessageKey, string> = {
   "suppliers.category.visa": "Thị thực",
   "suppliers.category.dmc": "Công ty điểm đến",
   "suppliers.category.other": "Khác",
-  "payments.title": "Thanh toán",
-  "payments.link": "Tiền tệ gốc, kiểm tra đặt chỗ và tỷ giá",
-  "payments.subtitle": "Cách kiểm tra dịch vụ đặt chỗ và quy đổi tiền.",
   "payments.ledger": "Dịch vụ đặt chỗ",
   "payments.baseCurrency": "Tiền tệ gốc",
   "payments.baseHelp": "Tổng và lợi nhuận được giữ theo tiền tệ này. Đổi tiền tệ không quy đổi lại dịch vụ đã xác nhận: khi đó tổng ở trang Đặt chỗ bỏ ra các dịch vụ xác nhận theo tiền tệ cũ và cho biết số lượng.",
@@ -4798,7 +4798,6 @@ const vi: Record<MessageKey, string> = {
   "mail.smtp.password": "Mật khẩu ứng dụng",
   "mail.smtp.address": "Địa chỉ gửi",
   "mail.smtp.help": "Dùng mật khẩu ứng dụng do nhà cung cấp thư cấp, không dùng mật khẩu thường. CRM đăng nhập thử một lần trước khi lưu.",
-  "mail.save": "Lưu",
   "mail.test": "Gửi thư thử",
   "mail.testOk": "Đã gửi thư thử từ hộp thư.",
   "mail.testFailed": "Thư thử không gửi được. Kiểm tra hộp thư rồi kết nối lại.",
@@ -5778,7 +5777,7 @@ const vi: Record<MessageKey, string> = {
   "invoice.error.schedule_not_due": "Khoản này đã thanh toán hoặc đã huỷ.",
   "invoice.error.proposal_not_accepted": "Khách chưa chấp nhận báo giá này.",
   "invoice.error.schedule_invoice_fixed": "Hoá đơn cọc hoặc phần còn lại tính đúng số tiền đã thoả thuận, đã gồm thuế.",
-  "invoice.error.service_fee_disabled": "Hoá đơn phí dịch vụ đang tắt. Bật trong Cài đặt > Thanh toán.",
+  "invoice.error.service_fee_disabled": "Hoá đơn phí dịch vụ đang tắt. Bật trong Cài đặt > Hoá đơn và lịch thanh toán.",
   "invoice.error.invalid_lines": "Hãy thêm ít nhất một dòng có mô tả và giá.",
   "invoice.error.invalid_quantity": "Nhập số lượng lớn hơn 0, tối đa hai số lẻ.",
   "invoice.error.invalid_unit_amount": "Nhập đơn giá lớn hơn 0, tối đa hai số lẻ.",

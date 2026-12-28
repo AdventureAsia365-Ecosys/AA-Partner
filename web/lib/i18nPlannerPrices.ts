@@ -1,5 +1,5 @@
 // web/lib/i18nPlannerPrices.ts
-// AA-1152 (S285 advisory PR-29 T6, B2 option C) — the builder's "AA add-on" drawer tab and Settings > Payments
+// AA-1152 (S285 advisory PR-29 T6, B2 option C) — the builder's "AA add-on" drawer tab and Settings > Markup and rounding
 // "Prices on my planner" (the rounding step per currency and the show-prices switch). Spread into lib/i18n.ts (every
 // key exists in both languages).
 

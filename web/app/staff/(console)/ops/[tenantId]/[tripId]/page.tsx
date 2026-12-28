@@ -5,7 +5,7 @@
 // release_not_found = no confirmed AA line now, or withdrawn.
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Badge, ErrorState, K } from "@/app/_kit";
+import { Badge, ErrorState, Fact, FactList, K, KitLink } from "@/app/_kit";
 import { Panel, PageTitle } from "@/components/PageTitle";
 import { ManifestDownload } from "@/components/staff/ManifestDownload";
 import { OpenStep } from "@/components/staff/OpenStep";
@@ -21,15 +21,6 @@ import { staffContext } from "@/lib/staffContext";
 export const dynamic = "force-dynamic";
 
 const mono = "ui-monospace, SFMono-Regular, Menlo, monospace";
-
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div style={{ display: "grid", gridTemplateColumns: "minmax(110px, 160px) minmax(0, 1fr)", gap: 8, fontSize: 13 }}>
-      <span style={{ color: K.muted }}>{label}</span>
-      <span style={{ color: K.body, overflowWrap: "anywhere" }}>{children}</span>
-    </div>
-  );
-}
 
 export default async function StaffReleasePage({ params }: { params: Promise<{ tenantId: string; tripId: string }> }) {
   const raw = await params;
@@ -76,19 +67,19 @@ export default async function StaffReleasePage({ params }: { params: Promise<{ t
         subtitle={fmt(t(lang, "staff.release.viewNote"), { n: r.view_count })}
       />
       <Panel title={t(lang, "staff.release.summary")}>
-        <div style={{ display: "grid", gap: 6 }}>
-          <Row label={t(lang, "staff.release.agency")}>{doc.trip.agency_name ?? "—"}</Row>
-          <Row label={t(lang, "staff.trip.reference")}>
+        <FactList layout="rows">
+          <Fact label={t(lang, "staff.release.agency")}>{doc.trip.agency_name ?? "—"}</Fact>
+          <Fact label={t(lang, "staff.trip.reference")}>
             <span style={{ fontFamily: mono, fontSize: 12 }} data-testid="staff-release-ref">{doc.trip.trip_ref}</span>
-          </Row>
-          <Row label={t(lang, "staff.release.timezone")}>{doc.trip.agency_timezone}</Row>
-          <Row label={t(lang, "staff.release.dates")}>
+          </Fact>
+          <Fact label={t(lang, "staff.release.timezone")}>{doc.trip.agency_timezone}</Fact>
+          <Fact label={t(lang, "staff.release.dates")}>
             {day(doc.trip.start_date)} – {day(doc.trip.end_date)}
-          </Row>
-          <Row label={t(lang, "staff.release.party")}>
+          </Fact>
+          <Fact label={t(lang, "staff.release.party")}>
             {fmt(t(lang, "staff.release.party.value"), { adults: doc.trip.adults, children: doc.trip.children })}
-          </Row>
-          <Row label={t(lang, "staff.ops.col.completeness")}>
+          </Fact>
+          <Fact label={t(lang, "staff.ops.col.completeness")}>
             <span style={{ display: "inline-flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
               <Badge tone={r.complete ? "success" : "warning"}>
                 {r.complete
@@ -101,24 +92,26 @@ export default async function StaffReleasePage({ params }: { params: Promise<{ t
                 </span>
               ))}
             </span>
-          </Row>
-          <Row label={t(lang, "staff.ops.col.deletion")}>
+          </Fact>
+          <Fact label={t(lang, "staff.ops.col.deletion")}>
             <span data-testid="staff-release-purge">
               {r.purge_at && r.days_to_purge !== null
                 ? fmt(t(lang, "staff.release.purge"), { date: day(r.purge_at), n: r.days_to_purge })
                 : t(lang, "staff.ops.purgeUnknown")}
             </span>
-          </Row>
-          <Row label="">{fmt(t(lang, "staff.release.version"), { n: r.payload_version, date: day(r.refreshed_at) })}</Row>
-          <Row label="">
-            {r.incident_admin_url ? (
-              <a href={r.incident_admin_url} target="_blank" rel="noopener noreferrer" data-testid="staff-release-incident-link">
-                {t(lang, "staff.ops.incident")} ↗
-              </a>
-            ) : (
-              <span style={{ color: K.muted }}>{t(lang, "staff.ops.incidentMissing")}</span>
-            )}
-          </Row>
+          </Fact>
+        </FactList>
+        <div style={{ display: "grid", gap: 6, marginTop: 12, fontSize: 13, color: K.body }}>
+          <span>{fmt(t(lang, "staff.release.version"), { n: r.payload_version, date: day(r.refreshed_at) })}</span>
+          {r.incident_admin_url ? (
+            <span>
+              <KitLink look="external" href={r.incident_admin_url} data-testid="staff-release-incident-link">
+                {t(lang, "staff.ops.incident")}
+              </KitLink>
+            </span>
+          ) : (
+            <span style={{ color: K.muted }}>{t(lang, "staff.ops.incidentMissing")}</span>
+          )}
         </div>
       </Panel>
       <Panel title={t(lang, "staff.release.lines")}>

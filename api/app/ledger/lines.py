@@ -136,16 +136,20 @@ SELECT EXISTS (SELECT 1 FROM crm.booking_line
                 WHERE trip_id = $1 AND supplier_kind = 'agency' AND status IN ('planning', 'requested')
                   AND deleted_at IS NULL)
 """
-LEDGER_SQL = f"""
+LEDGER_SELECT = f"""
 SELECT {_LINE_COLUMNS}, t.title AS trip_title, t.stage AS trip_stage
   FROM crm.booking_line l
   LEFT JOIN crm.agency_supplier s ON s.agency_supplier_id = l.agency_supplier_id
   JOIN crm.trip t ON t.trip_id = l.trip_id AND t.deleted_at IS NULL
- WHERE l.deleted_at IS NULL AND ($1::text IS NULL OR l.status = $1)
+"""  # noqa: S608 — fixed text
+LEDGER_SQL = (
+    LEDGER_SELECT
+    + """ WHERE l.deleted_at IS NULL AND ($1::text IS NULL OR l.status = $1)
    AND ($2::date IS NULL OR l.service_from >= $2) AND ($3::date IS NULL OR l.service_from <= $3)
  ORDER BY l.service_from NULLS LAST, l.created_at, l.booking_line_id
  LIMIT $4
-"""  # noqa: S608 — fixed text
+"""
+)
 # Totals in the base currency: confirmed lines from their frozen base amounts; planning sell as pipeline value at
 # today's rate (an estimate; a line whose currency has no rate is counted apart; AA-1069: a line requested from its
 # supplier is pipeline value too, so the CTE reads it as planning). A confirmed amount frozen in an
@@ -453,30 +457,28 @@ async def line(ctx: TenantContext, line_id: uuid.UUID, *, extra: dict[str, Any] 
     return {**view, **(extra or {})}
 
 
-async def ledger(
-    ctx: TenantContext, *, status: str | None, date_from: dt.date | None, date_to: dt.date | None
-) -> dict[str, Any]:
-    """A-11: every live line across the agency's live trips; totals in the base currency for owner and agent."""
-    if status is not None:
-        _choice(status, STATUSES, "status")
-    rows = await ctx.conn.fetch(LEDGER_SQL, status, date_from, date_to, MAX_LEDGER)
+async def ledger_views(ctx: TenantContext, rows: list[Any]) -> list[dict[str, Any]]:
+    """The rows of :data:`LEDGER_SELECT` as lines with their trip and (owner, agent) their money."""
     money = await _money_by_line(ctx, [r["booking_line_id"] for r in rows])
-    settings = await fx.settings(ctx)
     items = []
     for r in rows:
         view = _line_view(r, money.get(r["booking_line_id"]) if money is not None else None, r["trip_stage"])
         view.update({"trip_title": r["trip_title"], "trip_stage": r["trip_stage"]})
         items.append(view)
-    out: dict[str, Any] = {
-        "lines": items,
-        "base_currency": settings["base_currency"],
-        "truncated": len(rows) == MAX_LEDGER,
-    }
-    if sees_margin(ctx.member_role):
-        today = await fx.agency_today(ctx)
-        t = await ctx.conn.fetchrow(TOTALS_SQL, date_from, date_to, settings["base_currency"], today)
-        confirmed_sell, confirmed_cost = Decimal(t["confirmed_sell_base"]), Decimal(t["confirmed_cost_base"])
-        out["totals"] = {
+    return items
+
+
+async def ledger_totals(
+    ctx: TenantContext, date_from: dt.date | None, date_to: dt.date | None, base_currency: str
+) -> dict[str, Any]:
+    """``{"totals": ...}`` in the base currency for owner and agent; ``{}`` for the assistant."""
+    if not sees_margin(ctx.member_role):
+        return {}
+    today = await fx.agency_today(ctx)
+    t = await ctx.conn.fetchrow(TOTALS_SQL, date_from, date_to, base_currency, today)
+    confirmed_sell, confirmed_cost = Decimal(t["confirmed_sell_base"]), Decimal(t["confirmed_cost_base"])
+    return {
+        "totals": {
             "confirmed_sell_base": str(confirmed_sell),
             "confirmed_cost_base": str(confirmed_cost),
             "confirmed_margin_base": str(confirmed_sell - confirmed_cost),
@@ -486,9 +488,26 @@ async def ledger(
             "confirmed_other_base": int(t["confirmed_other_base"]),
             # AA-957 (C12, card E): the fees AA charged for cancelled AA bookings (cancelled lines, cost only).
             "cancellation_cost_base": str(
-                Decimal(await ctx.conn.fetchval(CANCEL_FEES_SQL, date_from, date_to, settings["base_currency"]))
+                Decimal(await ctx.conn.fetchval(CANCEL_FEES_SQL, date_from, date_to, base_currency))
             ),
         }
+    }
+
+
+async def ledger(
+    ctx: TenantContext, *, status: str | None, date_from: dt.date | None, date_to: dt.date | None
+) -> dict[str, Any]:
+    """A-11: every live line across the agency's live trips; totals in the base currency for owner and agent."""
+    if status is not None:
+        _choice(status, STATUSES, "status")
+    rows = await ctx.conn.fetch(LEDGER_SQL, status, date_from, date_to, MAX_LEDGER)
+    settings = await fx.settings(ctx)
+    out: dict[str, Any] = {
+        "lines": await ledger_views(ctx, rows),
+        "base_currency": settings["base_currency"],
+        "truncated": len(rows) == MAX_LEDGER,
+        **await ledger_totals(ctx, date_from, date_to, settings["base_currency"]),
+    }
     ids = tuple(str(r["booking_line_id"]) for r in rows)
     ctx.audit("list_view", "allowed", "booking_line", None, reason="ledger", object_ids=ids)
     return out

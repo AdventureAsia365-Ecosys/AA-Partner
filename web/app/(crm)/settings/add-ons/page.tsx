@@ -4,10 +4,9 @@
 // GET /crm/v1/add-ons is the owner's only (the API refuses the others, and CIS is never asked); the request is the
 // view's POST through the BFF. The requests live in CIS, so the studio's Account › Add-ons page shows the same ones.
 // AA-1450 (S316): a member CIS says cannot open the agency's Content studio sees its card here (the Apps offer links here).
-import Link from "next/link";
 import { ErrorState, RoleLockNote } from "@/app/_kit";
-import { PageTitle } from "@/components/PageTitle";
 import { AddOnsView, StudioOfferCard } from "@/components/settings/AddOnsView";
+import { SettingsPage } from "@/components/settings/SettingsPage";
 import { type AddOnList, loadErrorKey } from "@/lib/addOns";
 import { crmCall } from "@/lib/crmApi";
 import { crmContext } from "@/lib/crmContext";
@@ -31,11 +30,7 @@ export default async function AddOnsPage() {
     ? (await studioAccess(ctx.cfg.cisApiUrl, session)) === "no"
     : false;
   return (
-    <div data-testid="crm-add-ons" style={{ display: "grid", gap: 14, maxWidth: 820 }}>
-      <Link href="/settings" style={{ fontSize: 13 }}>
-        ← {t(ctx.lang, "settings.title")}
-      </Link>
-      <PageTitle title={t(ctx.lang, "addons.title")} subtitle={t(ctx.lang, "addons.subtitle")} />
+    <SettingsPage testId="crm-add-ons" title={t(ctx.lang, "addons.title")} subtitle={t(ctx.lang, "addons.subtitle")}>
       {noStudio && <StudioOfferCard lang={ctx.lang} />}
       {!owner || !list ? (
         <RoleLockNote need="see" role={t(ctx.lang, "roleGate.agencyOwner")} testId="addons-owner-only" />
@@ -44,6 +39,6 @@ export default async function AddOnsPage() {
       ) : (
         <AddOnsView list={list.data} lang={ctx.lang} locale={ctx.locale} />
       )}
-    </div>
+    </SettingsPage>
   );
 }

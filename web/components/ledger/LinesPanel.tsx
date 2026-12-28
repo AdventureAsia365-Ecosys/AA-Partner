@@ -21,10 +21,9 @@
 // the answer (AaSupplierNote).
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Fragment, useState } from "react";
-import type { ColumnDef } from "@tanstack/react-table";
-import { Badge, Button, CurrencySelect, DataTable, K, useEnabledCurrencies, useHydrated, useIsPhone, formatMoney } from "@/app/_kit";
-import { defaultCurrency } from "@/app/_kit/core/currency";
+import { createContext, Fragment, useContext, useState } from "react";
+import type { CellContext, ColumnDef } from "@tanstack/react-table";
+import { Badge, Button, CurrencySelect, DataTable, K, useHydrated, useIsPhone, formatMoney } from "@/app/_kit";
 import { AaSimulatedPill } from "@/components/AaSimulatedPill";
 import { DateInput } from "@/components/DateInput";
 import { SupplierRequestsPanel } from "@/components/catalogue/SupplierRequestsPanel";
@@ -36,6 +35,9 @@ import { useTripClosed, useTripUpdating } from "@/components/pipeline/TripClosed
 import { aaBadgeKey, aaErrorKey, aaResultKey, allowedAaActions, isRetrying, priceOptionCode, type AaAction } from "@/lib/aa";
 import { AGENCY_ITEM_CATEGORIES } from "@/lib/agencyItems";
 import { Panel } from "@/components/PageTitle";
+import { useLineMoney } from "@/components/ledger/useLineMoney";
+import { useFormChanged } from "@/components/useFormChanged";
+import { useUnsavedClose } from "@/components/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import { simulatedLabel, useAaSimulatedLabels } from "@/components/useAaSimulatedLabels";
 import { useDisplayZone } from "@/components/useDisplayZone";
@@ -82,6 +84,13 @@ const AA_TONE: Record<string, "neutral" | "info" | "success" | "warning" | "dang
   failed: "danger",
 };
 
+/** The actions cell is one component for the life of the page: a new cell function on each render would make React build
+ *  the row's money form again, which took the focus away after every character typed in it (AA-1238). */
+const LineActionsContext = createContext<(line: Line) => React.ReactNode>(() => null);
+function LineActionsCell({ row }: CellContext<Line, unknown>) {
+  return <span style={{ whiteSpace: "nowrap" }}>{useContext(LineActionsContext)(row.original)}</span>;
+}
+
 export function LinesPanel({
   tripId,
   view,
@@ -119,13 +128,10 @@ export function LinesPanel({
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
   const [addingAa, setAddingAa] = useState(false);
-  const [editing, setEditing] = useState<string | null>(null);
-  const [money, setMoney] = useState<Partial<Record<MoneyKind, string>>>({});
-  const [currency, setCurrency] = useState(view.base_currency);
-  // AA-1219: the sell price currency is one of the enabled currencies (kit CurrencySelect); null = the line's own
-  const [sellCurrency, setSellCurrency] = useState<string | null>(null);
-  const defaultSell = defaultCurrency(useEnabledCurrencies(), { preferred: view.base_currency }) || "USD";
-  const sellOf = (line: Line) => sellCurrency ?? line.money?.sell?.currency ?? defaultSell;
+  // AA-1238: a line's money form and the "add a line" form may be open together; each asks for itself, one leave once.
+  const lineMoney = useLineMoney(view, busy);
+  const addTyped = useFormChanged();
+  const addClose = useUnsavedClose(addTyped.changed, { saving: busy });
   const [requesting, setRequesting] = useState(false);
   const [confNo, setConfNo] = useState<Record<string, string>>({});
   const requestable = view.lines.some((l) => l.supplier_kind === "agency" && (l.status === "planning" || l.status === "requested"));
@@ -159,27 +165,20 @@ export function LinesPanel({
   const locked = !hydrated || busy;
   const patchLine = (lineId: string, body: Record<string, unknown>) => run("PATCH", `lines/${lineId}`, body);
 
-  async function add(form: FormData) {
-    const body = newLineBody(form); // AA-1144 category, AA-1147 supplier optional, deadline, fold into the tour price
+  // onSubmit, not `action`: React empties the fields after an action, a refused one too.
+  async function add(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const body = newLineBody(new FormData(event.currentTarget)); // AA-1144 category, AA-1147 supplier optional, deadline, fold into the tour price
     if (await run("POST", `trips/${tripId}/lines`, body)) setAdding(false);
   }
 
-  function toggleMoney(lineId: string) {
-    setSellCurrency(null);
-    setEditing(editing === lineId ? null : lineId);
-  }
-
   async function saveMoney(line: Line) {
-    const body = moneyBody(money, currency, sellOf(line));
+    const body = moneyBody(lineMoney.money, lineMoney.currency, lineMoney.sellOf(line));
     if (!body) {
       setMessage({ tone: "danger", text: tr("ledger.error.money") });
       return;
     }
-    if (await run("PUT", `lines/${line.booking_line_id}/money`, body)) {
-      setEditing(null);
-      setMoney({});
-      setSellCurrency(null);
-    }
+    if (await run("PUT", `lines/${line.booking_line_id}/money`, body)) lineMoney.saved();
   }
 
   const confirmNote = (data: unknown) =>
@@ -399,7 +398,7 @@ export function LinesPanel({
           </span>
         )}{" "}
         {!line.read_only && margin && line.status !== "cancelled" && (
-          <Button size="sm" disabled={!hydrated || busy} onClick={() => toggleMoney(line.booking_line_id)}>
+          <Button size="sm" disabled={!hydrated || busy} onClick={() => lineMoney.toggle(line.booking_line_id)}>
             {tr("ledger.editMoney")}
           </Button>
         )}{" "}
@@ -413,7 +412,7 @@ export function LinesPanel({
             {tr("ledger.delete")}
           </Button>
         )}
-        {editing === line.booking_line_id && (
+        {lineMoney.editing === line.booking_line_id && (
           <div style={{ display: "grid", gap: 6, marginTop: 8, maxWidth: 260, width: "100%" }} data-testid="ledger-money-form">
             {(["cost", "sell", "commission_expected"] as const).map((kind) => (
               <label key={kind} style={{ display: "grid", gap: 2, fontSize: 12 }}>
@@ -421,22 +420,22 @@ export function LinesPanel({
                 <input
                   style={field}
                   inputMode="decimal"
-                  value={money[kind] ?? line.money?.[kind]?.amount ?? ""}
-                  onChange={(e) => setMoney({ ...money, [kind]: e.target.value })}
+                  value={lineMoney.amountOf(line, kind)}
+                  onChange={(e) => lineMoney.setAmount(kind, e.target.value)}
                 />
               </label>
             ))}
             <label style={{ display: "grid", gap: 2, fontSize: 12 }}>
               {tr("ledger.currency")}
-              <input style={field} maxLength={3} value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} />
+              <input style={field} maxLength={3} value={lineMoney.currency} onChange={(e) => lineMoney.setCurrency(e.target.value.toUpperCase())} />
             </label>
             <label style={{ display: "grid", gap: 2, fontSize: 12 }}>
               {tr("ledger.sellCurrency")}
               {/* AA-1219: what the client pays is in an enabled currency; a stored other one stays shown, marked */}
               <CurrencySelect
                 style={field}
-                value={sellOf(line)}
-                onChange={(e) => setSellCurrency(e.target.value)}
+                value={lineMoney.sellOf(line)}
+                onChange={(e) => lineMoney.setSellCurrency(e.target.value)}
               />
             </label>
             <Button size="sm" variant="primary" disabled={!hydrated || busy} onClick={() => saveMoney(line)}>
@@ -476,7 +475,7 @@ export function LinesPanel({
       header: "",
       enableSorting: false,
       meta: { hideLabelOnCard: true },
-      cell: ({ row }) => <span style={{ whiteSpace: "nowrap" }}>{actions(row.original)}</span>,
+      cell: LineActionsCell,
     },
   ];
 
@@ -526,17 +525,19 @@ export function LinesPanel({
         // AA-1008 (S6f): the desktop list is the kit DataTable (no raw <table> in page code); each row keeps its
         // `line-<id>` test id (rowTestId), which the unit tests and the E2E scenarios read.
         <div data-testid="ledger-lines" style={{ minWidth: 0 }}>
-          <DataTable<Line>
-            data={view.lines}
-            columns={desktopColumns}
-            tableId="crm-trip-ledger"
-            getRowId={(line) => line.booking_line_id}
-            rowTestId={(line) => `line-${line.booking_line_id}`}
-            searchable={false}
-            compact
-            paginate={false}
-            tableMinWidth={760}
-          />
+          <LineActionsContext.Provider value={actions}>
+            <DataTable<Line>
+              data={view.lines}
+              columns={desktopColumns}
+              tableId="crm-trip-ledger"
+              getRowId={(line) => line.booking_line_id}
+              rowTestId={(line) => `line-${line.booking_line_id}`}
+              searchable={false}
+              compact
+              paginate={false}
+              tableMinWidth={760}
+            />
+          </LineActionsContext.Provider>
         </div>
       )}
       {closed ? (
@@ -574,7 +575,7 @@ export function LinesPanel({
             </Button>
           </div>
         ) : (
-          <form action={add} style={{ display: "grid", gap: 8, maxWidth: 520 }} data-testid="ledger-add-form">
+          <form {...addTyped.formProps} onSubmit={add} style={{ display: "grid", gap: 8, maxWidth: 520 }} data-testid="ledger-add-form">
             <label style={{ display: "grid", gap: 2, fontSize: 12 }}>
               {tr("agencyItem.supplierOptional")}
               <select name="agency_supplier_id" style={field} defaultValue="" data-testid="ledger-add-supplier">
@@ -625,7 +626,7 @@ export function LinesPanel({
               <Button type="submit" size="sm" variant="primary" disabled={!hydrated || busy}>
                 {tr("ledger.save")}
               </Button>
-              <Button size="sm" variant="ghost" onClick={() => setAdding(false)}>
+              <Button size="sm" variant="ghost" onClick={() => addClose.ifClean(() => setAdding(false))}>
                 {tr("ledger.close")}
               </Button>
             </div>
@@ -633,6 +634,8 @@ export function LinesPanel({
         )}
       </div>
       )}
+      {lineMoney.unsavedDialog}
+      {addClose.unsavedDialog}
     </Panel>
   );
 }

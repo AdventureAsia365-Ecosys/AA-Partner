@@ -17,11 +17,17 @@ stays red, with no second try (no blind retries: a red that is not explained by 
 
   wait       Wait (up to --attempts x --interval seconds) until no Deploy Dev / Deploy Web Dev run of main is queued
              or in progress. Exit 0 either way (a warning when the wait ran out), as the inline loop it replaces did.
+             --until-verified (AA-1470): stop earlier, once the running deploy's post-deploy verify is green. The UX
+             walk holds the concurrency group the deploy's studio smoke waits for: waiting for the whole deploy run
+             there would be a deadlock.
   overlapped Exit 0 and print one line per run when a deploy run of main was in flight at any moment since --since
              (still queued / in progress, or updated at or after it); exit 1 when none was. Exit 2 when `gh` fails.
+  superseded (AA-1470) Write superseded=true to --github-output when the E2E Dev run of a newer deploy is waiting
+             behind run --run-id (that one tests the build that is live), false otherwise. Exit 0; false when `gh`
+             fails (the suite then runs).
 
 Needs GH_TOKEN (actions: read) and GH_REPO, as the gh CLI does. Stdlib only.
-Run: python3 .github/scripts/dev_deploys.py wait|overlapped [--since 2026-12-02T10:46:44Z]
+Run: python3 .github/scripts/dev_deploys.py wait|overlapped|superseded [--since 2026-12-02T10:46:44Z]
 Tests: python3 -B -m unittest discover -s .github/scripts -p 'test_dev_deploys.py'
 """
 
@@ -37,7 +43,10 @@ from datetime import datetime
 
 WORKFLOWS = ("deploy-dev.yml", "deploy-web-dev.yml")
 FIELDS = "databaseId,status,createdAt,updatedAt,headSha,url,workflowName"
-IN_FLIGHT = ("queued", "in_progress", "waiting", "requested", "pending")
+WAITING = ("queued", "waiting", "requested", "pending")
+IN_FLIGHT = ("in_progress", *WAITING)
+E2E_WORKFLOW = "e2e-dev.yml"
+VERIFY_JOB = "Post-deploy verify"  # the verify job of both deploy workflows (a called workflow: "name / name")
 
 Runner = Callable[[list[str]], str]
 
@@ -76,6 +85,57 @@ def busy(runs: list[dict]) -> int:
     return sum(1 for r in runs if r.get("status") in IN_FLIGHT)
 
 
+def serving(run_id: int, run: Runner = _gh) -> bool:
+    """True when this deploy run has rolled its build out and verified it, and nothing in it failed.
+
+    What is left of such a run is the studio smoke and the reports, which change nothing on Dev. After a failed job the
+    run may be rolling back, so it counts as rolling until it ends (its smoke is over or never starts by then).
+    """
+    try:
+        jobs = json.loads(run(["run", "view", str(run_id), "--json", "jobs"]) or "{}").get("jobs", [])
+    except (subprocess.CalledProcessError, ValueError):
+        return False
+    if any(j.get("conclusion") in ("failure", "cancelled", "timed_out") for j in jobs):
+        return False
+    return any(VERIFY_JOB in j.get("name", "") and j.get("conclusion") == "success" for j in jobs)
+
+
+def rolling(runs: list[dict], run: Runner = _gh) -> int:
+    """How many of one workflow's in-flight runs still change Dev: none while its running deploy is `serving`.
+
+    A deploy workflow runs one at a time, so the runs behind a verified one cannot start before it ends; counting them
+    would wait for a run that waits for the caller. Any in-flight status is asked, not only in_progress: a run whose one
+    job left waits for a concurrency group may be listed as waiting itself.
+    """
+    if any(r.get("status") in IN_FLIGHT and serving(r["databaseId"], run) for r in runs):
+        return 0
+    return busy(runs)
+
+
+def cmd_superseded(run_id: int, github_output: str, summary: str | None, run: Runner = _gh, out=sys.stdout) -> int:
+    newer: list[dict] = []
+    try:
+        listed = run(
+            ["run", "list", "--workflow", E2E_WORKFLOW, "--branch", "main", "--event", "workflow_run"]
+            + ["--limit", "50", "--json", FIELDS]
+        )
+        newer = [r for r in json.loads(listed or "[]") if r["databaseId"] > run_id and r.get("status") in WAITING]
+    except (subprocess.CalledProcessError, ValueError) as exc:
+        print(f"::warning::could not list the E2E Dev runs ({exc}); the suite runs", file=out)
+    with open(github_output, "a", encoding="utf-8") as fh:
+        fh.write(f"superseded={'true' if newer else 'false'}\n")
+    if newer:
+        last = max(newer, key=lambda r: r["databaseId"])
+        line = f"Not tested here: a newer deploy's run is waiting and tests the live build ({last.get('url', '')})."
+        print(line, file=out)
+        if summary:
+            with open(summary, "a", encoding="utf-8") as fh:
+                fh.write(line + "\n")
+    else:
+        print("no newer deploy's run is waiting: the suite runs", file=out)
+    return 0
+
+
 def cmd_overlapped(since: str, run: Runner = _gh, out=sys.stdout) -> int:
     try:
         hits = [h for wf in WORKFLOWS for h in overlapping(list_runs(wf, run), since)]
@@ -91,9 +151,12 @@ def cmd_overlapped(since: str, run: Runner = _gh, out=sys.stdout) -> int:
     return 0 if hits else 1
 
 
-def cmd_wait(attempts: int, interval: float, run: Runner = _gh, sleep=time.sleep, out=sys.stdout) -> int:
+def cmd_wait(
+    attempts: int, interval: float, run: Runner = _gh, sleep=time.sleep, out=sys.stdout, until_verified: bool = False
+) -> int:
     for i in range(1, attempts + 1):
-        n = sum(busy(list_runs(wf, run, limit=5)) for wf in WORKFLOWS)
+        found = [list_runs(wf, run, limit=5) for wf in WORKFLOWS]
+        n = sum(rolling(runs, run) if until_verified else busy(runs) for runs in found)
         if n == 0:
             print("no Dev deploy rolling", file=out)
             return 0
@@ -109,11 +172,18 @@ def main(argv: list[str] | None = None) -> int:
     w = sub.add_parser("wait")
     w.add_argument("--attempts", type=int, default=40)
     w.add_argument("--interval", type=float, default=30)
+    w.add_argument("--until-verified", action="store_true", help="a deploy whose verify is green no longer counts")
     o = sub.add_parser("overlapped")
     o.add_argument("--since", required=True, help="UTC instant, e.g. 2026-12-02T10:46:44Z")
+    s = sub.add_parser("superseded")
+    s.add_argument("--run-id", type=int, required=True)
+    s.add_argument("--github-output", required=True)
+    s.add_argument("--summary")
     a = p.parse_args(argv)
     if a.cmd == "wait":
-        return cmd_wait(a.attempts, a.interval)
+        return cmd_wait(a.attempts, a.interval, until_verified=a.until_verified)
+    if a.cmd == "superseded":
+        return cmd_superseded(a.run_id, a.github_output, a.summary)
     return cmd_overlapped(a.since)
 
 

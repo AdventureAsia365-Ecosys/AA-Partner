@@ -123,7 +123,7 @@ describe("terms of use: AI-generated content", () => {
 
   it("the page renders the section with id ai, and the shell footer links it", () => {
     const page = readFileSync(join(WEB, "app/(crm)/legal/terms/page.tsx"), "utf8");
-    expect(page).toContain('<section id="ai"');
+    expect(page).toContain('<LegalSection id="ai"');
     expect(page).toContain("AI_TERMS.map");
     const shell = readFileSync(join(WEB, "app/_kit/local/CrmShell.tsx"), "utf8");
     expect(shell).toMatch(/<footer data-crm="footer">[\s\S]*<Link href=\{CRM_TERMS_PATH\}[\s\S]*dict\["terms.link"\]/);

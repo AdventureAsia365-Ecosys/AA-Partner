@@ -1,6 +1,6 @@
 "use client";
 // web/components/proposals/ScheduleEditor.tsx — AA-1067 (crm-050, items crm-08 / crm-11): the builder's payment
-// schedule and cancellation policy. A new version starts with the agency template (Settings > Payments; the AA default
+// schedule and cancellation policy. A new version starts with the agency template (Settings > Invoices and payment schedule; the AA default
 // 30 % now, 40 % 60 days before departure, the rest 30 days before). Owner / agent edit the lines before publishing
 // (each instalment a share and a date, the balance the rest); "Use the agency template" starts again; "Deposit and
 // balance only" goes back to the two lines. The amounts are the API's (rounded per currency, the last line the rest).

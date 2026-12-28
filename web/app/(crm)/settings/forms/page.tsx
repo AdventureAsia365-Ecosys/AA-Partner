@@ -2,10 +2,9 @@
 // hosted link on the client host and the iframe embed code; the owner creates forms, turns them on or off and lists
 // the websites allowed to frame them (CSP frame-ancestors on the form page). AA-943 (CRM-15): the owner's pipeline
 // settings (timezone, Stage 2 auto-send, call windows; GET / PUT /settings/pipeline, owner only).
-import Link from "next/link";
 import { ErrorState } from "@/app/_kit";
 import { FormsAdmin, PipelineSettingsPanel, type FormRow } from "@/components/pipeline/FormsAdmin";
-import { PageTitle } from "@/components/PageTitle";
+import { SettingsPage } from "@/components/settings/SettingsPage";
 import { crmCall } from "@/lib/crmApi";
 import { crmContext } from "@/lib/crmContext";
 import { t } from "@/lib/i18n";
@@ -37,11 +36,7 @@ export default async function FormsPage() {
   const isOwner = ctx.role === "owner";
   const { res, settings, team } = await reads(ctx.cfg, session, isOwner);
   return (
-    <div data-testid="crm-settings-forms" style={{ display: "grid", gap: 14, maxWidth: 900 }}>
-      <Link href="/settings" style={{ fontSize: 13 }}>
-        ← {t(ctx.lang, "settings.title")}
-      </Link>
-      <PageTitle title={t(ctx.lang, "forms.title")} subtitle={t(ctx.lang, "forms.subtitle")} />
+    <SettingsPage testId="crm-settings-forms" title={t(ctx.lang, "forms.title")} subtitle={t(ctx.lang, "forms.subtitle")}>
       {!res || !res.ok ? (
         <ErrorState message={t(ctx.lang, "error.api")} />
       ) : (
@@ -55,6 +50,6 @@ export default async function FormsPage() {
         />
       )}
       <PipelineSettingsPanel settings={settings} isOwner={isOwner} lang={ctx.lang} />
-    </div>
+    </SettingsPage>
   );
 }

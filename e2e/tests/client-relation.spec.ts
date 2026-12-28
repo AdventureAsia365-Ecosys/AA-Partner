@@ -87,7 +87,7 @@ test.describe("AA-1222 add a relationship on Dev", () => {
     const b = await createClient(page, `E2E Relation Ben ${RUN}`, emailB);
     let relationId: string | null = null;
     try {
-      await page.goto(`${PARTNER}/clients/${a}`);
+      await page.goto(`${PARTNER}/clients/${a}?tab=relations`); // AA-1337: the record is in tabs
       await expect(page.getByTestId("client-relations")).toBeVisible({ timeout: 15_000 });
 
       // An unknown e-mail: the answer is "No client matches", next to the box.
@@ -106,7 +106,7 @@ test.describe("AA-1222 add a relationship on Dev", () => {
       await shot(page, "03-added");
 
       // The inverse on B's profile (R7).
-      await page.goto(`${PARTNER}/clients/${b}`);
+      await page.goto(`${PARTNER}/clients/${b}?tab=relations`);
       await expect(page.getByTestId("client-relations").getByRole("link", { name: `E2E Relation Anna ${RUN}` })).toBeVisible({
         timeout: 15_000,
       });

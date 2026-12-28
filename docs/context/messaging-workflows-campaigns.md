@@ -61,7 +61,7 @@ secret `crm/<env>/mail-oauth`.
   web's Settings > Mailbox "Import mail history" sends the file through the BFF raw route `POST /bff/mail/imports`
   (bytes unchanged, capped at 25 MiB while it streams in) and polls `GET .../imports/{id}`; `/bff/mail/imports*` is
   outside the proxy matcher (`web/proxy.ts`) because Next cuts a proxied body at 10 MiB without an error.
-- **Web**: Settings > Mailbox (`components/mail/MailboxSettings.tsx`: connect, SMTP, Test, Disconnect, who pays, the
+- **Web**: Settings > Mailbox (`components/mail/MailboxSettings.tsx`: connect, SMTP (saved by the page's one Save, AA-1238), Test, Disconnect, who pays, the
   forward-in address and Gmail code, the Microsoft 365 BCC help, the sender table), `/connect/mail/callback` (no side
   effect: hands code + state to Settings > Mailbox, which completes through the BFF), the trip's Messages tab
   (`MessagesPanel.tsx`: HTML only in `<iframe sandbox="" srcdoc>` behind a CSP `<meta>` that blocks every remote

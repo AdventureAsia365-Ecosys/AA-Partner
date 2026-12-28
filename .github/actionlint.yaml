@@ -1,0 +1,7 @@
+# AA-1470: actionlint v1.7.12 (the pin, and the latest release) does not know `queue` of a concurrency group yet:
+# https://docs.github.com/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency
+# Remove this once the pinned release does. .github/scripts/test_dev_deploys.py checks the values used.
+paths:
+  .github/workflows/**/*.yml:
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'

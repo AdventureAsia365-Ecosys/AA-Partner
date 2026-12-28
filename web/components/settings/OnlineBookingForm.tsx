@@ -1,12 +1,15 @@
 "use client";
-// web/components/settings/OnlineBookingForm.tsx — Settings > Payments, "Online booking" (AA-1072, item crm-02): the
+// web/components/settings/OnlineBookingForm.tsx — Settings > How clients pay, "Online booking" (AA-1072, item crm-02): the
 // owner's "Book now" switch (off by default, the business-owner default) and the form keys to put in the AA tour page
 // link (<client host>/trip/<tour id>?f=<form key>): the key names the agency on the public page. AA-1092: the agency's
 // price checks a minute (every visitor together; the ceiling that keeps a busy or abused page from flooding AA's quotes).
+// AA-1335: one Save for both, sent as one PUT with what changed (the switch used to save at once, beside a Save that
+// only took the number).
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Button, Checkbox, Field, Input, K, useHydrated } from "@/app/_kit";
-import { Panel } from "@/components/PageTitle";
+import { Checkbox, Field, Input, K, SPACE, TYPE } from "@/app/_kit";
+import { SettingsSection, type SectionMessage } from "@/components/settings/SettingsSection";
+import { useUnsaved } from "@/components/settings/UnsavedGuard";
 import { bffSend } from "@/lib/bffClient";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 
@@ -30,112 +33,109 @@ export function serverBounds(body: unknown): { min: number; max: number } | null
   return b && typeof b.min === "number" && typeof b.max === "number" ? { min: b.min, max: b.max } : null;
 }
 
+type Kept = Pick<OnlineBookingView, "enabled" | "price_checks_per_minute">;
+
+/** The body of a save: only what changed, so a number kept outside a narrowed range never blocks the switch; null when
+ *  the typed number is not one the agency may set. ``kept`` is what this page saved last: ``view`` follows only once the
+ *  refresh is back, and a value changed back before that still has to be sent. */
+export function bookingChange(view: Kept, enabled: boolean, ceiling: string, bounds: Pick<Bounds, "min" | "max">, kept: Kept = view) {
+  const n = Number(ceiling);
+  const stored = kept.price_checks_per_minute;
+  if (!ceiling.trim() || !Number.isInteger(n) || (!inRange(n, bounds) && n !== stored)) return null;
+  return {
+    ...(enabled === view.enabled && enabled === kept.enabled ? {} : { enabled }),
+    ...(n === view.price_checks_per_minute && n === stored ? {} : { price_checks_per_minute: n }),
+  };
+}
+
 export function OnlineBookingForm({ view, lang }: { view: OnlineBookingView; lang: Lang }) {
   const router = useRouter();
-  const hydrated = useHydrated();
   const tr = (key: string) => t(lang, key as MessageKey);
   const [enabled, setEnabled] = useState(view.enabled);
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
   const [ceiling, setCeiling] = useState(String(view.price_checks_per_minute));
-  const [ceilingNote, setCeilingNote] = useState<{ tone: "danger" | "success"; key: string } | null>(null);
   const [bounds, setBounds] = useState(view.price_checks_bounds);
+  const { markSaved } = useUnsaved({ enabled, ceiling });
+  const [kept, setKept] = useState<Kept>(view);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<SectionMessage>(null);
   const stored = view.price_checks_per_minute;
   // AA-1096 S280: AA may narrow the range after the owner saved; the saved value still applies and stays savable
   const storedOutside = !inRange(stored, bounds);
+  const rangeError = (b: Pick<Bounds, "min" | "max">): SectionMessage => ({
+    tone: "danger",
+    text: fmt(tr("onlineBooking.ceilingRange"), { min: String(b.min), max: String(b.max) }),
+  });
 
-  async function saveCeiling() {
-    const n = Number(ceiling);
-    if (!Number.isInteger(n) || (!inRange(n, bounds) && n !== stored)) {
-      setCeilingNote({ tone: "danger", key: "onlineBooking.ceilingRange" });
-      return;
-    }
-    setBusy(true);
-    const res = await bffSend("PUT", "settings/online-booking", { price_checks_per_minute: n });
-    setBusy(false);
-    if (!res.ok) {
-      // the range may have changed since the page loaded: the API names the bounds it checked
-      const range = serverBounds(res.body);
-      if (res.detail === "invalid_price_checks_per_minute") {
-        if (range) setBounds({ ...bounds, ...range });
-        setCeilingNote({ tone: "danger", key: "onlineBooking.ceilingRange" });
-        router.refresh();
-      } else {
-        setCeilingNote({ tone: "danger", key: "error.api" });
+  async function save() {
+    const change = bookingChange(view, enabled, ceiling, bounds, kept);
+    if (!change) return setMessage(rangeError(bounds));
+    if (Object.keys(change).length > 0) {
+      setBusy(true);
+      setMessage(null);
+      const res = await bffSend("PUT", "settings/online-booking", change);
+      setBusy(false);
+      if (!res.ok) {
+        if (res.detail !== "invalid_price_checks_per_minute") return setMessage({ tone: "danger", text: tr("error.api") });
+        // the range may have changed since the page loaded: the API names the bounds it checked
+        const range = serverBounds(res.body) ?? bounds;
+        setBounds({ ...bounds, ...range });
+        return setMessage(rangeError(range));
       }
-      return;
+      setKept({ enabled, price_checks_per_minute: Number(ceiling) });
+      router.refresh();
     }
-    setCeilingNote({ tone: "success", key: "onlineBooking.ceilingSaved" });
-    router.refresh();
-  }
-
-  async function toggle(next: boolean) {
-    setBusy(true);
-    setFailed(false);
-    const res = await bffSend("PUT", "settings/online-booking", { enabled: next });
-    setBusy(false);
-    if (!res.ok) {
-      setFailed(true);
-      return;
-    }
-    setEnabled(next);
-    router.refresh();
+    markSaved();
+    setMessage({ tone: "success", text: tr("onlineBooking.ceilingSaved") });
   }
 
   return (
-    <Panel title={tr("onlineBooking.title")} testId="online-booking">
-      <div style={{ display: "grid", gap: 10 }}>
-        <p style={{ margin: 0, fontSize: 12.5, color: K.muted }}>{tr("onlineBooking.hint")}</p>
-        <Checkbox
-          checked={enabled}
-          disabled={!hydrated || busy}
-          onChange={(e) => void toggle(e.target.checked)}
-          label={tr("onlineBooking.toggle")}
-          data-testid="online-booking-toggle"
-        />
-        <p role="status" style={{ margin: 0, fontSize: 13, color: failed ? K.danger : K.body }}>
-          {failed ? tr("error.api") : tr(enabled ? "onlineBooking.on" : "onlineBooking.off")}
-        </p>
-        <Field
-          label={tr("onlineBooking.ceiling")}
-          hint={fmt(tr("onlineBooking.ceilingHint"), { min: String(bounds.min), max: String(bounds.max), default: String(bounds.default) })}
-        >
-          <span style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <Input
-              size="sm"
-              type="number"
-              min={Math.min(bounds.min, stored)}
-              max={Math.max(bounds.max, stored)}
-              value={ceiling}
-              onChange={(e) => setCeiling(e.target.value)}
-              style={{ width: 110 }}
-              data-testid="online-booking-ceiling"
-            />
-            <Button size="sm" variant="primary" disabled={!hydrated || busy} onClick={() => void saveCeiling()} testId="online-booking-ceiling-save">
-              {tr("onlineBooking.ceilingSave")}
-            </Button>
-          </span>
-        </Field>
-        {storedOutside && (
-          <p style={{ margin: 0, fontSize: 12.5, color: K.amber }} data-testid="online-booking-outside-range">
-            {fmt(tr("onlineBooking.outsideRange"), { value: String(stored), min: String(bounds.min), max: String(bounds.max) })}
-          </p>
-        )}
-        {ceilingNote && (
-          <p role="status" style={{ margin: 0, fontSize: 13, color: ceilingNote.tone === "danger" ? K.danger : K.success }}>
-            {fmt(tr(ceilingNote.key), { min: String(bounds.min), max: String(bounds.max) })}
-          </p>
-        )}
-        {view.forms.length === 0 ? (
-          <p style={{ margin: 0, fontSize: 12.5, color: K.muted }}>{tr("onlineBooking.noForm")}</p>
+    <SettingsSection
+      title={tr("onlineBooking.title")}
+      help={tr("onlineBooking.hint")}
+      testId="online-booking"
+      saveLabel={tr("onlineBooking.ceilingSave")}
+      busy={busy}
+      message={message}
+      onSave={save}
+      footer={
+        view.forms.length === 0 ? (
+          <p style={{ margin: 0, fontSize: TYPE.small, color: K.muted }}>{tr("onlineBooking.noForm")}</p>
         ) : (
           view.forms.map((f) => (
-            <p key={f.public_key} style={{ margin: 0, fontSize: 12.5, color: K.body, overflowWrap: "anywhere" }} data-testid="online-booking-link">
+            <p key={f.public_key} style={{ margin: 0, fontSize: TYPE.small, color: K.body, overflowWrap: "anywhere" }} data-testid="online-booking-link">
               <strong>{f.label}</strong>: {fmt(tr("onlineBooking.link"), { base: view.page_base ?? "/trip/", key: f.public_key })}
             </p>
           ))
-        )}
+        )
+      }
+    >
+      <div style={{ display: "grid", gap: SPACE.xs }}>
+        <Checkbox checked={enabled} disabled={busy} onChange={(e) => setEnabled(e.target.checked)} label={tr("onlineBooking.toggle")} data-testid="online-booking-toggle" />
+        {/* what applies now, as saved: a tick not saved yet changes nothing for clients */}
+        <p style={{ margin: 0, fontSize: TYPE.small, color: K.body }} data-testid="online-booking-state">
+          {tr(view.enabled ? "onlineBooking.on" : "onlineBooking.off")}
+        </p>
       </div>
-    </Panel>
+      <Field
+        label={tr("onlineBooking.ceiling")}
+        hint={fmt(tr("onlineBooking.ceilingHint"), { min: String(bounds.min), max: String(bounds.max), default: String(bounds.default) })}
+      >
+        <Input
+          size="sm"
+          type="number"
+          min={Math.min(bounds.min, stored)}
+          max={Math.max(bounds.max, stored)}
+          value={ceiling}
+          onChange={(e) => setCeiling(e.target.value)}
+          style={{ width: 110 }}
+          data-testid="online-booking-ceiling"
+        />
+      </Field>
+      {storedOutside && (
+        <p style={{ margin: 0, fontSize: TYPE.small, color: K.amber }} data-testid="online-booking-outside-range">
+          {fmt(tr("onlineBooking.outsideRange"), { value: String(stored), min: String(bounds.min), max: String(bounds.max) })}
+        </p>
+      )}
+    </SettingsSection>
   );
 }

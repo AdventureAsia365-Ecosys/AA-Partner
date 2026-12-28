@@ -164,7 +164,7 @@ describe("the owner's Tabs by role card", () => {
   it("has its words in both languages", () => {
     for (const lang of ["en", "vi"] as const) {
       const d = dictionary(lang);
-      for (const key of ["roleTabs.title", "roleTabs.help", "roleTabs.save", "roleTabs.reset", "loadError.roleTabs"] as const) {
+      for (const key of ["roleTabs.title", "roleTabs.help", "roleTabs.reset", "loadError.roleTabs"] as const) {
         expect(d[key]).toBeTruthy();
       }
     }

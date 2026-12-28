@@ -1,7 +1,7 @@
 "use client";
 // web/app/(studio)/portal/_components/WordPressConnect.tsx — AA-457 [T11 PR1]
 //
-// Shared between /portal/content/publish (inline first-run form when not connected) and
+// Shared between the channels panel of My Content (inline first-run form when not connected) and
 // /portal/account/integrations (manage/change credentials + re-test) — Option 3+2 from
 // AA-456's STEP0 report §9: an inline connect flow for the common first-time case, backed by a
 // real standalone page for later edits, sharing one form component rather than building the

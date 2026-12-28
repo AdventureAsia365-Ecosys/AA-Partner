@@ -6,33 +6,43 @@
 // Path /legal/terms, not /terms: on the agency host the ALB sends /terms to the Content studio (lib/legal.ts).
 // AA-820 (S266): the section summarises the AI Schedule v1.0; the providers' usage policies (lib/aiTerms.ts, the same
 // list as the Content studio terms) are linked under the "terms.ai.policies" bullet.
-import { K } from "@/app/_kit";
+// AA-1346: the layout is the kit LegalDocument; the section opens with the CRM's AI features from the AI Use Register
+// (lib/legal/aiUse.ts), and the bullets follow it unchanged.
+import { LegalAiFacts, LegalDocument, LegalSection } from "@/app/_kit/core/LegalDocument";
+import { PageTitle } from "@/components/PageTitle";
 import { AI_PROVIDER_POLICIES } from "@/lib/aiTerms";
-import { Panel, PageTitle } from "@/components/PageTitle";
 import { crmContext } from "@/lib/crmContext";
 import { t } from "@/lib/i18n";
-import { AI_TERMS } from "@/lib/i18nTerms";
+import { AI_TERMS, AI_TERMS_BRIEF } from "@/lib/i18nTerms";
+import { aiUse } from "@/lib/legal/aiUse";
 
 export default async function TermsPage() {
   const ctx = await crmContext();
   if (ctx.apiDown) return null;
   const { lang } = ctx;
   return (
-    <div data-testid="crm-terms" style={{ display: "grid", gap: 14, maxWidth: 820 }}>
+    // One column under the shell's page title: the document keeps the title's left edge instead of centring itself.
+    <div style={{ maxWidth: 720 }}>
       <PageTitle title={t(lang, "terms.title")} subtitle={t(lang, "terms.subtitle")} />
-      <section id="ai" style={{ scrollMarginTop: 72 }}>
-        <Panel title={`1. ${t(lang, "terms.ai.title")}`} testId="terms-ai">
-          <ul style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 8, fontSize: 13.5, color: K.body, lineHeight: 1.55 }}>
+      <LegalDocument
+        lang={lang}
+        testId="crm-terms"
+        meta={t(lang, "terms.meta")}
+        inBrief={AI_TERMS_BRIEF.map(({ key }) => ({ section: "ai", text: t(lang, key) }))}
+        stickyTop="72px"
+        footer={<p>{t(lang, "terms.more")}</p>}
+      >
+        <LegalSection id="ai" title={`1. ${t(lang, "terms.ai.title")}`}>
+          <LegalAiFacts facts={aiUse(["crm"], lang)} lang={lang} />
+          <ul data-testid="terms-ai">
             {AI_TERMS.map((key) => (
               <li key={key}>
                 {t(lang, key)}
                 {key === "terms.ai.policies" ? (
-                  <ul data-testid="terms-ai-policies" style={{ margin: "6px 0 0", paddingLeft: 18, display: "grid", gap: 4 }}>
+                  <ul data-testid="terms-ai-policies">
                     {AI_PROVIDER_POLICIES.map((policy) => (
                       <li key={policy.href}>
-                        <a href={policy.href} target="_blank" rel="noopener noreferrer" style={{ color: K.accent }}>
-                          {policy.name}
-                        </a>
+                        <a href={policy.href} target="_blank" rel="noopener noreferrer">{policy.name}</a>
                       </li>
                     ))}
                   </ul>
@@ -40,9 +50,8 @@ export default async function TermsPage() {
               </li>
             ))}
           </ul>
-        </Panel>
-      </section>
-      <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{t(lang, "terms.more")}</p>
+        </LegalSection>
+      </LegalDocument>
     </div>
   );
 }

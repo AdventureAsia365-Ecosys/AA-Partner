@@ -9,6 +9,7 @@ import { useState } from "react";
 import { Badge, Button, K, RoleLockNote, useHydrated } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import { useConfirm } from "@/components/useConfirm";
+import { useTouched } from "@/components/settings/UnsavedGuard";
 import { bffSend } from "@/lib/bffClient";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import type { Role } from "@/lib/nav";
@@ -28,18 +29,28 @@ const field: React.CSSProperties = {
 };
 const label: React.CSSProperties = { display: "grid", gap: 2, fontSize: 12.5 };
 
-function TemplateForm({ lang, initial, onSubmit, onCancel }: { lang: Lang; initial?: MessageTemplate; onSubmit: (body: Record<string, string>) => void; onCancel?: () => void }) {
+function TemplateForm({ lang, initial, onSubmit, onCancel }: { lang: Lang; initial?: MessageTemplate; onSubmit: (body: Record<string, string>) => Promise<boolean>; onCancel?: () => void }) {
   const hydrated = useHydrated();
   const tr = (key: string) => t(lang, key as MessageKey);
+  const typed = useTouched();
+  // AA-1335: the form is cleared when its save went through (a refused one keeps what was typed)
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const ok = await onSubmit({
+      locale: String(data.get("locale") ?? "en"),
+      title: String(data.get("title") ?? "").trim(),
+      body: String(data.get("body") ?? ""),
+    });
+    if (!ok) return;
+    form.reset();
+    typed.clear();
+  }
   return (
     <form
-      action={(data) =>
-        onSubmit({
-          locale: String(data.get("locale") ?? "en"),
-          title: String(data.get("title") ?? "").trim(),
-          body: String(data.get("body") ?? ""),
-        })
-      }
+      onSubmit={submit}
+      onChange={typed.onChange}
       style={{ display: "grid", gap: 8, maxWidth: 640 }}
     >
       <label style={label}>
@@ -94,17 +105,18 @@ export function MessageTemplates({ library, role, lang }: { library: TemplateLib
     if (ok !== null) await run("DELETE", `message-templates/${tp.message_template_id}`);
   }
 
-  async function run(method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown, ok?: string) {
+  async function run(method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown, ok?: string): Promise<boolean> {
     setBusy(true);
     const res = await bffSend<{ added?: number }>(method, path, body);
     setBusy(false);
     if (!res.ok) {
       setNotice({ tone: "danger", text: tr(textErrorKey(res.detail)) });
-      return;
+      return false;
     }
     setNotice(ok ? { tone: "success", text: ok.replace("{n}", String(res.data.added ?? "")) } : null);
     setEditing(null);
     router.refresh();
+    return true;
   }
 
   return (
@@ -157,7 +169,7 @@ export function MessageTemplates({ library, role, lang }: { library: TemplateLib
                   )}
                 </div>
                 {editing === tp.message_template_id ? (
-                  <TemplateForm lang={lang} initial={tp} onSubmit={(body) => void run("PATCH", `message-templates/${tp.message_template_id}`, body)} onCancel={() => setEditing(null)} />
+                  <TemplateForm lang={lang} initial={tp} onSubmit={(body) => run("PATCH", `message-templates/${tp.message_template_id}`, body)} onCancel={() => setEditing(null)} />
                 ) : (
                   <div style={{ whiteSpace: "pre-wrap", color: K.muted, overflowWrap: "anywhere" }}>{tp.body}</div>
                 )}
@@ -168,7 +180,7 @@ export function MessageTemplates({ library, role, lang }: { library: TemplateLib
       </Panel>
       {owner && (
         <Panel title={tr("templates.new")} testId="templates-new">
-          <TemplateForm lang={lang} onSubmit={(body) => void run("POST", "message-templates", body)} />
+          <TemplateForm lang={lang} onSubmit={(body) => run("POST", "message-templates", body)} />
         </Panel>
       )}
       {dialog}

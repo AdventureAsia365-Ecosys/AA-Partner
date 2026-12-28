@@ -147,8 +147,8 @@ test("built-in views: ready to publish, published this month (from the 1st)", ()
   const now = new Date(2026, 9, 25, 15, 0);
   assert.equal(monthStart(now), "2026-10-01");
   const views = builtInViews(now);
-  assert.deepEqual(views.map((v) => v.id), ["all", "ready-to-publish", "published-this-month"]);
-  const month = views[2].filters;
+  assert.deepEqual(views.map((v) => v.id), ["all", "ready-to-publish", "published", "published-this-month"]);
+  const month = views[3].filters;
   assert.equal(month.status, "published");
   assert.equal(month.dateField, "published");
   assert.equal(month.from, "2026-10-01");

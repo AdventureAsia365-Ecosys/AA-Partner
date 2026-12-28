@@ -13,11 +13,14 @@
 // (no Void, Record payment or refund step on an invoice the run is voiding), with a short note.
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, Checkbox, CurrencySelect, Field, Input, K, Select, Textarea, useEnabledCurrencies, useHydrated, formatMoney } from "@/app/_kit";
-import { defaultCurrency } from "@/app/_kit/core/currency";
+import { Badge, Button, Checkbox, CurrencySelect, Field, Input, K, Select, Textarea, useHydrated, formatMoney } from "@/app/_kit";
 import { InvoiceMoney } from "@/components/invoices/InvoiceMoney";
 import { useTripClosed, useTripUpdating } from "@/components/pipeline/TripClosed";
 import { Panel } from "@/components/PageTitle";
+import { Refusal } from "@/components/Refusal";
+import { useConfirm } from "@/components/useConfirm";
+import { EMPTY_LINE, useTypedInvoice } from "@/components/invoices/useTypedInvoice";
+import { useUnsavedClose } from "@/components/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, formatInstant, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -44,8 +47,6 @@ interface ScheduleRow {
   status: string;
 }
 
-const EMPTY_LINE: LineDraft = { description: "", quantity: "1", unitAmount: "" };
-
 export function InvoicesPanel({
   tripId,
   invoices,
@@ -55,6 +56,7 @@ export function InvoicesPanel({
   locale,
   timeZone,
   closed: closedProp = false,
+  client,
 }: {
   tripId: string;
   invoices: Invoice[];
@@ -66,6 +68,8 @@ export function InvoicesPanel({
   timeZone: string;
   /** S262 (C12 §2.7): the trip is cancelled (or being cancelled): no new invoice; what is kept stays workable. */
   closed?: boolean;
+  /** AA-1334: who is billed (the trip lead), named by every confirm step of a money decision. */
+  client?: string | null;
 }) {
   const router = useRouter();
   const hydrated = useHydrated();
@@ -75,26 +79,27 @@ export function InvoicesPanel({
   const tr = (key: string) => t(lang, key as MessageKey);
   const bills = canBill(role) && !updating;
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ tone: "danger" | "success"; text: string } | null>(null);
-  const [voiding, setVoiding] = useState<string | null>(null);
-  const [reason, setReason] = useState("");
+  // `at`: the invoice a refusal belongs to, so it shows under that invoice's buttons (AA-1334), not at the card's top.
+  const [message, setMessage] = useState<{ tone: "danger" | "success"; text: string; at?: string } | null>(null);
+  const { confirm, dialog } = useConfirm();
   const [typing, setTyping] = useState(false);
-  const [kind, setKind] = useState<"adjustment" | "service_fee">("adjustment");
-  // AA-1219: a typed invoice bills the client in an enabled currency (the trip's while enabled, else USD)
-  const enabledList = useEnabledCurrencies();
-  const [currency, setCurrency] = useState(() => defaultCurrency(enabledList, { preferred: schedule[0]?.currency }) || "USD");
-  const [rows, setRows] = useState<LineDraft[]>([{ ...EMPTY_LINE }]);
-  const [includeTrip, setIncludeTrip] = useState(false);
-  const [memo, setMemo] = useState("");
+  const typed = useTypedInvoice(schedule[0]?.currency);
+  const { kind, currency, rows, includeTrip, memo } = typed.draft;
   const open = uninvoicedRows(schedule, invoices);
+  const { ifClean, unsavedDialog } = useUnsavedClose(typed.changed, { saving: busy, open: [typing, bills, !closed].every(Boolean) }); // AA-1238
 
-  async function run<T>(method: "GET" | "POST" | "PATCH", path: string, body?: unknown, done?: string): Promise<T | null> {
+  function openTyped() {
+    typed.restart();
+    setTyping(true);
+  }
+
+  async function run<T>(method: "GET" | "POST" | "PATCH", path: string, body?: unknown, done?: string, at?: string): Promise<T | null> {
     setBusy(true);
     setMessage(null);
     const res = await bffSend<T>(method, path, body);
     setBusy(false);
     if (!res.ok) {
-      setMessage({ tone: "danger", text: tr(invoiceErrorKey(res.detail)) });
+      setMessage({ tone: "danger", text: tr(invoiceErrorKey(res.detail)), at });
       return null;
     }
     if (done) setMessage({ tone: "success", text: tr(done) });
@@ -114,36 +119,49 @@ export function InvoicesPanel({
       return;
     }
     const body = { kind, currency, lines: built.lines, memo: memo.trim() || null, include_trip_lines: includeTrip };
-    if (await run("POST", `trips/${tripId}/invoices`, body, "invoice.created")) {
-      setTyping(false);
-      setRows([{ ...EMPTY_LINE }]);
-      setMemo("");
-    }
+    if (await run("POST", `trips/${tripId}/invoices`, body, "invoice.created")) setTyping(false);
   }
 
   async function showDocument(invoiceId: string) {
-    const doc = await run<{ html: string }>("GET", `invoices/${invoiceId}/document`);
+    const doc = await run<{ html: string }>("GET", `invoices/${invoiceId}/document`, undefined, undefined, invoiceId);
     if (doc) openDocument(doc.html);
   }
 
-  async function voidInvoice(invoiceId: string) {
-    if (!reason.trim()) {
-      setMessage({ tone: "danger", text: tr("invoice.error.reason") });
-      return;
-    }
-    if (await run("POST", `invoices/${invoiceId}/void`, { reason: reason.trim() }, "invoice.voided")) {
-      setVoiding(null);
-      setReason("");
-    }
+  // AA-1334: a void and a refused claim name the invoice, its amount and the client before they post.
+  const named = (inv: Invoice) => ({
+    number: inv.number ?? tr("invoice.draftNumber"),
+    amount: formatMoney(inv.total_amount, inv.currency, moneyLang(locale)),
+    client: client || tr("money.client"),
+  });
+
+  async function voidInvoice(inv: Invoice) {
+    const reason = await confirm({
+      title: fmt(tr("money.invoice.voidTitle"), named(inv)),
+      body: tr("money.invoice.voidBody"),
+      confirmLabel: tr("invoice.confirmVoid"),
+      destructive: true,
+      reason: { label: tr("invoice.voidReasonLabel"), required: true, maxLength: 500 },
+      testId: "invoice-void-confirm",
+    });
+    if (reason) await run("POST", `invoices/${inv.invoice_id}/void`, { reason }, "invoice.voided", inv.invoice_id);
   }
 
-  const setRow = (i: number, patch: Partial<LineDraft>) =>
-    setRows((current) => current.map((row, j) => (j === i ? { ...row, ...patch } : row)));
+  async function rejectClaim(inv: Invoice) {
+    const ok = await confirm({
+      title: fmt(tr("money.invoice.rejectClaimTitle"), named(inv)),
+      body: fmt(tr("money.invoice.rejectClaimBody"), named(inv)),
+      confirmLabel: tr("invoice.claim.reject"),
+      testId: "invoice-reject-claim-confirm",
+    });
+    if (ok !== null) await run("POST", `invoices/${inv.invoice_id}/reject-claim`, undefined, "invoice.claim.rejected", inv.invoice_id);
+  }
+
+  const setRow = (i: number, patch: Partial<LineDraft>) => typed.set({ rows: rows.map((row, j) => (j === i ? { ...row, ...patch } : row)) });
 
   return (
     <Panel title={tr("invoice.panel")} testId="trip-invoices">
       <div data-hydrated={hydrated ? "true" : undefined} style={{ display: "grid", gap: 12, minWidth: 0 }}>
-        {message && (
+        {message && !message.at && (
           <p role="status" data-testid="invoice-message" style={{ margin: 0, fontSize: 13, color: message.tone === "danger" ? K.danger : K.success }}>
             {message.text}
           </p>
@@ -170,35 +188,23 @@ export function InvoicesPanel({
                 {tr("invoice.document")}
               </Button>
               {bills && !closed && inv.actions.includes("issue") && (
-                <Button size="sm" disabled={!hydrated || busy} onClick={() => run("POST", `invoices/${inv.invoice_id}/issue`, undefined, "invoice.issued")}>
+                <Button size="sm" disabled={!hydrated || busy} onClick={() => run("POST", `invoices/${inv.invoice_id}/issue`, undefined, "invoice.issued", inv.invoice_id)}>
                   {tr("invoice.issue")}
                 </Button>
               )}
               {bills && inv.actions.includes("reject_claim") && (
-                <Button size="sm" variant="ghost" disabled={!hydrated || busy} onClick={() => run("POST", `invoices/${inv.invoice_id}/reject-claim`, undefined, "invoice.claim.rejected")}>
+                <Button size="sm" variant="ghost" disabled={!hydrated || busy} onClick={() => void rejectClaim(inv)}>
                   {tr("invoice.claim.reject")}
                 </Button>
               )}
-              {bills && inv.actions.includes("void") && voiding !== inv.invoice_id && (
-                <Button size="sm" variant="ghost" disabled={!hydrated || busy} onClick={() => setVoiding(inv.invoice_id)}>
+              {bills && inv.actions.includes("void") && (
+                <Button size="sm" variant="ghost" disabled={!hydrated || busy} onClick={() => void voidInvoice(inv)}>
                   {tr("invoice.void")}
                 </Button>
               )}
             </div>
-            <InvoiceMoney invoice={inv} role={role} lang={lang} locale={locale} closed={closed} readOnly={updating} onMessage={(tone, text) => setMessage({ tone, text })} />
-            {bills && voiding === inv.invoice_id && (
-              <div style={{ display: "flex", gap: 8, alignItems: "end", flexWrap: "wrap" }} data-testid="invoice-void-form">
-                <Field label={tr("invoice.voidReasonLabel")} style={{ minWidth: 220, flex: "1 1 220px" }}>
-                  <Input size="sm" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} />
-                </Field>
-                <Button size="sm" variant="danger" disabled={!hydrated || busy} onClick={() => voidInvoice(inv.invoice_id)}>
-                  {tr("invoice.confirmVoid")}
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => setVoiding(null)}>
-                  {tr("trip.cancel")}
-                </Button>
-              </div>
-            )}
+            <Refusal text={message?.at === inv.invoice_id ? message.text : null} testId="invoice-error" />
+            <InvoiceMoney invoice={inv} client={client} role={role} lang={lang} locale={locale} closed={closed} readOnly={updating} onMessage={(tone, text) => setMessage(text === null ? null : { tone, text })} />
           </div>
         ))}
 
@@ -219,7 +225,7 @@ export function InvoicesPanel({
 
         {bills && !closed && !typing && (
           <div>
-            <Button size="sm" variant="secondary" disabled={!hydrated || busy} onClick={() => setTyping(true)}>
+            <Button size="sm" variant="secondary" disabled={!hydrated || busy} onClick={openTyped}>
               {tr("invoice.newTyped")}
             </Button>
           </div>
@@ -231,7 +237,7 @@ export function InvoicesPanel({
                 <Select
                   size="sm"
                   value={kind}
-                  onChange={(e) => setKind(e.target.value as "adjustment" | "service_fee")}
+                  onChange={(e) => typed.set({ kind: e.target.value as "adjustment" | "service_fee" })}
                   options={[
                     { value: "adjustment", label: tr("invoice.kind.adjustment") },
                     { value: "service_fee", label: tr("invoice.kind.service_fee") },
@@ -239,7 +245,7 @@ export function InvoicesPanel({
                 />
               </Field>
               <Field label={tr("proposal.currency")}>
-                <CurrencySelect size="sm" value={currency} style={{ width: 90 }} onChange={(e) => setCurrency(e.target.value)} />
+                <CurrencySelect size="sm" value={currency} style={{ width: 90 }} onChange={(e) => typed.set({ currency: e.target.value })} />
               </Field>
             </div>
             {rows.map((row, i) => (
@@ -256,24 +262,26 @@ export function InvoicesPanel({
               </div>
             ))}
             <div>
-              <Button type="button" size="sm" variant="ghost" disabled={rows.length >= 50} onClick={() => setRows((r) => [...r, { ...EMPTY_LINE }])}>
+              <Button type="button" size="sm" variant="ghost" disabled={rows.length >= 50} onClick={() => typed.set({ rows: [...rows, { ...EMPTY_LINE }] })}>
                 {tr("invoice.addLine")}
               </Button>
             </div>
             <Field label={tr("invoice.memo")} hint={tr("invoice.memoHint")}>
-              <Textarea rows={2} value={memo} maxLength={2000} onChange={(e) => setMemo(e.target.value)} />
+              <Textarea rows={2} value={memo} maxLength={2000} onChange={(e) => typed.set({ memo: e.target.value })} />
             </Field>
-            <Checkbox label={tr("invoice.includeTrip")} checked={includeTrip} onChange={(e) => setIncludeTrip(e.target.checked)} />
+            <Checkbox label={tr("invoice.includeTrip")} checked={includeTrip} onChange={(e) => typed.set({ includeTrip: e.target.checked })} />
             <div style={{ display: "flex", gap: 8 }}>
               <Button type="submit" size="sm" disabled={!hydrated || busy}>
                 {tr("invoice.saveDraft")}
               </Button>
-              <Button type="button" size="sm" variant="ghost" onClick={() => setTyping(false)}>
+              <Button type="button" size="sm" variant="ghost" onClick={() => ifClean(() => setTyping(false))}>
                 {tr("trip.cancel")}
               </Button>
             </div>
           </form>
         )}
+        {dialog}
+        {unsavedDialog}
       </div>
     </Panel>
   );

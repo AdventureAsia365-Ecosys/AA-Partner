@@ -37,11 +37,16 @@ OLD_PORTAL_SLUGS = {
     "/portal/marketplace": "/portal/tours?view=mine",
     "/portal/tours/marketplace": "/portal/tours?view=mine",
     "/portal/t0-brand": "/portal/brand",
-    "/portal/t7-planning": "/portal/create/social",
+    "/portal/t7-planning": "/portal/content/create?type=social",
     "/portal/t8-angle-gate": "/portal/create/write",
     "/portal/t10-review": "/portal/content",
-    "/portal/t11-publish": "/portal/content/publish",
+    "/portal/t11-publish": "/portal/content?view=ready-to-publish&channels=open",
     "/portal/t11-publish/connection": "/portal/account/integrations",
+    # AA-1338 — Create and Publish are states of My Content; /portal/create/write stays a page (the writer's deep link).
+    "/portal/create": "/portal/content/create?type=social",
+    "/portal/create/social": "/portal/content/create?type=social",
+    "/portal/create/article": "/portal/content/create?type=article",
+    "/portal/content/publish": "/portal/content?view=ready-to-publish&channels=open",
     "/portal/activity": "/portal/account/activity",
     "/portal/billing": "/portal/account/billing",
     "/portal/settings": "/portal/account/settings",
@@ -367,8 +372,9 @@ def test_studio_legal_pages_drop_the_pre_v6_fallback_wording() -> None:
         assert "phải được thông báo trước theo thoả thuận xử lý dữ liệu" in body, rel
     privacy = re.sub(r"\s+", " ", _read(PRIVACY_TEXT))
     assert "directly through the Anthropic API and the OpenAI API, and through Amazon Bedrock" in privacy
-    frame = _read("web/app/(studio)/_legal/legal.messages.ts")
-    assert 'version: "Draft v0.7"' in frame and 'version: "Bản nháp v0.7"' in frame  # AA-1088 (M9) sign-in wording
+    for rel in (TERMS_TEXT, PRIVACY_TEXT):  # AA-1346: each document carries its own version
+        text = _read(rel)
+        assert 'version: "Draft v0.8"' in text and 'version: "Bản nháp v0.8"' in text, rel
 
 
 def _write_routes() -> list[Path]:

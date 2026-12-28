@@ -5,40 +5,33 @@
 // on its standard list. PUT /crm/v1/settings/role-tabs (owner only, one audit event naming the field); members see
 // their new menu on their next page. The owner always sees every tab; Home, Settings and Help are always shown.
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { Badge, Button, Checkbox, K, RADIUS, SPACE, TYPE, useHydrated } from "@/app/_kit";
-import { Panel } from "@/components/PageTitle";
+import { Badge, Button, Checkbox, K, RADIUS, SettingsSection, SPACE, TYPE, useHydrated, useKitForm } from "@/app/_kit";
 import { bffSend } from "@/lib/bffClient";
 import { t, type Lang, type MessageKey } from "@/lib/i18n";
 import { SECTIONS } from "@/lib/nav";
-import { bodyOf, draftOf, isStandard, ROLE_TABS_PATH, SET_ROLES, toggle, type RoleTabsView, type SetRole } from "@/lib/roleTabs";
+import { bodyOf, draftOf, isStandard, ROLE_TABS_PATH, savedView, SET_ROLES, toggle, type RoleTabsDraft, type RoleTabsView, type SetRole } from "@/lib/roleTabs";
 
 function labelOf(lang: Lang, key: string): string {
   const section = SECTIONS.find((s) => s.key === key);
   return section ? t(lang, section.label) : key;
 }
 
+/** AA-1238: saved by the page's one Save (kit SettingsPage). */
 export function RoleTabsMatrix({ view, lang }: { view: RoleTabsView; lang: Lang }) {
   const router = useRouter();
   const hydrated = useHydrated();
-  const [draft, setDraft] = useState(() => draftOf(view));
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ tone: "danger" | "success"; text: string } | null>(null);
-  const body = bodyOf(view, draft);
-
-  async function save() {
-    if (!body) return;
-    setBusy(true);
-    setMessage(null);
-    const res = await bffSend("PUT", ROLE_TABS_PATH, body);
-    setBusy(false);
-    if (!res.ok) {
-      if (!res.redirecting) setMessage({ tone: "danger", text: t(lang, "roleTabs.error") });
-      return;
-    }
-    setMessage({ tone: "success", text: t(lang, "roleTabs.saved") });
-    router.refresh();
-  }
+  const form = useKitForm<RoleTabsDraft>({
+    initial: draftOf(view),
+    onSubmit: async (draft, saved) => {
+      const body = bodyOf(savedView(view, saved), draft);
+      if (!body) return { ok: true };
+      const res = await bffSend("PUT", ROLE_TABS_PATH, body);
+      if (!res.ok) return { ok: false, message: res.redirecting ? undefined : t(lang, "roleTabs.error") };
+      router.refresh();
+      return { ok: true, message: t(lang, "roleTabs.saved") };
+    },
+  });
+  const draft = form.values;
 
   function roleGroup(role: SetRole) {
     const r = view.roles[role];
@@ -49,7 +42,7 @@ export function RoleTabsMatrix({ view, lang }: { view: RoleTabsView; lang: Lang 
         key={role}
         data-testid={`role-tabs-${role}`}
         style={{ border: `1px solid ${K.line}`, borderRadius: RADIUS.md, margin: 0, padding: SPACE.md, display: "grid", gap: SPACE.sm, minWidth: 0 }}
-        disabled={!hydrated || busy}
+        disabled={!hydrated || form.submitting}
       >
         <legend style={{ fontSize: TYPE.small, fontWeight: 600, color: K.ink, padding: `0 ${SPACE.xs}` }}>
           {t(lang, `role.${role}` as MessageKey)}{" "}
@@ -62,7 +55,7 @@ export function RoleTabsMatrix({ view, lang }: { view: RoleTabsView; lang: Lang 
               key={tab}
               checked={ok && draft[role].includes(tab)}
               disabled={!ok}
-              onChange={(e) => setDraft((d) => toggle(d, role, tab, e.target.checked, view.tabs))}
+              onChange={(e) => form.set(role, toggle(draft, role, tab, e.target.checked, view.tabs)[role])}
               label={ok ? labelOf(lang, tab) : `${labelOf(lang, tab)} · ${t(lang, "roleTabs.notForRole")}`}
               data-testid={`role-tabs-${role}-${tab}`}
             />
@@ -73,7 +66,7 @@ export function RoleTabsMatrix({ view, lang }: { view: RoleTabsView; lang: Lang 
             size="sm"
             variant="ghost"
             testId={`role-tabs-${role}-reset`}
-            onClick={() => setDraft((d) => ({ ...d, [role]: [...r.standard] }))}
+            onClick={() => form.set(role, [...r.standard])}
           >
             {t(lang, "roleTabs.reset")}
           </Button>
@@ -83,30 +76,10 @@ export function RoleTabsMatrix({ view, lang }: { view: RoleTabsView; lang: Lang 
   }
 
   return (
-    <Panel title={t(lang, "roleTabs.title")} testId="role-tabs-setting">
-      <form
-        data-hydrated={hydrated ? "true" : undefined}
-        style={{ display: "grid", gap: SPACE.md }}
-        onSubmit={(e) => {
-          e.preventDefault();
-          void save();
-        }}
-      >
-        <p style={{ margin: 0, fontSize: TYPE.caption, color: K.muted }}>{t(lang, "roleTabs.help")}</p>
-        <div style={{ display: "grid", gap: SPACE.md, gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}>
-          {SET_ROLES.map(roleGroup)}
-        </div>
-        {message && (
-          <p role="status" style={{ margin: 0, fontSize: TYPE.small, color: message.tone === "danger" ? K.danger : K.success }}>
-            {message.text}
-          </p>
-        )}
-        <div>
-          <Button type="submit" size="sm" disabled={!hydrated || busy || !body} testId="role-tabs-save">
-            {t(lang, "roleTabs.save")}
-          </Button>
-        </div>
-      </form>
-    </Panel>
+    <SettingsSection title={t(lang, "roleTabs.title")} description={t(lang, "roleTabs.help")} form={form} testId="role-tabs-setting">
+      <div style={{ display: "grid", gap: SPACE.md, gridTemplateColumns: "repeat(auto-fit, minmax(min(240px, 100%), 1fr))" }}>
+        {SET_ROLES.map(roleGroup)}
+      </div>
+    </SettingsSection>
   );
 }

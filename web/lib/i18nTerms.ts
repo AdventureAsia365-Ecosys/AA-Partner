@@ -17,6 +17,7 @@
 export const termsEn = {
   "terms.title": "Terms of use",
   "terms.subtitle": "Draft, pending legal review. This version covers the use of AI in the CRM.",
+  "terms.meta": "Draft v0.1 · last updated 26 December 2026",
   "terms.link": "Terms of use",
   "terms.ai.title": "AI-generated content",
   "terms.ai.drafts":
@@ -41,12 +42,16 @@ export const termsEn = {
   "terms.ai.off": "Adventure Asia may switch AI drafts off for an agency that breaks these rules.",
   "terms.ai.schedule":
     "This section summarises the AI Schedule v1.0 attached to your agency's agreement with Adventure Asia. If they differ, the AI Schedule applies.",
+  "terms.brief.mistakes": "AI drafts can contain mistakes.",
+  "terms.brief.person": "Nothing reaches a client until a person in your agency reviews it and sends it.",
+  "terms.brief.responsible": "Your agency reviews what it sends and is responsible for it.",
   "terms.more": "The other terms of use of the CRM are being prepared and will be added to this page.",
 } as const;
 
 export const termsVi: Record<keyof typeof termsEn, string> = {
   "terms.title": "Điều khoản sử dụng",
   "terms.subtitle": "Bản nháp, đang chờ rà soát pháp lý. Phiên bản này nói về việc dùng AI trong CRM.",
+  "terms.meta": "Bản nháp v0.1 · cập nhật lần cuối 26 tháng 12 năm 2026",
   "terms.link": "Điều khoản sử dụng",
   "terms.ai.title": "Nội dung do AI tạo",
   "terms.ai.drafts":
@@ -71,6 +76,9 @@ export const termsVi: Record<keyof typeof termsEn, string> = {
   "terms.ai.off": "Adventure Asia có thể tắt bản nháp AI của đại lý vi phạm các quy định này.",
   "terms.ai.schedule":
     "Mục này tóm tắt AI Schedule v1.0 đính kèm thỏa thuận giữa đại lý của bạn và Adventure Asia. Nếu hai văn bản khác nhau, AI Schedule được áp dụng.",
+  "terms.brief.mistakes": "Bản nháp AI có thể có sai sót.",
+  "terms.brief.person": "Không có gì đến khách cho đến khi một người trong đại lý xem lại và tự gửi.",
+  "terms.brief.responsible": "Đại lý của bạn xem lại những gì mình gửi và chịu trách nhiệm về nội dung đó.",
   "terms.more": "Các điều khoản sử dụng khác của CRM đang được soạn và sẽ được thêm vào trang này.",
 };
 
@@ -89,3 +97,10 @@ export const AI_TERMS = [
   "terms.ai.off",
   "terms.ai.schedule",
 ] as const satisfies readonly (keyof typeof termsEn)[];
+
+/** The "In brief" lines of the page (AA-1346): each is a sentence of the bullet named next to it, word for word. */
+export const AI_TERMS_BRIEF = [
+  { key: "terms.brief.mistakes", of: "terms.ai.drafts" },
+  { key: "terms.brief.person", of: "terms.ai.information" },
+  { key: "terms.brief.responsible", of: "terms.ai.responsible" },
+] as const satisfies readonly { key: keyof typeof termsEn; of: keyof typeof termsEn }[];

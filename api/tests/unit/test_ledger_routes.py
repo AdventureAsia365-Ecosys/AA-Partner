@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import margin
-from app.ledger import fx, lines, suppliers
+from app.ledger import by_trip, fx, lines, suppliers
 from app.lifecycle import trash
 from app.main import create_app
 from app.routers import ledger as router
@@ -72,6 +72,7 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, Any]]:
         monkeypatch.setattr(lines, name, _stub(out, f"lines.{name}"))
     monkeypatch.setattr(lines, "put_money", _stub(out, "lines.put_money", {"money": MONEY}))
     monkeypatch.setattr(lines, "ledger", _stub(out, "lines.ledger", {"lines": [{"money": MONEY}], "totals": {}}))
+    monkeypatch.setattr(by_trip, "page", _stub(out, "by_trip.page", {"lines": [{"money": MONEY}]}))
     for name in ("payment_settings", "update_payment_settings", "list_overrides", "add_override"):
         monkeypatch.setattr(fx, name, _stub(out, f"fx.{name}"))
     monkeypatch.setattr(trash, "move_to_trash", _stub(out, "trash.move_to_trash"))
@@ -97,6 +98,9 @@ def test_every_route_reaches_its_helper(pools: LocalPools, monkeypatch: pytest.M
         ("DELETE", f"/crm/v1/lines/{ID}", None, 200),
         ("PUT", f"/crm/v1/lines/{ID}/money", {"cost": {"amount": "100", "currency": "USD"}}, 200),
         ("GET", "/crm/v1/bookings?status=confirmed&from=2026-10-01", None, 200),
+        ("GET", "/crm/v1/bookings/by-trip?status=all&q=hue&page=2&page_size=10", None, 200),
+        ("GET", "/crm/v1/bookings/by-trip?page_size=1000", None, 422),
+        ("GET", "/crm/v1/bookings/by-trip?status=booked", None, 422),
         ("GET", "/crm/v1/settings/payments", None, 200),
         ("PUT", "/crm/v1/settings/payments", {"booking_validation_level": "strict"}, 200),
         ("GET", "/crm/v1/fx/overrides", None, 200),
@@ -145,6 +149,8 @@ def test_the_assistant_confirms_and_reads_lines_without_margin(
     with client:
         assert client.post(f"/crm/v1/lines/{ID}/confirm", headers=h).status_code == 200
         ledger = client.get("/crm/v1/bookings", headers=h).json()
+        by_trips = client.get("/crm/v1/bookings/by-trip", headers=h).json()
+    assert by_trips["lines"][0]["money"] == {"sell": {}}  # AA-1334: the same margin serializer
     assert ledger["lines"][0]["money"] == {"sell": {}}  # cost / commission / margin stripped by key
 
 

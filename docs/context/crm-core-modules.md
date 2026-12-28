@@ -29,6 +29,11 @@
   on the kit Tabs with the open tab in `?tab=` (read on the server; `tripHref` links to a tab). The header is the kit
   PageHeader with the stage stepper and ONE primary action, the nearest forward move the API allows; moves back, Mark
   as lost, Cancel trip and Delete trip sit under More. Every tab stays mounted (`hidden`), so drafts survive a switch.
+- **Client record in four tabs** (AA-1337, `web/components/clients/ClientProfileView.tsx`, rules in
+  `web/lib/clientRecord.ts`): Overview, Travel profile, Relationships, Documents (`?tab=`, every tab mounted, so one
+  `view` event per load), one header with ONE primary (New trip; Bring back when archived) and the kit RowMenu. Edit
+  sends a hidden field only when a real value was typed; health codes on file are revealed before they can be edited.
+  The directory (`ClientsTable`) is the kit DataTable; its sort is client-side and offered only on a one-page list.
 - **New trip by a member** (AA-1262, S300 audit journey T4): `POST /crm/v1/trips` (`app/intake/member_trip.py`,
   action `trip_edit`, every role) for an existing client (`traveler_id`, an archived one is unarchived) or a new one by
   name (e-mail and phone optional; a known e-mail or phone is 409 `duplicate_traveler` with that client's id, R6).
@@ -39,7 +44,7 @@
   box starts unticked): one `crm.consent` row `contact` / `agent_recorded`, `created_by` the member. The trip starts at
   Inquiry, owned by its creator, stage history reason `agent_created`, no reply task; completeness and new-inquiry
   workflows run as for a form inquiry. Web: the kit Drawer `components/pipeline/NewTripDrawer.tsx` on the Pipeline
-  header, Home and the client profile's Trips panel.
+  header, Home and the client record's header (on an archived client: its Trips panel).
 - **CIS sees the CRM** (`crm.ops.v1`): `GET /crm/ops/v1/jobs/summary` (crm.job per kind) and
   `GET /crm/ops/v1/llm/usage?from&to` (the `llm_usage_daily` rollup), WORKFORCE `cis-admin` token relayed by the CIS
   API (AA-CIS-App `AppInfo("crm")`). `crm.ops.v1` 1.4 (AA-992): `GET /crm/ops/v1/data-coverage` for the CIS admin page
@@ -129,7 +134,7 @@ Design v3 §6.3 CRM-16 (M6 non-AA, M15, R17, R18), lane §2.7 / §3.1 / §3.2; m
   Adventure Asia's). Section "Agency items: the closed list (AA-1144)".
 - **Lines** (`/crm/v1/trips/{id}/lines`, `/crm/v1/lines/{id}`, the trip's Bookings tab): status planning -> confirmed
   -> cancelled (AA-1069: planning -> requested -> confirmed, see the supplier requests section). Confirm (`POST .../confirm`) runs `crm.booking_line_confirm` (SECURITY DEFINER): the agency's level
-  (Settings > Payments: off / basic default / strict) decides the required fields (409 `line_incomplete` + `missing`),
+  (Settings > Currency and exchange rates: off / basic default / strict) decides the required fields (409 `line_incomplete` + `missing`),
   the money is frozen at the rate of the confirmation day in the agency timezone (R17), strict refuses a second
   confirmed line of one supplier with one number (409 `duplicate_confirmation_no`, card R), and the assistant is never
   blocked by a missing commission: the line is confirmed and the owner gets the task `add_commission` (R18). AA lines
@@ -143,8 +148,11 @@ Design v3 §6.3 CRM-16 (M6 non-AA, M15, R17, R18), lane §2.7 / §3.1 / §3.2; m
 - **Ledger** (`GET /crm/v1/bookings`, A-11): every live line of live trips (filters status, from, to; 500 max), one
   `list_view` event; owner / agent also get base-currency totals: confirmed sell, cost, margin, expected commission from
   frozen amounts, planning sell as pipeline value at today's rate (lines without a rate counted apart).
+- **Ledger by trip** (AA-1334, `GET /crm/v1/bookings/by-trip`, `app/ledger/by_trip.py`): the same lines a page of trips
+  at a time (`page`, `page_size` = trips), `status` active (default: not cancelled) / all / one status, `q` over trip
+  title, item, supplier and confirmation number, `counts` per status within the search. Trips still to run come first.
 - **FX** (`app/ledger/fx.py`): `crm.fx_resolve` decides (override of the day -> platform of the day -> latest earlier
-  day within 30 days, `stale_days`; 409 `fx_rate_missing` on a confirm without any). Settings > Payments
+  day within 30 days, `stale_days`; 409 `fx_rate_missing` on a confirm without any). Settings > Currency and exchange rates
   (`/crm/v1/settings/payments`, owner): base currency (default USD), validation level, FX mode (manual = overrides
   only); FX overrides (`/crm/v1/fx/overrides`, owner, append-only). A platform rate shown carries the attribution
   "Rates By Exchange Rate API"; no rates feed is exposed.
@@ -155,7 +163,7 @@ Design v3 §6.3 CRM-16 (M6 non-AA, M15, R17, R18), lane §2.7 / §3.1 / §3.2; m
   "Shown to travellers" / "Hidden from travellers" with a Show / Hide switch on every line that is not cancelled, an
   AA line once confirmed), `/bookings`
   (A-11, status filter, totals for owner / agent), `/suppliers` (A-13, AA pinned, contact behind a reveal with a
-  reason), `/settings/payments` (owner; others see why). Refusal codes are worded in `lib/ledger.ts` / `lib/i18n.ts`
+  reason), `/settings/payments/currency` (owner; others see why). Refusal codes are worded in `lib/ledger.ts` / `lib/i18n.ts`
   (EN default, VI); the BFF lines are in `lib/bff.ts` (card AA-944). Dev E2E: `e2e/tests/ledger.spec.ts`.
 
 ## CRM-27 commission + one-action cancel (AA-957)
@@ -222,6 +230,10 @@ Design v3 M13, C12 (§2.7, §3.5 "Cancellation"), R17, R21, A-12; lane §2.7 `co
   (`components/pipeline/StageDialogs.tsx`: fees, supplier bookings, refunds, commissions to keep, "Ask AA again"),
   the pending badge on the trip and the board, the supplier form field "Commission paid after (days)". Strings in
   `lib/i18nCommission.ts` (EN / VI), BFF lines card AA-957.
+- **Web, AA-1334**: `/commissions` and `/partners` are two link tabs under one header
+  (`components/commissions/CommissionsHeader.tsx`; a member who may open one of them sees no tabs). A commission row
+  shows one button, the next step of its status; the rest is in the kit row menu and the forms open in a drawer.
+  `/bookings` lists the lines by trip (`GET /bookings/by-trip`), a page of trips at a time, active lines by default.
 - **Not built (paid vendor)**: Stripe Checkout session expiry and Stripe refunds wait for the BYO Stripe provider.
 
 ## CRM finance: trip P&L, supplier bills, Bookings with AA, departure costs, profit cube (AA-1068)
@@ -266,6 +278,9 @@ invoice reads), `app/ledger/lines.py` (the line's actual cost); web `components/
   booking is billed in full at another amount than the sum of the quotes of its confirmed lines: several lines of one
   proposal share one AA booking, so the comparison and the P&L's AA cost are per booking), the invoices, and a **past-due banner** from Booking's credit status (holds paused while
   past_due), or from the copy's overdue invoices when Booking is down (`source = cache`).
+  The page is titled **My account with AA** since AA-1334: a billing strip (standing, owed per currency, paid through),
+  then the live bookings (`?status=cancelled|all` for the others) and the invoices. A cancelled booking says whether AA
+  invoiced it, never "Not invoiced yet" (`lib/finance.ts` `aaCheck`).
 - **Group departures** (`crm.departure_cost`, `crm.v_departure_trip`, `crm.trip.group_code`): a departure ref is an AA
   `departure_id` of a confirmed AA line or the agency's own group code (`PUT /trips/{id}/group-code`); only booked
   trips (booked, pre_departure, travelling, completed) are on a departure, so a lead with only a quote takes no share;

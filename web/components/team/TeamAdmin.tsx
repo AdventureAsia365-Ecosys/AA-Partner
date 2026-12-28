@@ -7,8 +7,9 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Badge, Button, DataTable, EmptyState, K, LoadError, SPACE, space, TYPE, useHydrated } from "@/app/_kit";
-import { Panel } from "@/components/PageTitle";
+import {
+  Badge, Button, DataTable, EmptyState, Field, Input, K, LoadError, Select, SettingsSection, SPACE, space, TYPE, useHydrated, useKitForm,
+} from "@/app/_kit";
 import { useConfirm } from "@/components/useConfirm";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
@@ -18,21 +19,57 @@ import { memberLabel, reassignTargets, roleSeq, seatsLeft, teamError, type Reass
 
 const ROLES: Role[] = ["owner", "agent", "assistant"];
 
-const field: React.CSSProperties = {
-  font: "inherit",
-  fontSize: 13,
-  padding: "7px 9px",
-  borderRadius: 8,
-  border: `1px solid ${K.line2}`,
-  background: K.card,
-  color: K.ink,
-  boxSizing: "border-box",
-};
+const NOTE: React.CSSProperties = { margin: 0, fontSize: TYPE.small };
+
+/** The refusals of an invitation that are about the address: said at the e-mail field. */
+const EMAIL_REFUSALS: readonly string[] = ["invalid_email", "already_member", "invitation_exists"];
+/** The browser's own rule for an e-mail field, without its domain length limits; the API decides. */
+const EMAIL = /^[^\s@]+@[^\s@]+$/;
+
+type Sent = { ok: true } | { ok: false; error: string; code: string | null };
+
+function roleOptions(lang: Lang) {
+  return ROLES.map((r) => ({ value: r, label: t(lang, `role.${r}` as MessageKey) }));
+}
+
+/** The invitation: its own button, not a save of the page (AA-1238). */
+function InviteForm({ lang, off, full, send }: {
+  lang: Lang; off: boolean; full: boolean;
+  send: (body: { email: string; role: Role }) => Promise<Sent>;
+}) {
+  const form = useKitForm<{ email: string; role: Role }>({
+    initial: { email: "", role: "agent" },
+    isDirty: (v) => v.email.trim() !== "",
+    validate: (v) => ({ email: v.email.trim() === "" || EMAIL.test(v.email.trim()) ? undefined : t(lang, "team.error.invalid_email") }),
+    onSubmit: async (v) => {
+      const sent = await send({ email: v.email.trim(), role: v.role });
+      if (sent.ok) return { ok: true, values: { email: "", role: v.role } };
+      return { ok: false, errors: EMAIL_REFUSALS.includes(sent.code ?? "") ? { email: sent.error } : undefined };
+    },
+  });
+  return (
+    <SettingsSection title={t(lang, "team.invite")} description={t(lang, "team.inviteHelp")} testId="team-invite">
+      <form {...form.formProps} aria-label={t(lang, "team.invite")} style={{ display: "flex", gap: SPACE.md, flexWrap: "wrap", alignItems: "flex-start" }}>
+        <Field label={t(lang, "team.email")} error={form.errors.email} style={{ flex: "1 1 240px" }}>
+          <Input {...form.field("email")} type="email" autoComplete="off" maxLength={254} data-testid="team-invite-email" />
+        </Field>
+        <Field label={t(lang, "team.role")}>
+          <Select {...form.field("role")} options={roleOptions(lang)} data-testid="team-invite-role" />
+        </Field>
+        <Button type="submit" variant="primary" disabled={off || !form.dirty || full} style={{ alignSelf: "flex-end" }}>
+          {t(lang, "team.sendInvite")}
+        </Button>
+        {form.leaveDialog}
+      </form>
+      {full && <p style={{ ...NOTE, marginTop: SPACE.sm, color: K.amber }}>{t(lang, "team.error.member_limit_reached")}</p>}
+    </SettingsSection>
+  );
+}
 
 /** AA-1437: the CRM add-on level and its seats (never "the plan"), with the link to the one Plan and billing page. */
 function PlanPanel({ plan, lang, planHref }: { plan: TeamPage["plan"]; lang: Lang; planHref?: string | null }) {
   return (
-    <Panel title={t(lang, "team.plan")} testId="team-plan">
+    <SettingsSection title={t(lang, "team.plan")} testId="team-plan">
       <p style={{ margin: 0, fontSize: 13.5, color: K.ink }}>
         {t(lang, `team.plan.${plan.plan}` as MessageKey)} ·{" "}
         {t(lang, "team.seats").replace("{used}", String(plan.seats_used)).replace("{limit}", String(plan.member_limit))}
@@ -42,7 +79,7 @@ function PlanPanel({ plan, lang, planHref }: { plan: TeamPage["plan"]; lang: Lan
           <a href={planHref} data-testid="team-plan-page-link">{t(lang, "plan.page")}</a>
         </p>
       )}
-    </Panel>
+    </SettingsSection>
   );
 }
 
@@ -52,15 +89,13 @@ export function TeamAdmin({ page, queue, lang, locale, planHref }: {
   page: TeamPage; queue: ReassignQueue | null; lang: Lang; locale: DateLocale; planHref?: string | null;
 }) {
   const router = useRouter();
-  const [email, setEmail] = useState("");
-  const [role, setRole] = useState<Role>("agent");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [targets, setTargets] = useState<Record<string, string>>({});
   const [roleReset, setRoleReset] = useState(0);
 
-  async function send(method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown, done?: MessageKey) {
+  async function request(method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown, done?: MessageKey): Promise<Sent> {
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -68,12 +103,23 @@ export function TeamAdmin({ page, queue, lang, locale, planHref }: {
     setBusy(false);
     if (!res.ok) {
       const known = teamError(res.detail);
-      setError(t(lang, known ? (`team.error.${known}` as MessageKey) : "trip.error"));
-      return false;
+      return { ok: false, code: known, error: t(lang, known ? (`team.error.${known}` as MessageKey) : "trip.error") };
     }
     if (done) setNotice(t(lang, done));
     router.refresh();
-    return true;
+    return { ok: true };
+  }
+
+  async function send(...call: Parameters<typeof request>): Promise<boolean> {
+    const sent = await request(...call);
+    if (!sent.ok) setError(sent.error);
+    return sent.ok;
+  }
+
+  async function invite(body: { email: string; role: Role }): Promise<Sent> {
+    const sent = await request("POST", "team/invitations", body, "team.invited");
+    if (!sent.ok && !EMAIL_REFUSALS.includes(sent.code ?? "")) setError(sent.error);
+    return sent;
   }
 
   // Server-rendered first: until React attaches the handlers a click does nothing, so the buttons wait for hydration
@@ -158,20 +204,15 @@ export function TeamAdmin({ page, queue, lang, locale, planHref }: {
         return m.status === "disabled" ? (
           t(lang, `role.${m.role}` as MessageKey)
         ) : (
-          <select
+          <Select
+            size="sm"
             key={roleReset}
             aria-label={t(lang, "team.role")}
             value={m.role}
             disabled={busy || !hydrated}
             onChange={(e) => void changeRole(m, e.target.value as Role)}
-            style={field}
-          >
-            {ROLES.map((r) => (
-              <option key={r} value={r}>
-                {t(lang, `role.${r}` as MessageKey)}
-              </option>
-            ))}
-          </select>
+            options={roleOptions(lang)}
+          />
         );
       },
     },
@@ -219,46 +260,10 @@ export function TeamAdmin({ page, queue, lang, locale, planHref }: {
   ];
 
   return (
-    <div style={{ display: "grid", gap: 14 }} data-testid="team-admin" data-hydrated={hydrated ? "true" : undefined}>
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: SPACE.md }} data-testid="team-admin" data-hydrated={hydrated ? "true" : undefined}>
       <PlanPanel plan={page.plan} lang={lang} planHref={planHref} />
 
-      <Panel title={t(lang, "team.invite")} testId="team-invite">
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (email.trim() && (await send("POST", "team/invitations", { email: email.trim(), role }, "team.invited"))) setEmail("");
-          }}
-          style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}
-        >
-          <label style={{ display: "grid", gap: 4, fontSize: 13, flex: "1 1 240px" }}>
-            {t(lang, "team.email")}
-            <input
-              type="email"
-              autoComplete="off"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              maxLength={254}
-              style={{ ...field, width: "100%" }}
-              data-testid="team-invite-email"
-            />
-          </label>
-          <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
-            {t(lang, "team.role")}
-            <select value={role} onChange={(e) => setRole(e.target.value as Role)} style={field} data-testid="team-invite-role">
-              {ROLES.map((r) => (
-                <option key={r} value={r}>
-                  {t(lang, `role.${r}` as MessageKey)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <Button type="submit" variant="primary" disabled={busy || !hydrated || !email.trim() || left === 0}>
-            {t(lang, "team.sendInvite")}
-          </Button>
-        </form>
-        <p style={{ margin: "8px 0 0", fontSize: 12.5, color: K.muted }}>{t(lang, "team.inviteHelp")}</p>
-        {left === 0 && <p style={{ margin: "6px 0 0", fontSize: 12.5, color: K.amber }}>{t(lang, "team.error.member_limit_reached")}</p>}
-      </Panel>
+      <InviteForm lang={lang} off={busy || !hydrated} full={left === 0} send={invite} />
 
       {(error || notice) && (
         <p role={error ? "alert" : "status"} style={{ margin: 0, fontSize: 13, color: error ? K.danger : K.ink }} data-testid="team-message">
@@ -267,7 +272,7 @@ export function TeamAdmin({ page, queue, lang, locale, planHref }: {
       )}
 
       {page.invitations.length > 0 && (
-        <Panel title={t(lang, "team.pending")} testId="team-invitations">
+        <SettingsSection title={t(lang, "team.pending")} testId="team-invitations">
           {/* AA-1008 (S6f): the kit DataTable (no raw <table> in page code). */}
           <DataTable<TeamInvitation>
             data={page.invitations}
@@ -307,10 +312,10 @@ export function TeamAdmin({ page, queue, lang, locale, planHref }: {
             paginate={false}
             compact
           />
-        </Panel>
+        </SettingsSection>
       )}
 
-      <Panel title={t(lang, "team.members")} testId="team-members">
+      <SettingsSection title={t(lang, "team.members")} testId="team-members">
         {page.members.length === 0 ? (
           <EmptyState title={t(lang, "team.members")} description={t(lang, "team.noMembers")} />
         ) : (
@@ -325,9 +330,9 @@ export function TeamAdmin({ page, queue, lang, locale, planHref }: {
             compact
           />
         )}
-      </Panel>
+      </SettingsSection>
 
-      <Panel title={t(lang, "team.queue")} testId="team-reassign">
+      <SettingsSection title={t(lang, "team.queue")} testId="team-reassign">
         {/* AA-1221: null = the read failed; "Nothing to reassign" only after a successful read. */}
         {queue === null ? (
           <LoadError bare what={t(lang, "loadError.reassign")} onRetry={() => router.refresh()} testId="team-reassign-error" />
@@ -356,18 +361,13 @@ export function TeamAdmin({ page, queue, lang, locale, planHref }: {
                     ))}
                   </ul>
                   <span style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                    <select
+                    <Select
+                      size="sm"
                       aria-label={t(lang, "team.reassignTo")}
                       value={target}
                       onChange={(e) => setTargets({ ...targets, [from]: e.target.value })}
-                      style={field}
-                    >
-                      {options.map((o) => (
-                        <option key={o.member_id} value={o.member_id}>
-                          {label(o)}
-                        </option>
-                      ))}
-                    </select>
+                      options={options.map((o) => ({ value: o.member_id, label: label(o) }))}
+                    />
                     <Button
                       size="sm"
                       variant="secondary"
@@ -382,7 +382,7 @@ export function TeamAdmin({ page, queue, lang, locale, planHref }: {
             })}
           </div>
         )}
-      </Panel>
+      </SettingsSection>
       {dialog}
     </div>
   );

@@ -241,6 +241,22 @@
     "example": "Với mặc định 800 token, bản nháp trả lời dài được khoảng 600 từ trước khi bị cắt."
    }
   },
+  "crm.payments.aging_bucket_days": {
+   "en": {
+    "what": "The aging buckets of unpaid invoices on every agency's Payments page: the last day of each overdue bucket, in days after the due date, as a list of 1 to 5 whole numbers from 1 to 365 that go up. Invoices that are not due yet, and those past the last number, have their own tab.",
+    "raise": "Longer buckets put more invoices in each tab; agencies see fewer steps between slightly late and very late.",
+    "lower": "Shorter buckets show sooner that an invoice is getting older, with more invoices in the last tab.",
+    "when": "Change it when agencies follow late payments on another rhythm, for example every 15 days.",
+    "example": "With the default list [30, 60, 90] the page has the tabs Not due, 1-30, 31-60, 61-90 and 91 days or more."
+   },
+   "vi": {
+    "what": "Các nhóm tuổi nợ của hoá đơn chưa trả trên trang Thanh toán của mọi công ty: ngày cuối của từng nhóm quá hạn, tính bằng số ngày sau hạn, là danh sách 1 đến 5 số nguyên từ 1 đến 365 tăng dần. Hoá đơn chưa đến hạn và hoá đơn quá số cuối có tab riêng.",
+    "raise": "Nhóm dài hơn thì mỗi tab có nhiều hoá đơn hơn; công ty thấy ít mức hơn giữa trễ ít và trễ nhiều.",
+    "lower": "Nhóm ngắn hơn cho thấy sớm hơn là hoá đơn đang trễ lâu dần, tab cuối có nhiều hoá đơn hơn.",
+    "when": "Đổi khi các công ty theo dõi khoản trễ theo nhịp khác, ví dụ mỗi 15 ngày.",
+    "example": "Với danh sách mặc định [30, 60, 90] trang có các tab Chưa đến hạn, 1-30, 31-60, 61-90 và từ 91 ngày."
+   }
+  },
   "crm.payments.invoice_reminder_every_days": {
    "en": {
     "what": "Days between two reminders of the same overdue invoice. A reminder is a bell item and a task for the trip owner (the agent); the CRM never writes to the client by itself. The first reminder comes the day after the due date.",

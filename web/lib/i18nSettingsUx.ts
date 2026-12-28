@@ -1,6 +1,6 @@
 // web/lib/i18nSettingsUx.ts
 // AA-1096 (S280 settings audit) — the EN / VI strings the settings pages gained: the per-form fields and quota of
-// Settings > Forms, the refund approval threshold of Settings > Payments, a markup kept above AA's current limit, a
+// Settings > Forms, the refund approval threshold of Settings > Currency and exchange rates, a markup kept above AA's current limit, a
 // stored price-check limit outside the range, and the refund limit amount an agent is held to. Spread into
 // lib/i18n.ts (every key exists in both languages: tests/i18n.test.ts).
 // AA-1240: the agency owner's role in the reader's words, for the kit RoleGate / RoleLockNote of every owner-only
@@ -15,7 +15,6 @@ export const settingsUxEn = {
   "forms.privacyHelp": "Empty: the form shows your agency's privacy link from Settings > Connections.",
   "forms.owner": "New inquiries from this form go to",
   "forms.ownerNone": "No one (the inquiry waits unassigned)",
-  "forms.saveDetails": "Save privacy link and owner",
   "forms.saved": "Saved.",
   "forms.quota": "Each form takes up to {n} submissions an hour from all visitors together; past that, new inquiries are refused until the next hour.",
   "forms.quotaOwn": "Adventure Asia set this limit for your agency.",
@@ -45,7 +44,6 @@ export const settingsUxVi: Record<keyof typeof settingsUxEn, string> = {
   "forms.privacyHelp": "Để trống: biểu mẫu hiện đường dẫn quyền riêng tư của đại lý ở Cài đặt > Kết nối.",
   "forms.owner": "Yêu cầu mới từ biểu mẫu này giao cho",
   "forms.ownerNone": "Không ai (yêu cầu chờ chưa giao)",
-  "forms.saveDetails": "Lưu đường dẫn quyền riêng tư và người phụ trách",
   "forms.saved": "Đã lưu.",
   "forms.quota": "Mỗi biểu mẫu nhận tối đa {n} lượt gửi mỗi giờ, tính chung mọi khách; vượt mức này, yêu cầu mới bị từ chối tới giờ sau.",
   "forms.quotaOwn": "Adventure Asia đặt giới hạn này riêng cho đại lý của bạn.",

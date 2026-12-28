@@ -40,6 +40,9 @@ name: Deploy Web Dev
 # AA-1119: a red `verify` or `smoke` after a successful deploy rolls the service back to the revision it ran
 # before this deploy (`rollback`, refused when that revision is unknown or unsafe) and opens or comments on the
 # deploy-smoke-red issue (`report`); the next verified deploy closes it. The run stays red.
+# AA-1470: the smoke never runs beside another user of the e2e studio sign-in (429, then a needless rollback). It stops a
+# signed-in Visual run still going for the previous deploy (over 20 minutes long, and now capturing the wrong build), and
+# ui-smoke-portal.yml waits for a UX walk (about a minute) in the group `e2e-studio-user`.
 
 on:
   push:
@@ -174,6 +177,11 @@ jobs:
   smoke:
     name: Studio UI smoke
     needs: [deploy, verify]
+    # AA-1470: the group of visual.yml's agency-host runs: joining it cancels the one in progress. A Visual run started
+    # while this smoke runs waits for it (visual.yml never cancels in this group).
+    concurrency:
+      group: visual-agency-host
+      cancel-in-progress: true
     permissions:
       contents: read
       pull-requests: write

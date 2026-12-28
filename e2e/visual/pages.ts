@@ -30,7 +30,8 @@ export interface VisualPage {
 }
 
 const crm = (slug: string, route: string): VisualPage => ({ slug, route, path: route, auth: "signed" });
-const studio = (slug: string, route: string): VisualPage => ({ slug, route, path: route, auth: "signed" });
+/** `path` may carry a query (a state of the page); the route is the page itself. */
+const studio = (slug: string, path: string): VisualPage => ({ slug, route: path.split("?")[0], path, auth: "signed" });
 
 export const PAGES: VisualPage[] = [
   // Public (no session).
@@ -92,7 +93,11 @@ export const PAGES: VisualPage[] = [
   crm("settings-mailbox", "/settings/mailbox"),
   crm("settings-password", "/settings/password"), // AA-1276: change your own password (step-up)
   crm("settings-calendar", "/settings/calendar"), // AA-1011: connect your own Google / Microsoft 365 calendar
-  crm("settings-payments", "/settings/payments"),
+  // AA-1335: Settings > Payments became four pages.
+  crm("settings-payments-currency", "/settings/payments/currency"),
+  crm("settings-payments-methods", "/settings/payments/methods"),
+  crm("settings-payments-invoices", "/settings/payments/invoices"),
+  crm("settings-payments-prices", "/settings/payments/prices"),
   crm("settings-pricing", "/settings/pricing"), // AA-1066: age bands, discount limit, price rules (owner)
   crm("settings-cancellation", "/settings/cancellation"), // AA-1067: the traveller cancellation policy
   crm("settings-saved-replies", "/settings/saved-replies"),
@@ -104,9 +109,9 @@ export const PAGES: VisualPage[] = [
   studio("portal-tours-mine", "/portal/tours/mine"),
   studio("portal-aa-prices", "/portal/aa-prices"), // AA-1189 D1 (agency AA prices, Content plan)
   studio("portal-content", "/portal/content"),
-  studio("portal-content-publish", "/portal/content/publish"),
-  studio("portal-create-article", "/portal/create/article"),
-  studio("portal-create-social", "/portal/create/social"),
+  studio("portal-content-publish", "/portal/content?view=ready-to-publish&channels=open"),
+  studio("portal-create-article", "/portal/content/create?type=article"),
+  studio("portal-create-social", "/portal/content/create?type=social"),
   studio("portal-create-write", "/portal/create/write"),
   studio("portal-brand", "/portal/brand"),
   studio("portal-facts", "/portal/facts"),
@@ -136,9 +141,9 @@ export function selectPages(pages: VisualPage[], opts: { auth: "public" | "signe
 export const EXCLUDED: Record<string, string> = {
   "/": "redirects: the one entry /start (AA-1261), which sends each person to their work page (/home or /portal/dashboard, listed)",
   "/[section]": "the CRM's placeholder route for a section not built yet (an unknown section answers 404)",
+  "/settings/payments": "AA-1335: redirects to /settings/payments/methods (the four pages are listed)",
   "/portal": "redirects to /portal/dashboard (listed)",
   "/portal/account": "redirects to the first account tab (the tabs are listed)",
-  "/portal/create": "redirects to the first create tab (the tabs are listed)",
   "/portal-access/none": "a sign-in step shown only to a person with no studio membership (the e2e user has one)",
   "/portal-access/select": "redirects to the shared agency chooser /select-agency (AA-1261)",
   "/select-agency": "the shared agency chooser (CRM and studio): shown only to a person with several agencies and none remembered (e2e/tests/one-entry.spec.ts)",

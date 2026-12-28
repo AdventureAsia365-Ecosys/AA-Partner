@@ -18,7 +18,7 @@ const { aboveLimit, changedMarkups, RetailMarkupForm } = await import("@/compone
 const { inRange, OnlineBookingForm, serverBounds } = await import("@/components/settings/OnlineBookingForm");
 const { AiSettingsView } = await import("@/components/settings/AiSettingsView");
 const { FormsAdmin, formDetailsBody, PipelineSettingsPanel } = await import("@/components/pipeline/FormsAdmin");
-const { PaymentsView } = await import("@/components/ledger/PaymentsView");
+const { BookingMoneyForm } = await import("@/components/ledger/BookingMoneyForm");
 
 const KINDS = ["trip_plan", "hotel_room", "transfer"];
 
@@ -194,12 +194,12 @@ describe("refund approval limit", () => {
   };
 
   it("the owner sees and edits it in the base currency, warned that a currency change keeps the number", () => {
-    const html = renderToString(createElement(PaymentsView, { settings: SETTINGS, overrides: [], lang: "en", locale: "en-GB" }));
+    const html = renderToString(createElement(BookingMoneyForm, { settings: SETTINGS, lang: "en" }));
     expect(html).toContain("Refund approval limit (VND)");
     expect(html).toContain('value="1000.00"');
     expect(html).toContain("check it after a change");
     const old = renderToString(
-      createElement(PaymentsView, { settings: { ...SETTINGS, refund_owner_threshold_base: undefined }, overrides: [], lang: "en", locale: "en-GB" }),
+      createElement(BookingMoneyForm, { settings: { ...SETTINGS, refund_owner_threshold_base: undefined }, lang: "en" }),
     );
     expect(old).not.toContain("payments-threshold");
   });

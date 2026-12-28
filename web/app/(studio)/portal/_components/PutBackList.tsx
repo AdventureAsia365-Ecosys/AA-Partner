@@ -1,7 +1,7 @@
 "use client";
 // web/app/(studio)/portal/_components/PutBackList.tsx — AA-1039 (option A)
 //
-// Publish page: "Pages to put back online". The WordPress pages Adventure Asia moved to draft while their tour was off
+// My Content (AA-1338, was the Publish page): "Pages to put back online". The WordPress pages Adventure Asia moved to draft while their tour was off
 // sale, now that the tour is back on sale; each row has one "Put back online" button (putBackApi.ts). Nothing is
 // published until the tenant clicks. The section is not shown when the list is empty or cannot be read (a staff
 // view-as session is refused this read): the Published list below stays the page's record.
@@ -9,7 +9,7 @@
 // API: GET /api/tenant/v1/publish-log/put-back, POST /api/tenant/v1/publish-log/{publish_id}/put-back.
 // UI kit: Section + Button + Badge + Toast; react-query key ["publish-log", "put-back"].
 // AA-1240: Put back online is an owner / editor action: a kit WriteOnly, hidden under the
-// Publish page's StudioRoleGate for a viewer, who reads the list.
+// My Content's StudioRoleGate for a viewer, who reads the list.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, UploadCloud } from "lucide-react";
