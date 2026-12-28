@@ -1330,13 +1330,13 @@
   },
   "components/ledger/LinesPanel.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 31
+      "count": 30
     },
     "aa-kit/no-raw-form-control": {
-      "count": 9
+      "count": 8
     },
     "aa-kit/no-raw-spacing": {
-      "count": 37
+      "count": 35
     }
   },
   "components/ledger/SuppliersView.tsx": {

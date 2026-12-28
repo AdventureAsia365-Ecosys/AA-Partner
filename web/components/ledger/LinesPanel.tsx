@@ -23,7 +23,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createContext, Fragment, useContext, useState } from "react";
 import type { CellContext, ColumnDef } from "@tanstack/react-table";
-import { Badge, Button, CurrencySelect, DataTable, K, useHydrated, useIsPhone, formatMoney } from "@/app/_kit";
+import { Badge, Button, DataTable, K, useHydrated, useIsPhone, formatMoney } from "@/app/_kit";
 import { AaSimulatedPill } from "@/components/AaSimulatedPill";
 import { DateInput } from "@/components/DateInput";
 import { SupplierRequestsPanel } from "@/components/catalogue/SupplierRequestsPanel";
@@ -37,7 +37,7 @@ import { AGENCY_ITEM_CATEGORIES } from "@/lib/agencyItems";
 import { Panel } from "@/components/PageTitle";
 import { useLineMoney } from "@/components/ledger/useLineMoney";
 import { useFormChanged } from "@/components/useFormChanged";
-import { useUnsavedClose } from "@/components/useUnsavedClose";
+import { useUnsavedClose } from "@/app/_kit/core/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import { simulatedLabel, useAaSimulatedLabels } from "@/components/useAaSimulatedLabels";
 import { useDisplayZone } from "@/components/useDisplayZone";
@@ -51,6 +51,7 @@ import {
   missingCodes,
   moneyBody,
   newLineBody,
+  otherCurrencyMoney,
   seesMargin,
   type Line,
   type MoneyKind,
@@ -133,6 +134,9 @@ export function LinesPanel({
   const addTyped = useFormChanged();
   const addClose = useUnsavedClose(addTyped.changed, { saving: busy });
   const [requesting, setRequesting] = useState(false);
+  // AA-1484: the supplier e-mails as edited; opening another form takes their panel away, so that asks too.
+  const [requestsUnsaved, setRequestsUnsaved] = useState(false);
+  const requestsClose = useUnsavedClose(requestsUnsaved);
   const [confNo, setConfNo] = useState<Record<string, string>>({});
   const requestable = view.lines.some((l) => l.supplier_kind === "agency" && (l.status === "planning" || l.status === "requested"));
 
@@ -173,7 +177,9 @@ export function LinesPanel({
   }
 
   async function saveMoney(line: Line) {
-    const body = moneyBody(lineMoney.money, lineMoney.currency, lineMoney.sellOf(line));
+    const changes = lineMoney.changes(line);
+    if (Object.keys(changes).length === 0) return lineMoney.saved(); // nothing typed: the stored money stays as it is
+    const body = moneyBody(changes);
     if (!body) {
       setMessage({ tone: "danger", text: tr("ledger.error.money") });
       return;
@@ -414,30 +420,24 @@ export function LinesPanel({
         )}
         {lineMoney.editing === line.booking_line_id && (
           <div style={{ display: "grid", gap: 6, marginTop: 8, maxWidth: 260, width: "100%" }} data-testid="ledger-money-form">
+            {/* AA-1484: USD only, no currency to pick; money stored in another currency is shown as a note */}
             {(["cost", "sell", "commission_expected"] as const).map((kind) => (
               <label key={kind} style={{ display: "grid", gap: 2, fontSize: 12 }}>
-                {tr(`ledger.money.${kind}`)}
+                {fmt(tr("ledger.money.inUsd"), { label: tr(`ledger.money.${kind}`) })}
                 <input
                   style={field}
                   inputMode="decimal"
                   value={lineMoney.amountOf(line, kind)}
                   onChange={(e) => lineMoney.setAmount(kind, e.target.value)}
+                  data-testid={`line-money-${kind}`}
                 />
+                {otherCurrencyMoney(line, kind) && (
+                  <span style={{ color: K.muted, fontSize: 11.5 }} data-testid={`line-money-${kind}-stored`}>
+                    {fmt(tr("ledger.money.stored"), { amount: amount(line, kind) })}
+                  </span>
+                )}
               </label>
             ))}
-            <label style={{ display: "grid", gap: 2, fontSize: 12 }}>
-              {tr("ledger.currency")}
-              <input style={field} maxLength={3} value={lineMoney.currency} onChange={(e) => lineMoney.setCurrency(e.target.value.toUpperCase())} />
-            </label>
-            <label style={{ display: "grid", gap: 2, fontSize: 12 }}>
-              {tr("ledger.sellCurrency")}
-              {/* AA-1219: what the client pays is in an enabled currency; a stored other one stays shown, marked */}
-              <CurrencySelect
-                style={field}
-                value={lineMoney.sellOf(line)}
-                onChange={(e) => lineMoney.setSellCurrency(e.target.value)}
-              />
-            </label>
             <Button size="sm" variant="primary" disabled={!hydrated || busy} onClick={() => saveMoney(line)}>
               {tr("ledger.save")}
             </Button>
@@ -547,11 +547,11 @@ export function LinesPanel({
       ) : (
       <div style={{ marginTop: 12, display: "grid", gap: 10 }}>
         {addingAa ? (
-          <AaItemForm tripId={tripId} baseCurrency={view.base_currency} canSell={margin} lang={lang} locale={locale} onClose={() => setAddingAa(false)} />
+          <AaItemForm tripId={tripId} canSell={margin} lang={lang} locale={locale} onClose={() => setAddingAa(false)} />
         ) : (
           !adding && (
             <div>
-              <Button size="sm" disabled={!hydrated} onClick={() => setAddingAa(true)}>
+              <Button size="sm" disabled={!hydrated} onClick={() => requestsClose.ifClean(() => setAddingAa(true))}>
                 {tr("aa.add.open")}
               </Button>
             </div>
@@ -559,7 +559,7 @@ export function LinesPanel({
         )}
         {!addingAa && !adding && requestable && (
           requesting ? (
-            <SupplierRequestsPanel tripId={tripId} lang={lang} onClose={() => setRequesting(false)} />
+            <SupplierRequestsPanel tripId={tripId} lang={lang} onUnsaved={setRequestsUnsaved} onClose={() => requestsClose.ifClean(() => setRequesting(false))} />
           ) : (
             <div>
               <Button size="sm" disabled={!hydrated} onClick={() => setRequesting(true)}>
@@ -570,7 +570,7 @@ export function LinesPanel({
         )}
         {addingAa ? null : !adding ? (
           <div>
-            <Button size="sm" disabled={!hydrated} onClick={() => setAdding(true)}>
+            <Button size="sm" disabled={!hydrated} onClick={() => requestsClose.ifClean(() => setAdding(true))}>
               {tr("ledger.add")}
             </Button>
           </div>
@@ -636,6 +636,7 @@ export function LinesPanel({
       )}
       {lineMoney.unsavedDialog}
       {addClose.unsavedDialog}
+      {requestsClose.unsavedDialog}
     </Panel>
   );
 }

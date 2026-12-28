@@ -524,17 +524,17 @@ export function whenLabel(card: Pick<Card, "month" | "start_date">, locale: Date
   return new Intl.DateTimeFormat(locale, { month: "short", year: "numeric", timeZone: "UTC" }).format(date);
 }
 
-/** "2 h", "40 min", or null when overdue. */
-export function dueIn(dueAt: string | null, now: number = Date.now()): { label: string; overdue: boolean } | null {
+/** "2 h", "40 min" in the reader's language; no label when overdue, null without a due time. */
+export function dueIn(lang: Lang, dueAt: string | null, now: number = Date.now()): { label: string; overdue: boolean } | null {
   if (!dueAt) return null;
   const ms = new Date(dueAt).getTime() - now;
   if (Number.isNaN(ms)) return null;
   if (ms <= 0) return { label: "", overdue: true };
   const minutes = Math.round(ms / 60000);
-  if (minutes < 60) return { label: `${Math.max(minutes, 1)} min`, overdue: false };
+  if (minutes < 60) return { label: fmt(t(lang, "pipeline.dueMinutes"), { n: Math.max(minutes, 1) }), overdue: false };
   const hours = Math.round(minutes / 60);
-  if (hours < 48) return { label: `${hours} h`, overdue: false };
-  return { label: `${Math.round(hours / 24)} d`, overdue: false };
+  if (hours < 48) return { label: fmt(t(lang, "pipeline.dueHours"), { n: hours }), overdue: false };
+  return { label: fmt(t(lang, "pipeline.dueDays"), { n: Math.round(hours / 24) }), overdue: false };
 }
 
 /** The board's move refusal message: a known code worded, anything else the generic one. */

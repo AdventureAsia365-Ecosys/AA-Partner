@@ -8,6 +8,7 @@ import type { AaBlock } from "@/lib/aa";
 import { canBundle } from "@/lib/agencyItems";
 import type { SupplierThread } from "@/lib/catalogue";
 import type { LineCommission } from "@/lib/commissions";
+import { BASE_CURRENCY } from "@/lib/currencies";
 
 /** AA-1069 (crm-053): "requested" = asked from its supplier, waiting for the confirmation number. */
 export type LineStatus = "planning" | "requested" | "confirmed" | "cancelled";
@@ -232,21 +233,35 @@ export function missingCodes(body: unknown): string[] {
   return Array.isArray(missing) ? missing.filter((m): m is string => typeof m === "string") : [];
 }
 
-/** A money body for PUT lines/{id}/money from form text; empty amounts are left out. Null when nothing is valid. */
-export function moneyBody(
-  values: Partial<Record<MoneyKind, string>>,
-  currency: string,
-  sellCurrency: string = currency,
-): Partial<Record<MoneyKind, { amount: string; currency: string }>> | null {
-  // AA-1219: the sell price is what the client pays, so in an enabled currency (the form's kit CurrencySelect, the API
-  // re-checks); the cost and the expected commission are supplier-side and keep their own currency.
-  if (!CURRENCY.test(currency) || !CURRENCY.test(sellCurrency)) return null;
+type MoneyText = Partial<Record<MoneyKind, string>>;
+
+/** What a field of a line's money form opens on: the stored amount when it is in USD, else empty (AA-1484: the form
+ *  takes USD only; an amount in another currency is never converted nor called USD). */
+export function usdAmount(line: Pick<Line, "money">, kind: MoneyKind): string {
+  const stored = line.money?.[kind];
+  return stored?.currency === BASE_CURRENCY ? stored.amount : "";
+}
+
+/** The stored amount the USD field cannot show, in its own currency (null when there is none): the form's note. */
+export function otherCurrencyMoney(line: Pick<Line, "money">, kind: MoneyKind): Money | null {
+  const stored = line.money?.[kind];
+  return stored && stored.currency !== BASE_CURRENCY ? stored : null;
+}
+
+/** The typed amounts that differ from what the form opened on. The others are not sent, so they stay as stored. */
+export function typedMoney(line: Pick<Line, "money">, typed: MoneyText): MoneyText {
+  return Object.fromEntries(Object.entries(typed).filter(([kind, text]) => text !== usdAmount(line, kind as MoneyKind)));
+}
+
+/** A money body for PUT lines/{id}/money from form text, always in USD (AA-1484); empty amounts are left out. Null when
+ *  nothing is valid. */
+export function moneyBody(values: MoneyText): Partial<Record<MoneyKind, { amount: string; currency: string }>> | null {
   const out: Partial<Record<MoneyKind, { amount: string; currency: string }>> = {};
   for (const kind of MONEY_KINDS) {
     const raw = (values[kind] ?? "").replace(/[\s,]/g, "");
     if (raw === "") continue;
     if (!/^\d+(\.\d{1,2})?$/.test(raw)) return null;
-    out[kind] = { amount: raw, currency: kind === "sell" ? sellCurrency : currency };
+    out[kind] = { amount: raw, currency: BASE_CURRENCY };
   }
   return Object.keys(out).length ? out : null;
 }

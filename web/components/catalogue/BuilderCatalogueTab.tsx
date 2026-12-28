@@ -8,6 +8,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Button, Field, Input, K, Select, useHydrated, formatMoney } from "@/app/_kit";
+import { useReportUnsaved } from "@/components/useReportUnsaved";
 import { bffSend } from "@/lib/bffClient";
 import type { BuilderView } from "@/lib/builder";
 import { quantityFor, validOn, type CatalogueView, type Service } from "@/lib/catalogue";
@@ -26,6 +27,11 @@ export function builderParty(view: Pick<BuilderView, "room_config" | "stage2">):
   return { travellers: adults + (view.stage2?.party_children ?? 0), adults, rooms: 1 };
 }
 
+/** Whether the tab holds a typed number or another service than the one it opened on (the first). */
+function typedIn(services: Service[] | null, picked: string, quantity: string, nights: string): boolean {
+  return quantity !== "" || nights !== "" || picked !== (services?.[0]?.service_id ?? "");
+}
+
 export function BuilderCatalogueTab({
   view,
   blockId,
@@ -34,7 +40,8 @@ export function BuilderCatalogueTab({
   lang,
   locale,
   write,
-  onClose,
+  onAdded,
+  onUnsaved,
 }: {
   view: BuilderView;
   blockId: string;
@@ -44,7 +51,9 @@ export function BuilderCatalogueTab({
   lang: Lang;
   locale: string;
   write: (method: "POST", path: string, body: Record<string, unknown>) => Promise<boolean>;
-  onClose: () => void;
+  onAdded: () => void;
+  /** AA-1484: told whether something typed here is not added yet: closing the drawer or leaving the tab asks. */
+  onUnsaved?: (unsaved: boolean) => void;
 }) {
   const hydrated = useHydrated();
   const tr = (key: string) => t(lang, key as MessageKey);
@@ -72,6 +81,8 @@ export function BuilderCatalogueTab({
     };
   }, [dayDate]);
 
+  useReportUnsaved(typedIn(services, picked, quantity, nights), busy, onUnsaved);
+
   const service = services?.find((s) => s.service_id === picked) ?? null;
   const party = builderParty(view);
   const dayCount = Math.max(1, view.days.filter((d) => d.day_no >= 1).length - 1);
@@ -87,7 +98,7 @@ export function BuilderCatalogueTab({
     setBusy(true);
     const ok = await write("POST", `proposals/${view.proposal_id}/blocks/${blockId}/catalogue-options`, body);
     setBusy(false);
-    if (ok) onClose();
+    if (ok) onAdded();
   }
 
   if (failed) return <p style={{ margin: 0, fontSize: 12.5, color: K.danger }}>{tr("catalogue.error.other")}</p>;

@@ -1,14 +1,15 @@
 "use client";
 // web/components/ledger/AaItemForm.tsx — "Add AA item" on the trip's Bookings tab (AA-947, card CRM-19). The agent
 // never types an AA line: they search the AA catalog (GET aa/catalog, the CIS cache), pick a tour, then one of its
-// bookable parts and dates from Booking (GET aa/products/{id}?currency=, live), the travellers (counts only) and,
+// bookable parts and dates from Booking (GET aa/products/{id}?currency=USD, live), the travellers (counts only) and,
 // owner / agent only, the sell amount. A sell per person below AA's public "from" price shows a warning and never
 // blocks. POST trips/{id}/aa-lines then creates the line as "AA pending"; Booking's quote fills it in.
+// AA-1484: USD only, so no currency to pick; closing asks once something was typed or picked.
 // AA-1456: a tour AA offers at more than one price shows a "Price" choice on its whole-tour part (AaPriceOptionField).
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, CurrencySelect, K, useEnabledCurrencies, useHydrated } from "@/app/_kit";
-import { defaultCurrency } from "@/app/_kit/core/currency";
+import { Badge, Button, K, useHydrated } from "@/app/_kit";
+import { useUnsavedClose } from "@/app/_kit/core/useUnsavedClose";
 import { AaFromPriceLine } from "@/components/AaFromPriceLine";
 import { AaSimulatedPill } from "@/components/AaSimulatedPill";
 import { DateInput } from "@/components/DateInput";
@@ -25,6 +26,7 @@ import {
 } from "@/lib/aa";
 import { simulatedSuffix, useAaSimulatedLabels } from "@/components/useAaSimulatedLabels";
 import { bffSend } from "@/lib/bffClient";
+import { BASE_CURRENCY } from "@/lib/currencies";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, plural, t, type Lang, type MessageKey } from "@/lib/i18n";
 
@@ -44,14 +46,12 @@ const label: React.CSSProperties = { display: "grid", gap: 2, fontSize: 12 };
 
 export function AaItemForm({
   tripId,
-  baseCurrency,
   canSell,
   lang,
   locale,
   onClose,
 }: {
   tripId: string;
-  baseCurrency: string;
   canSell: boolean;
   lang: Lang;
   locale: DateLocale;
@@ -60,7 +60,6 @@ export function AaItemForm({
   const router = useRouter();
   const hydrated = useHydrated();
   const tr = (key: string) => t(lang, key as MessageKey);
-  const enabledList = useEnabledCurrencies();
   const [query, setQuery] = useState("");
   const [tours, setTours] = useState<CatalogTour[] | null>(null);
   const [tour, setTour] = useState<CatalogTour | null>(null);
@@ -69,15 +68,16 @@ export function AaItemForm({
   const [departureId, setDepartureId] = useState("");
   const priceOptions = useAaPriceOptions();
   const simulated = useAaSimulatedLabels(tours?.map((x) => x.source_id)); // AA-1471
-  // AA-1219: an enabled currency (the agency's base currency while it is enabled, else USD)
-  const [currency, setCurrency] = useState(() => defaultCurrency(enabledList, { preferred: baseCurrency }) || "USD");
   const [adults, setAdults] = useState("2");
   const [children, setChildren] = useState("0");
   const [infants, setInfants] = useState("0");
   const [nights, setNights] = useState("");
   const [sell, setSell] = useState("");
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Every field but the search shows only once a tour is picked, and a picked tour cannot be picked away.
+  const { ifClean, unsavedDialog } = useUnsavedClose(tour !== null || query.trim() !== "", { saving });
 
   async function search() {
     setBusy(true);
@@ -88,13 +88,12 @@ export function AaItemForm({
     else setError(tr(aaErrorKey(res.detail)));
   }
 
-  async function load(next: CatalogTour, cur: string) {
+  async function load(next: CatalogTour) {
     setTour(next);
     setProduct(null);
     setBusy(true);
     setError(null);
-    const params = /^[A-Z]{3}$/.test(cur) ? `?currency=${cur}` : "";
-    const res = await bffSend<AaProduct>("GET", `aa/products/${encodeURIComponent(next.source_id)}${params}`);
+    const res = await bffSend<AaProduct>("GET", `aa/products/${encodeURIComponent(next.source_id)}?currency=${BASE_CURRENCY}`);
     setBusy(false);
     if (!res.ok) {
       setError(tr(aaErrorKey(res.detail)));
@@ -103,14 +102,17 @@ export function AaItemForm({
     setProduct(res.data);
     const first = res.data.components.find((c) => c.kind === "trip_plan") ?? res.data.components[0];
     setComponentId(first?.component_id ?? "");
-    await priceOptions.reset(res.data, next.source_id, cur);
+    await priceOptions.reset(res.data, next.source_id, BASE_CURRENCY);
   }
 
   const component = product?.components.find((c) => c.component_id === componentId) ?? null;
   const options = partPriceOptions(product, component);
-  const below = canSell ? belowFromPrice(sell, currency, Number(adults) || 0, Number(children) || 0, product?.from_price ?? null) : null;
+  const below = canSell ? belowFromPrice(sell, BASE_CURRENCY, Number(adults) || 0, Number(children) || 0, product?.from_price ?? null) : null;
 
-  async function submit(form: FormData) {
+  // onSubmit, not `action`: React empties the date after an action, a refused one too.
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
     const departure = product?.departures.find((d) => d.departure_id === departureId);
     const built = aaLineBody({
       tourSourceId: tour?.source_id ?? "",
@@ -122,7 +124,7 @@ export function AaItemForm({
       adults,
       children,
       infants,
-      currency,
+      currency: BASE_CURRENCY,
       sell: canSell ? sell : "",
       priceOptionRef: pickedPriceOption(options, priceOptions.picked),
     });
@@ -131,9 +133,11 @@ export function AaItemForm({
       return;
     }
     setBusy(true);
+    setSaving(true);
     setError(null);
     const res = await bffSend<unknown>("POST", `trips/${tripId}/aa-lines`, built.body);
     setBusy(false);
+    setSaving(false);
     if (!res.ok) {
       setError(tr(aaErrorKey(res.detail)));
       return;
@@ -143,7 +147,7 @@ export function AaItemForm({
   }
 
   return (
-    <form action={submit} style={{ display: "grid", gap: 8, maxWidth: 560 }} data-testid="aa-add-form">
+    <form onSubmit={submit} style={{ display: "grid", gap: 8, maxWidth: 560 }} data-testid="aa-add-form">
       <p style={{ margin: 0, fontSize: 12.5, color: K.muted }}>{tr("aa.add.hint")}</p>
       <div style={{ display: "flex", gap: 8, alignItems: "end", flexWrap: "wrap" }}>
         <label style={{ ...label, flex: "1 1 220px" }}>
@@ -163,7 +167,7 @@ export function AaItemForm({
             value={tour?.source_id ?? ""}
             onChange={(e) => {
               const next = tours.find((x) => x.source_id === e.target.value);
-              if (next) void load(next, currency);
+              if (next) void load(next);
             }}
             data-testid="aa-tour"
           >
@@ -228,19 +232,6 @@ export function AaItemForm({
                 <input style={field} inputMode="numeric" value={value} onChange={(e) => set(e.target.value)} />
               </label>
             ))}
-            <label style={label}>
-              {tr("proposal.currency")}
-              {/* AA-1219: the kit picker, enabled currencies only; a new currency re-reads AA's prices at once */}
-              <CurrencySelect
-                style={field}
-                value={currency}
-                onChange={(e) => {
-                  const next = e.target.value;
-                  setCurrency(next);
-                  if (tour && product?.from_price?.currency !== next) void load(tour, next);
-                }}
-              />
-            </label>
           </div>
           {canSell && (
             <label style={label}>
@@ -266,10 +257,11 @@ export function AaItemForm({
         <Button type="submit" size="sm" variant="primary" disabled={!canAddAaItem({ hydrated, busy, product, componentId, options })}>
           {tr("aa.add.submit")}
         </Button>
-        <Button size="sm" variant="ghost" onClick={onClose}>
+        <Button size="sm" variant="ghost" onClick={() => ifClean(onClose)}>
           {tr("ledger.close")}
         </Button>
       </div>
+      {unsavedDialog}
     </form>
   );
 }

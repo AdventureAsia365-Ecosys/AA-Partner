@@ -26,6 +26,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type ReactNode } from "react";
 import { Badge, Button, DateField, K, PageHeader, SPACE, Tabs, TYPE, useHydrated } from "@/app/_kit";
+import { useUnsavedClose } from "@/app/_kit/core/useUnsavedClose";
 import { StageStepper } from "@/components/pipeline/StageStepper";
 import { TripHeaderActions } from "@/components/pipeline/TripHeaderActions";
 import { TRIP_TAB_PARAM, TRIP_TABS, tripTabFrom, type TripTab } from "@/lib/tripTabs";
@@ -198,6 +199,8 @@ export function TripPanel({
   const [note, setNote] = useState("");
   const hydrated = useHydrated();
   const [companion, setCompanion] = useState("");
+  // AA-1484: the box has no close (its tab stays mounted): only leaving the page would drop the name typed in it.
+  const { unsavedDialog: companionUnsaved } = useUnsavedClose(companion.trim() !== "", { saving: busy });
   const [dates, setDates] = useState({ start: trip.start_date ?? "", end: trip.end_date ?? "" });
   const [gate, setGate] = useState<{ to: Stage; refusal: GateRefusal } | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -667,6 +670,7 @@ export function TripPanel({
               </Button>
               <span style={{ width: "100%", fontSize: 11.5, color: K.muted }}>{t(lang, "trip.companionHelp")}</span>
             </form>
+            {companionUnsaved}
             <p style={{ margin: "10px 0 0", fontSize: 11.5, color: K.muted }}>{t(lang, "trip.revealNote")}</p>
           </Panel>
 

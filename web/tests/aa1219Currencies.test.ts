@@ -29,12 +29,7 @@ describe("AA-1219 enabled currencies", () => {
     expect(formatMoney("1000", "JPY", moneyLang("en-AU"))).toBe("1,000 JPY");
   });
 
-  it("a line's sell price takes its own (enabled) currency; cost and commission keep the supplier currency", () => {
-    expect(moneyBody({ cost: "90", sell: "120" }, "VND", "USD")).toEqual({
-      cost: { amount: "90", currency: "VND" },
-      sell: { amount: "120", currency: "USD" },
-    });
-    expect(moneyBody({ sell: "5" }, "USD")).toEqual({ sell: { amount: "5", currency: "USD" } });
-    expect(moneyBody({ sell: "5" }, "USD", "")).toBeNull();
+  it("a line's money is typed in USD only (AA-1484)", () => {
+    expect(moneyBody({ cost: "90", sell: "120" })).toEqual({ cost: { amount: "90", currency: "USD" }, sell: { amount: "120", currency: "USD" } });
   });
 });

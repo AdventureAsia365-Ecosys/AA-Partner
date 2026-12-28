@@ -71,12 +71,16 @@ describe("board helpers", () => {
     expect(whenLabel({ month: null, start_date: null }, "en-AU")).toBeNull();
     expect(whenLabel({ month: null, start_date: "2027-04-03" }, "en-US")).toMatch(/Apr 3/);
     const now = Date.parse("2026-10-24T08:00:00Z");
-    expect(dueIn("2026-10-24T10:00:00Z", now)).toEqual({ label: "2 h", overdue: false });
-    expect(dueIn("2026-10-24T08:40:00Z", now)).toEqual({ label: "40 min", overdue: false });
-    expect(dueIn("2026-10-27T08:00:00Z", now)).toEqual({ label: "3 d", overdue: false });
-    expect(dueIn("2026-10-24T07:00:00Z", now)?.overdue).toBe(true);
-    expect(dueIn(null, now)).toBeNull();
-    expect(dueIn("nope", now)).toBeNull();
+    expect(dueIn("en", "2026-10-24T10:00:00Z", now)).toEqual({ label: "2 h", overdue: false });
+    expect(dueIn("en", "2026-10-24T08:40:00Z", now)).toEqual({ label: "40 min", overdue: false });
+    expect(dueIn("en", "2026-10-27T08:00:00Z", now)).toEqual({ label: "3 d", overdue: false });
+    expect(dueIn("en", "2026-10-24T07:00:00Z", now)?.overdue).toBe(true);
+    // AA-1484: the units are words of the reader's language
+    expect(dueIn("vi", "2026-10-24T08:40:00Z", now)?.label).toBe("40 phút");
+    expect(dueIn("vi", "2026-10-24T10:00:00Z", now)?.label).toBe("2 giờ");
+    expect(dueIn("vi", "2026-10-27T08:00:00Z", now)?.label).toBe("3 ngày");
+    expect(dueIn("en", null, now)).toBeNull();
+    expect(dueIn("en", "nope", now)).toBeNull();
   });
 
   it("labels codes in both languages", () => {

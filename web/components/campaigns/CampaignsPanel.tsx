@@ -6,7 +6,7 @@
 import { useState } from "react";
 import { Badge, Button, ConfirmModal, EmptyState, K, useHydrated } from "@/app/_kit";
 import { CampaignEditor, draftChanged, type Editing } from "@/components/campaigns/CampaignEditor";
-import { useUnsavedClose } from "@/components/useUnsavedClose";
+import { useUnsavedClose } from "@/app/_kit/core/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import {
   STATE_TONE,

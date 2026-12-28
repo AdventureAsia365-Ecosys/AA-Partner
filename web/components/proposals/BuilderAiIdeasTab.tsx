@@ -9,6 +9,7 @@
 import { useState } from "react";
 import { AiNotice, Button, Field, Input, K, Textarea } from "@/app/_kit";
 import { aiExtraErrorKey, aiExtraFallbackKey, type NotesOptionsResult, type OptionIdea } from "@/lib/aiExtras";
+import { useReportUnsaved } from "@/components/useReportUnsaved";
 import { bffSend } from "@/lib/bffClient";
 import { dayOfBlock, type BuilderView } from "@/lib/builder";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -22,12 +23,15 @@ export function BuilderAiIdeasTab({
   lang,
   write,
   onAdded,
+  onUnsaved,
 }: {
   view: Pick<BuilderView, "proposal_id" | "days">;
   blockId: string;
   lang: Lang;
   write: (method: "POST", path: string, body: Record<string, unknown>) => Promise<boolean>;
   onAdded: () => void;
+  /** AA-1484: told whether something typed here is not added yet: closing the drawer or leaving the tab asks. */
+  onUnsaved?: (unsaved: boolean) => void;
 }) {
   const tr = (key: string) => t(lang, key as MessageKey);
   const proposalId = view.proposal_id;
@@ -37,6 +41,8 @@ export function BuilderAiIdeasTab({
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<NotesOptionsResult | null>(null);
   const [nights, setNights] = useState<Record<string, string>>({});
+
+  useReportUnsaved(notes.trim() !== "" || Object.values(nights).some((n) => n !== ""), busy, onUnsaved);
 
   async function run() {
     if (!dayId) return;

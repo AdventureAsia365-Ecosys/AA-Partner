@@ -16,7 +16,7 @@ import { useState } from "react";
 import { Badge, Button, K, useHydrated } from "@/app/_kit";
 import { PlanningForm, type SubmitResult } from "@/components/intake/PlanningForm";
 import { Panel } from "@/components/PageTitle";
-import { useUnsavedClose } from "@/components/useUnsavedClose";
+import { useUnsavedClose } from "@/app/_kit/core/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { dictionary, fmt, type Lang, type MessageKey, t } from "@/lib/i18n";

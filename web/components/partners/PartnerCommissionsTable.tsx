@@ -11,7 +11,7 @@ import { useState } from "react";
 import { Badge, Button, DataTable, DateField, Drawer, Field, Input, K, RowMenu, useHydrated, useToast, formatMoney, SPACE, TYPE } from "@/app/_kit";
 import { Refusal } from "@/components/Refusal";
 import { useConfirm } from "@/components/useConfirm";
-import { useUnsavedClose } from "@/components/useUnsavedClose";
+import { useUnsavedClose } from "@/app/_kit/core/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import { type DateLocale, formatDate } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";

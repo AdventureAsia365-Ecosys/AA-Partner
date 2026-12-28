@@ -5,24 +5,44 @@
 // insurance and visa suppliers). Each draft is shown editable and sent on its own from the agency's mailbox (POST
 // .../supplier-requests/send: the normal send path with its 10 s Undo in Messages); its lines then read "Requested".
 // A supplier without an e-mail gets no draft and a link to Suppliers. An inline group under the table (no dialog).
+// AA-1484: it tells LinesPanel when an e-mail was edited and not sent; closing it asks then.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Badge, Button, Checkbox, Field, Input, K, Textarea, useHydrated, useToast } from "@/app/_kit";
+import { useReportUnsaved } from "@/components/useReportUnsaved";
 import { bffSend } from "@/lib/bffClient";
 import { catalogueErrorKey, type SupplierRequest, type SupplierRequests } from "@/lib/catalogue";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 
-export function SupplierRequestsPanel({ tripId, lang, onClose }: { tripId: string; lang: Lang; onClose: () => void }) {
+export function SupplierRequestsPanel({
+  tripId,
+  lang,
+  onClose,
+  onUnsaved,
+}: {
+  tripId: string;
+  lang: Lang;
+  onClose: () => void;
+  /** Told whether an e-mail that is not sent differs from the draft prepared (nothing is unsaved while a call runs). */
+  onUnsaved?: (unsaved: boolean) => void;
+}) {
   const router = useRouter();
   const hydrated = useHydrated();
   const toast = useToast();
   const tr = (key: string) => t(lang, key as MessageKey);
   const [names, setNames] = useState<boolean | null>(null);
   const [drafts, setDrafts] = useState<SupplierRequest[] | null>(null);
+  const [prepared, setPrepared] = useState<SupplierRequest[]>([]);
   const [sent, setSent] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const edited = (d: SupplierRequest) => {
+    const before = prepared.find((p) => p.agency_supplier_id === d.agency_supplier_id);
+    return !sent[d.agency_supplier_id] && ((d.subject ?? "") !== (before?.subject ?? "") || (d.body ?? "") !== (before?.body ?? ""));
+  };
+  useReportUnsaved((drafts ?? []).some(edited), busy, onUnsaved);
 
   async function prepare() {
     setBusy(true);
@@ -34,6 +54,7 @@ export function SupplierRequestsPanel({ tripId, lang, onClose }: { tripId: strin
       return;
     }
     setDrafts(res.data.requests);
+    setPrepared(res.data.requests);
     setSent({});
   }
 

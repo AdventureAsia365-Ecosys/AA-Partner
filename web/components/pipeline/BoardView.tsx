@@ -338,7 +338,7 @@ function Chip({ href, on, children, testId }: { href: string; on: boolean; child
 }
 
 function TripCard({ card, lang, locale, now, gate, missing = [], onDrag }: { card: Card; lang: Lang; locale: DateLocale; now: number; gate: number | null; missing?: string[]; onDrag: () => void }) {
-  const due = dueIn(card.next_due_at, now);
+  const due = dueIn(lang, card.next_due_at, now);
   const when = whenLabel(card, locale);
   const quiet = quietDays(card);
   // "Me" on the trips the viewer owns (and unassigned ones), "Agency" on a colleague's (design v3 §2.7 F1).

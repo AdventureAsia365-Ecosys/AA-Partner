@@ -20,7 +20,7 @@ import { Panel } from "@/components/PageTitle";
 import { Refusal } from "@/components/Refusal";
 import { useConfirm } from "@/components/useConfirm";
 import { EMPTY_LINE, useTypedInvoice } from "@/components/invoices/useTypedInvoice";
-import { useUnsavedClose } from "@/components/useUnsavedClose";
+import { useUnsavedClose } from "@/app/_kit/core/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, formatInstant, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
