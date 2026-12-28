@@ -151,8 +151,21 @@ def test_addon_page_is_read_field_by_field() -> None:
 
 
 class FakeBooking:
-    def __init__(self, page: dict[str, Any] | Exception, tariff: dict[str, Any] | None = None) -> None:
+    def __init__(
+        self,
+        page: dict[str, Any] | Exception,
+        tariff: dict[str, Any] | None = None,
+        products: list[dict[str, Any]] | Exception | None = None,
+    ) -> None:
         self.page, self.tariff_body, self.asked = page, tariff, []
+        self.products_pages, self.product_cursors = products, []
+
+    async def products(self, tenant_id: uuid.UUID, *, cursor: str | None = None) -> dict[str, Any]:
+        self.product_cursors.append(cursor)
+        if isinstance(self.products_pages, Exception):
+            raise self.products_pages
+        assert self.products_pages is not None, "GET /products was not expected"
+        return self.products_pages[int(cursor or 0)]
 
     async def addons(self, tenant_id: uuid.UUID, query: dict[str, str]) -> dict[str, Any]:
         self.asked.append(query)
@@ -289,6 +302,83 @@ def test_tour_bases_take_the_bands_of_two() -> None:
     ]  # fmt: skip
     tariff = contract.Tariff("USD", DAY, "x", "T1", D("1"), DAY, False, tuple(items))
     assert prices.tour_bases(tariff) == {"SYN-A": (D("1043.48"), D("1305"))}
+
+
+# AA-1486: a tour with price options is priced from its default option.
+OPT_A, OPT_B = "opt-synthetic-a", "opt-synthetic-b"
+
+
+def _row(
+    source_id: str,
+    pp: str,
+    rrp: str | None = None,
+    *,
+    ref: str | None = None,
+    pax: tuple[int, int | None] = (2, 3),
+    rrp_currency: str = "USD",
+) -> contract.TariffItem:
+    return contract.TariffItem(**{
+        **_tariff_item(source_id, *pax, pp, rrp), "valid_from": DAY, "valid_to": DAY, "priced_for_date": DAY,
+        "price": D(pp), "price_per_person": D(pp), "agency_discount_pct": D("0"),
+        "rrp_per_person": D(rrp) if rrp else None, "rrp_currency": rrp_currency if rrp else None,
+        "price_option_ref": ref})  # fmt: skip
+
+
+def _tariff_of(*rows: contract.TariffItem, currency: str = "USD") -> contract.Tariff:
+    return contract.Tariff(currency, DAY, "x", "T1", D("1"), DAY, False, rows)
+
+
+def _product(source_id: str, *options: tuple[str, bool], none: bool = False) -> contract.Product:
+    refs = None if none else tuple(contract.PriceOption(ref, default) for ref, default in options)
+    return contract.Product(source_id, "tp-1", True, False, (), refs)
+
+
+def test_the_default_option_prices_the_tour_even_when_dearer() -> None:
+    tariff = _tariff_of(
+        _row("SYN-A", "900.00", "1100.00", ref=OPT_B),
+        _row("SYN-A", "1300.00", "1500.00", ref=OPT_A),
+        _row("SYN-A", "1200.00", "1400.00", ref=OPT_A),  # another season of the default: the lowest one stays
+        _row("SYN-PLAIN", "500.00", "600.00"),
+    )
+    products = {"SYN-A": _product("SYN-A", (OPT_A, True), (OPT_B, False))}
+    assert prices.tour_bases(tariff, products) == {
+        "SYN-A": (D("1200.00"), D("1400.00")),
+        "SYN-PLAIN": (D("500.00"), D("600.00")),  # no ref: unchanged, products not needed
+    }
+
+
+@pytest.mark.parametrize("none", [False, True])
+def test_no_default_option_keeps_the_lowest_of_all(none: bool) -> None:
+    tariff = _tariff_of(_row("SYN-A", "900.00", "1100.00", ref=OPT_B), _row("SYN-A", "1200.00", ref=OPT_A))
+    product = _product("SYN-A", (OPT_A, False), (OPT_B, False), none=none)
+    assert prices.tour_bases(tariff, {"SYN-A": product}) == {"SYN-A": (D("900.00"), D("1100.00"))}
+
+
+def test_a_default_without_a_row_leaves_the_tour_out() -> None:
+    tariff = _tariff_of(_row("SYN-A", "900.00", "1100.00", ref=OPT_B), _row("SYN-B", "700.00"))
+    rest = {"SYN-B": (D("700.00"), None)}
+    assert prices.tour_bases(tariff, {"SYN-A": _product("SYN-A", (OPT_A, True), (OPT_B, False))}) == rest
+    assert prices.tour_bases(tariff, {}) == rest  # not among AA's products
+    assert prices.tour_bases(tariff, {"SYN-A": _product("SYN-A")}) == rest  # AA offers this agency no option
+
+
+def test_bands_of_two_and_rrp_stay_inside_the_default_option() -> None:
+    products = {"SYN-A": _product("SYN-A", (OPT_A, True), (OPT_B, False))}
+    bands = _tariff_of(
+        _row("SYN-A", "800.00", "950.00", ref=OPT_A, pax=(4, None)),
+        _row("SYN-A", "1200.00", "1400.00", ref=OPT_A, pax=(2, 3)),
+        _row("SYN-A", "700.00", "900.00", ref=OPT_B, pax=(2, 3)),
+    )
+    assert prices.tour_bases(bands, products) == {"SYN-A": (D("1200.00"), D("1400.00"))}
+    # Only the other option has a band of 2: the default's own bands count, not the other option's.
+    no_two = _tariff_of(_row("SYN-A", "800.00", ref=OPT_A, pax=(4, None)), _row("SYN-A", "700.00", ref=OPT_B))
+    assert prices.tour_bases(no_two, products) == {"SYN-A": (D("800.00"), None)}
+    # The default has no RRP (or one in another currency): never the other option's, so no price without a markup.
+    for own in (_row("SYN-A", "1200.00", ref=OPT_A), _row("SYN-A", "1200.00", "9.00", ref=OPT_A, rrp_currency="EUR")):
+        bases = prices.tour_bases(_tariff_of(own, _row("SYN-A", "700.00", "900.00", ref=OPT_B)), products)
+        assert bases == {"SYN-A": (D("1200.00"), None)}
+        now = dt.datetime(2027, 2, 1, 8, tzinfo=dt.UTC)
+        assert prices.price_list(rounding.PriceSettings({}, True, "USD"), {}, bases, [], now)["tours"] == []
 
 
 def test_price_list_is_the_final_numbers_only() -> None:
@@ -502,6 +592,74 @@ async def test_a_tariff_with_every_tour_left_out_keeps_the_last_published_list(m
     handler = prices.PricePublish(tp, FakeBooking(_page(currency="VND"), {}), now=lambda: now)  # type: ignore[arg-type]
     out = await handler(object(), Job("j4", prices.TP_PRICE_PUBLISH, {"tenant_id": str(TENANT)}, 1, 1))  # type: ignore[arg-type]
     assert (out["status"], out["error_count"], out["reason_code"], tp.sent) == ("partial", 1, "tariff_all_skipped", [])
+
+
+def _product_json(source_id: str, *options: tuple[str, bool]) -> dict[str, Any]:
+    return {"tour": {"source_id": source_id, "trip_plan_id": "tp-1"}, "sellable": True, "has_fixed_departures": False,
+            "components": [], "price_options": [{"price_option_ref": r, "default": d} for r, d in options]}  # fmt: skip
+
+
+def _with_options(monkeypatch: pytest.MonkeyPatch) -> None:
+    _publish_fakes(monkeypatch, routed=True)
+    rows = (_row("SYN-A", "900000", "1100000", ref=OPT_B, rrp_currency="VND"),
+            _row("SYN-A", "1200000", "1400000", ref=OPT_A, rrp_currency="VND"),
+            _row("SYN-GONE", "100000", "200000", ref=OPT_B, rrp_currency="VND"))  # fmt: skip
+    monkeypatch.setattr(prices.contract, "tariff", lambda data, currency: _tariff_of(*rows, currency="VND"))
+
+
+@pytest.mark.asyncio
+async def test_publish_sends_the_default_option_s_price_and_never_the_ref(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    now = dt.datetime(2027, 2, 1, tzinfo=dt.UTC)
+    _with_options(monkeypatch)
+    tp = FakeTripPlanner()
+    pages = [{"items": [_product_json("SYN-Z")], "next_cursor": "1"},
+             {"items": [_product_json("SYN-A", (OPT_A, True), (OPT_B, False))], "next_cursor": None}]  # fmt: skip
+    booking = FakeBooking(_page(currency="VND"), {}, pages)
+    with caplog.at_level("INFO", logger=prices.log.name):
+        for _ in range(2):  # the products are read again by each run
+            assert await prices.publish_agency(object(), booking, tp, TENANT, now) == "published"  # type: ignore[arg-type]
+    assert booking.product_cursors == [None, "1", None, "1"]
+    assert tp.sent[0][2]["tours"] == [{"source_id": "SYN-A", "from_per_person": "1400000"}]
+    assert OPT_A not in json.dumps(tp.sent[0][2]) and "option" not in json.dumps(tp.sent[0][2])
+    [line, _] = [r.getMessage() for r in caplog.records if "no_default_price" in r.getMessage()]
+    assert line == "tp_price_publish_no_default_price tour_count=1"
+
+
+@pytest.mark.asyncio
+async def test_without_refs_the_products_are_not_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    _publish_fakes(monkeypatch, routed=True)
+    row = _row("SYN-A", "900000", "1100000", rrp_currency="VND")
+    monkeypatch.setattr(prices.contract, "tariff", lambda data, currency: _tariff_of(row, currency="VND"))
+    tp, booking = FakeTripPlanner(), FakeBooking(_page(currency="VND"), {})
+    now = dt.datetime(2027, 2, 1, tzinfo=dt.UTC)
+    assert await prices.publish_agency(object(), booking, tp, TENANT, now) == "published"  # type: ignore[arg-type]
+    assert booking.product_cursors == [] and tp.sent[0][2]["tours"][0]["from_per_person"] == "1100000"
+
+
+@pytest.mark.asyncio
+async def test_a_products_failure_keeps_the_last_published_list(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.booking.client import BookingRefusal, BookingUnavailable
+
+    now = dt.datetime(2027, 2, 1, tzinfo=dt.UTC)
+    _with_options(monkeypatch)
+    broken = [{"items": [{**_product_json("SYN-A"), "price_options": "x"}], "next_cursor": None}]
+    job = Job("j5", prices.TP_PRICE_PUBLISH, {"tenant_id": str(TENANT)}, 1, 1)
+    for failure, reason in (
+        (BookingUnavailable("booking_timeout"), "booking_timeout"),
+        (BookingRefusal(422, "invalid"), "invalid"),
+        (broken, "ContractError"),
+    ):
+        tp = FakeTripPlanner()
+        booking = FakeBooking(_page(currency="VND"), {}, failure)
+        out = await prices.PricePublish(tp, booking, now=lambda: now)(object(), job)  # type: ignore[arg-type]
+        assert (out["status"], out["error_count"], out["reason_code"], tp.sent) == ("partial", 1, reason, [])
+    # AA stopped selling to the agency between the two reads: hidden, as when the tariff is refused.
+    for code in ("unknown_partner", "forbidden"):
+        tp, booking = FakeTripPlanner(), FakeBooking(_page(), {}, BookingRefusal(403, code))
+        assert await prices.publish_agency(object(), booking, tp, TENANT, now) == "hidden_not_partner"  # type: ignore[arg-type]
+        assert [b["show_prices"] for _, _, b in tp.sent] == [False]
 
 
 @pytest.mark.asyncio

@@ -10,10 +10,14 @@ One price (:func:`app.proposals.rounding.from_price`, the function behind every 
 step of its base currency. No date rule (the page shows the lowest, "from"):
 
 - a tour: the lowest ``price_per_person`` of the agency's current tariff (booking.b2b.v1 ``GET /tariff``) among the
-  bands that hold 2 travellers (else among all bands), and the lowest RRP the same way;
+  bands that hold 2 travellers (else among all bands), and the lowest RRP the same way. A tour sold with price options
+  (tariff rows with a ``price_option_ref``) uses the rows of its default option only, the price a quote that names no
+  option gets (AA-1486; the default is in ``GET /products``, read only when a row has a ref, fresh in every run); the
+  lowest of all options only when AA marks none as default;
 - an add-on: ``GET /add-ons`` for 2 adults (each offer once, its first sellable day).
 
-A tour or add-on AA cannot price gets no row (never a guess). With the switch off the lists are empty and TripPlanner
+A tour or add-on AA cannot price gets no row (never a guess), nor does a tour whose default option has no tariff row
+(never another option's price). With the switch off the lists are empty and TripPlanner
 hides every price of the agency at once.
 
 When: once per hour slot for every agency whose TripPlanner leads come to this CRM (:func:`app.tripplanner.leads.
@@ -35,7 +39,7 @@ import datetime as dt
 import logging
 import uuid
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from decimal import Decimal
 from typing import Any
 
@@ -46,6 +50,7 @@ from app.audit_export import registry
 from app.booking import addons as booking_addons
 from app.booking import contract
 from app.booking.client import BookingClient, BookingRefusal, BookingUnavailable
+from app.booking.products import ProductCache
 from app.errors import Forbidden, NotFound
 from app.jobs import queue
 from app.jobs.kinds import TP_PRICE_PUBLISH
@@ -68,17 +73,52 @@ def _covers_two(item: contract.TariffItem) -> bool:
     return item.pax_min <= TWO and (item.pax_max is None or item.pax_max >= TWO)
 
 
-def tour_bases(tariff: contract.Tariff) -> dict[str, tuple[Decimal | None, Decimal | None]]:
-    """``{source_id: (lowest B2B per person, lowest RRP per person)}`` of the tariff, bands holding 2 first."""
+def _option_rows(items: list[contract.TariffItem], product: contract.Product | None) -> list[contract.TariffItem]:
+    """The rows that price a tour sold with price options: those of the default option, all of them when none is marked
+    default. Empty (no price) when AA lists the tour no more, offers this agency no option of it, or has no row of the
+    default one."""
+    if product is None or product.price_options == ():
+        return []
+    default = next((o.price_option_ref for o in product.price_options or () if o.default), None)
+    return items if default is None else [i for i in items if i.price_option_ref == default]
+
+
+def tour_bases(
+    tariff: contract.Tariff, products: Mapping[str, contract.Product] | None = None
+) -> dict[str, tuple[Decimal | None, Decimal | None]]:
+    """``{source_id: (lowest B2B per person, lowest RRP per person)}`` of the tariff, bands holding 2 first.
+
+    ``products``: the agency's products by source id, needed when a row has a ``price_option_ref``. Such a tour is
+    priced (B2B and RRP) from its default option's rows only, and left out when that option has none
+    (:func:`_option_rows`)."""
     out: dict[str, tuple[Decimal | None, Decimal | None]] = {}
     by_tour: dict[str, list[contract.TariffItem]] = {}
     for item in tariff.items:
         by_tour.setdefault(item.source_id, []).append(item)
     for source_id, items in by_tour.items():
+        if any(i.price_option_ref is not None for i in items):
+            items = _option_rows(items, (products or {}).get(source_id))
+            if not items:
+                continue
         pick = [i for i in items if _covers_two(i)] or items
         rrps = [i.rrp_per_person for i in pick if i.rrp_per_person is not None and i.rrp_currency == tariff.currency]
         out[source_id] = (min(i.price_per_person for i in pick), min(rrps) if rrps else None)
     return out
+
+
+async def _load_tour_bases(
+    client: BookingClient, tenant_id: uuid.UUID, tariff: contract.Tariff
+) -> dict[str, tuple[Decimal | None, Decimal | None]]:
+    """:func:`tour_bases` with the agency's products, read from Booking only when a tariff row has a price option (a
+    new cache each time: the default may have changed since the last run). Raises the Booking errors."""
+    products = None
+    if any(i.price_option_ref is not None for i in tariff.items):
+        products = await ProductCache(client).products(tenant_id)
+    tours = tour_bases(tariff, products)
+    left_out = len({i.source_id for i in tariff.items}) - len(tours)
+    if left_out:
+        log.info("tp_price_publish_no_default_price tour_count=%d", left_out)
+    return tours
 
 
 def _text(value: Decimal, currency: str) -> str:
@@ -160,7 +200,7 @@ async def publish_agency(
                 # AA-1477: AA left every tour out (its side failed); an empty list would wipe the agency's published
                 # prices for the hour. Count an error and keep the last good list (a 1.27 Booking answers 503 here).
                 raise BookingUnavailable("tariff_all_skipped")
-            tours = tour_bases(tariff)
+            tours = await _load_tour_bases(client, tenant_id, tariff)
             addons = await booking_addons.load(client, tenant_id, currency=currency, pax=TWO)
         except BookingRefusal as exc:
             if exc.code not in ("unknown_partner", "forbidden"):
