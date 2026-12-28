@@ -210,7 +210,9 @@ from help text and from ten read-only look-ups. It never writes and never acts.
   `service.claim` and held by `crm.guard_assistant_turn` (crm-111). Another member's or agency's id answers 404.
 - **Money**: length, the member's day cap (under a lock) and the platform month cap (`crm.assistant_usage_monthly`, one
   UPDATE that reserves before each call) are checked and committed before a call is paid; then the gateway's own rate
-  cap and the agency's budget apply. A step that breaks closes the turn and counts its reserve as spent.
+  cap and the agency's budget apply. A step that breaks closes the turn and counts its reserve as spent; one whose
+  transaction never opened gives it back. The long slot (`app/tenant_gate.py`) is taken before the checks, so a 429
+  `tenant_busy` stores and reserves nothing and the same request can be sent again.
 - **What the model writes is checked** against closed lists (`plan.py`, `answer.py`): look-ups, refusal codes, topics,
   sources, page keys. Links are built by `links.py` from a table and the tabs of the member's role; the text loses
   markup, web and e-mail addresses. Only names of people and places are put back in a shown answer.

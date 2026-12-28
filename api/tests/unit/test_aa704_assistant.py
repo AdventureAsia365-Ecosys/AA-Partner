@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import json
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from decimal import Decimal
 from typing import Any
 
@@ -16,6 +18,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import platform_settings as ps
+from app import tenant_gate
 from app.assistant import answer, corpus, links, plan, prompts, service, tools, usage
 from app.errors import Conflict, Forbidden, Invalid, RateLimited
 from app.llm import stage_caps
@@ -473,6 +476,44 @@ def test_a_broken_step_closes_the_turn_and_counts_its_reserve(
     assert settled[1] == settled[2] == ps.decimal(ps.ASSISTANT_TURN_RESERVE)
     ours = [r.getMessage() for r in caplog.records if "crm_assistant" in r.getMessage()]
     assert ours and not any(PROBE in line for line in ours)
+
+
+@pytest.mark.parametrize(
+    ("path", "body"), [("turns", ASK), (f"turns/{TURN}/answer", {"results": []})], ids=["ask", "answer"]
+)
+@pytest.mark.parametrize("at", ["gate", "transaction"])
+def test_a_busy_step_is_never_charged(
+    pools: LocalPools, monkeypatch: pytest.MonkeyPatch, path: str, body: dict, at: str
+) -> None:
+    conn = _conn().on("FROM crm.assistant_turn WHERE assistant_turn_id", _planned_row())
+    conn.on("SET phase = 'answering'", TURN)
+    app = _app(pools, monkeypatch, conn)
+    opens = route.tenant_tx
+
+    @asynccontextmanager
+    async def busy(*args: Any, long: bool = False, **kw: Any) -> AsyncIterator[Any]:
+        if long:
+            raise tenant_gate.tenant_busy()
+        async with opens(*args, **kw) as ctx:
+            yield ctx
+
+    if at == "gate":
+        monkeypatch.setattr(tenant_gate.GATE, "slot", busy)
+    else:
+        monkeypatch.setattr(route, "tenant_tx", busy)
+    with TestClient(app) as client:
+        app.state.llm_gateway = gateway = Gateway()
+        res = client.post(f"/crm/v1/assistant/{path}", json=body, headers=_headers(pools))
+    assert (res.status_code, res.json()["detail"], res.headers["Retry-After"]) == (429, "tenant_busy", "1")
+    assert gateway.calls == []
+    settled = conn.sql("SET reserved_usd = greatest(0")
+    if at == "gate":  # nothing stored, reserved or claimed: the same request can be sent again
+        assert settled == conn.sql("assistant_usage_monthly") == conn.sql("SET phase = 'answering'") == []
+        assert conn.sql("INSERT INTO crm.assistant_turn") == []
+        return
+    assert [args[1:] for args in settled] == [(ps.decimal(ps.ASSISTANT_TURN_RESERVE), Decimal(0))]
+    [closed] = conn.sql("SET phase = 'closed'")
+    assert closed[1:5] == ("error", None, "not_started", Decimal("0.001"))  # what its ledger rows say, no more
 
 
 @pytest.mark.parametrize(

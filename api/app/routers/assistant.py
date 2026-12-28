@@ -15,8 +15,8 @@ named look-ups between the two with the member's own session.
 
 Refusals before anything is paid: 403 ``assistant_disabled``, 409 ``ai_disabled``, 422 ``question_too_long`` /
 ``invalid_question`` / ``invalid_results`` / ``tool_not_planned``, 429 ``assistant_day_cap`` / ``assistant_month_cap``,
-404 ``turn_not_found``, 409 ``turn_used`` / ``turn_expired``. A refusal by the model, or a call that did not work, is a
-200 with ``outcome`` and a code.
+404 ``turn_not_found``, 409 ``turn_used`` / ``turn_expired``; 429 ``tenant_busy`` (nothing is stored: send it again). A
+refusal by the model, or a call that did not work, is a 200 with ``outcome`` and a code.
 
 The bodies are parsed here, not by FastAPI (as in ``app/routers/search.py``): FastAPI's 422 echoes the submitted value,
 which would put the question or a result in the answer and in whatever records it.
@@ -33,6 +33,7 @@ import asyncpg
 from fastapi import Depends, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from app import tenant_gate
 from app.assistant import service, usage
 from app.auth.identity_config import AGENCY
 from app.auth.route_guard import Caller, class_router, current_caller
@@ -105,29 +106,43 @@ def _documented(model: type[BaseModel]) -> dict[str, Any]:
     return {"requestBody": {"required": True, "content": {"application/json": {"schema": model.model_json_schema()}}}}
 
 
-async def _paid(
+async def _step[T: (service.Opened, service.Claimed)](
     pool: asyncpg.Pool,
     caller: Caller,
     tenant_id: uuid.UUID,
-    turn_id: uuid.UUID,
-    held: usage.Reservation | None,
-    run: Callable[[TenantContext, usage.Reservation], Awaitable[dict[str, Any]]],
+    check: Callable[[TenantContext], Awaitable[T]],
+    run: Callable[[TenantContext, T, usage.Reservation], Awaitable[dict[str, Any]]],
 ) -> dict[str, Any]:
-    """One paid step in its own long transaction. When it breaks, the turn is closed and its reserve accounted for in
-    another one, then the error goes on."""
-    if held is None:  # refused at the month cap; the turn's row that says so is committed
-        raise service.month_cap_refusal()
-    try:
-        async with tenant_tx(pool, caller, tenant_id, action=Action.ASSISTANT_USE, long=True) as ctx:
-            return await run(ctx, held)
-    except Exception as exc:
-        log.warning("crm_assistant_step_failed turn=%s error=%s", turn_id, type(exc).__name__)
+    """One paid step: the free checks with the reserve (``check``) in a transaction of their own, then ``run`` in
+    another.
+
+    The long slot is taken before both, and the transactions inside use it (:mod:`app.tenant_gate`: one request, one
+    slot). So a request that gets no slot is refused 429 ``tenant_busy`` with nothing stored, reserved or claimed, and
+    the client can send it again.
+
+    When ``run`` breaks, the turn is closed and its reserve counts as spent. When its transaction never opened (no free
+    connection, a session ended meanwhile), nothing was paid: the turn is closed and the reserve given back."""
+    async with tenant_gate.GATE.slot(caller.iss, caller.sub, tenant_id, long=True):
+        async with tenant_tx(pool, caller, tenant_id, action=Action.ASSISTANT_USE) as ctx:
+            turn = await check(ctx)
+        held = turn.held
+        if held is None:  # refused at the month cap; the turn's row that says so is committed
+            raise service.month_cap_refusal()
+        started = False
         try:
-            async with tenant_tx(pool, caller, tenant_id, action=Action.ASSISTANT_USE) as ctx:
-                await service.abandon(ctx, turn_id, held)
-        except (ServiceError, asyncpg.PostgresError) as again:  # the reserve goes stale and is dropped (usage)
-            log.warning("crm_assistant_abandon_failed turn=%s error=%s", turn_id, type(again).__name__)
-        raise
+            async with tenant_tx(pool, caller, tenant_id, action=Action.ASSISTANT_USE, long=True) as ctx:
+                started = True
+                return await run(ctx, turn, held)
+        except Exception as exc:
+            log.warning(
+                "crm_assistant_step_failed turn=%s started=%s error=%s", turn.turn_id, started, type(exc).__name__
+            )
+            try:
+                async with tenant_tx(pool, caller, tenant_id, action=Action.ASSISTANT_USE) as ctx:
+                    await service.abandon(ctx, turn.turn_id, held, started=started)
+            except (ServiceError, asyncpg.PostgresError) as again:  # the reserve goes stale and is dropped (usage)
+                log.warning("crm_assistant_abandon_failed turn=%s error=%s", turn.turn_id, type(again).__name__)
+            raise
 
 
 @router.get("/assistant/config")
@@ -148,15 +163,12 @@ async def post_assistant_turn(request: Request, caller: CallerDep, tenant_id: Te
     question = service.Question(
         body.question.strip(), body.lang, page.area, page.key, page.trip_id, page.piece_id, body.studio
     )
-    async with tenant_tx(pool, caller, tenant_id, action=Action.ASSISTANT_USE) as ctx:
-        opened = await service.open_turn(ctx, question)
-    return await _paid(
+    return await _step(
         pool,
         caller,
         tenant_id,
-        opened.turn_id,
-        opened.held,
-        lambda ctx, held: service.run_plan(ctx, request.app.state.llm_gateway, Vault(keys, ctx), opened, held),
+        lambda ctx: service.open_turn(ctx, question),
+        lambda ctx, opened, held: service.run_plan(ctx, request.app.state.llm_gateway, Vault(keys, ctx), opened, held),
     )
 
 
@@ -168,13 +180,12 @@ async def post_assistant_answer(
     keys = require_keys(request.app.state.keys)
     pool = await request_pool(request)
     posted = [r.model_dump() for r in body.results]
-    async with tenant_tx(pool, caller, tenant_id, action=Action.ASSISTANT_USE) as ctx:
-        claimed = await service.claim(ctx, turn_id, posted, studio=body.studio)
-    return await _paid(
+    return await _step(
         pool,
         caller,
         tenant_id,
-        turn_id,
-        claimed.held,
-        lambda ctx, held: service.run_answer(ctx, request.app.state.llm_gateway, Vault(keys, ctx), claimed, held),
+        lambda ctx: service.claim(ctx, turn_id, posted, studio=body.studio),
+        lambda ctx, claimed, held: service.run_answer(
+            ctx, request.app.state.llm_gateway, Vault(keys, ctx), claimed, held
+        ),
     )

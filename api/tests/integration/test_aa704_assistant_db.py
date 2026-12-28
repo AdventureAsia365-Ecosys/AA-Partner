@@ -16,7 +16,8 @@ from __future__ import annotations
 import asyncio
 import json
 import uuid
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager
 from decimal import Decimal
 from typing import Any
 
@@ -24,6 +25,7 @@ import asyncpg
 import pytest
 
 from app import platform_settings as ps
+from app import tenant_gate
 from app.assistant import service
 from app.errors import Conflict, Forbidden, Invalid, NotFound, RateLimited, ServiceError
 from app.llm import agency_ai
@@ -84,20 +86,18 @@ class Desk:
 
     async def ask(self, text: str = QUESTION, **over: Any) -> dict[str, Any]:
         question = service.Question(**{"text": text, "lang": "en", "area": "crm", "page": "trip", **over})
-        async with self._tx() as ctx:
-            opened = await service.open_turn(ctx, question)
-        return await route._paid(
-            self.pool, self.who, self.tenant, opened.turn_id, opened.held,
-            lambda ctx, held: service.run_plan(ctx, self.gateway, Vault(self.keys, ctx), opened, held),
+        return await route._step(
+            self.pool, self.who, self.tenant,
+            lambda ctx: service.open_turn(ctx, question),
+            lambda ctx, opened, held: service.run_plan(ctx, self.gateway, Vault(self.keys, ctx), opened, held),
         )  # fmt: skip
 
     async def answer(self, turn_id: str, *results: dict[str, Any]) -> dict[str, Any]:
         turn = uuid.UUID(turn_id)
-        async with self._tx() as ctx:
-            claimed = await service.claim(ctx, turn, list(results), studio=False)
-        return await route._paid(
-            self.pool, self.who, self.tenant, turn, claimed.held,
-            lambda ctx, held: service.run_answer(ctx, self.gateway, Vault(self.keys, ctx), claimed, held),
+        return await route._step(
+            self.pool, self.who, self.tenant,
+            lambda ctx: service.claim(ctx, turn, list(results), studio=False),
+            lambda ctx, claimed, held: service.run_answer(ctx, self.gateway, Vault(self.keys, ctx), claimed, held),
         )  # fmt: skip
 
 
@@ -127,9 +127,35 @@ async def _turns(admin: asyncpg.Connection, tenant: uuid.UUID) -> list[asyncpg.R
     return await _owner_fetch(admin, tenant, "SELECT * FROM crm.assistant_turn")
 
 
+@asynccontextmanager
+async def _long_slot_taken(gate: tenant_gate.TenantGate) -> AsyncIterator[None]:
+    """Another request (its own task, as in the server) holds the one long slot."""
+    held, done = asyncio.Event(), asyncio.Event()
+
+    async def other() -> None:
+        async with gate.hold("tenant:other", long=True):
+            held.set()
+            await done.wait()
+
+    task = asyncio.create_task(other())
+    await held.wait()
+    try:
+        yield
+    finally:
+        done.set()
+        await task
+
+
 async def _usage(admin: asyncpg.Connection, tenant: uuid.UUID) -> asyncpg.Record:
     [row] = await _owner_fetch(admin, tenant, "SELECT * FROM crm.assistant_usage_monthly")
     return row
+
+
+async def _spent_and_held(admin: asyncpg.Connection, tenant: uuid.UUID) -> tuple[Decimal, Decimal]:
+    """The month's spend and reserves; zero before its first question."""
+    sql = "SELECT coalesce(sum(cost_usd), 0) AS c, coalesce(sum(reserved_usd), 0) AS r FROM crm.assistant_usage_monthly"
+    [row] = await _owner_fetch(admin, tenant, sql)
+    return row["c"], row["r"]
 
 
 async def test_a_question_on_a_trip_page_from_plan_to_answer(
@@ -323,3 +349,47 @@ async def test_a_step_that_breaks_closes_the_turn_and_counts_its_reserve(
     after = await _usage(admin, desk.tenant)
     assert after["reserved_usd"] == before["reserved_usd"]
     assert after["cost_usd"] - before["cost_usd"] == ps.decimal(ps.ASSISTANT_TURN_RESERVE)
+
+
+async def test_a_busy_gate_stores_nothing_and_the_same_request_works_later(
+    app_pool: asyncpg.Pool, admin: asyncpg.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reply = '{"answer": "Two are late.", "sources": ["my_tasks"]}'
+    desk = await _desk(app_pool, '{"tools": [{"name": "my_tasks"}]}', reply)
+    gate = tenant_gate.TenantGate(2, 0.05)
+    monkeypatch.setattr(tenant_gate, "GATE", gate)
+    before = await _spent_and_held(admin, desk.tenant)
+    async with _long_slot_taken(gate):
+        with pytest.raises(RateLimited) as err:
+            await desk.ask("Which tasks are late?")
+    assert err.value.code == "tenant_busy"
+    assert await _turns(admin, desk.tenant) == [] and await _spent_and_held(admin, desk.tenant) == before
+    turn = (await desk.ask("Which tasks are late?"))["turn_id"]
+    before = await _spent_and_held(admin, desk.tenant)
+    async with _long_slot_taken(gate):
+        with pytest.raises(RateLimited):
+            await desk.answer(turn, _ok("my_tasks", overdue=2))
+    [row] = await _turns(admin, desk.tenant)
+    assert row["phase"] == "planned" and await _spent_and_held(admin, desk.tenant) == before
+    assert (await desk.answer(turn, _ok("my_tasks", overdue=2)))["text"] == "Two are late."
+    assert gate.in_use() == 0
+
+
+async def test_a_step_that_never_started_costs_nothing(
+    app_pool: asyncpg.Pool, admin: asyncpg.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    desk = await _desk(app_pool, '{"tools": [{"name": "my_tasks"}]}')
+    before = await _spent_and_held(admin, desk.tenant)
+
+    def no_connection(*args: Any, long: bool = False, **kw: Any) -> Any:
+        if long:
+            raise tenant_gate.public_busy()
+        return tenant_tx(*args, **kw)
+
+    monkeypatch.setattr(route, "tenant_tx", no_connection)
+    with pytest.raises(ServiceError) as err:
+        await desk.ask("Which tasks are late?")
+    assert err.value.code == "db_busy" and desk.gateway.provider.prompts == []
+    [row] = await _turns(admin, desk.tenant)
+    assert (row["phase"], row["error_code"], row["cost_usd"]) == ("closed", "not_started", 0)
+    assert await _spent_and_held(admin, desk.tenant) == before

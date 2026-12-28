@@ -1,6 +1,7 @@
 """One question to the agency assistant, from the panel to the stored answer (AA-704, root ADR 0026).
 
-Four short transactions and two paid ones; no connection is held while the agency web runs the look-ups:
+Four short transactions and two paid ones; no connection is held while the agency web runs the look-ups. Each request
+takes its long slot first (``app/routers/assistant.py``), so one that finds the gate busy leaves nothing behind:
 
 1. :func:`open_turn`: every check that costs nothing (switch, AI on, length, member day cap), then the month cap's
    reserve and the turn's row. Committed before anything is paid.
@@ -10,7 +11,8 @@ Four short transactions and two paid ones; no connection is held while the agenc
 4. :func:`claim`: the turn belongs to this member, is recent, was not answered yet, and every posted result is of a
    look-up its own plan named; the reserve of call 2. The claim is one UPDATE the database guard (crm-111) holds.
 5. :func:`run_answer` (long slot): model call 2, the checks, the stored answer.
-6. :func:`abandon`: when 2 or 5 broke, the turn is closed as an error and the reserve counts as spent.
+6. :func:`abandon`: when 2 or 5 broke, the turn is closed as an error and the reserve counts as spent; when it never
+   started, the reserve is given back.
 
 Never in a log line, an audit event or ``crm.llm_call``: a question, an answer, a result. The turn keeps codes in clear
 and the two texts sealed, with their placeholders.
@@ -435,13 +437,16 @@ async def _close(
     )
 
 
-async def abandon(ctx: TenantContext, turn_id: uuid.UUID, held: usage.Reservation) -> None:
-    """The paid transaction broke and rolled back, its ledger rows with it: the turn ends as an error and the reserve
-    counts as spent, so the month cap never counts too little."""
-    cost = await usage.turn_cost(ctx, turn_id) + held.amount
-    await _close(ctx, turn_id, "error", error="internal_error", cost=cost)
-    await usage.settle(ctx, held, held.amount)
-    _log_line(turn_id, "error", code="internal_error", cost=cost)
+async def abandon(ctx: TenantContext, turn_id: uuid.UUID, held: usage.Reservation, *, started: bool) -> None:
+    """The paid step ended without an answer: the turn ends as an error. ``started``: its transaction broke and rolled
+    back, its ledger rows with it, so the reserve counts as spent and the month cap never counts too little. Not
+    started: nothing was filtered or called, so the reserve is given back at no cost."""
+    spent = held.amount if started else Decimal(0)
+    code = "internal_error" if started else "not_started"
+    cost = await usage.turn_cost(ctx, turn_id) + spent
+    await _close(ctx, turn_id, "error", error=code, cost=cost)
+    await usage.settle(ctx, held, spent)
+    _log_line(turn_id, "error", code=code, cost=cost)
 
 
 def _closed(
