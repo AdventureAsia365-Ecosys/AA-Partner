@@ -22,6 +22,7 @@ export const auditLogVi: Record<keyof typeof auditLogEn, string> = {
   "log.obj.agency_supplier": "nhà cung cấp",
   "log.obj.agreement_doc": "thoả thuận",
   "log.obj.ai_draft": "bản nháp AI",
+  "log.obj.assistant_turn": "câu hỏi cho trợ lý",
   "log.obj.audit_export": "bản lưu trữ nhật ký truy cập",
   "log.obj.booking_line": "dòng đặt dịch vụ",
   "log.obj.booking_line_voucher": "phiếu dịch vụ",
@@ -128,6 +129,7 @@ export const auditLogVi: Record<keyof typeof auditLogEn, string> = {
   "log.say.ai_draft_discard": "đã bỏ một bản nháp AI",
   "log.say.ai_settings": "đã thử đổi cài đặt AI",
   "log.say.ai_use": "đã thử dùng AI",
+  "log.say.assistant_use": "đã thử dùng trợ lý",
   "log.say.audit_retention": "đã lưu trữ các mục nhật ký truy cập cũ",
   "log.say.bulk_stage_change": "đã chuyển bước nhiều chuyến đi",
   "log.say.calendar_feed": "đã thay đổi một nguồn lịch",
@@ -714,6 +716,7 @@ export const auditLogVi: Record<keyof typeof auditLogEn, string> = {
   "why.travel_advisory": "cảnh báo du lịch",
   // The AI actor's stage (actor_ref "ai:<stage>"); an unknown stage reads "AI".
   "log.actor.ai.budget": "AI (kiểm tra ngân sách)",
+  "log.actor.ai.crm_assistant": "AI (trợ lý)",
   "log.actor.ai.crm_draft_reply": "AI (soạn trả lời)",
   "log.actor.ai.crm_notes_options": "AI (gợi ý ghi chú chuyến đi)",
   "log.actor.ai.crm_supplier_confirm": "AI (xác nhận nhà cung cấp)",

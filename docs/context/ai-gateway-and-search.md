@@ -1,6 +1,7 @@
-# AI gateway, drafts and search
+# AI gateway, drafts, search and the assistant
 
-> Detail page of [CONTEXT.md](../../CONTEXT.md): the AI gateway, Settings > AI and drafts, supplier confirmations, voices, global search and the library.
+> Detail page of [CONTEXT.md](../../CONTEXT.md): the AI gateway, Settings > AI and drafts, supplier confirmations, voices, global search and
+> the library, the agency assistant.
 > Moved from CONTEXT.md on 15/12/2026 (AA-1353), unchanged except that relative links now start from this
 > folder; edit it here and keep CONTEXT.md short.
 
@@ -189,3 +190,37 @@ Design v3 §2.3 A-00 (search, Ctrl/Cmd+K), §4.2 (blind indexes: "search (R35, e
   (`lib/searchContent.ts`), only when CIS lists the agency among their studios and the studio token is this agency's.
   `/library` (R9) is the picker of the live libraries (message templates, automations, proposal lines) plus the
   studio's Content pieces for a person with studio access.
+
+## The agency assistant (AA-704)
+
+Root ADR 0026 and the design `AA-Ecosys/docs/research/agency-qa-assistant-v1-design.md`. Notes:
+`docs/implementation-notes/AA-704.md`. A member asks how the app works or about their own work; the assistant answers
+from help text and from ten read-only look-ups. It never writes and never acts.
+
+- **Off by default** (setting `crm.assistant.enabled`, crm-113, per agency, read fail closed; every `crm.assistant.*`
+  value is maker-checker). AI must also be on for the agency.
+- **Routes** (`app/routers/assistant.py`, action `assistant_use`, every role): `GET /assistant/config`,
+  `POST /assistant/turns` (question and page, call 1: the model names look-ups or a refusal code) and
+  `POST /assistant/turns/{id}/answer` (the look-ups' results, call 2: the answer). Bodies are parsed by hand, so a
+  refusal never repeats a question or a result.
+- **This API runs no look-up.** The agency web runs the planned ones with the member's own session, over the routes its
+  pages use, and posts the results. `app/assistant/tools.py` holds the closed list, the closed argument values (never an
+  id) and the shape each result is cut down to; names, titles and notes have no place in a shape.
+- **A turn is answered once**, within 10 minutes, by the member who asked, with results of its own plan only: checked in
+  `service.claim` and held by `crm.guard_assistant_turn` (crm-111). Another member's or agency's id answers 404.
+- **Money**: length, the member's day cap (under a lock) and the platform month cap (`crm.assistant_usage_monthly`, one
+  UPDATE that reserves before each call) are checked and committed before a call is paid; then the gateway's own rate
+  cap and the agency's budget apply. A step that breaks closes the turn and counts its reserve as spent.
+- **What the model writes is checked** against closed lists (`plan.py`, `answer.py`): look-ups, refusal codes, topics,
+  sources, page keys. Links are built by `links.py` from a table and the tabs of the member's role; the text loses
+  markup, web and e-mail addresses. Only names of people and places are put back in a shown answer.
+- **What is kept**: codes, ids, cost and time in clear; the question after the filter and the answer shown, both with
+  their placeholders, sealed in the vault. No text in a log line, an audit event or `crm.llm_call` (both calls carry
+  the turn id as `job_id`). The purge job (`crm.assistant.turn_retention_days`), the usage views and the panel follow in
+  slices 2 and 3.
+- **Help text**: `app/assistant/corpus.generated.json`, made by `api/scripts/gen_assistant_corpus.py` from the two agency
+  guides of AA-Ecosys and this repo's `web/lib/i18nHelp.ts` and `web/lib/whatsNew.ts`; searched in memory (BM25,
+  accent-insensitive). Every guide heading is classified in the script, so a new one stops it until somebody says who
+  reads it. CI "Vendored CIS copies" fails when the committed file is behind the guides on AA-Ecosys `master`; Lint
+  searches it for staff words and personal data. **After changing the in-app help or a What's new entry, run the
+  script** (`python3 scripts/gen_assistant_corpus.py <AA-Ecosys checkout>` from `api/`).

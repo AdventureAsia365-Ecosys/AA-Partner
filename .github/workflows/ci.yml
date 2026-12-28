@@ -117,6 +117,11 @@ jobs:
       - name: ruff format --check
         run: ruff format --check .
 
+      # AA-704 (root ADR 0026): the committed help text of the agency assistant holds no staff word, no address and no
+      # personal data (the F3 detectors). Standard library only. Its drift is "Vendored CIS copies" below.
+      - name: Assistant corpus screen (staff words, personal data)
+        run: python3 scripts/gen_assistant_corpus.py --screen
+
       # AA-1097: code-health ratchets (.github/scripts/code_health.py, limits in .github/code-health.json). A new Python
       # function over complexity 10 (ruff C901, the pin installed above) or a new source file over 800 lines fails; a
       # function or file already in .github/code-health-baseline.json may not get worse, and the baseline only shrinks
@@ -510,6 +515,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # AA-704: also rebuilds the agency assistant's help text from the guides on AA-Ecosys master.
       - name: Compare the vendored CIS files with AA-CIS-App main
         env:
           GITHUB_TOKEN: ${{ github.token }}

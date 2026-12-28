@@ -44,6 +44,7 @@ DESIGN: dict[str, tuple[str, str, str]] = {
     "calendar_view": (Y, Y, Y),  # AA-961 R15: the agency calendar, every role
     "calendar_feed_manage": (Y, Y, Y),  # AA-961: each member's own ICS feed (an owner may revoke any)
     "ai_use": (Y, Y, Y),  # AA-964 (M14): the AI meter and a draft (a suggestion; sending is message_send)
+    "assistant_use": (Y, Y, Y),  # AA-704 (root ADR 0026): ask the assistant, answer one's own turn — every role
     "view_margin": (Y, Y, N),
     "money_fields_edit": (Y, Y, N),
     "aa_confirm": (Y, Y, N),  # AA-947 (S251 decision): confirming an AA hold books with AA; not the assistant

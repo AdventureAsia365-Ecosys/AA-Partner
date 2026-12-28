@@ -75,6 +75,7 @@ from app.routers import (
     addons,
     agency,
     ai,
+    assistant,
     audit,
     builder,
     calendar,
@@ -434,6 +435,7 @@ def create_app(
     app.include_router(workflows.router)
     app.include_router(tags.router)  # AA-960: tags, system tags, ready to travel again
     app.include_router(campaigns.router)  # AA-968: campaigns (R14), sent from the agency's own mailbox
+    app.include_router(assistant.router)  # AA-704: the agency Q&A assistant, off per agency by default
     app.include_router(search.router)  # AA-963: global search (R35), off per agency until reviewed
     app.include_router(workqueue.router)  # AA-1389: GET /crm/workqueue/v1/counts (other apps' staff, counts only)
     return app
