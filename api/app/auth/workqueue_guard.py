@@ -214,14 +214,13 @@ async def person_access(request: Request, principal: Any, token: str) -> tuple[s
     if not PARTNER_GROUPS.intersection(principal.groups):
         return NONE, "no_partner_group", (False, False, False)
     try:
-        crm_staff, cis_cs, cis_admin, owner = rg._e2e_identities(request, WORKQUEUE, WORKFORCE, principal)
+        e2e = rg._e2e_identities(request, WORKQUEUE, WORKFORCE, principal)
         await pilot_fence.check(request.app.state, workforce=True, email=principal.email, route_class=WORKQUEUE.name)
-        e2e = crm_staff or cis_cs or cis_admin or owner
-        admin_mfa.check(WORKFORCE, principal.iss, principal.sub, principal.groups, token, e2e=e2e)
+        admin_mfa.check(WORKFORCE, principal.iss, principal.sub, principal.groups, token, e2e=e2e.any)
     except HTTPException as exc:
         detail = str(exc.detail)
         return (MFA_REQUIRED if detail == admin_mfa.MFA_REQUIRED else NONE), detail, (False, False, False)
-    return GRANTED, "ok", (crm_staff, cis_cs, cis_admin)
+    return GRANTED, "ok", (e2e.crm_staff, e2e.no_write, e2e.cis_admin)
 
 
 async def workqueue_guard(

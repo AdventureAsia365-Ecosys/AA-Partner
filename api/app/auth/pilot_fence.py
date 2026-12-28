@@ -7,9 +7,9 @@ grant on any CIS schema (root ADR 0010 decision 4), so it reads the switch over 
 ``unknown`` as CIS itself reads it, kept for the ``cache_s`` CIS sends (the setting's own cache window).
 
 Who: a WORKFORCE token whose ``email`` claim is an address of the E2E mailbox domain (:data:`app.auth.e2e_staff.
-E2E_MAIL_DOMAIN`, any local part: A10b, A10c, A10d, A10h, a future E2E address or a look-alike). Real staff never match,
-so no real staff request waits on CIS for this. Partner-pool tokens (agency members) are outside: the E2E agency members
-belong to synthetic agencies only.
+E2E_MAIL_DOMAIN`, any local part: A10b, A10c, A10d, A10h, A10j, a future E2E address or a look-alike). Real staff never
+match, so no real staff request waits on CIS for this. Partner-pool tokens (agency members) are outside: the E2E agency
+members belong to synthetic agencies only.
 
 :func:`check` (called by the class guard, :mod:`app.auth.route_guard`, before every other E2E rule):
 
