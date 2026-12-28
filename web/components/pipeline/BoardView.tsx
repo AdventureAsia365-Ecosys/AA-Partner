@@ -33,6 +33,7 @@ import {
   MOVES,
   partyLabel,
   quietDays,
+  tagScope,
   stageLabel,
   reachesGate,
   stage2Gate,
@@ -205,7 +206,7 @@ function ColumnActions({ column, board, lang, canTag, onPick }: { column: BoardC
           lang={lang}
           label={t(lang, "tag.title")}
           testId={`bulk-tag-${column.stage}`}
-          selection={{ filter: { stage: column.stage, ...(board.filter.owner === "me" ? { owner: "me" } : {}) } }}
+          selection={tagScope(column, board.filter)}
           scope={stageLabel(lang, column.stage)}
         />
       )}

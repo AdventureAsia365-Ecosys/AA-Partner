@@ -48,6 +48,15 @@ function useMovedFocus(region: RefObject<HTMLElement | null>, moved: RefObject<s
     const menu = [...menus].find((m) => m.dataset.tripMenu === moved.current)?.querySelector("button");
     (menu ?? region.current)?.focus();
   }, [region, moved, dialogOpen, drawn]);
+  // A press of the pointer (a drag of another card, a click on the page) ends it: a later change must not bring the
+  // focus back to the earlier trip. The press on a menu comes before its pick, so a pick by mouse still counts.
+  useEffect(() => {
+    const forget = () => {
+      moved.current = null;
+    };
+    document.addEventListener("pointerdown", forget, true);
+    return () => document.removeEventListener("pointerdown", forget, true);
+  }, [moved]);
 }
 
 export function useBoardMoves(board: Board, lang: Lang) {

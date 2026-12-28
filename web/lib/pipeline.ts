@@ -563,6 +563,16 @@ export function bulkScope(
   return { trip_ids: column.cards.map((c) => c.trip_id) };
 }
 
+/** What a column's Tags button changes: the stage (with the owner filter the API knows), or the trips on screen when a
+ *  filter it does not know (waiting on, issue) hides some of them. */
+export function tagScope(
+  column: { stage: BoardStage; cards: Pick<Card, "trip_id">[] },
+  filter: Board["filter"],
+): { filter: Record<string, string> } | { ids: string[] } {
+  if (filter.waiting_on || filter.issue) return { ids: column.cards.map((c) => c.trip_id) };
+  return { filter: { stage: column.stage, ...(filter.owner === "me" ? { owner: "me" } : {}) } };
+}
+
 export function waitingLabel(lang: Lang, waiting: WaitingOn): string {
   return t(lang, `waiting.${waiting}` as MessageKey);
 }

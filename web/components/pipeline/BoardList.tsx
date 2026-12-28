@@ -6,6 +6,7 @@
 import type { ColumnDef, SortingFn } from "@tanstack/react-table";
 import { createContext, useContext, useMemo, type ReactNode, type RefObject } from "react";
 import { Badge, DataTable, formatMoney, K, SPACE, TYPE } from "@/app/_kit";
+import { BASE_CURRENCY } from "@/lib/currencies";
 import type { BoardColumn } from "@/lib/boardMoves";
 import type { DateLocale } from "@/lib/dates";
 import { fmt, type Lang, t } from "@/lib/i18n";
@@ -65,7 +66,7 @@ function columnsOf(lang: Lang, money: boolean): ColumnDef<Card, unknown>[] {
       header: t(lang, "pipeline.list.value"),
       ...sorted,
       accessorFn: (c) => (typeof c.value_usd === "string" ? Number(c.value_usd) : undefined),
-      cell: ({ row }) => formatMoney(row.original.value_usd, "USD", lang),
+      cell: ({ row }) => formatMoney(row.original.value_usd, BASE_CURRENCY, lang),
       meta: { align: "right", priority: 6 },
     });
   columns.push({ id: "move", header: t(lang, "pipeline.list.move"), enableSorting: false, cell: ({ row }) => <Cell draw={(o) => o.renderMenu(row.original)} />, meta: { align: "right", hideLabelOnCard: true, priority: 7 } });

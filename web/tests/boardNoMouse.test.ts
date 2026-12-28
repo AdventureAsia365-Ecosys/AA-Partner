@@ -94,7 +94,7 @@ describe("the Move menu of a card", () => {
     await pick("a", "Move to Qualifying");
     expect(bffSend).toHaveBeenCalledWith("POST", "trips/a/stage", { to: "qualifying" });
     expect(id("count-inquiry")!.textContent).toBe("1");
-    expect(id("total-inquiry")!.textContent).toBe("1 without a price");
+    expect(id("total-inquiry")!.textContent).toBe("1 without a USD price");
     expect(id("count-qualifying")!.textContent).toBe("2");
     expect(q('[data-testid="total-qualifying"] span')!.title).toBe("1,210.60 USD");
     expect(document.activeElement).toBe(trigger("a"));
@@ -104,13 +104,25 @@ describe("the Move menu of a card", () => {
     expect(refresh).toHaveBeenCalled();
   });
 
+  it("forgets the moved trip once the pointer is used elsewhere: a later change does not take the focus back", async () => {
+    await draw(boardOf([card("a", "inquiry"), card("b", "inquiry")]));
+    await pick("a", "Move to Qualifying");
+    expect(document.activeElement).toBe(trigger("a"));
+    await act(async () => {
+      trigger("a").blur();
+      document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    });
+    await draw(boardOf([card("a", "qualifying"), card("b", "qualifying")]));
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it("puts a refused card back in its place with its count and total", async () => {
     bffSend.mockResolvedValue({ ok: false, status: 409, detail: "transition_not_allowed", body: { detail: "transition_not_allowed" } });
     await draw(boardOf([card("z", "inquiry"), card("a", "inquiry", { value_usd: "300.00" })]));
     await pick("a", "Move to Qualifying");
     await flush();
     expect(id("count-inquiry")!.textContent).toBe("2");
-    expect(id("total-inquiry")!.textContent).toBe("300 USD1 without a price");
+    expect(id("total-inquiry")!.textContent).toBe("300 USD1 without a USD price");
     expect(all('[data-testid="column-inquiry"] [data-trip-menu]').map((m) => m.dataset.tripMenu)).toEqual(["z", "a"]);
     expect(id("column-qualifying")!.dataset.collapsed).toBe("true");
     expect(document.activeElement).toBe(trigger("a"));
@@ -171,11 +183,11 @@ describe("the columns", () => {
       await act(async () => root.render(null));
       await draw(plain, { money: false, view });
       expect(host.textContent).toContain("Trip a");
-      expect(host.textContent).not.toMatch(/USD|without a price|Value/);
+      expect(host.textContent).not.toMatch(/USD|without a USD price|Value/);
     }
     await act(async () => root.render(null));
     await draw(plain, { money: true });
-    expect(host.textContent).not.toMatch(/USD|without a price/);
+    expect(host.textContent).not.toMatch(/USD|without a USD price/);
     expect(id("column-completed")).toBeNull();
   });
 });

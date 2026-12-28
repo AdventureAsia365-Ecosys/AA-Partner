@@ -6,6 +6,7 @@ import { MESSAGES } from "@/lib/i18n";
 import { callSlotRules, fieldOrder, firstBadField, slotOptions } from "@/lib/intakeForms";
 import {
   bulkScope,
+  tagScope,
   CANCEL_REASONS,
   canMove,
   gateOf,
@@ -209,5 +210,16 @@ describe("EN/VI (AA-943)", () => {
     expect(sent).toContain("plan.title");
     expect(sent).toContain("interest.culture");
     expect(sent.some((k) => k.startsWith("pipeline.") || k.startsWith("trip.") || k.startsWith("field."))).toBe(false);
+  });
+});
+
+describe("tagScope (AA-1331)", () => {
+  const column = { stage: "proposal" as const, cards: [{ trip_id: "a" }, { trip_id: "b" }] };
+  it("tags the stage, or only the trips on screen when a filter hides some", () => {
+    const none = { waiting_on: null, owner: "anyone" as const, issue: null };
+    expect(tagScope(column, none)).toEqual({ filter: { stage: "proposal" } });
+    expect(tagScope(column, { ...none, owner: "me" })).toEqual({ filter: { stage: "proposal", owner: "me" } });
+    expect(tagScope(column, { ...none, waiting_on: "client" })).toEqual({ ids: ["a", "b"] });
+    expect(tagScope(column, { ...none, owner: "me", issue: "quiet" } as never)).toEqual({ ids: ["a", "b"] });
   });
 });

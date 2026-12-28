@@ -7,6 +7,7 @@
 import { ChevronDown } from "lucide-react";
 import { useEffect, useState, type ReactNode, type RefObject } from "react";
 import { formatMoney, IconButton, K, RADIUS, SPACE, TYPE } from "@/app/_kit";
+import { BASE_CURRENCY } from "@/lib/currencies";
 import type { BoardColumn, BoardState } from "@/lib/boardMoves";
 import { fmt, plural, type Lang, t } from "@/lib/i18n";
 import { stageLabel, type Card, type Stage } from "@/lib/pipeline";
@@ -139,8 +140,8 @@ function StageTotal({ column, value, lang }: { column: BoardColumn; value: strin
   return (
     <p data-testid={`total-${column.stage}`} style={{ margin: 0, display: "flex", flexWrap: "wrap", columnGap: SPACE.sm, fontSize: TYPE.caption, color: K.muted }}>
       {missing < column.count && (
-        <span title={formatMoney(value, "USD", lang)} style={{ fontWeight: 600, color: K.body }}>
-          {formatMoney(value, "USD", lang, { form: "whole" })}
+        <span title={formatMoney(value, BASE_CURRENCY, lang)} style={{ fontWeight: 600, color: K.body }}>
+          {formatMoney(value, BASE_CURRENCY, lang, { form: "whole" })}
         </span>
       )}
       {missing > 0 && <span>{plural(lang, "pipeline.withoutPrice", missing)}</span>}

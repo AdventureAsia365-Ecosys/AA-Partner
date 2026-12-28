@@ -13,18 +13,19 @@ import uuid
 from decimal import Decimal
 from typing import Any
 
+from app.catalog.currencies import BASE
 from app.margin import sees_margin
 from app.tenancy import TenantContext
 
 # The first live USD proposal of the trip ``t`` (at most one per status: proposal_one_*_uq).
-_LIVE_JOIN = """
+_LIVE_JOIN = f"""
   LEFT JOIN LATERAL (
       SELECT coalesce(p.accepted_total_amount, p.total_amount) AS value_usd FROM crm.proposal p
-       WHERE p.trip_id = t.trip_id AND p.status IN ('accepted', 'sent', 'published') AND p.currency = 'USD'
+       WHERE p.trip_id = t.trip_id AND p.status IN ('accepted', 'sent', 'published') AND p.currency = '{BASE}'
          AND p.deleted_at IS NULL
        ORDER BY array_position(ARRAY['accepted', 'sent', 'published'], p.status) LIMIT 1
   ) live ON true
-"""
+"""  # noqa: S608 (a constant of the code)
 CARD_VALUES_SQL = f"""
 SELECT t.trip_id, live.value_usd FROM crm.trip t {_LIVE_JOIN}
  WHERE t.trip_id = ANY($1::uuid[]) AND t.deleted_at IS NULL
