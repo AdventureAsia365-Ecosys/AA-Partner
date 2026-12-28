@@ -23,10 +23,11 @@ import { BuilderAddonTab } from "@/components/proposals/BuilderAddonTab";
 import { BuilderAiIdeasTab } from "@/components/proposals/BuilderAiIdeasTab";
 import { AaSellField, BuilderAaPreview, DrawerError, aaSoldOut, useAaQuotePreview } from "@/components/proposals/BuilderAaPreview";
 import { TourPicker, type PickerTour } from "@/components/proposals/TourPicker";
+import { useDrawerUnsaved, type DrawerClose } from "@/components/proposals/useDrawerUnsaved";
 import { type AaProduct } from "@/lib/aa";
 import { AGENCY_ITEM_CATEGORIES, bundledValue, canBundle, drawerTabs, type AgencyItemCategory } from "@/lib/agencyItems";
 import { AA_TARIFF_PATH } from "@/lib/aaTariff";
-import { useUnsavedClose } from "@/components/useUnsavedClose";
+import { useUnsavedClose } from "@/app/_kit/core/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import {
   aaAddProblem,
@@ -77,13 +78,13 @@ function BundleToggle({ category, checked, onChange, tr }: { category: AgencyIte
   );
 }
 
-/** Which block's drawer is open. AA-1238: it asks before the drawer closes with the "extra nights" form typed in (its own
- *  Close, another block or another day opened). */
+/** Which block's drawer is open. AA-1238 / AA-1484: it asks before the drawer closes with something typed or picked in it
+ *  that is not added (its own Close, another block or another day opened). `close` is for after an add: it never asks. */
 export function useBlockDrawer() {
   const [blockId, setBlockId] = useState<string | null>(null);
   const [unsaved, setUnsaved] = useState(false);
   const { ifClean, unsavedDialog } = useUnsavedClose(unsaved);
-  return { blockId, setUnsaved, ifClean, unsavedDialog, show: (id: string | null) => ifClean(() => setBlockId(id)) };
+  return { blockId, setUnsaved, ifClean, unsavedDialog, show: (id: string | null) => ifClean(() => setBlockId(id)), close: () => setBlockId(null) };
 }
 
 export function BuilderAaDrawer({
@@ -96,9 +97,8 @@ export function BuilderAaDrawer({
   lang,
   locale,
   write,
-  onClose,
-  onUnsaved,
   unsavedDialog,
+  ...close
 }: {
   view: BuilderView;
   blockId: string;
@@ -112,12 +112,9 @@ export function BuilderAaDrawer({
   locale: string;
   /** The page's write: adds the version's seq, handles conflicts, replaces the view on success. */
   write: (method: "POST", path: string, body: Record<string, unknown>) => Promise<boolean>;
-  onClose: () => void;
-  /** AA-1238: told whether the "extra nights" form holds something not sent. */
-  onUnsaved?: (unsaved: boolean) => void;
   /** The question of useBlockDrawer. */
   unsavedDialog?: React.ReactNode;
-}) {
+} & DrawerClose) {
   const hydrated = useHydrated();
   const tr = (key: string) => t(lang, key as MessageKey);
   const [tab, setTab] = useState<"aa" | "addon" | "agency" | "catalogue" | "ai">("aa");
@@ -139,6 +136,9 @@ export function BuilderAaDrawer({
   const [error, setError] = useState<string | null>(null);
   const part = product?.components.find((c) => c.component_id === componentId) ?? null;
   const isHotel = part?.kind === "hotel_room";
+
+  // AA-1484: what is typed or picked here (the part is picked by itself with the tour).
+  const unsaved = useDrawerUnsaved([tour, departureId, nights, sell, net, title, tier, supplier, category, payOnArrival, bundled], close);
 
   function fail(detail: string) {
     if (detail === "booking_unavailable" || detail === "booking_not_configured") setOffline(true);
@@ -191,9 +191,8 @@ export function BuilderAaDrawer({
     if (tier) body.tier = tier;
     if (canMoney && money !== null) body.sell_amount = money;
     setBusy(true);
-    const ok = await write("POST", `proposals/${view.proposal_id}/blocks/${blockId}/aa-options`, body);
+    await unsaved.add(() => write("POST", `proposals/${view.proposal_id}/blocks/${blockId}/aa-options`, body));
     setBusy(false);
-    if (ok) onClose();
   }
 
   async function addAgency() {
@@ -210,9 +209,8 @@ export function BuilderAaDrawer({
     if (canMoney && sellMoney !== null) body.sell_amount = sellMoney;
     if (canMoney && netMoney !== null) body.net_amount = netMoney;
     setBusy(true);
-    const ok = await write("POST", `proposals/${view.proposal_id}/blocks/${blockId}/options`, body);
+    await unsaved.add(() => write("POST", `proposals/${view.proposal_id}/blocks/${blockId}/options`, body));
     setBusy(false);
-    if (ok) onClose();
   }
 
   const tierSelect = (
@@ -235,7 +233,7 @@ export function BuilderAaDrawer({
     <div role="group" aria-label={tr("builder.add")} data-testid="builder-drawer" style={{ display: "grid", gap: 8, padding: 12, borderRadius: 8, border: `1px solid ${K.line2}`, background: K.bg }}>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
         {drawerTabs(blockType).map((x) => (
-          <Button key={x} size="sm" variant={tab === x ? "primary" : "ghost"} aria-pressed={tab === x} onClick={() => setTab(x)}>
+          <Button key={x} size="sm" variant={tab === x ? "primary" : "ghost"} aria-pressed={tab === x} onClick={() => { if (x !== tab) unsaved.leaveTab(() => setTab(x)); }}>
             {tr(`builder.drawer.${x}`)}
           </Button>
         ))}
@@ -312,14 +310,14 @@ export function BuilderAaDrawer({
             >
               {tr("builder.aa.add")}
             </Button>
-            <Button size="sm" variant="ghost" onClick={onClose}>
+            <Button size="sm" variant="ghost" onClick={close.onClose}>
               {tr("ledger.close")}
             </Button>
           </div>
         </div>
       )}
-      <AgencyBlockNote blockType={blockType} tripId={view.trip_id} lang={lang} locale={locale as DateLocale} onUnsaved={onUnsaved} />
-      <BuilderMoreTab tab={tab} view={view} blockId={blockId} canMoney={canMoney} lang={lang} locale={locale} write={write} onClose={onClose} />
+      <AgencyBlockNote blockType={blockType} tripId={view.trip_id} lang={lang} locale={locale as DateLocale} onUnsaved={unsaved.setExtra} />
+      <BuilderMoreTab tab={tab} view={view} blockId={blockId} canMoney={canMoney} lang={lang} locale={locale} write={write} onAdded={unsaved.addedFromTab} onUnsaved={unsaved.setMore} />
       {tab === "agency" && (
         <div style={{ display: "grid", gap: 8 }} data-testid="builder-agency">
           <label style={label}>
@@ -371,7 +369,7 @@ export function BuilderAaDrawer({
             <Button size="sm" variant="primary" disabled={!hydrated || busy} onClick={addAgency}>
               {tr("builder.agency.add")}
             </Button>
-            <Button size="sm" variant="ghost" onClick={onClose}>
+            <Button size="sm" variant="ghost" onClick={close.onClose}>
               {tr("ledger.close")}
             </Button>
           </div>
@@ -392,7 +390,8 @@ function BuilderMoreTab({
   lang,
   locale,
   write,
-  onClose,
+  onAdded,
+  onUnsaved,
 }: {
   tab: string;
   view: BuilderView;
@@ -401,11 +400,12 @@ function BuilderMoreTab({
   lang: Lang;
   locale: string;
   write: (method: "POST", path: string, body: Record<string, unknown>) => Promise<boolean>;
-  onClose: () => void;
+  onAdded: () => void;
+  onUnsaved: (unsaved: boolean) => void;
 }) {
-  if (tab === "ai") return <BuilderAiIdeasTab view={view} blockId={blockId} lang={lang} write={write} onAdded={onClose} />;
-  if (tab === "addon") return <BuilderAddonTab view={view} blockId={blockId} lang={lang} locale={locale} write={write} onAdded={onClose} />;
+  if (tab === "ai") return <BuilderAiIdeasTab view={view} blockId={blockId} lang={lang} write={write} onAdded={onAdded} onUnsaved={onUnsaved} />;
+  if (tab === "addon") return <BuilderAddonTab view={view} blockId={blockId} lang={lang} locale={locale} write={write} onAdded={onAdded} />;
   if (tab !== "catalogue") return null;
   const dayDate = dayOfBlock(view, blockId)?.date ?? null;
-  return <BuilderCatalogueTab view={view} blockId={blockId} dayDate={dayDate} canMargin={canMoney} lang={lang} locale={locale} write={write} onClose={onClose} />;
+  return <BuilderCatalogueTab view={view} blockId={blockId} dayDate={dayDate} canMargin={canMoney} lang={lang} locale={locale} write={write} onAdded={onAdded} onUnsaved={onUnsaved} />;
 }

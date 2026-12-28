@@ -4,7 +4,7 @@
 // being made, and for a text typed since the last decision. Leaving drops all of it, so nothing of one message shows for
 // the next, and a result that arrives after that is not shown.
 import { useRef, useState } from "react";
-import { useUnsavedClose } from "@/components/useUnsavedClose";
+import { useUnsavedClose } from "@/app/_kit/core/useUnsavedClose";
 
 export interface AiCardState {
   open: boolean;

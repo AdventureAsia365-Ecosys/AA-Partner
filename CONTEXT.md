@@ -118,8 +118,12 @@ admin at `/admin/docs?path=docs/architecture/diagrams/README.md`.
   Payments; the stored one stays), a planner price step and an AA prices read (`GET /aa/tariff?currency=`). Listed
   without the other currencies: the AA prices currencies (`GET /aa/tariff/currencies`, the web falls back to USD
   only), the planner price steps and the pickers (proposal and builder currency, base currency: hidden while USD is the
-  only one). Stored VND values stay (no conversion). Outside the rule: supplier cost currencies (an agency line's cost,
-  supplier bills, commissions, FX overrides, services) and the money formatting helpers.
+  only one). Stored VND values stay (no conversion). The money form of a
+  trip line (Bookings tab: cost, sell price, expected commission) and "Add AA item" take USD only (AA-1484, tech lead
+  S326), with no currency to pick: money stored in another currency is shown as a note over an empty field and stays as
+  stored until a USD amount is typed (`web/lib/ledger.ts` `usdAmount`, `typedMoney`); the API still accepts a cost in
+  another currency. Outside the rule: the other supplier-side currencies (supplier bills, commission records, FX
+  overrides, services, Booking contracts) and the money formatting helpers.
   AA-1093 stage 2: `tenant.erasure.v1` 1.0 (AA-CIS-App, byte copy in `docs/contracts/`): the CIS tenant offboarding
   erasure saga's requests (`GET /tenant/v1/erasure-requests`) and the CRM's reports (`POST .../reports`), scope
   `cis.tenant/erasure` (section "CIS tenant erasure saga, stage 2" below).

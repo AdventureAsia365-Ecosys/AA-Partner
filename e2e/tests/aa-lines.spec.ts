@@ -252,7 +252,6 @@ test.describe("CRM-19 AA lines on Dev", () => {
     await page.getByTestId("trip-owner").selectOption({ label: "Me" });
     await hydrated(page, "crm-trip");
     await stageIs(page, "inquiry");
-    const baseCurrency = (await bff(page, "GET", `trips/${tripId}/lines`)).body.base_currency as string;
 
     // 2. Add AA item: the seed tour, the whole tour on our own date, 2 adults, USD, a sell below the "from" price.
     await openTripTab(page, "bookings");
@@ -268,17 +267,10 @@ test.describe("CRM-19 AA lines on Dev", () => {
     await expect(form.getByTestId("aa-tour").locator(`option[value="${AA_TOUR}"]`)).toHaveCount(1, { timeout: 15_000 });
     const firstLoad = page.waitForResponse((r) => r.url().includes(`/bff/aa/products/`) && r.request().method() === "GET", { timeout: 30_000 });
     await form.getByTestId("aa-tour").selectOption(AA_TOUR);
-    expect((await firstLoad).status()).toBe(200);
+    const loaded = await firstLoad; // the form asks AA for USD prices whatever the agency's base currency is
+    expect(loaded.status()).toBe(200);
+    expect(loaded.url()).toContain(`currency=${CURRENCY}`);
     await expect(form.getByTestId("aa-component")).toBeVisible({ timeout: 15_000 });
-    if (baseCurrency !== CURRENCY) {
-      // The form starts in the agency's base currency; USD reloads the product (its "from" price in USD).
-      const usdLoad = page.waitForResponse((r) => r.url().includes(`currency=${CURRENCY}`) && r.request().method() === "GET", { timeout: 30_000 });
-      const currency = form.getByLabel("Currency", { exact: true });
-      await currency.fill(CURRENCY);
-      await currency.blur();
-      expect((await usdLoad).status()).toBe(200);
-      await expect(form.getByTestId("aa-component")).toBeVisible({ timeout: 15_000 });
-    }
     const componentLabel = await form.getByTestId("aa-component").locator("option:checked").textContent();
     expect(componentLabel ?? "").toMatch(/whole tour/i);
     const departure = form.getByTestId("aa-departure");

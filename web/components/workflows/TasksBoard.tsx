@@ -12,7 +12,7 @@ import { Badge, Button, EmptyState, Field, Input, K, Modal, Select, Switch, Tabs
 import { DateInput } from "@/components/DateInput";
 import { Panel } from "@/components/PageTitle";
 import { useFormChanged } from "@/components/useFormChanged";
-import { useUnsavedClose } from "@/components/useUnsavedClose";
+import { useUnsavedClose } from "@/app/_kit/core/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import { formatInstant, type DateLocale } from "@/lib/dates";
 import { fmt, plural, t, type Lang, type MessageKey } from "@/lib/i18n";

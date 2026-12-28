@@ -9,7 +9,7 @@ import { createContext, useContext, useState } from "react";
 import type { CellContext, ColumnDef } from "@tanstack/react-table";
 import { Badge, Button, DataTable, Field, Input, K, useHydrated } from "@/app/_kit";
 import { useFormChanged } from "@/components/useFormChanged";
-import { useUnsavedClose } from "@/components/useUnsavedClose";
+import { useUnsavedClose } from "@/app/_kit/core/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import { REVEAL_REASONS } from "@/lib/clients";
 import { fmt, plural, t, type Lang, type MessageKey } from "@/lib/i18n";

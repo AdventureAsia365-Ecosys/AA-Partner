@@ -12,7 +12,7 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { Button, Checkbox, Drawer, Field, Input, K, SegmentedControl, Select, Textarea, useToast } from "@/app/_kit";
-import { useUnsavedClose } from "@/components/useUnsavedClose";
+import { useUnsavedClose } from "@/app/_kit/core/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import { searchRelationCandidates, SEARCH_MAX, type RelationSearch } from "@/lib/clients";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";

@@ -12,7 +12,7 @@ import { RefundActions } from "@/components/invoices/RefundActions";
 import { Refusal } from "@/components/Refusal";
 import { useConfirm } from "@/components/useConfirm";
 import { useFormChanged } from "@/components/useFormChanged";
-import { useUnsavedClose } from "@/components/useUnsavedClose";
+import { useUnsavedClose } from "@/app/_kit/core/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";

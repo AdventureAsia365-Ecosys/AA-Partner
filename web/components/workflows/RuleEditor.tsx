@@ -6,7 +6,7 @@
 // checks it too). The API validates everything again and answers with the field that is wrong (422).
 import { useEffect, useState } from "react";
 import { Button, Checkbox, Field, Input, K, Modal, Select, useHydrated } from "@/app/_kit";
-import { useUnsavedClose } from "@/components/useUnsavedClose";
+import { useUnsavedClose } from "@/app/_kit/core/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import { t, type Lang, type MessageKey } from "@/lib/i18n";
 import { memberLabel, type Member } from "@/lib/pipeline";

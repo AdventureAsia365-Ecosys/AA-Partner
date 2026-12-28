@@ -20,7 +20,7 @@ import { Panel } from "@/components/PageTitle";
 import { useTripClosed, useTripUpdating } from "@/components/pipeline/TripClosed";
 import { BuilderClientRow } from "@/components/proposals/BuilderClientRow";
 import { useFormChanged } from "@/components/useFormChanged";
-import { useUnsavedClose } from "@/components/useUnsavedClose";
+import { useUnsavedClose } from "@/app/_kit/core/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import { BASE_CURRENCY, proposalFormSeed } from "@/lib/currencies";
 import { BuilderStartRow, ProposalCurrencyField } from "./CurrencyFields";

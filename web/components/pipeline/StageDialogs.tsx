@@ -16,7 +16,7 @@
 // No personal data here: ids, counts and codes only.
 import { useEffect, useRef, useState } from "react";
 import { Button, Checkbox, Field, Input, K, Modal, Select, formatMoney } from "@/app/_kit";
-import { useUnsavedClose } from "@/components/useUnsavedClose";
+import { useUnsavedClose } from "@/app/_kit/core/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, plural, type Lang, type MessageKey, t } from "@/lib/i18n";

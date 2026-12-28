@@ -605,7 +605,7 @@ export function BuilderPage({
                     </div>
                   )}
                   {draft && drawer.blockId === block.option_block_id && (
-                    <BuilderAaDrawer view={view} blockId={block.option_block_id} blockType={block.type} canMoney={canMoney} canTariff={canTariff} suppliers={suppliers} lang={lang} locale={locale} write={write} onUnsaved={drawer.setUnsaved} onClose={() => drawer.show(null)} unsavedDialog={drawer.unsavedDialog} />
+                    <BuilderAaDrawer view={view} blockId={block.option_block_id} blockType={block.type} canMoney={canMoney} canTariff={canTariff} suppliers={suppliers} lang={lang} locale={locale} write={write} onUnsaved={drawer.setUnsaved} ifClean={drawer.ifClean} onClose={() => drawer.show(null)} onAdded={drawer.close} unsavedDialog={drawer.unsavedDialog} />
                   )}
                 </section>
               ))}

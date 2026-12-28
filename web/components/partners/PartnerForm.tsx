@@ -8,7 +8,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button, CurrencySelect, Field, Input, K, Modal, Select, useEnabledCurrencies, useHydrated, useToast } from "@/app/_kit";
 import { defaultCurrency } from "@/app/_kit/core/currency";
-import { useUnsavedClose } from "@/components/useUnsavedClose";
+import { useUnsavedClose } from "@/app/_kit/core/useUnsavedClose";
 import { bffSend } from "@/lib/bffClient";
 import { t, type Lang, type MessageKey } from "@/lib/i18n";
 import { BASES, type CommissionType, KINDS, partnerErrorKey, type PartnerDetail, TYPES } from "@/lib/partners";
