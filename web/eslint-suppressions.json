@@ -1529,10 +1529,10 @@
   },
   "components/pipeline/BoardView.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 17
+      "count": 12
     },
     "aa-kit/no-raw-spacing": {
-      "count": 23
+      "count": 15
     }
   },
   "components/pipeline/FormsAdmin.tsx": {

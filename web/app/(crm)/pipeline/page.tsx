@@ -11,6 +11,7 @@ import { ReadSection } from "@/components/ReadSection";
 import type { WebConfig } from "@/lib/config";
 import { crmCall } from "@/lib/crmApi";
 import { tabContext } from "@/lib/crmContext";
+import { canSeeMoney } from "@/lib/finance";
 import { dictionary, t } from "@/lib/i18n";
 import { parseFilter, type Board } from "@/lib/pipeline";
 import { serverContext } from "@/lib/serverContext";
@@ -48,7 +49,8 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
       ) : (
         <>
           <BoardView board={res.data} lang={lang} locale={ctx.locale} dict={dictionary(lang)} builtAt={builtAt}
-            coverage={coverage?.ok ? coverage.data : null} canTag={canBulkTag(ctx.role)} />
+            coverage={coverage?.ok ? coverage.data : null} canTag={canBulkTag(ctx.role)}
+            money={canSeeMoney(ctx.role)} view={filter.view} />
           {/* AA-1221: the panel only when a rule misses trips; a failed coverage read says so instead of hiding it. */}
           <ReadSection result={coverage} what={t(lang, "loadError.coverage")} testId="pipeline-coverage-error">
             {(d) => d.rules.length > 0 && <CoveragePanel role={ctx.role} lang={lang} initial={d} />}

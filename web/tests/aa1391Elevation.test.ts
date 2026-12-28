@@ -44,6 +44,7 @@ describe("AA-1391 agency app elevation", () => {
       expect(at, testId).toBeGreaterThan(-1);
       expect(board.slice(at, at + 600), testId).toMatch(/boxShadow: K\.elev1/);
     }
-    expect(board).toMatch(/role="menu"[^\n]*boxShadow: K\.elev2/);
+    // AA-1331: the column menu is the kit row menu, which brings its own elevation.
+    expect(board).toContain("<RowMenu");
   });
 });

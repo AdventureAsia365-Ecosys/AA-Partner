@@ -33,7 +33,7 @@ from typing import Any
 
 import asyncpg
 
-from app import cancellation, stages
+from app import cancellation, pipeline_value, stages
 from app import platform_settings as ps
 from app.audit import MAX_OBJECT_IDS
 from app.catalog import retired as tour_retired
@@ -317,7 +317,7 @@ async def board(ctx: TenantContext, vault: Vault, flt: BoardFilter) -> dict[str,
         # AA-937 (crm-006): the event names the travellers whose names the page showed (design §4.4).
         shown = tuple(dict.fromkeys(str(r["lead_traveler_id"]) for r in rows if r["lead_name_enc"] is not None))
         ctx.audit("list_view", "allowed", "pipeline", None, fields=("display_name",), reason="board", object_ids=shown)
-    return {
+    view = {
         "stages": [
             {
                 "stage": s,
@@ -342,6 +342,8 @@ async def board(ctx: TenantContext, vault: Vault, flt: BoardFilter) -> dict[str,
         "quiet_after_days": quiet_after,
         "stage2_gate": STAGE2_GATE,
     }
+    await pipeline_value.add_values(ctx, view, owner)  # AA-1331: USD values, owner and agent only
+    return view
 
 
 async def trip_detail(

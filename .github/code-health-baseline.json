@@ -223,7 +223,6 @@
   "web/components/pipeline/AaCancelCard.tsx::CaseBlock": 27,
   "web/components/pipeline/AiDraftPanel.tsx::AiDraftPanel": 23,
   "web/components/pipeline/BoardView.tsx::BoardView": 15,
-  "web/components/pipeline/BoardView.tsx::BoardView.move": 13,
   "web/components/pipeline/BoardView.tsx::TripCard": 28,
   "web/components/pipeline/FormsAdmin.tsx::PipelineSettingsPanel": 16,
   "web/components/pipeline/OpsReleasePanel.tsx::OpsReleasePanel": 35,
