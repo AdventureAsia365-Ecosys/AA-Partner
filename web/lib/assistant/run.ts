@@ -11,9 +11,9 @@ import { readAssistantConfig } from "./config";
 import { rec, uuid, type Rec } from "./shapes";
 import { runLookups, type PlannedCall } from "./tools";
 
-/** technical-constant: the whole question, under the 60 s edge read timeout (lib/bff.ts), so the browser gets our own
- *  answer and not CloudFront's. */
-export const TURN_BUDGET_MS = 50_000;
+/** The whole question, under the 60 s edge read timeout (lib/bff.ts), so the browser gets our own answer and not
+ *  CloudFront's. */
+export const TURN_BUDGET_MS = 50_000; // technical-constant: bound by the edge timeout
 /** technical-constant: the plan's share of it. */
 export const PLAN_BUDGET_MS = 25_000;
 /** technical-constant: with less than this left no answer is asked for: it would be paid for and then cut off. */

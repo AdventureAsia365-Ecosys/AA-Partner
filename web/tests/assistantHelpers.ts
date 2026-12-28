@@ -38,7 +38,7 @@ export function fakeUpstream(routes: Record<string, Answer | Answer[]>) {
   const seen: Seen[] = [];
   const impl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
-    const path = url.startsWith(CIS) ? `cis:${url.slice(CIS.length + 1)}` : url.replace(/^.*\/crm\/v1\//, "").replace(/^assistant\//, "");
+    const path = url.startsWith(`${CIS}/`) ? `cis:${url.slice(CIS.length + 1)}` : url.replace(/^.*\/crm\/v1\//, "").replace(/^assistant\//, "");
     const key = `${init?.method ?? "GET"} ${path}`;
     seen.push({ key, headers: new Headers(init?.headers), body: typeof init?.body === "string" ? JSON.parse(init.body) : null });
     const listed = routes[key];
