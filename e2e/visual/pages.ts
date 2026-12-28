@@ -33,6 +33,11 @@ const crm = (slug: string, route: string): VisualPage => ({ slug, route, path: r
 /** `path` may carry a query (a state of the page); the route is the page itself. */
 const studio = (slug: string, path: string): VisualPage => ({ slug, route: path.split("?")[0], path, auth: "signed" });
 
+/** AA-704: the assistant's panel in one state (web/app/kit-gallery/assistantStates.ts). */
+const assistant = (state: string): VisualPage =>
+  ({ slug: `assistant-${state}`, route: "/kit-gallery", path: `/kit-gallery?assistant=${state}`, auth: "public", gallery: true });
+export const ASSISTANT_STATES = ["button", "ask", "answered", "refused", "busy", "unavailable", "too-long"];
+
 export const PAGES: VisualPage[] = [
   // Public (no session).
   { slug: "signed-out", route: "/signed-out", path: "/signed-out", auth: "public", frame: false },
@@ -46,6 +51,7 @@ export const PAGES: VisualPage[] = [
   { slug: "legal-subprocessors", route: "/legal/subprocessors", path: "/legal/subprocessors", auth: "public" },
   { slug: "staff-signed-out", route: "/staff/signed-out", path: "/staff/signed-out", auth: "public", frame: false },
   { slug: "kit-gallery", route: "/kit-gallery", path: "/kit-gallery", auth: "public", gallery: true },
+  ...ASSISTANT_STATES.map(assistant),
   { slug: "selftest-document", route: "/kit-gallery", path: "/kit-gallery?plant=overflow", auth: "public", gallery: true, selftest: "document" },
   { slug: "selftest-frame", route: "/kit-gallery", path: "/kit-gallery?plant=frame", auth: "public", gallery: true, selftest: "frame" },
   // app/not-found.tsx (no page.tsx of its own): a signed-out visit to an unknown path goes to the sign-in instead.

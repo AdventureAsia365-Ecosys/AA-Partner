@@ -6,13 +6,19 @@
 // the partner host (lib/hosts.ts PUBLIC_PARTNER_PATHS): the run has no session, and a deployed build shows only the 404.
 // `?plant=overflow` adds an element wider than the viewport to the document, `?plant=frame` one inside the page frame:
 // the visual job's self-test opens both and must fail on each, which proves both overflow assertions work.
+// AA-704: `?assistant=<state>` shows the assistant's button in the agency top bar and its panel in that state
+// (assistantStates.ts) instead of the kit: the assistant is off for every agency, so no signed-in run can capture it.
 import { notFound } from "next/navigation";
+import { AssistantGallery } from "./AssistantGallery";
+import { assistantState } from "./assistantStates";
 import { GalleryView } from "./GalleryView";
 
 export const dynamic = "force-dynamic";
 
 export default async function KitGalleryPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   if (process.env.KIT_GALLERY !== "1") notFound();
-  const { plant } = await searchParams;
+  const { plant, assistant } = await searchParams;
+  const state = assistantState(assistant);
+  if (state) return <AssistantGallery state={state} />;
   return <GalleryView plant={plant === "overflow" || plant === "frame" ? plant : null} />;
 }

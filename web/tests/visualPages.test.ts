@@ -10,11 +10,13 @@
 import { readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { EXCLUDED, PAGES, selectPages } from "../../e2e/visual/pages";
+import { ASSISTANT_STATES, EXCLUDED, PAGES, selectPages } from "../../e2e/visual/pages";
 // @ts-expect-error -- a plain ES module without type declarations (it is run by node in the workflow)
 import { changedSlugs } from "../../e2e/visual/changed-pages.mjs";
 
 const APP = path.resolve(__dirname, "../app");
+/** The gallery pages: the kit, then the assistant's panel in each state (AA-704). */
+const GALLERY = ["kit-gallery", ...ASSISTANT_STATES.map((s) => `assistant-${s}`)];
 
 function appRoutes(dir = APP): string[] {
   const out: string[] = [];
@@ -62,7 +64,7 @@ describe("changed-pages", () => {
     expect(changedSlugs(["web/app/(studio)/portal/_components/SlateTab.tsx"])).toEqual(
       PAGES.filter((p) => p.route.startsWith("/portal/")).map((p) => p.slug).sort(),
     );
-    expect(changedSlugs(["web/app/kit-gallery/GalleryView.tsx"])).toEqual(["kit-gallery", "selftest-document", "selftest-frame"]);
+    expect(changedSlugs(["web/app/kit-gallery/GalleryView.tsx"])).toEqual([...GALLERY, "selftest-document", "selftest-frame"].sort());
     for (const f of ["web/app/layout.tsx", "web/app/(crm)/layout.tsx", "web/app/_kit/core/Modal.tsx", "web/components/team/TeamAdmin.tsx", "web/lib/hosts.ts", "web/proxy.ts", "e2e/visual/visual.spec.ts", ".github/workflows/visual.yml"]) {
       expect(changedSlugs([f]), f).toBe("all");
     }
@@ -78,7 +80,7 @@ describe("selectPages", () => {
     const pub = selectPages(PAGES, { auth: "public", slugs: "all", gallery: false, selftest: false }).map((p) => p.slug);
     expect(pub.sort()).toEqual(["health", "legal-data", "legal-partner-terms", "legal-privacy", "legal-subprocessors", "password-reset", "signed-out", "staff-signed-out"]);
     const pr = selectPages(PAGES, { auth: "public", slugs: "", gallery: true, selftest: false }).map((p) => p.slug);
-    expect(pr).toEqual(["kit-gallery"]);
+    expect(pr).toEqual(GALLERY);
     const signed = selectPages(PAGES, { auth: "signed", slugs: "bookings,health", gallery: true, selftest: false }).map((p) => p.slug);
     expect(signed).toEqual(["bookings"]);
     const self = selectPages(PAGES, { auth: "public", slugs: "all", gallery: true, selftest: true }).map((p) => p.slug);
@@ -95,5 +97,9 @@ describe("the kit gallery route", () => {
     await expect(KitGalleryPage({ searchParams: Promise.resolve({}) })).rejects.toThrow();
     vi.stubEnv("KIT_GALLERY", "1");
     await expect(KitGalleryPage({ searchParams: Promise.resolve({ plant: "frame" }) })).resolves.toBeTruthy();
+    for (const assistant of ASSISTANT_STATES) {
+      const shown = await KitGalleryPage({ searchParams: Promise.resolve({ assistant }) });
+      expect((shown.props as { state?: string }).state).toBe(assistant);
+    }
   });
 });

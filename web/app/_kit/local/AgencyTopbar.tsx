@@ -3,6 +3,7 @@
 // AA-1450 (AA-1437 part 2) — the one top bar of an agency, rendered by both the CRM shell (CrmShell.tsx) and the
 // Content studio shell (studio/PortalShell.tsx). Left: ☰ (below 900 px) and the page's crumb (`lead`). Then the
 // search trigger (`search`: each side opens its own palette). Right: the theme switch (light → dark → system), the
+// assistant (`assistant`: AA-704, the "Ask" button, absent while the assistant is off for the member), the
 // bell (`bell`: a slot, because the CRM bell and the studio activity bell read different feeds) and the account menu:
 // the agency and its plan line (or the person's CRM role), Settings, Plan and billing, Switch agency, Sign out, the
 // app's one language switch (components/LocaleSwitch.tsx, cookie aa_crm_locale) and the legal links.
@@ -51,6 +52,8 @@ export interface AgencyTopbarProps {
   lead?: React.ReactNode;
   search: React.ReactNode;
   bell: React.ReactNode;
+  /** AA-704: the assistant's button (components/assistant/AssistantAsk.tsx). */
+  assistant?: React.ReactNode;
   account: AgencyAccount;
   onOpenMenu: () => void;
   /** The drawer's id and state (the kit ShellFrame), for the menu button's aria-controls / aria-expanded. */
@@ -60,7 +63,7 @@ export interface AgencyTopbarProps {
   menuButtonProps?: Record<`data-${string}`, string>;
 }
 
-export function AgencyTopbar({ lead, search, bell, account, onOpenMenu, menuControls, menuExpanded, menuButtonProps }: AgencyTopbarProps) {
+export function AgencyTopbar({ lead, search, bell, assistant, account, onOpenMenu, menuControls, menuExpanded, menuButtonProps }: AgencyTopbarProps) {
   const t = useT(STUDIO_MESSAGES);
   return (
     <header
@@ -82,6 +85,7 @@ export function AgencyTopbar({ lead, search, bell, account, onOpenMenu, menuCont
       <span style={{ flex: 1 }} />
       <div style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
         <ThemeToggle t={t} />
+        {assistant}
         {bell}
         <AccountMenu t={t} account={account} />
       </div>

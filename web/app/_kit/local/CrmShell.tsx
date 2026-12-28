@@ -26,6 +26,7 @@
 // AA-1450 (S316 live check): the Apps entries come from the layout (lib/apps.ts crmApps): the Trip planner shows its real
 // add-on state (GET /crm/v1/add-ons, as the studio shows the CIS one), and a person who cannot open the agency's
 // Content studio gets the offer, as the studio offers the CRM.
+// AA-704: the "Ask" button of the agency assistant sits in the top bar when it is on for the member.
 
 import { Search } from "lucide-react";
 import Link from "next/link";
@@ -38,6 +39,7 @@ import { agencyMenu, studioOriginOf } from "@/lib/agencyMenu";
 import { CRM_ADD_ONS_PATH } from "@/lib/addOns";
 import type { AppEntry } from "@/lib/apps";
 import { CONTENT_STUDIO_PATH, GROUP_LABEL, activeSection, hrefVisible, type Role } from "@/lib/nav";
+import { AssistantAsk } from "@/components/assistant/AssistantAsk";
 import { BellMenu } from "@/components/BellMenu";
 import { SearchPalette } from "@/components/search/SearchPalette";
 import { PRODUCT_NAME } from "@/lib/product";
@@ -132,10 +134,11 @@ export function SearchBox({ dict, onOpen }: { dict: Dict; onOpen: (() => void) |
 export function CrmShell({ children, locale, search, ...props }: ShellProps) {
   const pathname = usePathname() ?? "/";
   const { dict, role, tabs, agencyName, agencyCount, contentStudioHref, apps, planHref, syntheticBadge } = props;
+  const studioOrigin = studioOriginOf(contentStudioHref, CONTENT_STUDIO_PATH) ?? "";
   const menu = agencyMenu({
     here: "crm",
     crm: { role, tabs: tabs ?? null },
-    studio: contentStudioHref ? { groups: NAV_GROUPS, origin: studioOriginOf(contentStudioHref, CONTENT_STUDIO_PATH) ?? "" } : null,
+    studio: contentStudioHref ? { groups: NAV_GROUPS, origin: studioOrigin } : null,
     apps,
   });
   const detail = `${dict[`role.${role}` as MessageKey]}${syntheticBadge ? ` · ${dict["shell.synthetic"]}` : ""}`;
@@ -189,6 +192,7 @@ export function CrmShell({ children, locale, search, ...props }: ShellProps) {
             lead={<CrmCrumb dict={dict} pathname={pathname} />}
             search={<SearchBox dict={dict} onOpen={search ? c.openPalette : null} />}
             bell={<BellMenu dict={dict} />}
+            assistant={<AssistantAsk area="crm" owner={role === "owner"} studioOrigin={studioOrigin} />}
             account={account}
             onOpenMenu={c.openDrawer}
             menuControls={c.sidebarId}

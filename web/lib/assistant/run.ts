@@ -9,7 +9,7 @@ import { studioAccess } from "../studioAccess";
 import type { Ask } from "./ask";
 import { readAssistantConfig } from "./config";
 import { rec, uuid, type Rec } from "./shapes";
-import { runLookups, type PlannedCall } from "./tools";
+import { runLookups, type LookupResult, type PlannedCall } from "./tools";
 
 /** The whole question, under the 60 s edge read timeout (lib/bff.ts), so the browser gets our own answer and not
  *  CloudFront's. */
@@ -122,5 +122,12 @@ export async function runTurn(ask: Ask, deps: TurnDeps): Promise<TurnResult> {
     timeoutMs: Math.max(1, Math.min(config.data.toolTimeoutMs, budget.left())),
     fetchImpl,
   });
-  return budget.answer(open.turnId, { results, studio });
+  return withUnavailable(await budget.answer(open.turnId, { results, studio }), results);
+}
+
+/** The API does not repeat which look-ups could not be read, so their names go on the turn here (`unavailable`, only when
+ *  there are any): the panel says what the answer lacks. */
+function withUnavailable(result: TurnResult, results: readonly LookupResult[]): TurnResult {
+  const unavailable = results.filter((r) => r.status === "unavailable").map((r) => r.tool);
+  return result.ok && unavailable.length > 0 ? { ok: true, turn: { ...result.turn, unavailable } } : result;
 }
