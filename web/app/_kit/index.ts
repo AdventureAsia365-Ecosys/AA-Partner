@@ -95,7 +95,7 @@ export { CountrySelect, type CountrySelectProps } from "./core/CountrySelect";
 export { countryName, isCountryCode } from "./core/country";
 // AA-1248: money in the one rule (lint rule 15 no-raw-money): the Money element and its formatters.
 export { Money } from "./core/Money";
-export { formatMoney, formatUsd, type MoneyForm, type MoneyOptions } from "./core/format";
+export { formatMoney, formatNumber, formatUsd, type MoneyForm, type MoneyOptions } from "./core/format";
 
 // ── CRM-local ────────────────────────────────────────────────────────────────────────────────────────────────
 export { useThemeChoice, useResolvedTheme, useChartColors } from "./local/useTheme";

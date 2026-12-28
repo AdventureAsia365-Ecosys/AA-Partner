@@ -16,7 +16,7 @@ import { changedSlugs } from "../../e2e/visual/changed-pages.mjs";
 
 const APP = path.resolve(__dirname, "../app");
 /** The gallery pages: the kit, then the assistant's panel in each state (AA-704). */
-const GALLERY = ["kit-gallery", ...ASSISTANT_STATES.map((s) => `assistant-${s}`)];
+const GALLERY = ["kit-gallery", ...ASSISTANT_STATES.map((s) => `assistant-${s}`), "staff-assistant"];
 
 function appRoutes(dir = APP): string[] {
   const out: string[] = [];

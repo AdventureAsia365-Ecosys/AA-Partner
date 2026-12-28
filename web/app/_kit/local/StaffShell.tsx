@@ -35,6 +35,7 @@ function ThemeButton({ label }: { label: string }) {
 
 const SECTIONS: { href: string; key: MessageKey; group: StaffGroup | null }[] = [
   { href: "/staff/ops", key: "staff.nav.ops", group: "crm-ops" },
+  { href: "/staff/assistant", key: "staff.nav.assistant", group: "crm-ops" },
   { href: "/staff/support", key: "staff.nav.support", group: null },
 ];
 

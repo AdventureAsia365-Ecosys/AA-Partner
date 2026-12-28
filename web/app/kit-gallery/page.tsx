@@ -7,18 +7,21 @@
 // `?plant=overflow` adds an element wider than the viewport to the document, `?plant=frame` one inside the page frame:
 // the visual job's self-test opens both and must fail on each, which proves both overflow assertions work.
 // AA-704: `?assistant=<state>` shows the assistant's button in the agency top bar and its panel in that state
-// (assistantStates.ts) instead of the kit: the assistant is off for every agency, so no signed-in run can capture it.
+// (assistantStates.ts) instead of the kit: the assistant is off for every agency, so no signed-in run can capture it. `?staff=assistant`
+// shows the staff view of its use (the staff console has no signed-in run in CI).
 import { notFound } from "next/navigation";
 import { AssistantGallery } from "./AssistantGallery";
 import { assistantState } from "./assistantStates";
 import { GalleryView } from "./GalleryView";
+import { StaffAssistantGallery } from "./StaffAssistantGallery";
 
 export const dynamic = "force-dynamic";
 
 export default async function KitGalleryPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   if (process.env.KIT_GALLERY !== "1") notFound();
-  const { plant, assistant } = await searchParams;
+  const { plant, assistant, staff } = await searchParams;
   const state = assistantState(assistant);
   if (state) return <AssistantGallery state={state} />;
+  if (staff === "assistant") return <StaffAssistantGallery />;
   return <GalleryView plant={plant === "overflow" || plant === "frame" ? plant : null} />;
 }

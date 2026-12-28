@@ -305,6 +305,7 @@ describe("the staff BFF", () => {
   const SAMPLE_PATHS: Record<string, string> = {
     "ops-releases": "ops-releases",
     "aa-extra-nights": "aa-extra-nights", // AA-1144 (B11)
+    "assistant\\/usage": "assistant/usage", // AA-704
     release: `agencies/${TENANT}/trips/${TRIP}/ops-release`,
     manifest: `agencies/${TENANT}/trips/${TRIP}/ops-release/manifest`,
     supportAgencies: "support/agencies",

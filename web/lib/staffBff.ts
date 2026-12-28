@@ -34,6 +34,8 @@ export const STAFF_BFF_ROUTES: readonly StaffBffRoute[] = [
   { method: "GET", pattern: /^ops-releases$/, groups: OPS, card: "AA-1019" },
   // AA-1144 (B11): the open requests of every agency for extra hotel nights (no personal data).
   { method: "GET", pattern: /^aa-extra-nights$/, groups: OPS, card: "AA-1144" },
+  // AA-704: the use of the agency assistant per agency (numbers only: no question, answer or member).
+  { method: "GET", pattern: /^assistant\/usage$/, groups: OPS, card: "AA-704" },
   { method: "GET", pattern: new RegExp(`^agencies/${UUID}/trips/${UUID}/ops-release$`), groups: OPS, card: "AA-1019" },
   { method: "GET", pattern: new RegExp(`^agencies/${UUID}/trips/${UUID}/ops-release/manifest$`), groups: OPS, card: "AA-1019" },
   // S-04 support (L2) and break-glass (L3) sessions (AA-971 API).
@@ -64,6 +66,10 @@ export function allowedQuery(subPath: string, search: URLSearchParams): URLSearc
     for (const v of search.getAll(name)) if (valid(v)) out.append(name, v);
   };
   if (subPath === "ops-releases") keep("days", (v) => /^\d{1,3}$/.test(v));
+  if (subPath === "assistant/usage") {
+    keep("month", (v) => /^\d{4}-\d{2}$/.test(v));
+    keep("by", (v) => v === "month" || v === "day");
+  }
   if (subPath.endsWith("/ops-release/manifest")) keep("fields", (v) => /^[a-z_]{1,32}$/.test(v));
   if (/\/trips$/.test(subPath)) {
     keep("stage", (v) => /^[a-z_]{1,20}$/.test(v));

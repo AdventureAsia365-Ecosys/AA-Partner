@@ -52,6 +52,7 @@ export const PAGES: VisualPage[] = [
   { slug: "staff-signed-out", route: "/staff/signed-out", path: "/staff/signed-out", auth: "public", frame: false },
   { slug: "kit-gallery", route: "/kit-gallery", path: "/kit-gallery", auth: "public", gallery: true },
   ...ASSISTANT_STATES.map(assistant),
+  { slug: "staff-assistant", route: "/kit-gallery", path: "/kit-gallery?staff=assistant", auth: "public", gallery: true },
   { slug: "selftest-document", route: "/kit-gallery", path: "/kit-gallery?plant=overflow", auth: "public", gallery: true, selftest: "document" },
   { slug: "selftest-frame", route: "/kit-gallery", path: "/kit-gallery?plant=frame", auth: "public", gallery: true, selftest: "frame" },
   // app/not-found.tsx (no page.tsx of its own): a signed-out visit to an unknown path goes to the sign-in instead.
@@ -171,6 +172,7 @@ export const EXCLUDED: Record<string, string> = {
   "/staff": "the AA staff console: a staff Cognito sign-in, no staff E2E user in CI (redirects to /staff/ops)",
   "/staff/ops": "the AA staff console: a staff Cognito sign-in, no staff E2E user in CI",
   "/staff/ops/[tenantId]/[tripId]": "the AA staff console: a staff Cognito sign-in, no staff E2E user in CI",
+  "/staff/assistant": "the AA staff console: a staff Cognito sign-in, no staff E2E user in CI (its board: staff-assistant)",
   "/staff/support": "the AA staff console: a staff Cognito sign-in, no staff E2E user in CI",
   "/staff/support/[tenantId]": "the AA staff console: a staff Cognito sign-in, no staff E2E user in CI",
   "/staff/support/[tenantId]/trips/[tripId]": "the AA staff console: a staff Cognito sign-in, no staff E2E user in CI",
