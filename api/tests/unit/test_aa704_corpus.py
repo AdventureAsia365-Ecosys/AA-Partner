@@ -107,6 +107,9 @@ def test_an_entry_for_some_agencies_only_stays_out() -> None:
 
 def test_text_helpers() -> None:
     assert gen.plain("| **Say** [this](x.md) | then <!-- no -->that |") == "Say this: then that"
+    assert gen.plain("Say <!-- a note\nto authors --> this") == "Say this"
+    with pytest.raises(gen.CorpusError, match="does not end"):
+        gen.plain("Say <!-- a note")
     assert gen.renumber(["3. a", "4. b", "text", "9. c"]) == ["1. a", "2. b", "text", "1. c"]
     assert gen.pack(["a" * 6, "b" * 6], 10) == ["a" * 6, "b" * 6] and gen.pack(["One. Two."], 6) == ["One.", "Two."]
     with pytest.raises(gen.CorpusError, match="twice"):

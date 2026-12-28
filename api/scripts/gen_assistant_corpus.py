@@ -353,7 +353,9 @@ def plain(block: str) -> str:
     if block.startswith("|"):
         cells = [c.strip() for c in block.strip("|").split("|")]
         block = f"{cells[0]}: {', '.join(cells[1:])}"
-    block = re.sub(r"<!--.*?-->", "", block)
+    block = re.sub(r"<!--.*?--!?>", "", block, flags=re.DOTALL)
+    if "<!--" in block:  # a comment is a note to authors: one that never closes must not reach a prompt
+        raise CorpusError(f"an HTML comment that does not end: {block[:80]!r}")
     block = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", block)
     return re.sub(r"\s+", " ", block.replace("**", "")).strip()
 
