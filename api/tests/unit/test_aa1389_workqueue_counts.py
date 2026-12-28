@@ -241,6 +241,9 @@ def test_logs_carry_no_token_email_or_name(
 
 
 def _limits(monkeypatch: pytest.MonkeyPatch, enabled: bool, person: int, per_client: int) -> None:
+    # One fixed minute: the windows follow the wall clock, so a run across a full minute would start a new count.
+    monkeypatch.setattr(wg.LIMITER, "_clock", lambda: 1_800_000_010.0)
+
     async def current(cls: Any, environment: str) -> wg.Limits:
         return cls(enabled, person, per_client)
 
