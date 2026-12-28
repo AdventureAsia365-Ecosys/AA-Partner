@@ -187,7 +187,7 @@ TOOLS: dict[str, Tool] = {
                 "destinations": _rows(code, 12),  # technical-constant: = crm.trip trip_destinations_chk
                 "allowed_moves": _rows(stage, len(STAGES)),
                 "can_cancel": _flag,
-                "passport_issues": _rows(code, 10),  # technical-constant: codes of the passport check
+                "passport_issues": _count,  # travellers with a problem (app.travel_ops.passport.trip_view "issues")
                 "open_tasks": _count,
                 "cancellation_state": code,
                 "aa_cancel_state": code,

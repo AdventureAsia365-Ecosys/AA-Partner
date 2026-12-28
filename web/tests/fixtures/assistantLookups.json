@@ -1,0 +1,1251 @@
+{
+ "about": "AA-704: per look-up, the response its read gives (invented, with private fields planted) and exactly what may leave the web server. Read by web/tests/assistantLookups.test.ts and api/tests/unit/test_aa704_assistant.py.",
+ "trip_id": "00000000-0000-4000-8000-0000000704a1",
+ "piece_id": "00000000-0000-4000-8000-0000000704a2",
+ "cases": [
+  {
+   "name": "whoami",
+   "tool": "whoami",
+   "args": {},
+   "path": "me",
+   "response": {
+    "tenant_id": "00000000-0000-4000-8000-0000000704a1",
+    "member_id": "00000000-0000-4000-8000-0000000704a1",
+    "member_role": "agent",
+    "display_name": "planted Mira Quill planted@example.test +00 555 0100",
+    "default_locale": "en-GB",
+    "crm_entitled": true,
+    "ai_paused": false,
+    "permissions": {
+     "aa_tariff_view": true,
+     "aa_tariff_download": false
+    },
+    "preview": false,
+    "tabs": [
+     "home"
+    ],
+    "plan_lapse": {
+     "state": "grace",
+     "lapsed_at": "2026-12-20T00:00:00+00:00",
+     "grace_ends_at": "2026-12-27T00:00:00+00:00",
+     "renew_message": {
+      "en": "planted Mira Quill planted@example.test +00 555 0100"
+     }
+    }
+   },
+   "expected": {
+    "member_role": "agent",
+    "crm_entitled": true,
+    "ai_paused": false,
+    "preview": false,
+    "plan_lapse": {
+     "state": "grace",
+     "lapsed_at": "2026-12-20T00:00:00+00:00",
+     "grace_ends_at": "2026-12-27T00:00:00+00:00"
+    },
+    "permissions": [
+     "aa_tariff_view"
+    ]
+   }
+  },
+  {
+   "name": "whoami without a true permission or a lapse",
+   "tool": "whoami",
+   "args": {},
+   "path": "me",
+   "response": {
+    "member_role": "assistant",
+    "display_name": "planted Mira Quill planted@example.test +00 555 0100",
+    "permissions": {
+     "aa_tariff_view": false,
+     "aa_tariff_download": false
+    },
+    "plan_lapse": null
+   },
+   "expected": {
+    "member_role": "assistant"
+   }
+  },
+  {
+   "name": "ai_usage",
+   "tool": "ai_usage",
+   "args": {},
+   "path": "settings/ai",
+   "response": {
+    "ai_enabled": true,
+    "ai_budget_usd": "2.00",
+    "budget_max_usd": "10.00",
+    "spent_usd_month": "0.4125",
+    "budget_used_pct": 20.6,
+    "alert_level": 0,
+    "period_start": "2026-12-01",
+    "provider": "planted",
+    "test_mode": false,
+    "model_test_mode": false,
+    "scrub_billed": true,
+    "rate_limit_per_minute": 6,
+    "budget_source": "planted",
+    "can_edit": true,
+    "ai_assist_allowed": true
+   },
+   "expected": {
+    "ai_enabled": true,
+    "ai_budget_usd": "2.00",
+    "budget_max_usd": "10.00",
+    "spent_usd_month": "0.4125",
+    "budget_used_pct": 20.6,
+    "alert_level": 0,
+    "ai_assist_allowed": true,
+    "test_mode": false
+   }
+  },
+  {
+   "name": "pipeline_overview",
+   "tool": "pipeline_overview",
+   "args": {
+    "owner": "me",
+    "waiting_on": "agency"
+   },
+   "path": "pipeline?owner=me&waiting_on=agency",
+   "response": {
+    "stages": [
+     {
+      "stage": "inquiry",
+      "count": 2,
+      "cards": [
+       {
+        "trip_id": "00000000-0000-4000-8000-0000000704a1",
+        "title": "planted Mira Quill planted@example.test +00 555 0100",
+        "lead_name": "planted Mira Quill planted@example.test +00 555 0100",
+        "budget_band": "planted",
+        "tags": [
+         {
+          "label": "planted Mira Quill planted@example.test +00 555 0100"
+         }
+        ],
+        "aa_cancelled": false,
+        "aa_tour_retired": false
+       },
+       {
+        "trip_id": "00000000-0000-4000-8000-0000000704a1",
+        "title": "planted Mira Quill planted@example.test +00 555 0100",
+        "lead_name": "planted Mira Quill planted@example.test +00 555 0100",
+        "budget_band": "planted",
+        "tags": [
+         {
+          "label": "planted Mira Quill planted@example.test +00 555 0100"
+         }
+        ],
+        "aa_cancelled": false,
+        "aa_tour_retired": false
+       }
+      ],
+      "truncated": false
+     },
+     {
+      "stage": "qualifying",
+      "count": 0,
+      "cards": [],
+      "truncated": false
+     },
+     {
+      "stage": "proposal",
+      "count": 1,
+      "cards": [
+       {
+        "trip_id": "00000000-0000-4000-8000-0000000704a1",
+        "title": "planted Mira Quill planted@example.test +00 555 0100",
+        "lead_name": "planted Mira Quill planted@example.test +00 555 0100",
+        "budget_band": "planted",
+        "tags": [
+         {
+          "label": "planted Mira Quill planted@example.test +00 555 0100"
+         }
+        ],
+        "aa_cancelled": false,
+        "aa_tour_retired": true
+       }
+      ],
+      "truncated": false
+     },
+     {
+      "stage": "booked",
+      "count": 3,
+      "cards": [
+       {
+        "trip_id": "00000000-0000-4000-8000-0000000704a1",
+        "title": "planted Mira Quill planted@example.test +00 555 0100",
+        "lead_name": "planted Mira Quill planted@example.test +00 555 0100",
+        "budget_band": "planted",
+        "tags": [
+         {
+          "label": "planted Mira Quill planted@example.test +00 555 0100"
+         }
+        ],
+        "passport_issues": 2,
+        "aa_cancelled": true,
+        "aa_tour_retired": false
+       },
+       {
+        "trip_id": "00000000-0000-4000-8000-0000000704a1",
+        "title": "planted Mira Quill planted@example.test +00 555 0100",
+        "lead_name": "planted Mira Quill planted@example.test +00 555 0100",
+        "budget_band": "planted",
+        "tags": [
+         {
+          "label": "planted Mira Quill planted@example.test +00 555 0100"
+         }
+        ],
+        "passport_issues": 0,
+        "aa_cancelled": true,
+        "aa_tour_retired": false
+       },
+       {
+        "trip_id": "00000000-0000-4000-8000-0000000704a1",
+        "title": "planted Mira Quill planted@example.test +00 555 0100",
+        "lead_name": "planted Mira Quill planted@example.test +00 555 0100",
+        "budget_band": "planted",
+        "tags": [
+         {
+          "label": "planted Mira Quill planted@example.test +00 555 0100"
+         }
+        ],
+        "passport_issues": 1,
+        "aa_cancelled": false,
+        "aa_tour_retired": false
+       }
+      ],
+      "truncated": false
+     },
+     {
+      "stage": "pre_departure",
+      "count": 0,
+      "cards": [],
+      "truncated": false
+     },
+     {
+      "stage": "travelling",
+      "count": 0,
+      "cards": [],
+      "truncated": false
+     }
+    ],
+    "closed": {
+     "count": 6,
+     "counts": {
+      "completed": 4,
+      "lost": 2,
+      "cancelled": 0
+     },
+     "cards": [
+      {
+       "trip_id": "00000000-0000-4000-8000-0000000704a1",
+       "title": "planted Mira Quill planted@example.test +00 555 0100",
+       "lead_name": "planted Mira Quill planted@example.test +00 555 0100",
+       "budget_band": "planted",
+       "tags": [
+        {
+         "label": "planted Mira Quill planted@example.test +00 555 0100"
+        }
+       ]
+      }
+     ]
+    },
+    "waiting_on_counts": {
+     "agency": 4,
+     "client": 5,
+     "aa": 1,
+     "supplier": 0,
+     "none": 2
+    },
+    "total": 12,
+    "filter": {
+     "waiting_on": "agency",
+     "owner": "me",
+     "issue": null
+    },
+    "quiet_after_days": 5,
+    "stage2_gate": 60
+   },
+   "expected": {
+    "owner": "me",
+    "total": 6,
+    "by_stage": {
+     "inquiry": 2,
+     "qualifying": 0,
+     "proposal": 1,
+     "booked": 3,
+     "pre_departure": 0,
+     "travelling": 0,
+     "completed": 4,
+     "lost": 2,
+     "cancelled": 0
+    },
+    "by_waiting_on": {
+     "agency": 4,
+     "client": 5,
+     "aa": 1,
+     "supplier": 0,
+     "none": 2
+    },
+    "issues": {
+     "passport": 2,
+     "aa_cancelled": 2,
+     "aa_tour_retired": 1
+    }
+   }
+  },
+  {
+   "name": "pipeline_overview with a stage cut short",
+   "tool": "pipeline_overview",
+   "args": {
+    "owner": "anyone",
+    "waiting_on": "any"
+   },
+   "path": "pipeline?owner=anyone",
+   "response": {
+    "stages": [
+     {
+      "stage": "inquiry",
+      "count": 60,
+      "cards": [
+       {
+        "trip_id": "00000000-0000-4000-8000-0000000704a1",
+        "title": "planted Mira Quill planted@example.test +00 555 0100",
+        "lead_name": "planted Mira Quill planted@example.test +00 555 0100",
+        "budget_band": "planted",
+        "tags": [
+         {
+          "label": "planted Mira Quill planted@example.test +00 555 0100"
+         }
+        ],
+        "aa_cancelled": false,
+        "aa_tour_retired": false
+       },
+       {
+        "trip_id": "00000000-0000-4000-8000-0000000704a1",
+        "title": "planted Mira Quill planted@example.test +00 555 0100",
+        "lead_name": "planted Mira Quill planted@example.test +00 555 0100",
+        "budget_band": "planted",
+        "tags": [
+         {
+          "label": "planted Mira Quill planted@example.test +00 555 0100"
+         }
+        ],
+        "aa_cancelled": false,
+        "aa_tour_retired": false
+       }
+      ],
+      "truncated": true
+     },
+     {
+      "stage": "qualifying",
+      "count": 0,
+      "cards": [],
+      "truncated": false
+     },
+     {
+      "stage": "proposal",
+      "count": 1,
+      "cards": [
+       {
+        "trip_id": "00000000-0000-4000-8000-0000000704a1",
+        "title": "planted Mira Quill planted@example.test +00 555 0100",
+        "lead_name": "planted Mira Quill planted@example.test +00 555 0100",
+        "budget_band": "planted",
+        "tags": [
+         {
+          "label": "planted Mira Quill planted@example.test +00 555 0100"
+         }
+        ],
+        "aa_cancelled": false,
+        "aa_tour_retired": true
+       }
+      ],
+      "truncated": false
+     },
+     {
+      "stage": "booked",
+      "count": 3,
+      "cards": [
+       {
+        "trip_id": "00000000-0000-4000-8000-0000000704a1",
+        "title": "planted Mira Quill planted@example.test +00 555 0100",
+        "lead_name": "planted Mira Quill planted@example.test +00 555 0100",
+        "budget_band": "planted",
+        "tags": [
+         {
+          "label": "planted Mira Quill planted@example.test +00 555 0100"
+         }
+        ],
+        "passport_issues": 2,
+        "aa_cancelled": true,
+        "aa_tour_retired": false
+       },
+       {
+        "trip_id": "00000000-0000-4000-8000-0000000704a1",
+        "title": "planted Mira Quill planted@example.test +00 555 0100",
+        "lead_name": "planted Mira Quill planted@example.test +00 555 0100",
+        "budget_band": "planted",
+        "tags": [
+         {
+          "label": "planted Mira Quill planted@example.test +00 555 0100"
+         }
+        ],
+        "passport_issues": 0,
+        "aa_cancelled": true,
+        "aa_tour_retired": false
+       },
+       {
+        "trip_id": "00000000-0000-4000-8000-0000000704a1",
+        "title": "planted Mira Quill planted@example.test +00 555 0100",
+        "lead_name": "planted Mira Quill planted@example.test +00 555 0100",
+        "budget_band": "planted",
+        "tags": [
+         {
+          "label": "planted Mira Quill planted@example.test +00 555 0100"
+         }
+        ],
+        "passport_issues": 1,
+        "aa_cancelled": false,
+        "aa_tour_retired": false
+       }
+      ],
+      "truncated": false
+     },
+     {
+      "stage": "pre_departure",
+      "count": 0,
+      "cards": [],
+      "truncated": false
+     },
+     {
+      "stage": "travelling",
+      "count": 0,
+      "cards": [],
+      "truncated": false
+     }
+    ],
+    "closed": {
+     "count": 6,
+     "counts": {
+      "completed": 4,
+      "lost": 2,
+      "cancelled": 0
+     },
+     "cards": [
+      {
+       "trip_id": "00000000-0000-4000-8000-0000000704a1",
+       "title": "planted Mira Quill planted@example.test +00 555 0100",
+       "lead_name": "planted Mira Quill planted@example.test +00 555 0100",
+       "budget_band": "planted",
+       "tags": [
+        {
+         "label": "planted Mira Quill planted@example.test +00 555 0100"
+        }
+       ]
+      }
+     ]
+    },
+    "waiting_on_counts": {
+     "agency": 4,
+     "client": 5,
+     "aa": 1,
+     "supplier": 0,
+     "none": 2
+    },
+    "total": 12,
+    "filter": {
+     "waiting_on": null,
+     "owner": "anyone",
+     "issue": null
+    },
+    "quiet_after_days": 5,
+    "stage2_gate": 60
+   },
+   "expected": {
+    "owner": "anyone",
+    "total": 64,
+    "by_stage": {
+     "inquiry": 60,
+     "qualifying": 0,
+     "proposal": 1,
+     "booked": 3,
+     "pre_departure": 0,
+     "travelling": 0,
+     "completed": 4,
+     "lost": 2,
+     "cancelled": 0
+    },
+    "by_waiting_on": {
+     "agency": 4,
+     "client": 5,
+     "aa": 1,
+     "supplier": 0,
+     "none": 2
+    }
+   }
+  },
+  {
+   "name": "trip_status",
+   "tool": "trip_status",
+   "args": {
+    "trip": "page"
+   },
+   "path": "trips/00000000-0000-4000-8000-0000000704a1",
+   "response": {
+    "trip": {
+     "trip_id": "00000000-0000-4000-8000-0000000704a1",
+     "title": "planted Mira Quill planted@example.test +00 555 0100",
+     "stage": "booked",
+     "stage_entered_at": "2026-11-06T08:00:00+00:00",
+     "waiting_on": "client",
+     "start_date": "2027-03-01",
+     "end_date": "2027-03-09",
+     "month": "2027-03-01",
+     "nights": 8,
+     "destinations": [
+      "nepal",
+      "sri_lanka"
+     ],
+     "party_adults": 2,
+     "budget_band": "planted",
+     "trip_style": "planted",
+     "owner_member_id": "00000000-0000-4000-8000-0000000704a1",
+     "lost_reason_code": null
+    },
+    "party": [
+     {
+      "traveler_id": "00000000-0000-4000-8000-0000000704a1",
+      "role": "lead",
+      "display_name": "planted Mira Quill planted@example.test +00 555 0100",
+      "has_email": true,
+      "passport": "issue"
+     }
+    ],
+    "passport_check": {
+     "valid_months": 6,
+     "valid_until_needed": "2027-09-09",
+     "issues": 2
+    },
+    "tasks": [
+     {
+      "task_id": "00000000-0000-4000-8000-0000000704a1",
+      "kind": "custom",
+      "title": "planted Mira Quill planted@example.test +00 555 0100",
+      "priority": "normal",
+      "status": "open",
+      "assignee_member_id": "00000000-0000-4000-8000-0000000704a1",
+      "due_at": "2027-01-05T03:00:00+00:00",
+      "trip_id": "00000000-0000-4000-8000-0000000704b2",
+      "trip_title": "planted Mira Quill planted@example.test +00 555 0100",
+      "trip_stage": "booked",
+      "traveler_id": "00000000-0000-4000-8000-0000000704a1",
+      "line_title": "planted Mira Quill planted@example.test +00 555 0100"
+     },
+     {
+      "task_id": "00000000-0000-4000-8000-0000000704a1",
+      "kind": "custom",
+      "title": "planted Mira Quill planted@example.test +00 555 0100",
+      "priority": "normal",
+      "status": "open",
+      "assignee_member_id": "00000000-0000-4000-8000-0000000704a1",
+      "due_at": null,
+      "trip_id": "00000000-0000-4000-8000-0000000704b2",
+      "trip_title": "planted Mira Quill planted@example.test +00 555 0100",
+      "trip_stage": "booked",
+      "traveler_id": "00000000-0000-4000-8000-0000000704a1",
+      "line_title": "planted Mira Quill planted@example.test +00 555 0100"
+     },
+     {
+      "task_id": "00000000-0000-4000-8000-0000000704a1",
+      "kind": "custom",
+      "title": "planted Mira Quill planted@example.test +00 555 0100",
+      "priority": "normal",
+      "status": "done",
+      "assignee_member_id": "00000000-0000-4000-8000-0000000704a1",
+      "due_at": "2026-11-05T03:00:00+00:00",
+      "trip_id": "00000000-0000-4000-8000-0000000704b2",
+      "trip_title": "planted Mira Quill planted@example.test +00 555 0100",
+      "trip_stage": "booked",
+      "traveler_id": "00000000-0000-4000-8000-0000000704a1",
+      "line_title": "planted Mira Quill planted@example.test +00 555 0100"
+     }
+    ],
+    "notes": [
+     {
+      "note_id": "00000000-0000-4000-8000-0000000704a1",
+      "kind": "note",
+      "body": "planted Mira Quill planted@example.test +00 555 0100",
+      "created_at": "2026-11-06T08:00:00+00:00",
+      "created_by": "planted Mira Quill planted@example.test +00 555 0100"
+     }
+    ],
+    "history": [
+     {
+      "from_stage": null,
+      "to_stage": "inquiry",
+      "reason_code": null,
+      "at": "2026-11-01T08:00:00+00:00",
+      "actor": "planted Mira Quill planted@example.test +00 555 0100",
+      "history_id": "00000000-0000-4000-8000-0000000704a1",
+      "override_reason_code": null,
+      "undo_of": null,
+      "batch_id": null
+     },
+     {
+      "from_stage": "inquiry",
+      "to_stage": "qualifying",
+      "reason_code": null,
+      "at": "2026-11-02T08:00:00+00:00",
+      "actor": "planted Mira Quill planted@example.test +00 555 0100",
+      "history_id": "00000000-0000-4000-8000-0000000704a1",
+      "override_reason_code": null,
+      "undo_of": null,
+      "batch_id": null
+     },
+     {
+      "from_stage": "qualifying",
+      "to_stage": "inquiry",
+      "reason_code": "undo",
+      "at": "2026-11-03T08:00:00+00:00",
+      "actor": "planted Mira Quill planted@example.test +00 555 0100",
+      "history_id": "00000000-0000-4000-8000-0000000704a1",
+      "override_reason_code": null,
+      "undo_of": null,
+      "batch_id": null
+     },
+     {
+      "from_stage": "inquiry",
+      "to_stage": "qualifying",
+      "reason_code": null,
+      "at": "2026-11-04T08:00:00+00:00",
+      "actor": "planted Mira Quill planted@example.test +00 555 0100",
+      "history_id": "00000000-0000-4000-8000-0000000704a1",
+      "override_reason_code": null,
+      "undo_of": null,
+      "batch_id": null
+     },
+     {
+      "from_stage": "qualifying",
+      "to_stage": "proposal",
+      "reason_code": null,
+      "at": "2026-11-05T08:00:00+00:00",
+      "actor": "planted Mira Quill planted@example.test +00 555 0100",
+      "history_id": "00000000-0000-4000-8000-0000000704a1",
+      "override_reason_code": null,
+      "undo_of": null,
+      "batch_id": null
+     },
+     {
+      "from_stage": "proposal",
+      "to_stage": "booked",
+      "reason_code": null,
+      "at": "2026-11-06T08:00:00+00:00",
+      "actor": "planted Mira Quill planted@example.test +00 555 0100",
+      "history_id": "00000000-0000-4000-8000-0000000704a1",
+      "override_reason_code": null,
+      "undo_of": null,
+      "batch_id": null
+     }
+    ],
+    "submissions": [
+     {
+      "answers": {
+       "message": "planted Mira Quill planted@example.test +00 555 0100"
+      }
+     }
+    ],
+    "allowed_moves": [
+     "pre_departure"
+    ],
+    "can_cancel": true,
+    "delete_blockers": [],
+    "cancellation": {
+     "status": "pending",
+     "reason_code": "client_request",
+     "aa_bookings": 1
+    },
+    "aa_cancel": {
+     "cases": [
+      {
+       "case_id": "00000000-0000-4000-8000-0000000704a1",
+       "resolution": "requoted",
+       "active": false,
+       "tour": {
+        "title": "planted Mira Quill planted@example.test +00 555 0100"
+       }
+      },
+      {
+       "case_id": "00000000-0000-4000-8000-0000000704b2",
+       "resolution": null,
+       "active": true,
+       "tour": {
+        "title": "planted Mira Quill planted@example.test +00 555 0100"
+       }
+      }
+     ],
+     "rebooked_from": null
+    },
+    "aa_tour_retired": [
+     {
+      "source_id": "planted-1",
+      "title": "planted Mira Quill planted@example.test +00 555 0100",
+      "raised_at": "2026-11-06T08:00:00+00:00",
+      "items": {}
+     }
+    ],
+    "aa_source": {
+     "title": "planted Mira Quill planted@example.test +00 555 0100",
+     "url": "https://planted.example.test"
+    },
+    "stage2_link": null
+   },
+   "expected": {
+    "stage": "booked",
+    "stage_entered_at": "2026-11-06T08:00:00+00:00",
+    "waiting_on": "client",
+    "start_date": "2027-03-01",
+    "end_date": "2027-03-09",
+    "nights": 8,
+    "destinations": [
+     "nepal",
+     "sri_lanka"
+    ],
+    "allowed_moves": [
+     "pre_departure"
+    ],
+    "can_cancel": true,
+    "open_tasks": 2,
+    "passport_issues": 2,
+    "cancellation_state": "pending",
+    "aa_cancel_state": "open",
+    "aa_tour_retired_state": "open",
+    "history": [
+     {
+      "from_stage": "inquiry",
+      "to_stage": "qualifying",
+      "at": "2026-11-02T08:00:00+00:00"
+     },
+     {
+      "from_stage": "qualifying",
+      "to_stage": "inquiry",
+      "reason_code": "undo",
+      "at": "2026-11-03T08:00:00+00:00"
+     },
+     {
+      "from_stage": "inquiry",
+      "to_stage": "qualifying",
+      "at": "2026-11-04T08:00:00+00:00"
+     },
+     {
+      "from_stage": "qualifying",
+      "to_stage": "proposal",
+      "at": "2026-11-05T08:00:00+00:00"
+     },
+     {
+      "from_stage": "proposal",
+      "to_stage": "booked",
+      "at": "2026-11-06T08:00:00+00:00"
+     }
+    ]
+   }
+  },
+  {
+   "name": "trip_status of a trip without dates or open cases",
+   "tool": "trip_status",
+   "args": {
+    "trip": "page"
+   },
+   "path": "trips/00000000-0000-4000-8000-0000000704a1",
+   "response": {
+    "trip": {
+     "trip_id": "00000000-0000-4000-8000-0000000704a1",
+     "title": "planted Mira Quill planted@example.test +00 555 0100",
+     "stage": "booked",
+     "stage_entered_at": "2026-11-06T08:00:00+00:00",
+     "waiting_on": "client",
+     "start_date": null,
+     "end_date": null,
+     "month": "2027-03-01",
+     "nights": null,
+     "destinations": [],
+     "party_adults": 2,
+     "budget_band": "planted",
+     "trip_style": "planted",
+     "owner_member_id": "00000000-0000-4000-8000-0000000704a1",
+     "lost_reason_code": null
+    },
+    "party": [
+     {
+      "traveler_id": "00000000-0000-4000-8000-0000000704a1",
+      "role": "lead",
+      "display_name": "planted Mira Quill planted@example.test +00 555 0100",
+      "has_email": true,
+      "passport": "issue"
+     }
+    ],
+    "passport_check": {
+     "valid_months": 6,
+     "valid_until_needed": "2027-09-09",
+     "issues": 0
+    },
+    "tasks": [],
+    "notes": [
+     {
+      "note_id": "00000000-0000-4000-8000-0000000704a1",
+      "kind": "note",
+      "body": "planted Mira Quill planted@example.test +00 555 0100",
+      "created_at": "2026-11-06T08:00:00+00:00",
+      "created_by": "planted Mira Quill planted@example.test +00 555 0100"
+     }
+    ],
+    "history": [
+     {
+      "from_stage": null,
+      "to_stage": "inquiry",
+      "reason_code": null,
+      "at": "2026-11-01T08:00:00+00:00",
+      "actor": "planted Mira Quill planted@example.test +00 555 0100",
+      "history_id": "00000000-0000-4000-8000-0000000704a1",
+      "override_reason_code": null,
+      "undo_of": null,
+      "batch_id": null
+     }
+    ],
+    "submissions": [
+     {
+      "answers": {
+       "message": "planted Mira Quill planted@example.test +00 555 0100"
+      }
+     }
+    ],
+    "allowed_moves": [
+     "pre_departure"
+    ],
+    "can_cancel": true,
+    "delete_blockers": [],
+    "cancellation": null,
+    "aa_cancel": {
+     "cases": [
+      {
+       "case_id": "00000000-0000-4000-8000-0000000704a1",
+       "resolution": "requoted",
+       "active": false,
+       "tour": {
+        "title": "planted Mira Quill planted@example.test +00 555 0100"
+       }
+      }
+     ],
+     "rebooked_from": null
+    },
+    "aa_tour_retired": [],
+    "aa_source": {
+     "title": "planted Mira Quill planted@example.test +00 555 0100",
+     "url": "https://planted.example.test"
+    },
+    "stage2_link": null
+   },
+   "expected": {
+    "stage": "booked",
+    "stage_entered_at": "2026-11-06T08:00:00+00:00",
+    "waiting_on": "client",
+    "destinations": [],
+    "allowed_moves": [
+     "pre_departure"
+    ],
+    "can_cancel": true,
+    "open_tasks": 0,
+    "passport_issues": 0,
+    "aa_cancel_state": "resolved",
+    "history": [
+     {
+      "to_stage": "inquiry",
+      "at": "2026-11-01T08:00:00+00:00"
+     }
+    ]
+   }
+  },
+  {
+   "name": "my_tasks",
+   "tool": "my_tasks",
+   "args": {},
+   "path": "tasks?scope=mine&status=open",
+   "response": {
+    "scope": "mine",
+    "status": "open",
+    "timezone": "Asia/Ho_Chi_Minh",
+    "digest": true,
+    "digest_hour": 7,
+    "can_set_digest": false,
+    "buckets": {
+     "overdue": [
+      {
+       "task_id": "00000000-0000-4000-8000-0000000704a1",
+       "kind": "custom",
+       "title": "planted Mira Quill planted@example.test +00 555 0100",
+       "priority": "normal",
+       "status": "open",
+       "assignee_member_id": "00000000-0000-4000-8000-0000000704a1",
+       "due_at": "2026-12-20T18:30:00+00:00",
+       "trip_id": "00000000-0000-4000-8000-0000000704b2",
+       "trip_title": "planted Mira Quill planted@example.test +00 555 0100",
+       "trip_stage": "booked",
+       "traveler_id": "00000000-0000-4000-8000-0000000704a1",
+       "line_title": "planted Mira Quill planted@example.test +00 555 0100",
+       "bucket": "overdue"
+      }
+     ],
+     "today": [
+      {
+       "task_id": "00000000-0000-4000-8000-0000000704a1",
+       "kind": "custom",
+       "title": "planted Mira Quill planted@example.test +00 555 0100",
+       "priority": "normal",
+       "status": "open",
+       "assignee_member_id": "00000000-0000-4000-8000-0000000704a1",
+       "due_at": "2026-12-28T03:00:00+00:00",
+       "trip_id": null,
+       "trip_title": "planted Mira Quill planted@example.test +00 555 0100",
+       "trip_stage": "booked",
+       "traveler_id": "00000000-0000-4000-8000-0000000704a1",
+       "line_title": "planted Mira Quill planted@example.test +00 555 0100"
+      }
+     ],
+     "upcoming": [
+      {
+       "task_id": "00000000-0000-4000-8000-0000000704a1",
+       "kind": "custom",
+       "title": "planted Mira Quill planted@example.test +00 555 0100",
+       "priority": "normal",
+       "status": "open",
+       "assignee_member_id": "00000000-0000-4000-8000-0000000704a1",
+       "due_at": "2026-12-30T03:00:00+00:00",
+       "trip_id": "00000000-0000-4000-8000-0000000704b2",
+       "trip_title": "planted Mira Quill planted@example.test +00 555 0100",
+       "trip_stage": "booked",
+       "traveler_id": "00000000-0000-4000-8000-0000000704a1",
+       "line_title": "planted Mira Quill planted@example.test +00 555 0100"
+      },
+      {
+       "task_id": "00000000-0000-4000-8000-0000000704a1",
+       "kind": "custom",
+       "title": "planted Mira Quill planted@example.test +00 555 0100",
+       "priority": "normal",
+       "status": "open",
+       "assignee_member_id": "00000000-0000-4000-8000-0000000704a1",
+       "due_at": "2026-12-29T03:00:00+00:00",
+       "trip_id": "00000000-0000-4000-8000-0000000704b2",
+       "trip_title": "planted Mira Quill planted@example.test +00 555 0100",
+       "trip_stage": "booked",
+       "traveler_id": "00000000-0000-4000-8000-0000000704a1",
+       "line_title": "planted Mira Quill planted@example.test +00 555 0100"
+      }
+     ],
+     "later": [
+      {
+       "task_id": "00000000-0000-4000-8000-0000000704a1",
+       "kind": "custom",
+       "title": "planted Mira Quill planted@example.test +00 555 0100",
+       "priority": "normal",
+       "status": "open",
+       "assignee_member_id": "00000000-0000-4000-8000-0000000704a1",
+       "due_at": "2027-02-01T03:00:00+00:00",
+       "trip_id": "00000000-0000-4000-8000-0000000704b2",
+       "trip_title": "planted Mira Quill planted@example.test +00 555 0100",
+       "trip_stage": "booked",
+       "traveler_id": "00000000-0000-4000-8000-0000000704a1",
+       "line_title": "planted Mira Quill planted@example.test +00 555 0100"
+      },
+      {
+       "task_id": "00000000-0000-4000-8000-0000000704a1",
+       "kind": "custom",
+       "title": "planted Mira Quill planted@example.test +00 555 0100",
+       "priority": "normal",
+       "status": "open",
+       "assignee_member_id": "00000000-0000-4000-8000-0000000704a1",
+       "due_at": "2027-03-01T03:00:00+00:00",
+       "trip_id": "00000000-0000-4000-8000-0000000704b2",
+       "trip_title": "planted Mira Quill planted@example.test +00 555 0100",
+       "trip_stage": "booked",
+       "traveler_id": "00000000-0000-4000-8000-0000000704a1",
+       "line_title": "planted Mira Quill planted@example.test +00 555 0100"
+      }
+     ],
+     "waiting_for_dates": [
+      {
+       "task_id": "00000000-0000-4000-8000-0000000704a1",
+       "kind": "custom",
+       "title": "planted Mira Quill planted@example.test +00 555 0100",
+       "priority": "normal",
+       "status": "open",
+       "assignee_member_id": "00000000-0000-4000-8000-0000000704a1",
+       "due_at": null,
+       "trip_id": "00000000-0000-4000-8000-0000000704b2",
+       "trip_title": "planted Mira Quill planted@example.test +00 555 0100",
+       "trip_stage": "booked",
+       "traveler_id": "00000000-0000-4000-8000-0000000704a1",
+       "line_title": "planted Mira Quill planted@example.test +00 555 0100"
+      }
+     ]
+    },
+    "counts": {
+     "overdue": 1,
+     "today": 1,
+     "upcoming": 2,
+     "later": 2,
+     "waiting_for_dates": 1
+    }
+   },
+   "expected": {
+    "open": 7,
+    "overdue": 1,
+    "next": [
+     {
+      "due_on": "2026-12-21",
+      "overdue": true,
+      "trip_id": "00000000-0000-4000-8000-0000000704b2"
+     },
+     {
+      "due_on": "2026-12-28",
+      "overdue": false
+     },
+     {
+      "due_on": "2026-12-29",
+      "overdue": false,
+      "trip_id": "00000000-0000-4000-8000-0000000704b2"
+     },
+     {
+      "due_on": "2026-12-30",
+      "overdue": false,
+      "trip_id": "00000000-0000-4000-8000-0000000704b2"
+     },
+     {
+      "due_on": "2027-02-01",
+      "overdue": false,
+      "trip_id": "00000000-0000-4000-8000-0000000704b2"
+     }
+    ]
+   }
+  },
+  {
+   "name": "trip_invoices",
+   "tool": "trip_invoices",
+   "args": {
+    "trip": "page"
+   },
+   "path": "trips/00000000-0000-4000-8000-0000000704a1/invoices",
+   "response": {
+    "trip_id": "00000000-0000-4000-8000-0000000704a1",
+    "timezone": "Asia/Ho_Chi_Minh",
+    "invoices": [
+     {
+      "invoice_id": "00000000-0000-4000-8000-0000000704a1",
+      "trip_id": "00000000-0000-4000-8000-0000000704a1",
+      "kind": "deposit",
+      "status": "paid",
+      "number": "PLANTED-1",
+      "currency": "USD",
+      "subtotal_amount": "400.00",
+      "total_amount": "400.00",
+      "memo": "planted Mira Quill planted@example.test +00 555 0100",
+      "due_on": "2026-12-01",
+      "actions": [],
+      "claimed_at": null,
+      "payments": [
+       {
+        "reference": "planted Mira Quill planted@example.test +00 555 0100"
+       }
+      ],
+      "paid_amount": "400.00",
+      "refunded_amount": "0.00",
+      "balance_amount": "0.00"
+     },
+     {
+      "invoice_id": "00000000-0000-4000-8000-0000000704a1",
+      "trip_id": "00000000-0000-4000-8000-0000000704a1",
+      "kind": "balance",
+      "status": "open",
+      "number": "PLANTED-1",
+      "currency": "USD",
+      "subtotal_amount": "400.00",
+      "total_amount": "1250.50",
+      "memo": "planted Mira Quill planted@example.test +00 555 0100",
+      "due_on": null,
+      "actions": [],
+      "claimed_at": null,
+      "payments": [
+       {
+        "reference": "planted Mira Quill planted@example.test +00 555 0100"
+       }
+      ],
+      "paid_amount": "0.00",
+      "refunded_amount": "0.00",
+      "balance_amount": "0.00"
+     }
+    ]
+   },
+   "expected": {
+    "invoices": [
+     {
+      "kind": "deposit",
+      "status": "paid",
+      "due_date": "2026-12-01",
+      "currency": "USD",
+      "amount": "400.00",
+      "amount_paid": "400.00"
+     },
+     {
+      "kind": "balance",
+      "status": "open",
+      "currency": "USD",
+      "amount": "1250.50",
+      "amount_paid": "0.00"
+     }
+    ]
+   }
+  },
+  {
+   "name": "onboarding_progress",
+   "tool": "onboarding_progress",
+   "args": {},
+   "path": "onboarding",
+   "response": {
+    "steps": [
+     {
+      "key": "connect_mailbox",
+      "required": true,
+      "done": true,
+      "marked_done": false,
+      "later": false,
+      "can_mark_done": false,
+      "href": "/planted",
+      "help": "/planted"
+     },
+     {
+      "key": "import_clients",
+      "required": false,
+      "done": false,
+      "href": "/planted"
+     }
+    ],
+    "required_total": 1,
+    "complete": false,
+    "controller": {
+     "data_request_contact": "planted Mira Quill planted@example.test +00 555 0100"
+    },
+    "connections": [
+     {
+      "key": "mailbox",
+      "address": "planted Mira Quill planted@example.test +00 555 0100"
+     }
+    ],
+    "duplicate_count": 3
+   },
+   "expected": {
+    "steps": [
+     {
+      "key": "connect_mailbox",
+      "done": true,
+      "required": true
+     },
+     {
+      "key": "import_clients",
+      "done": false,
+      "required": false
+     }
+    ],
+    "duplicate_count": 3
+   }
+  },
+  {
+   "name": "studio_quota",
+   "tool": "studio_quota",
+   "args": {},
+   "path": "v1/quota",
+   "response": {
+    "plan_tier": "growth",
+    "tours_per_month": 20,
+    "rewrites_used": 4,
+    "rewrites_remaining": 16,
+    "resets_at": "2027-01-01"
+   },
+   "expected": {
+    "plan_tier": "growth",
+    "tours_per_month": 20,
+    "rewrites_used": 4,
+    "rewrites_remaining": 16,
+    "resets_at": "2027-01-01"
+   }
+  },
+  {
+   "name": "studio_piece_state",
+   "tool": "studio_piece_state",
+   "args": {
+    "piece": "page"
+   },
+   "path": "v1/content-writing/pieces/00000000-0000-4000-8000-0000000704a2",
+   "response": {
+    "piece_id": "00000000-0000-4000-8000-0000000704a2",
+    "content_text": "planted Mira Quill planted@example.test +00 555 0100",
+    "ready_state": "ready",
+    "channel": "blog",
+    "created_at": "2026-12-02T04:05:06.123456+00:00",
+    "ai": {
+     "generated": true,
+     "model": "planted"
+    },
+    "tour": {
+     "name": "planted Mira Quill planted@example.test +00 555 0100"
+    }
+   },
+   "expected": {
+    "ready_state": "ready",
+    "channel": "blog",
+    "created_at": "2026-12-02T04:05:06.123456+00:00",
+    "ai_generated": true
+   }
+  },
+  {
+   "name": "studio_integration_status",
+   "tool": "studio_integration_status",
+   "args": {
+    "channel": "wordpress"
+   },
+   "path": "v1/integrations/wordpress",
+   "response": {
+    "connected": true,
+    "site_url": "https://planted.example.test",
+    "connected_at": "2026-10-01T00:00:00+00:00",
+    "last_verified_at": "2026-12-01T00:00:00+00:00",
+    "last_verify_error": "The site refused the password. éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+   },
+   "expected": {
+    "channel": "wordpress",
+    "connected": true,
+    "connected_at": "2026-10-01T00:00:00+00:00",
+    "last_verified_at": "2026-12-01T00:00:00+00:00",
+    "last_verify_error": "The site refused the password. ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+   }
+  },
+  {
+   "name": "studio_integration_status, not connected",
+   "tool": "studio_integration_status",
+   "args": {
+    "channel": "facebook"
+   },
+   "path": "v1/integrations/facebook",
+   "response": {
+    "connected": false,
+    "page_id": null,
+    "connected_at": null,
+    "last_verified_at": null,
+    "last_verify_error": null
+   },
+   "expected": {
+    "channel": "facebook",
+    "connected": false
+   }
+  }
+ ]
+}

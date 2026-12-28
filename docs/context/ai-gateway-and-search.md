@@ -206,6 +206,14 @@ from help text and from ten read-only look-ups. It never writes and never acts.
 - **This API runs no look-up.** The agency web runs the planned ones with the member's own session, over the routes its
   pages use, and posts the results. `app/assistant/tools.py` holds the closed list, the closed argument values (never an
   id) and the shape each result is cut down to; names, titles and notes have no place in a shape.
+- **The web server runs one question** (`web/app/api/assistant/route.ts`, `web/lib/assistant/`): the browser makes one
+  `POST /api/assistant` and gets the closed turn; the three API routes are server-only (`web/lib/bff.ts`), so a member
+  cannot post results of their own. `run.ts` keeps plan, look-ups and answer under 50 s (the edge ends a read at 60 s)
+  and repeats only an answer refused `tenant_busy`. `mappers.ts` builds each result from named fields; the shared
+  fixture `web/tests/fixtures/assistantLookups.json` keeps it equal to the shapes of `tools.py`. Content studio
+  look-ups use a studio token made for the session's own agency for that one question; another agency's is never used.
+  `GET /api/assistant?area=` tells the panel whether to show: any doubt is `{show: false}`. It never returns the
+  retention days (nothing is purged before slice 3).
 - **A turn is answered once**, within 10 minutes, by the member who asked, with results of its own plan only: checked in
   `service.claim` and held by `crm.guard_assistant_turn` (crm-111). Another member's or agency's id answers 404.
 - **Money**: length, the member's day cap (under a lock) and the platform month cap (`crm.assistant_usage_monthly`, one
