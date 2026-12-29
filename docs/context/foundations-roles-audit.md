@@ -72,7 +72,8 @@
 - **Quiet by default** (AA-1336): Settings > Access log leaves out the allowed everyday reads of the agency's own people
   and clients (`audit_log.ROUTINE_READS`; `GET /audit/events?quiet=true`). Refusals, reveals, changes, every read by AA,
   support or AI, and an opened record with a sensitive field in clear (`SENSITIVE_VIEW_FIELDS`: visa number, voucher,
-  invoice document) always show. The rows stay recorded, "Show routine views" lists them, and the download always has them.
+  invoice document) always show. Lists stay routine, also a trip's voucher list, which shows the details but loads with
+  the trip's travel panel. The rows stay recorded, "Show routine views" lists them, and the download always has them.
 - **Partitions and retention** (crm-007): one partition per UTC month; the hourly job keeps three months ahead (no
   DEFAULT partition: an insert with no partition fails, which fails the request; ops check `audit_partitions`
   when next month has no partition). A partition is dropped only when it ends at or before the start of the UTC month twelve months ago **and**

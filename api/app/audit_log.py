@@ -50,7 +50,8 @@ ACTOR_GROUPS: dict[str, tuple[str, ...]] = {
 ROUTINE_READS = ("view", "list_view", "self_view", "audit_view", "sales_partner_list")
 ROUTINE_ACTOR_KINDS = ("user", "traveler", "system")
 # An opened record that shows one of these in clear is no routine view: the full visa number, a voucher's booking
-# reference and pickup, an invoice as a document (its bill-to). A list names them masked, so list views stay routine.
+# reference and pickup, an invoice as a document (its bill-to). List views stay routine: a visa list masks the number,
+# and a trip's voucher list does show the details but loads with the trip's travel panel (a line for every load).
 SENSITIVE_VIEW_FIELDS = ("visa_no", "voucher", "document")
 GROUP_OF = {kind: group for group, kinds in ACTOR_GROUPS.items() for kind in kinds}
 _CODE = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
