@@ -100,6 +100,16 @@ async def conversation_for(ctx: AnyContext, trip_id: uuid.UUID | None, traveler_
     return await ctx.conn.fetchval(NEW_CONVERSATION_SQL, traveler_id, trip_id)
 
 
+async def _by_header(ctx: AnyContext, reference_hashes: list[bytes]) -> Thread | None:
+    """The conversation of the newest message the mail answers; an unlinked one is locked (LOCK_UNLINKED_SQL)."""
+    row: Any = await ctx.conn.fetchrow(BY_HEADER_SQL, reference_hashes)
+    if row is not None and row["unlinked"]:
+        row = await ctx.conn.fetchrow(LOCK_UNLINKED_SQL, row["conversation_id"])
+    if row is None:
+        return None
+    return Thread(row["conversation_id"], row["trip_id"], row["traveler_id"], "reply_header")
+
+
 async def thread(
     ctx: AnyContext,
     *,
@@ -111,11 +121,9 @@ async def thread(
     """``client_bidxs``: the blind indexes of the addresses that may be the client (the sender of an inbound mail,
     the recipients of the agency's own copied mail); ``sender_bidx`` groups Unmatched mail by sender."""
     if reference_hashes:
-        row: Any = await ctx.conn.fetchrow(BY_HEADER_SQL, reference_hashes)
-        if row is not None and row["unlinked"]:
-            row = await ctx.conn.fetchrow(LOCK_UNLINKED_SQL, row["conversation_id"])
-        if row is not None:
-            return Thread(row["conversation_id"], row["trip_id"], row["traveler_id"], "reply_header")
+        found = await _by_header(ctx, reference_hashes)
+        if found is not None:
+            return found
     traveler_id = None
     for bidx in client_bidxs:
         traveler_id = await _traveler(ctx, bidx)
