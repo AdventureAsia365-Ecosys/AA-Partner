@@ -175,6 +175,9 @@ PLAN_RENEW_MESSAGE = "crm.plan.renew_message"
 # AA-1262 (crm-095): how a client reached the agency, the choices of the "New trip" drawer (lead source code, the
 # preferred channel it gives a new client, an optional {en, vi} label); read by app/intake/trip_sources.py.
 MEMBER_TRIP_SOURCES = "crm.intake.member_trip_sources"
+# AA-1486 (crm-115): how long the hosted tour page keeps an agency's own tour text; read by
+# app/intake/trip_text.py.
+TRIP_PAGE_TEXT_CACHE_S = "crm.trip_page.agency_text_cache_s"
 # AA-1384 (crm-096): the role mailboxes of the AA system e-mail the CRM sends (Reply-To per mail role, business owner
 # decision D16); read by app/mail_roles.py.
 MAIL_ROLE_MAILBOXES = "crm.platform.mail_role_mailboxes"

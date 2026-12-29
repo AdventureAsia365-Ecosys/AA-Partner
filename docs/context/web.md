@@ -44,6 +44,12 @@
   (no token; CIS stamps `url_alive` for its T10 gate): CIS 301 (superseded version) -> 308 to `/trip/<current id>`,
   410 / 404 -> not-found page, a CIS fault or an unset `CIS_API_URL` -> 500. Indexable (page metadata overrides the
   root `noindex`; `public/robots.txt` allows `/trip/` only). Next data cache 1 h.
+  **The agency's version** (AA-1486, root ADR 0019 d10; `web/lib/tripText.ts`): a link with `?f=<form key>` whose
+  agency has a publishable text of the page's tour shows the agency's name in the header, its title, text and search
+  fields, the AI mark of that text, and `noindex, follow`. No text, an unknown or disabled key, or any fault = AA's page
+  under AA's name; the two are never mixed. The tour asked for is the page's own catalogue key, never the link's `p=`.
+  Both redirects (current version, lower-case id) keep a valid `f` and `p` and drop every other parameter
+  (`tripPath`).
   AA-1033: under the AI-written summary, highlights and itinerary it shows the kit `AiNotice` traveller line
   (English; "may contain mistakes … confirmed in your official quote").
   **AA-979 P2b window**: the agency host `portal.` is a partner host too (`WEB_PARTNER_HOSTS` lists both

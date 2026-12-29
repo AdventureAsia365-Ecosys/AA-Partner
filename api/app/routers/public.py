@@ -15,6 +15,13 @@ is decided by the form key inside :func:`app.tenancy.intake_tx`.
   for a chunked body or one whose Content-Length lies: the body is streamed and the read stops at the cap, so no more
   than 32 KiB (plus one chunk) is ever held in memory.
 
+- ``GET  /crm/public/v1/forms/{public_key}/tour-text?tour=<catalogue key>`` (AA-1486): the agency's name and its own
+  publishable text of that tour for the hosted tour page (:mod:`app.intake.trip_text`): ``text`` null without one; 404
+  ``form_not_found``; 503 ``agency_text_unavailable``. **Not** under the per-address public limit: the web server asks
+  for every visitor from one address. Only unknown keys (``TRIP_KEY_MISSES_PER_MINUTE``) and unknown tours
+  (``crm.rate.public_per_minute``) are counted per address, and the CIS reads for a text not shown already per agency,
+  at most half of them for one address.
+
 - ``GET  /crm/public/v1/s/{token}`` (AA-943): the Stage 2 planning form a signed link opens
   (:func:`app.intake.stage2_public.read`): pages with their R31 branches, the trip style, the agency's name and the
   bands the client already gave (F2 only). 404 ``link_not_found`` for an unknown, expired, revoked or foreign token.
@@ -82,6 +89,7 @@ from __future__ import annotations
 
 import json
 import urllib.parse
+import uuid
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Header, HTTPException, Path, Query, Request
@@ -94,9 +102,10 @@ from app.errors import NotFound
 from app.intake import booking as public_booking
 from app.intake import public as intake
 from app.intake import stage2_public
+from app.intake.trip_text import TripTexts, address_share
 from app.messaging import webhook as messaging_hooks
 from app.payments import gateway, vnpay
-from app.ratelimit import PublicRateLimit, client_address
+from app.ratelimit import TRIP_KEY_MISSES_PER_MINUTE, PublicRateLimit, client_address
 from app.vault.provider import require_keys
 
 router = APIRouter(prefix="/crm/public/v1", tags=["public"])
@@ -108,6 +117,8 @@ HookId = Annotated[str, Path(min_length=32, max_length=32, pattern=r"^[0-9a-f]+$
 MAX_HOOK_BYTES = 64 * 1024
 EMPTY_TWIML = '<?xml version="1.0" encoding="UTF-8"?><Response></Response>'
 NO_STORE = {"Cache-Control": "no-store"}
+# A catalogue key holds no control character; PostgreSQL refuses a NUL in a parameter, which would be a 500.
+TOUR_PATTERN = r"^[^\x00-\x1f\x7f-\x9f]+$"
 
 
 class BodyTooLarge(Exception):
@@ -172,6 +183,33 @@ async def post_submission(
         quota_window_s=int(form_limiter.window_s),
     )
     return JSONResponse({"status": "received"}, status_code=202, headers=NO_STORE)
+
+
+@router.get("/forms/{public_key}/tour-text")
+async def get_tour_text(
+    request: Request, public_key: PublicKey, tour: Annotated[str, Query(max_length=128, pattern=TOUR_PATTERN)]
+) -> JSONResponse:
+    state = request.app.state
+    address = client_address(request, state.settings.rate_limit_xff_hops)
+    misses = state.trip_text_miss_limiter
+    agency_limiter = state.booking_agency_price_limiter
+    texts: TripTexts = state.trip_texts
+    ceilings = {"key": TRIP_KEY_MISSES_PER_MINUTE, "tour": None}  # None = the public limit
+
+    def agency_quota(tenant_id: uuid.UUID, ceiling: int) -> bool:
+        mine = agency_limiter.allow(f"text:{tenant_id}:{address}", address_share(ceiling))
+        return mine and agency_limiter.allow(f"text:{tenant_id}", ceiling)
+
+    out = await texts.read(
+        await request_pool(request),
+        public_key,
+        tour,
+        miss_exhausted=lambda kind: misses.exhausted(f"{kind}:{address}", ceilings[kind]),
+        count_miss=lambda kind: misses.allow(f"{kind}:{address}", ceilings[kind]),
+        agency_quota=agency_quota,
+        quota_window_s=int(misses.window_s),
+    )
+    return JSONResponse(out, headers=NO_STORE)
 
 
 async def _json_body(request: Request, content_length: int | None) -> Any:

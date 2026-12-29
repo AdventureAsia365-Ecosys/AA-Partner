@@ -153,7 +153,8 @@ SYSTEM_MODULES = frozenset(
     }
 )
 # AA-1072: the "Book now" routes of the public tour page decide the agency by the same form key.
-INTAKE_MODULES = frozenset({"app/intake/public.py", "app/intake/booking.py"})
+# AA-1486: so does the agency's own text on that page (it reads the agency's name and the tour catalogue only).
+INTAKE_MODULES = frozenset({"app/intake/public.py", "app/intake/booking.py", "app/intake/trip_text.py"})
 # AA-940: the audit export's read context (a locked or trashed agency too): the export, verify and retention jobs only.
 AUDIT_EXPORT_MODULES = frozenset(
     {"app/audit_export/export.py", "app/audit_export/verify.py", "app/audit_export/retention.py"}

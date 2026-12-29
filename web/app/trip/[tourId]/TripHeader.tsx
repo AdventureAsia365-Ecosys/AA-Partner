@@ -1,5 +1,6 @@
 // web/app/trip/[tourId]/TripHeader.tsx — AA-979 P2b §4.3: the Adventure Asia header of the client-host trip page and
 // its not-found page (the CIS page's brand line), plus the small upper-case label style both use. Server component.
+// AA-1486: with `agencyName` (the page shows that agency's own text) the header is the agency's name alone.
 import { K, sans, serif } from "@/app/_kit";
 
 export const tripLabel = {
@@ -11,7 +12,7 @@ export const tripLabel = {
   fontWeight: 700,
 } as const;
 
-export function TripHeader() {
+export function TripHeader({ agencyName }: { agencyName?: string } = {}) {
   return (
     <header
       style={{
@@ -24,8 +25,10 @@ export function TripHeader() {
         alignItems: "center",
       }}
     >
-      <span style={{ fontFamily: serif, fontWeight: 700, fontSize: 18, letterSpacing: "0.02em" }}>Adventure Asia</span>
-      <span style={{ ...tripLabel, letterSpacing: "0.14em" }}>Discreet Executive Adventure</span>
+      <span data-testid="trip-brand" style={{ fontFamily: serif, fontWeight: 700, fontSize: 18, letterSpacing: "0.02em", minWidth: 0, overflowWrap: "anywhere" }}>
+        {agencyName ?? "Adventure Asia"}
+      </span>
+      {!agencyName && <span style={{ ...tripLabel, letterSpacing: "0.14em" }}>Discreet Executive Adventure</span>}
     </header>
   );
 }

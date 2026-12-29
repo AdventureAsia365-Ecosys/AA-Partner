@@ -60,6 +60,11 @@ HOOK_MISSES_PER_MINUTE = 120
 # knows a live reference could then keep VNPay's genuine notice out with a sustained flood) and never per address alone
 # (VNPay posts every agency's notices from shared addresses).
 IPN_REF_REFUSALS_PER_MINUTE = 10
+# AA-1486: unknown form keys per client address per minute on the tour page's text read. The web server asks for every
+# visitor from one address, so a ceiling near the public limit would let a few visitors with random keys refuse the
+# first view of every genuine key this task has not resolved yet. The web stops each visitor at 20 before it asks;
+# this one only bounds the database work of a direct caller. Technical constant (security invariant).
+TRIP_KEY_MISSES_PER_MINUTE = 600
 IPV6_PREFIX = 64
 VIEWER_ADDRESS_HEADER = "cloudfront-viewer-address"
 
@@ -112,12 +117,14 @@ class FixedWindowLimiter:
             self._window += 1
             self._counts.clear()
 
-    def exhausted(self, key: str) -> bool:
-        """Whether ``key`` has used its window already, without taking a slot (charge with :meth:`allow` later)."""
-        if self._limit <= 0:
+    def exhausted(self, key: str, limit: int | None = None) -> bool:
+        """Whether ``key`` has used its window already, without taking a slot (charge with :meth:`allow` later);
+        ``limit`` as in :meth:`allow`."""
+        ceiling = self._limit if limit is None else limit
+        if ceiling <= 0:
             return False
         self._roll()
-        return self._counts.get(key, 0) >= self._limit
+        return self._counts.get(key, 0) >= ceiling
 
     def release(self, key: str, window: int) -> None:
         """Give back one slot ``key`` took in ``window`` (no-op once that window ended or the key was evicted)."""

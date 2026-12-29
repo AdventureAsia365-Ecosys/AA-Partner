@@ -80,7 +80,7 @@ describe("CRM terms of use path", () => {
       .filter((f) => /["'`]\/(terms|privacy)(?=["'`#?])/.test(f.text))
       .map((f) => f.path);
     expect(hits).toEqual([]);
-  });
+  }, 60_000); // reads every source file: slow on a busy disk
 });
 
 describe("CRM terms of use behind the session gate", () => {

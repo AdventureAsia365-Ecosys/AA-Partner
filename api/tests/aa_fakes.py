@@ -496,6 +496,9 @@ class FakeCis:
     # AA-1054 (contract 1.6): the body of GET /pilot-fence (state, cache_s)
     pilot_fence: dict[str, Any] = field(default_factory=lambda: {"state": "off", "cache_s": 30})
 
+    # AA-1486 (contract 1.8): (tenant id, source_id) -> the TenantTourText body; no entry = 404 no_agency_text
+    tenant_texts: dict[tuple[str, str], dict[str, Any]] = field(default_factory=dict)
+
     async def __call__(
         self, method: str, url: str, headers: Mapping[str, str], body: bytes | None, timeout_s: float
     ) -> HttpResponse:
@@ -505,6 +508,13 @@ class FakeCis:
             return _resp(503, {"error": "unavailable", "message": "down"})
         parsed = urllib.parse.urlsplit(url)
         path = parsed.path.removeprefix("/catalog/v1")
+        if path.startswith("/tenants/"):
+            self.calls["tenant_text"] += 1
+            tenant, _, rest = path.removeprefix("/tenants/").partition("/tours/")
+            text = self.tenant_texts.get((tenant, urllib.parse.unquote(rest.removesuffix("/text"))))
+            if text is None:
+                return _resp(404, {"error": "not_found", "message": "none", "reason": "no_agency_text"})
+            return _resp(200, text)
         query = dict(urllib.parse.parse_qsl(parsed.query))
         if path == "/currencies":
             self.calls["currencies"] += 1
@@ -613,6 +623,33 @@ def tariff_csv(currency: str = "USD") -> bytes:
 
 def booking_client(fake: FakeBooking) -> BookingClient:
     return BookingClient(BookingConfig(base_url=BOOKING_URL, tokens=tokens(fake), transport=fake))
+
+
+def tenant_text(tenant_id: Any, source_id: str, title: str, **over: Any) -> dict[str, Any]:
+    """A ``TenantTourText`` body (catalog.http.v1 1.8), invented words only."""
+    return {
+        "tenant_id": str(tenant_id),
+        "source_id": source_id,
+        "tour_id": "e1000000-0000-4000-8000-000000001486",
+        "title": title,
+        "subtitle": None,
+        "summary": f"{title}: summary.",
+        "highlights": [f"{title}: highlight"],
+        "itinerary_text": "Day 1 — Arrival\nA slow walk.",
+        "seo_title": None,
+        "seo_meta": None,
+        "country": "Vietnam",
+        "duration": "2 days",
+        "text_updated_at": "2026-12-20T00:00:00Z",
+        "ai": {
+            "ai_generated": True,
+            "generator": "Example generator",
+            "model": None,
+            "generated_at": None,
+            "human_edited": True,
+        },
+        **over,
+    }
 
 
 def catalog_config(fake: FakeCis) -> CatalogConfig:

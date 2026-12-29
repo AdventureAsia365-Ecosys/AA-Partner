@@ -58,6 +58,22 @@ def test_the_seed_comes_from_064_and_names_its_source() -> None:
     assert [r["key"] for r in doc["definitions"]] == sorted(r["key"] for r in rows)
 
 
+def test_a_placeholder_migration_is_read_after_the_numbered_ones(tmp_path: Path) -> None:
+    # The number is assigned at ship: until then the file is NEXT_<owner>_<slug>.sql and its seed counts already.
+    def seed(name: str, label: str) -> None:
+        row = {**dict.fromkeys(gen.FIELDS), "key": "crm.sample.window_s", "label": label}
+        block = f"-- settings-seed:begin\n$seed${json.dumps([row])}$seed$\n-- settings-seed:end\n"
+        (tmp_path / name).write_text(block, encoding="utf-8")
+
+    placeholder = "NEXT_" + "sample_window.sql"
+    seed(placeholder, "from the placeholder")
+    seed("900_sample.sql", "from the numbered file")
+    seed("draft_sample.sql", "not a migration name")
+    rows, sources = gen.seed_rows(tmp_path)
+    assert sources == ["900_sample.sql", placeholder]
+    assert [r["label"] for r in rows] == ["from the placeholder"]
+
+
 def test_every_seed_row_obeys_the_definition_checks() -> None:
     for r in _rows():
         k = r["key"]
