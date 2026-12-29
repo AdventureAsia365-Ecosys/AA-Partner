@@ -119,6 +119,11 @@ def window_start(now: datetime) -> datetime:
     return now.astimezone(UTC) - timedelta(days=365)
 
 
+def _leaves_out_routine(f: AuditFilter) -> bool:
+    """A chosen action already decides what is listed, so ``quiet`` then changes nothing."""
+    return f.quiet and f.action is None
+
+
 def _where(f: AuditFilter, now: datetime, params: list[Any]) -> str:
     clauses = []
 
@@ -134,17 +139,14 @@ def _where(f: AuditFilter, now: datetime, params: list[Any]) -> str:
         clauses.append(f"at < {bind(datetime.combine(f.date_to + timedelta(days=1), time.min, tzinfo=UTC))}")
     if f.actor is not None:
         clauses.append(f"actor_kind = ANY({bind(list(ACTOR_GROUPS[f.actor]))}::text[])")
-    if f.action is not None:
-        clauses.append(f"action = {bind(f.action)}")
-    if f.outcome is not None:
-        clauses.append(f"outcome = {bind(f.outcome)}")
+    for column, value in (("action", f.action), ("outcome", f.outcome), ("object_kind", f.object_kind)):
+        if value is not None:
+            clauses.append(f"{column} = {bind(value)}")
     if f.member_id is not None:
         clauses.append(f"actor_ref = {bind(f'member:{f.member_id}')}")
-    if f.object_kind is not None:
-        clauses.append(f"object_kind = {bind(f.object_kind)}")
     if f.object_id is not None:
         clauses.append(f"(object_id = {bind(f.object_id)} OR {bind(f.object_id)} = ANY(object_ids))")
-    if f.quiet and f.action is None:
+    if _leaves_out_routine(f):
         clauses.append(
             f"NOT (outcome = 'allowed' AND actor_kind = ANY({bind(list(ROUTINE_ACTOR_KINDS))}::text[])"
             f" AND action = ANY({bind(list(ROUTINE_READS))}::text[])"

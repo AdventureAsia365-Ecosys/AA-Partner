@@ -277,7 +277,6 @@
   "web/components/workflows/TasksBoard.tsx::TasksBoard": 12,
   "web/components/workflows/TripWorkflows.tsx::TripWorkflows": 17,
   "web/lib/aa.ts::aaLineBody": 22,
-  "web/lib/accessLog.ts::cleanFilter": 11,
   "web/lib/builder.ts::roomsBody": 12,
   "web/lib/catalogue.ts::tiersInput": 18,
   "web/lib/config.ts::loadConfig": 30,

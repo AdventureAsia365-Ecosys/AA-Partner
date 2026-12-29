@@ -114,6 +114,10 @@ export interface LogFilter {
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const CODE = /^[a-z][a-z0-9_]{0,39}$/;
 
+function oneOf<T extends string>(allowed: readonly T[], value: string | undefined): T | undefined {
+  return allowed.find((a) => a === value);
+}
+
 /** Only well-formed values reach the query (the API validates again). */
 export function cleanFilter(raw: Record<string, string | string[] | undefined>): LogFilter {
   const one = (k: string) => {
@@ -121,12 +125,12 @@ export function cleanFilter(raw: Record<string, string | string[] | undefined>):
     return typeof v === "string" ? v : undefined;
   };
   const out: LogFilter = {};
-  const actor = one("actor");
-  if (actor && (ACTOR_GROUPS as readonly string[]).includes(actor)) out.actor = actor as ActorGroup;
+  const actor = oneOf(ACTOR_GROUPS, one("actor"));
+  if (actor) out.actor = actor;
   const action = one("action");
   if (action && CODE.test(action)) out.action = action;
-  const outcome = one("outcome");
-  if (outcome && (OUTCOMES as readonly string[]).includes(outcome)) out.outcome = outcome as Outcome;
+  const outcome = oneOf(OUTCOMES, one("outcome"));
+  if (outcome) out.outcome = outcome;
   const from = one("from");
   if (from && ISO_DAY.test(from)) out.from = from;
   const to = one("to");

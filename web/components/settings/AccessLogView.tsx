@@ -120,16 +120,7 @@ export function AccessLogView({
               {codeLabel(lang, "log.actor", g)}
             </ChipButton>
           ))}
-          {/* AA-1336: no switch where the filter lists no routine view (an action, refusals, AA or AI) */}
-          {hasRoutine(filter) && (
-            <ChipButton
-              selected={!isQuiet(filter)}
-              onClick={() => go({ ...filter, routine: isQuiet(filter) ? "show" : undefined })}
-              testId="log-routine"
-            >
-              {t(lang, "log.routine")}
-            </ChipButton>
-          )}
+          <RoutineChip filter={filter} lang={lang} go={go} />
         </div>
         <form
           onSubmit={(e) => {
@@ -192,11 +183,7 @@ export function AccessLogView({
       )}
 
       <Panel testId="access-log-list">
-        {isQuiet(filter) && (
-          <p data-testid="log-routine-note" style={{ margin: 0, paddingBottom: SPACE.sm, ...TEXT.caption, color: K.muted }}>
-            {t(lang, "log.routineNote")}
-          </p>
-        )}
+        <RoutineNote filter={filter} lang={lang} />
         {events.length === 0 ? (
           <EmptyState title={t(lang, "log.none")} />
         ) : (
@@ -216,6 +203,27 @@ export function AccessLogView({
         <p style={{ margin: "12px 0 0", fontSize: 12, color: K.muted }}>{t(lang, "log.viewedNote")}</p>
       </Panel>
     </div>
+  );
+}
+
+/** AA-1336: the switch for the everyday views; none where the filter lists no such view (an action, refusals, AA, AI). */
+function RoutineChip({ filter, lang, go }: { filter: LogFilter; lang: Lang; go: (next: LogFilter) => void }) {
+  if (!hasRoutine(filter)) return null;
+  const quiet = isQuiet(filter);
+  return (
+    <ChipButton selected={!quiet} onClick={() => go({ ...filter, routine: quiet ? "show" : undefined })} testId="log-routine">
+      {t(lang, "log.routine")}
+    </ChipButton>
+  );
+}
+
+/** What the list leaves out, said above it. */
+function RoutineNote({ filter, lang }: { filter: LogFilter; lang: Lang }) {
+  if (!isQuiet(filter)) return null;
+  return (
+    <p data-testid="log-routine-note" style={{ margin: 0, paddingBottom: SPACE.sm, ...TEXT.caption, color: K.muted }}>
+      {t(lang, "log.routineNote")}
+    </p>
   );
 }
 
