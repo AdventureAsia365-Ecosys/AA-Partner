@@ -145,7 +145,7 @@ describe("the page", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   function stub(tourText: () => Response, trip: () => Response = () => json(AA)) {
-    const mock = vi.fn(async (url: string) => (String(url).startsWith(CIS) ? trip() : tourText()));
+    const mock = vi.fn(async (url: string) => (new URL(String(url)).origin === CIS ? trip() : tourText()));
     vi.stubGlobal("fetch", mock);
     return mock;
   }
@@ -192,7 +192,7 @@ describe("the page", () => {
     const mock = stub(() => json(ANSWER));
     const { default: TripPage } = await page();
     expect(renderToStaticMarkup(await TripPage(props(ID, { p: "INV-7" })))).toContain("Platform highlands");
-    expect(mock.mock.calls.every(([url]) => String(url).startsWith(CIS))).toBe(true);
+    expect(mock.mock.calls.every(([url]) => new URL(String(url)).origin === CIS)).toBe(true);
   });
 
   it("keeps f and p, and nothing else, in both redirects", async () => {
