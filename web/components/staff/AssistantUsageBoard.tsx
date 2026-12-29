@@ -6,6 +6,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { useRouter } from "next/navigation";
 import { useMemo } from "react";
 import { Button, DataTable, formatNumber, formatUsd, K, KpiTile, SegmentedControl, space, TYPE } from "@/app/_kit";
+import { useDisplayZone } from "@/components/useDisplayZone";
 import { Panel } from "@/components/PageTitle";
 import { formatDate, formatInstant, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -26,13 +27,14 @@ const RUN_COUNTS = ["due_count", "held_count", "deleted_count", "failed_count"] 
 
 function LastRun({ run, days, lang, locale }: { run: AssistantPurgeRun | null; days: number; lang: Lang; locale: DateLocale }) {
   const tr = (key: string) => t(lang, key as MessageKey);
+  const zone = useDisplayZone(null);
   return (
     <Panel title={tr("staff.assistant.purge.title")} testId="staff-assistant-purge">
       <p style={{ margin: 0, fontSize: TYPE.body, color: K.muted }}>{fmt(tr("staff.assistant.purge.rule"), { days })}</p>
       {run ? (
         <>
           <p style={{ margin: `${space(2)} 0 0`, fontSize: TYPE.body, color: K.ink }}>
-            {fmt(tr("staff.assistant.purge.when"), { when: formatInstant(run.finished_at, locale, "UTC") })} {tr(purgeOutcomeKey(run))}
+            {fmt(tr("staff.assistant.purge.when"), { when: formatInstant(run.finished_at, locale, zone) })} {tr(purgeOutcomeKey(run))}
           </p>
           <dl style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: space(3), margin: `${space(3)} 0 0` }}>
             {RUN_COUNTS.map((key) => (
@@ -59,7 +61,7 @@ export function AssistantUsageBoard({ usage, currentMonth, lang, locale }: {
   const share = capShare(total);
   const columns = useMemo<ColumnDef<AssistantUsageRow, unknown>[]>(
     () => [
-      { id: "agency", header: tr("staff.assistant.col.agency"), accessorFn: (r) => r.agency_name ?? "—" },
+      { id: "agency", header: tr("staff.assistant.col.agency"), accessorFn: (r) => r.agency_name || tr("staff.agency.unnamed") },
       ...(by === "day"
         ? [{
             id: "day",

@@ -8,12 +8,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button, ConfirmModal, Field, Input, K, Select, useHydrated } from "@/app/_kit";
+import { useDisplayZone } from "@/components/useDisplayZone";
 import { formatInstant, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import {
   BREAKGLASS_REASONS,
   minutesValid,
   refusalKey,
+  shortRef,
   ticketValid,
   type BreakglassAgency,
   type BreakglassMinutes,
@@ -35,6 +37,7 @@ export function BreakglassStart({
 }) {
   const router = useRouter();
   const hydrated = useHydrated();
+  const zone = useDisplayZone(null);
   const tr = (key: string) => t(lang, key as MessageKey);
   const [tenantId, setTenantId] = useState("");
   const [reason, setReason] = useState<BreakglassReason | "">("");
@@ -84,7 +87,7 @@ export function BreakglassStart({
             placeholder={tr("staff.breakglass.pickAgency")}
             options={agencies.map((a) => ({
               value: a.tenant_id,
-              label: `${a.agency_name ?? a.tenant_id.slice(0, 8)}${a.agency_status === "locked" ? ` (${tr("staff.ops.locked")})` : ""}`,
+              label: `${agencyLabel(a, tr)}${a.agency_status === "locked" ? ` (${tr("staff.ops.locked")})` : ""}`,
             }))}
             style={{ maxWidth: "100%", minWidth: 0 }}
           />
@@ -105,7 +108,7 @@ export function BreakglassStart({
       </div>
       {agency?.my_session_expires_at ? (
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", fontSize: 13 }}>
-          <span>{fmt(tr("staff.breakglass.mineUntil"), { time: formatInstant(agency.my_session_expires_at, locale, "UTC") })}</span>
+          <span>{fmt(tr("staff.breakglass.mineUntil"), { time: formatInstant(agency.my_session_expires_at, locale, zone) })}</span>
           <Link href={`/staff/support/${agency.tenant_id}`}>{tr("staff.support.open")} →</Link>
         </div>
       ) : (
@@ -135,7 +138,7 @@ export function BreakglassStart({
         onClose={() => setAsking(false)}
         onConfirm={start}
         title={tr("staff.breakglass.confirmTitle")}
-        body={fmt(tr("staff.breakglass.confirmBody"), { agency: agency?.agency_name ?? "", n })}
+        body={fmt(tr("staff.breakglass.confirmBody"), { agency: agency ? agencyLabel(agency, tr) : "", n })}
         confirmLabel={tr("staff.breakglass.confirm")}
         destructive
         busy={busy}
@@ -143,6 +146,11 @@ export function BreakglassStart({
       />
     </div>
   );
+}
+
+/** The agency's name; without one, words and the short reference, so two unnamed agencies stay apart (AA-1340). */
+function agencyLabel(a: BreakglassAgency, tr: (key: string) => string): string {
+  return a.agency_name || `${tr("staff.agency.unnamed")} (${shortRef(a.tenant_id)})`;
 }
 
 // AA-1341: the minutes bounds (crm-033 CHECK) and the length filled in (a platform setting) come from the API; from an

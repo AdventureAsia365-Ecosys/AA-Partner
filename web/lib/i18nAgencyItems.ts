@@ -63,7 +63,7 @@ export const agencyItemsEn = {
   "staff.extraNights.col.place": "Place",
   "staff.extraNights.col.dates": "Nights",
   "staff.extraNights.col.party": "Rooms and party",
-  "staff.extraNights.party": "{rooms} rooms · {adults} adults · {children} children",
+  "staff.extraNights.rooms": "{n} rooms",
   "staff.extraNights.error": "The extra night requests could not be loaded.",
 } as const;
 
@@ -127,6 +127,6 @@ export const agencyItemsVi: Record<keyof typeof agencyItemsEn, string> = {
   "staff.extraNights.col.place": "Nơi",
   "staff.extraNights.col.dates": "Các đêm",
   "staff.extraNights.col.party": "Phòng và đoàn",
-  "staff.extraNights.party": "{rooms} phòng · {adults} người lớn · {children} trẻ em",
+  "staff.extraNights.rooms": "{n} phòng",
   "staff.extraNights.error": "Chưa tải được các yêu cầu đêm thêm.",
 };

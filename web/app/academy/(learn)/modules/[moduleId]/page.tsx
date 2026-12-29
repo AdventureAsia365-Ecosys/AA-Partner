@@ -5,7 +5,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Badge, K, PageHeader, Section } from "@/app/_kit";
 import { LabCheck } from "@/components/academy/LabCheck";
-import { LocalTime } from "@/components/academy/LocalTime";
+import { LocalTime } from "@/components/LocalTime";
 import { ReadError } from "@/components/academy/ReadError";
 import { lessonProgress, retakeWaiting, type LessonSummary, type Module } from "@/lib/academy";
 import { MODULE_ID } from "@/lib/academyBff";

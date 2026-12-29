@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Badge, Button, Field, Input, K, useHydrated } from "@/app/_kit";
+import { useDisplayZone } from "@/components/useDisplayZone";
 import { formatInstant, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { refusalKey, ticketValid, type GrantedAgency, type SessionView } from "@/lib/staffConsole";
@@ -15,6 +16,7 @@ import { staffSend } from "@/lib/staffClient";
 function StartRow({ agency, lang, locale }: { agency: GrantedAgency; lang: Lang; locale: DateLocale }) {
   const router = useRouter();
   const hydrated = useHydrated();
+  const zone = useDisplayZone(null);
   const tr = (key: string) => t(lang, key as MessageKey);
   const [ticket, setTicket] = useState("");
   const [busy, setBusy] = useState(false);
@@ -45,7 +47,7 @@ function StartRow({ agency, lang, locale }: { agency: GrantedAgency; lang: Lang;
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         <strong style={{ color: K.ink, fontSize: 14 }}>{agency.agency_name}</strong>
         <Badge tone="neutral" dot={false}>
-          {fmt(tr("staff.support.until"), { date: formatInstant(agency.expires_at, locale, "UTC") })}
+          {fmt(tr("staff.support.until"), { date: formatInstant(agency.expires_at, locale, zone) })}
         </Badge>
         <Badge tone={agency.show_identity ? "warning" : "info"} dot={false}>
           {tr(agency.show_identity ? "staff.support.identityShown" : "staff.support.identityHidden")}

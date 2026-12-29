@@ -25,6 +25,9 @@ Design v3 §4.8 (L2, L3), §2.3 "Support banner", S-04, WF-12; root ADR 0006b de
   `breakglass_owner_not_mailed` when no owner could be mailed) and the AA
   system mail `breakglass_notice` to every active owner (`owner_notified_at` once sent). The owner cannot end an
   emergency session; it closes by itself.
+- **Names and times (AA-1340)**: an agency or trip without a name reads as words with its short reference as a second
+  detail, never as a piece of its id; staff times are in the viewer's own zone, labelled (`useDisplayZone(null)`,
+  `components/LocalTime.tsx`; UTC until the page is live). Calendar dates carry no zone.
 - **Reads** (`app/support/reads.py`, `support_tx()`): `GET /crm/staff/v1/agencies/{id}/overview | trips | trips/{trip}`;
   ids, codes, dates, the agency name, trips without their title; the party's display names only when a support
   session shows identity (one `reveal` event naming the travellers). One `support_read` event per call (a list names the ids

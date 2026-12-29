@@ -2,8 +2,9 @@
 // /crm/staff/v1/agencies/{id}/session): kind, ticket, reason, start and end, status; a session that is over says why
 // (ended by you / by the owner / expired, S262 finding D1) and when it ended. Server component.
 import { Badge, K } from "@/app/_kit";
+import { LocalTime } from "@/components/LocalTime";
 import { codeLabel } from "@/lib/accessLog";
-import { formatInstant, type DateLocale } from "@/lib/dates";
+import type { DateLocale } from "@/lib/dates";
 import { t, type Lang } from "@/lib/i18n";
 import { endReason, type SessionView } from "@/lib/staffConsole";
 
@@ -24,7 +25,7 @@ export function SessionHistory({ sessions, lang, locale }: { sessions: SessionVi
           </Badge>{" "}
           {s.ticket_ref}
           {s.reason_code ? ` · ${codeLabel(lang, "staff.breakglass.reason", s.reason_code)}` : ""} ·{" "}
-          {formatInstant(s.started_at, locale, "UTC")} – {formatInstant(s.ended_at || s.expires_at, locale, "UTC")} ·{" "}
+          <LocalTime iso={s.started_at} locale={locale} /> – <LocalTime iso={s.ended_at || s.expires_at} locale={locale} /> ·{" "}
           <span data-status={s.status}>{sessionStatusLabel(lang, s)}</span>
         </li>
       ))}

@@ -243,7 +243,7 @@ export function AaItemForm({
           <AaSimulatedPill label={product.simulated_label} />
           {below && (
             <p role="status" style={{ margin: 0 }} data-testid="aa-from-warning">
-              <Badge tone="warning">{tr("aa.belowFrom")}</Badge>
+              <Badge tone="warning" style={{ whiteSpace: "normal" }}>{tr("aa.belowFrom")}</Badge>
             </p>
           )}
         </>

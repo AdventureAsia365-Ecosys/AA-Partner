@@ -6,15 +6,17 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Badge, ErrorState, Fact, FactList, K, KitLink } from "@/app/_kit";
+import { LocalTime } from "@/components/LocalTime";
 import { Panel, PageTitle } from "@/components/PageTitle";
 import { ManifestDownload } from "@/components/staff/ManifestDownload";
 import { OpenStep } from "@/components/staff/OpenStep";
 import { ReleaseTravellers } from "@/components/staff/ReleaseTravellers";
 import { formatDate } from "@/lib/dates";
-import { fmt, t } from "@/lib/i18n";
+import { fmt, plural, t } from "@/lib/i18n";
 import { staffCall } from "@/lib/staffApi";
 import {
-  departureHref, missingItems, refusalKey, releaseHref, shortRef, tripName, uuidParam, type Release,
+  departureHref, missingItems, partyText, refusalKey, releaseHref, shortRef,
+  tripName, uuidParam, type Release,
 } from "@/lib/staffConsole";
 import { staffContext } from "@/lib/staffContext";
 
@@ -59,16 +61,18 @@ export default async function StaffReleasePage({ params }: { params: Promise<{ t
   // AA-1220: the trip is named by its AA tour and start date; the id is a secondary reference, never the title
   const lines = [...doc.lines].sort((a, b) => (a.service_from ?? "9999").localeCompare(b.service_from ?? "9999"));
   const name = tripName({ tour: lines.find((ln) => ln.title)?.title, start: doc.trip.start_date }, (iso) => day(iso));
+  // the time inside the sentence is a component: it is in the reader's own zone once the page is live (AA-1340)
+  const [versionBefore, versionAfter] = fmt(t(lang, "staff.release.version"), { n: r.payload_version }).split("{date}");
   return (
     <div style={{ display: "grid", gap: 16, gridTemplateColumns: "minmax(0, 1fr)" }} data-testid="staff-release">
       {back}
       <PageTitle
         title={name || t(lang, "staff.trip.unnamed")}
-        subtitle={fmt(t(lang, "staff.release.viewNote"), { n: r.view_count })}
+        subtitle={plural(lang, "staff.release.viewNote", r.view_count)}
       />
       <Panel title={t(lang, "staff.release.summary")}>
         <FactList layout="rows">
-          <Fact label={t(lang, "staff.release.agency")}>{doc.trip.agency_name ?? "—"}</Fact>
+          <Fact label={t(lang, "staff.release.agency")}>{doc.trip.agency_name || t(lang, "staff.agency.unnamed")}</Fact>
           <Fact label={t(lang, "staff.trip.reference")}>
             <span style={{ fontFamily: mono, fontSize: 12 }} data-testid="staff-release-ref">{doc.trip.trip_ref}</span>
           </Fact>
@@ -77,7 +81,7 @@ export default async function StaffReleasePage({ params }: { params: Promise<{ t
             {day(doc.trip.start_date)} – {day(doc.trip.end_date)}
           </Fact>
           <Fact label={t(lang, "staff.release.party")}>
-            {fmt(t(lang, "staff.release.party.value"), { adults: doc.trip.adults, children: doc.trip.children })}
+            {partyText(lang, doc.trip.adults, doc.trip.children)}
           </Fact>
           <Fact label={t(lang, "staff.ops.col.completeness")}>
             <span style={{ display: "inline-flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
@@ -102,7 +106,11 @@ export default async function StaffReleasePage({ params }: { params: Promise<{ t
           </Fact>
         </FactList>
         <div style={{ display: "grid", gap: 6, marginTop: 12, fontSize: 13, color: K.body }}>
-          <span>{fmt(t(lang, "staff.release.version"), { n: r.payload_version, date: day(r.refreshed_at) })}</span>
+          <span>
+            {versionBefore}
+            <LocalTime iso={r.refreshed_at} locale={locale} />
+            {versionAfter}
+          </span>
           {r.incident_admin_url ? (
             <span>
               <KitLink look="external" href={r.incident_admin_url} data-testid="staff-release-incident-link">

@@ -6,14 +6,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ErrorState, Fact, FactList, K } from "@/app/_kit";
+import { LocalTime } from "@/components/LocalTime";
 import { Panel, PageTitle } from "@/components/PageTitle";
 import { OpenStep } from "@/components/staff/OpenStep";
 import { SessionBanner } from "@/components/staff/SessionBanner";
 import { codeLabel } from "@/lib/accessLog";
-import { formatDate, formatInstant } from "@/lib/dates";
-import { fmt, t } from "@/lib/i18n";
+import { formatDate } from "@/lib/dates";
+import { t } from "@/lib/i18n";
 import { staffCall } from "@/lib/staffApi";
-import { liveSession, refusalKey, shortRef, tripName, uuidParam, type MySessions, type TripDetail } from "@/lib/staffConsole";
+import { liveSession, partyText, refusalKey, shortRef, tripName, uuidParam, type MySessions, type TripDetail } from "@/lib/staffConsole";
 import { staffContext } from "@/lib/staffContext";
 
 export const dynamic = "force-dynamic";
@@ -53,7 +54,7 @@ export default async function StaffTripPage({ params }: { params: Promise<{ tena
   return (
     <div style={{ display: "grid", gap: 16, gridTemplateColumns: "minmax(0, 1fr)" }} data-testid="staff-trip">
       {back}
-      {live && mine.ok && <SessionBanner session={live} agencyName={mine.data.agency_name ?? ""} lang={lang} locale={locale} />}
+      {live && mine.ok && <SessionBanner session={live} agencyName={mine.data.agency_name || t(lang, "staff.agency.unnamed")} lang={lang} locale={locale} />}
       {/* AA-1220: named by destinations and start date (no trip title: it can hold names); the id is a reference row */}
       <PageTitle
         title={supportTripTitle(trip, day, t(lang, "staff.trip.unnamed"))}
@@ -68,10 +69,10 @@ export default async function StaffTripPage({ params }: { params: Promise<{ tena
           <Fact label={t(lang, "staff.trip.waiting")}>{codeLabel(lang, "waiting", trip.waiting_on)}</Fact>
           <Fact label={t(lang, "staff.trip.dates")}>{trip.start_date ? `${day(trip.start_date)} – ${day(trip.end_date)}` : trip.month ?? "—"}</Fact>
           <Fact label={t(lang, "staff.trip.party")}>
-            {fmt(t(lang, "staff.release.party.value"), { adults: trip.party_adults, children: trip.party_children })}
+            {partyText(lang, trip.party_adults, trip.party_children)}
           </Fact>
           <Fact label={t(lang, "staff.trip.destinations")}>{trip.destinations.join(", ") || "—"}</Fact>
-          <Fact label={t(lang, "staff.trip.activity")}>{day(trip.last_activity_at)}</Fact>
+          <Fact label={t(lang, "staff.trip.activity")}><LocalTime iso={trip.last_activity_at} locale={locale} /></Fact>
         </FactList>
       </Panel>
       <Panel title={t(lang, "staff.trip.people")}>
@@ -93,7 +94,7 @@ export default async function StaffTripPage({ params }: { params: Promise<{ tena
         <ul style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 2, fontSize: 12.5, color: K.body }}>
           {trip.stage_history.map((h) => (
             <li key={h.history_id}>
-              {h.at ? formatInstant(h.at, locale, "UTC") : "—"} · {h.from_stage ? `${codeLabel(lang, "stage", h.from_stage)} → ` : ""}
+              <LocalTime iso={h.at} locale={locale} /> · {h.from_stage ? `${codeLabel(lang, "stage", h.from_stage)} → ` : ""}
               {codeLabel(lang, "stage", h.to_stage)} · {h.reason_code.replace(/_/g, " ")}
             </li>
           ))}

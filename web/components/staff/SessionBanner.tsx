@@ -6,6 +6,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button, K, useHydrated } from "@/app/_kit";
+import { useDisplayZone } from "@/components/useDisplayZone";
 import { formatInstant, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { refusalKey, type SessionView } from "@/lib/staffConsole";
@@ -24,11 +25,12 @@ export function SessionBanner({
 }) {
   const router = useRouter();
   const hydrated = useHydrated();
+  const zone = useDisplayZone(null);
   const tr = (key: string) => t(lang, key as MessageKey);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const emergency = session.kind === "breakglass";
-  const time = formatInstant(session.expires_at, locale, "UTC");
+  const time = formatInstant(session.expires_at, locale, zone);
   const text = emergency
     ? fmt(tr("staff.session.breakglassBanner"), {
         agency: agencyName,

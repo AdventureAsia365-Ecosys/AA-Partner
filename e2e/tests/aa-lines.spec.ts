@@ -284,6 +284,12 @@ test.describe("CRM-19 AA lines on Dev", () => {
     await form.getByTestId("aa-sell").fill(sell);
     await expect(form.getByTestId("aa-from-warning")).toBeVisible({ timeout: 5_000 });
     await shot(page, "01-add-form-from-warning");
+    // AA-1340: the warning is a sentence in a badge; it wraps on a phone and the page does not scroll sideways
+    const desktop = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(form.getByTestId("aa-from-warning")).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth), { timeout: 5_000 }).toBeLessThanOrEqual(392);
+    if (desktop) await page.setViewportSize(desktop);
 
     const asked = page.waitForResponse(
       (r) => r.request().method() === "POST" && new URL(r.url()).pathname === `/bff/trips/${tripId}/aa-lines`,

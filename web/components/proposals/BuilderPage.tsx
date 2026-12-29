@@ -286,7 +286,7 @@ export function BuilderPage({
         <AaSimulatedPill label={simulatedLabel(simulated, o.aa?.tour_source_id)} />
         {o.pay_on_arrival && <Badge tone="purple">{tr("builder.option.payOnArrival")}</Badge>}
         {o.choose_later_allowed && <Badge tone="neutral">{tr("builder.option.chooseLater")}</Badge>}
-        {o.aa?.below_from_price && <Badge tone="warning">{tr("aa.belowFrom")}</Badge>}
+        {o.aa?.below_from_price && <Badge tone="warning" style={{ whiteSpace: "normal" }}>{tr("aa.belowFrom")}</Badge>}
         {o.aa?.quote_expired && <Badge tone="warning">{tr("builder.check.aa_prices_stale")}</Badge>}
         {o.aa?.unpriced && <Badge tone="danger">{tr("builder.option.unpriced")}</Badge>}
         {/* AA-1093: Adventure Asia no longer offers the tour (the option itself is never changed for it). */}
@@ -425,12 +425,12 @@ export function BuilderPage({
           <ul style={{ margin: "8px 0 0", padding: 0, listStyle: "none", display: "flex", gap: 6, flexWrap: "wrap" }} data-testid="builder-checks">
             {view.checks.blocking.map((c) => (
               <li key={c}>
-                <Badge tone="danger">{tr(checkKey(c))}</Badge>
+                <Badge tone="danger" style={{ whiteSpace: "normal" }}>{tr(checkKey(c))}</Badge>
               </li>
             ))}
             {view.checks.warnings.map((c) => (
               <li key={c}>
-                <Badge tone="warning">{tr(checkKey(c))}</Badge>
+                <Badge tone="warning" style={{ whiteSpace: "normal" }}>{tr(checkKey(c))}</Badge>
               </li>
             ))}
           </ul>

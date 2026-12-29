@@ -3,6 +3,7 @@
 // pages: board rows, the deletion countdown, the manifest columns and file, ticket and break-glass input checks, the
 // session banner, refusal codes. Edge-safe (no Node API), unit-tested (tests/staffConsole.test.ts).
 
+import { plural, type Lang } from "./i18n";
 import type { StaffGroup } from "./staffSession";
 
 // ── S-02 ops releases ────────────────────────────────────────────────────────────────────────────────────────────
@@ -179,6 +180,11 @@ export function tripName(
   const what = (parts.tour ?? "").trim() || (parts.destinations ?? []).filter(Boolean).join(", ");
   const when = parts.start ? day(parts.start) : (parts.month ?? "");
   return [what, when].filter(Boolean).join(" · ");
+}
+
+/** "2 adults, 1 child": both counts with their own singular (AA-1340). */
+export function partyText(lang: Lang, adults: number, children: number): string {
+  return `${plural(lang, "travel.pax.adults", adults)}, ${plural(lang, "travel.pax.children", children)}`;
 }
 
 /** AA-1220: a short reference people can say or paste (the first 8 characters of an id), shown as secondary text. */

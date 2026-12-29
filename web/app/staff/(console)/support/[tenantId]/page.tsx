@@ -13,13 +13,19 @@ import { OpenStep } from "@/components/staff/OpenStep";
 import { SessionBanner } from "@/components/staff/SessionBanner";
 import { SessionHistory } from "@/components/staff/SessionHistory";
 import { codeLabel } from "@/lib/accessLog";
-import { t } from "@/lib/i18n";
+import { t, type Lang } from "@/lib/i18n";
 import { staffCall } from "@/lib/staffApi";
-import { endedNoticeKey, liveSession, refusalKey, TRIPS_PAGE, uuidParam, type MySessions, type Overview, type TripsPage } from "@/lib/staffConsole";
+import { endedNoticeKey, liveSession, refusalKey, shortRef, TRIPS_PAGE, uuidParam, type MySessions, type Overview, type TripsPage } from "@/lib/staffConsole";
 import { staffContext } from "@/lib/staffContext";
 import { settingRows } from "@/lib/staffSettings";
 
 export const dynamic = "force-dynamic";
+
+/** The agency's name; without one, words plus the short reference as a second line that tells two agencies apart (AA-1340). */
+function heading(lang: Lang, tenantId: string, name: string | null): { agencyName: string; reference?: string } {
+  if (name) return { agencyName: name };
+  return { agencyName: t(lang, "staff.agency.unnamed"), reference: `${t(lang, "staff.trip.reference")}: ${shortRef(tenantId)}` };
+}
 
 export default async function StaffAgencyPage({ params }: { params: Promise<{ tenantId: string }> }) {
   const tenantId = uuidParam((await params).tenantId);
@@ -42,7 +48,7 @@ export default async function StaffAgencyPage({ params }: { params: Promise<{ te
       </div>
     );
   }
-  const agencyName = mine.data.agency_name ?? tenantId.slice(0, 8);
+  const { agencyName, reference } = heading(lang, tenantId, mine.data.agency_name);
   const live = liveSession(mine.data.sessions);
   const history = (
     <Panel title={t(lang, "staff.session.history")}>
@@ -55,7 +61,7 @@ export default async function StaffAgencyPage({ params }: { params: Promise<{ te
     return (
       <div style={{ display: "grid", gap: 12 }} data-testid="staff-agency-refused">
         {back}
-        <PageTitle title={agencyName} />
+        <PageTitle title={agencyName} subtitle={reference} />
         <ErrorState message={t(lang, message)} />
         {mine.data.sessions.length > 0 && history}
       </div>
@@ -68,8 +74,8 @@ export default async function StaffAgencyPage({ params }: { params: Promise<{ te
   return (
     <div style={{ display: "grid", gap: 16, gridTemplateColumns: "minmax(0, 1fr)" }} data-testid="staff-agency">
       {back}
-      <SessionBanner session={live} agencyName={o.agency_name} lang={lang} locale={locale} />
-      <PageTitle title={o.agency_name} subtitle={t(lang, "staff.audited")} />
+      <SessionBanner session={live} agencyName={agencyName} lang={lang} locale={locale} />
+      <PageTitle title={agencyName} subtitle={[reference, t(lang, "staff.audited")].filter(Boolean).join(" · ")} />
       <Panel title={t(lang, "staff.agency.overview")}>
         <FactList layout="rows">
           <Fact label={t(lang, "staff.agency.status")}>{o.status}</Fact>

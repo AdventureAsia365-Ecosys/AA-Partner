@@ -1,6 +1,6 @@
 // AA-1220 — the staff console names a trip for a person (AA tour or destinations, and the start), never by an id; the
 // studio shows no internal score; message files carry no internal label (the kit copy check covers the patterns).
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { MESSAGES } from "@/lib/i18n";
@@ -54,6 +54,33 @@ describe("staff console titles", () => {
       expect(src, f).not.toMatch(/departure_ids\.join\(", "\) \|\| "—"\}<\/span>/);
     }
   });
+});
+
+describe("staff console sources (AA-1340)", () => {
+  const files = ["app/staff", "components/staff"].flatMap((dir) =>
+    (readdirSync(join(process.cwd(), dir), { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f)).map((f) => `${dir}/${f}`),
+  );
+  it.each(files)("%s cuts no id into a name and prints no fixed UTC time", (f) => {
+    const src = readFileSync(join(process.cwd(), f), "utf8");
+    expect(src).not.toMatch(/_?id\.slice\(0, ?8\)|Id\.slice\(0, ?8\)/);
+    expect(src).not.toMatch(/formatInstant\([^;]*"UTC"/);
+  });
+  it("prints no moment as a bare UTC calendar day", () => {
+    for (const f of files) {
+      const src = readFileSync(join(process.cwd(), f), "utf8");
+      expect(src, f).not.toMatch(/\bday\([\w.]*(last_activity_at|refreshed_at|withdrawn_at|started_at|ended_at|expires_at)\)/);
+    }
+  });
+  it("a sentence in a badge may wrap (it was 44 and 162 px too wide on a phone)", () => {
+    const wraps = { "components/ledger/AaItemForm.tsx": 1, "components/ledger/LinesPanel.tsx": 1, "components/proposals/BuilderPage.tsx": 3 };
+    for (const [f, n] of Object.entries(wraps)) {
+      const src = readFileSync(join(process.cwd(), f), "utf8");
+      const badges = src.match(/<Badge [^>]*>\{tr\((?:"aa\.belowFrom"|checkKey\(c\))\)\}/g) ?? [];
+      expect(badges, f).toHaveLength(n);
+      for (const b of badges) expect(b, f).toContain('whiteSpace: "normal"');
+    }
+  });
+  it("finds the files", () => expect(files.length).toBeGreaterThan(10));
 });
 
 describe("studio writer", () => {
