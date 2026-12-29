@@ -32,7 +32,7 @@ const BOTH: StaffGroup[] = ["crm-ops", "crm-support"];
 const row = (id: string, band: string, count: number, href = "/staff/support") =>
   ({ id, kind: "queue" as const, band, count, href, oldest_at: null, due_at: null });
 const answer = (...rows: ReturnType<typeof row>[]): StaffTodayAnswer =>
-  ({ contract: "crm.staff_today.v1", generated_at: "2031-03-04T02:00:00+00:00", rows });
+  ({ contract: "crm.staff_today.v1", generated_at: "2031-03-04T12:00:00+00:00", rows });
 const FULL = answer(
   { ...row("releases.missing", "late", 4, "/staff/ops?view=missing"), due_at: "2031-02-27" as never },
   row("extra_nights", "do", 2, "/staff/ops#extra-nights"),

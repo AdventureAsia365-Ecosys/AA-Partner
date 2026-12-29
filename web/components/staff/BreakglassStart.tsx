@@ -110,7 +110,7 @@ export function BreakglassStart({
       {agency?.my_session_expires_at ? (
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", fontSize: 13 }}>
           <span>{fmt(tr("staff.breakglass.mineUntil"), { time: formatInstant(agency.my_session_expires_at, locale, zone) })}</span>
-          <Link href={`/staff/support/${agency.tenant_id}`}>{tr("staff.support.open")} →</Link>
+          <Link href={`/staff/support/${agency.tenant_id}`} prefetch={false}>{tr("staff.support.open")} →</Link>
         </div>
       ) : (
         <div>
