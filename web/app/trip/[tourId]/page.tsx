@@ -72,39 +72,107 @@ function redirectToLowerCase(tourId: string, link: Link): void {
   if (TOUR_ID.test(tourId) && tourId !== tourId.toLowerCase()) permanentRedirect(tripPath(tourId.toLowerCase(), link));
 }
 
-export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
+/** The tour and the agency of the link, after the lower-case redirect; `agency` null = Adventure Asia's own page. */
+async function resolve({ params, searchParams }: Props): Promise<{ link: Link; found: TripLookup; agency: AgencyTrip | null }> {
   const { tourId } = await params;
   const link = bookingLink((await searchParams) ?? {});
   redirectToLowerCase(tourId, link);
   const found = await lookup(tourId);
-  if (found.kind !== "ok") return { title: "Trip Not Found — Adventure Asia" };
-  const agency = link ? await agencyLookup(link.formKey, found.trip) : null;
-  if (agency) {
-    return {
-      title: agency.trip.seo_title || agency.trip.name || agency.agencyName,
-      description: agency.trip.seo_meta || agency.trip.summary || undefined,
-      robots: { index: false, follow: true },
-    };
-  }
-  const { trip } = found;
+  const agency = link && found.kind === "ok" ? await agencyLookup(link.formKey, found.trip) : null;
+  return { link, found, agency };
+}
+
+/** Adventure Asia's page is indexable; the agency's version is not (the same tour, a private link). */
+function searchFields(trip: TripPageData, indexable: boolean): Metadata {
   return {
     title: trip.seo_title || trip.name || "Adventure Asia",
     description: trip.seo_meta || trip.summary || undefined,
-    robots: { index: true, follow: true },
+    robots: { index: indexable, follow: true },
   };
 }
 
-export default async function TripPage({ params, searchParams }: Props) {
-  const { tourId } = await params;
-  const booking = bookingLink((await searchParams) ?? {});
-  redirectToLowerCase(tourId, booking);
-  const found = await lookup(tourId);
-  if (found.kind === "moved") permanentRedirect(tripPath(found.tourId, booking));
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  const { found, agency } = await resolve(props);
+  if (found.kind !== "ok") return { title: "Trip Not Found — Adventure Asia" };
+  return agency ? searchFields(agency.trip, false) : searchFields(found.trip, true);
+}
+
+function Itinerary({ text }: { text: string }) {
+  return (
+    <div style={{ marginBottom: 40 }}>
+      <h2 style={{ ...label, margin: "0 0 18px" }}>The Itinerary</h2>
+      {itineraryParagraphs(text).map((paragraph, i) => {
+        // AA-1129 (P5): "Day N — title" is a heading, its text a paragraph that keeps its own line breaks.
+        const { heading, body } = dayBlock(paragraph);
+        return (
+          <div key={i} data-testid={heading ? "trip-day" : undefined}>
+            {heading && (
+              <h3 style={{ fontFamily: serif, fontSize: 18, lineHeight: 1.35, color: K.ink, margin: "26px 0 6px", fontWeight: 700, overflowWrap: "anywhere" }}>
+                {heading}
+              </h3>
+            )}
+            {body && (
+              <p style={{ margin: "0 0 18px", lineHeight: 1.75, color: K.ink2, fontSize: 15.5, whiteSpace: "pre-line" }}>
+                {body}
+              </p>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** The agency's "Book now" widget, or Adventure Asia's contact button when the link names no agency. */
+async function tripAction(trip: TripPageData, link: Link) {
+  if (link) {
+    const ctx = await serverContext();
+    return (
+      <div style={{ padding: "28px 0 0", borderTop: `1px solid ${K.line}` }} lang={ctx.lang}>
+        {/* AA-1072: the agency's live price comes from AA's quote with the agency's own retail (a real source). */}
+        <BookNowWidget
+          formKey={link.formKey}
+          tour={widgetTour(trip.source_id, link.tour)}
+          pageId={trip.tour_id}
+          locale={ctx.locale}
+          dict={bookMessages(ctx.lang)}
+        />
+      </div>
+    );
+  }
+  // No price shown — ADR-2026-030 §8.4: never display a price without a real source.
+  return (
+    <div style={{ textAlign: "center", padding: "36px 0 0", borderTop: `1px solid ${K.line}` }}>
+      <a
+        href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(
+          `Design This Journey — ${trip.name ?? trip.tour_id}`,
+        )}`}
+        style={{
+          display: "inline-block",
+          background: K.accent,
+          color: K.onAccent,
+          fontFamily: sans,
+          fontWeight: 700,
+          fontSize: 14,
+          letterSpacing: "0.02em",
+          padding: "14px 32px",
+          borderRadius: 999,
+          textDecoration: "none",
+        }}
+      >
+        Design This Journey
+      </a>
+    </div>
+  );
+}
+
+export default async function TripPage(props: Props) {
+  const { link, found, agency } = await resolve(props);
+  if (found.kind === "moved") permanentRedirect(tripPath(found.tourId, link));
   if (found.kind === "not_found") notFound();
   if (found.kind === "error") throw new Error("trip_page_unavailable");
-  const agency = booking ? await agencyLookup(booking.formKey, found.trip) : null;
   const trip = agency?.trip ?? found.trip;
-  const ctx = booking ? await serverContext() : null;
+  const action = await tripAction(trip, link);
 
   return (
     <PageFrame testId="trip-page" style={{ background: K.bg, minHeight: "100vh", color: K.ink, padding: 0, overflowY: "visible" }}>
@@ -164,70 +232,14 @@ export default async function TripPage({ params, searchParams }: Props) {
           </div>
         )}
 
-        {trip.itineraries && (
-          <div style={{ marginBottom: 40 }}>
-            <h2 style={{ ...label, margin: "0 0 18px" }}>The Itinerary</h2>
-            {itineraryParagraphs(trip.itineraries).map((paragraph, i) => {
-              // AA-1129 (P5): "Day N — title" is a heading, its text a paragraph that keeps its own line breaks.
-              const { heading, body } = dayBlock(paragraph);
-              return (
-                <div key={i} data-testid={heading ? "trip-day" : undefined}>
-                  {heading && (
-                    <h3 style={{ fontFamily: serif, fontSize: 18, lineHeight: 1.35, color: K.ink, margin: "26px 0 6px", fontWeight: 700, overflowWrap: "anywhere" }}>
-                      {heading}
-                    </h3>
-                  )}
-                  {body && (
-                    <p style={{ margin: "0 0 18px", lineHeight: 1.75, color: K.ink2, fontSize: 15.5, whiteSpace: "pre-line" }}>
-                      {body}
-                    </p>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
+        {trip.itineraries && <Itinerary text={trip.itineraries} />}
 
         {/* AA-1033: the summary, highlights and itinerary above are written with the help of AI (CIS pipeline). */}
         {agency?.ai.ai_generated !== false && (
           <AiNotice variant="traveller" lang="en" testId="trip-ai-notice" style={{ margin: "0 0 28px", fontSize: 13 }} />
         )}
 
-        {booking && ctx ? (
-          <div style={{ padding: "28px 0 0", borderTop: `1px solid ${K.line}` }} lang={ctx.lang}>
-            {/* AA-1072: the agency's live price comes from AA's quote with the agency's own retail (a real source). */}
-            <BookNowWidget
-              formKey={booking.formKey}
-              tour={widgetTour(trip.source_id, booking.tour)}
-              pageId={trip.tour_id}
-              locale={ctx.locale}
-              dict={bookMessages(ctx.lang)}
-            />
-          </div>
-        ) : (
-          // No price shown — ADR-2026-030 §8.4: never display a price without a real source.
-          <div style={{ textAlign: "center", padding: "36px 0 0", borderTop: `1px solid ${K.line}` }}>
-            <a
-              href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(
-                `Design This Journey — ${trip.name ?? trip.tour_id}`,
-              )}`}
-              style={{
-                display: "inline-block",
-                background: K.accent,
-                color: K.onAccent,
-                fontFamily: sans,
-                fontWeight: 700,
-                fontSize: 14,
-                letterSpacing: "0.02em",
-                padding: "14px 32px",
-                borderRadius: 999,
-                textDecoration: "none",
-              }}
-            >
-              Design This Journey
-            </a>
-          </div>
-        )}
+        {action}
       </section>
       </div>
     </PageFrame>
