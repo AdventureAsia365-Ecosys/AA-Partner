@@ -24,7 +24,10 @@ ahead: the deploy gate and the DB Migrate idle check count a queued row as busy)
    refuses it since): the run moves it back out of the trash (``deleted_at`` cleared, a ``restore`` event with reason
    ``accounting_record``) and counts ``trash_restored_accounting_record``, so it is visible again instead of sitting in
    a trash it can neither leave nor be restored from (the restore window passed). A DRY RUN only counts it. The
-   database refuses its erase too (CRM11 for a trip, CRM58 for the cascade of a line or a supplier).
+   database refuses its erase too (CRM11 for a trip, CRM58 for the cascade of a line or a supplier). AA-1336: an
+   unmatched mail conversation is trash too. One that was linked to a client or trip while it waited, or that is not a
+   mail conversation, is never erased: it moves back out of the trash and is counted
+   ``trash_restored_conversation_linked`` or ``trash_restored_channel_not_supported`` (a DRY RUN only counts it).
 4. **Auto-archive**: a client with no trip activity for ``auto_archive_months`` and no open trip is archived with
    reason ``auto_inactive``; the owner then decides on Settings > Data and privacy whether to delete it.
 5. One ``crm.lifecycle_run`` row and one ``lifecycle_run`` audit event per agency (counts only).
@@ -110,8 +113,9 @@ ACCOUNTING_KINDS = ("trip", "booking_line", "agency_supplier")
 ACCOUNTING_SQL = "SELECT crm.accounting_delete_blockers($1, $2)"
 VOUCHER_SQL = "SELECT crm.document_is_accounting_voucher($1)"
 # AA-1336: the purge deletes only an e-mail conversation that still belongs to nobody (asked again under a lock).
-CONVERSATION_FREE_SQL = """
-SELECT channel = 'email' AND num_nonnulls(trip_id, traveler_id, agency_supplier_id, sales_partner_id) = 0
+CONVERSATION_KEEP_SQL = """
+SELECT CASE WHEN num_nonnulls(trip_id, traveler_id, agency_supplier_id, sales_partner_id) > 0 THEN 'conversation_linked'
+            WHEN channel <> 'email' THEN 'channel_not_supported' END
   FROM crm.conversation WHERE conversation_id = $1 FOR UPDATE
 """
 RESTORE_SQL = {
@@ -214,8 +218,8 @@ async def _keep_reason(ctx: LifecycleContext, kind: str, object_id: Any) -> str 
     is never purged (Accounting Law Art. 41(5); trashed before the rule existed); a conversation that belongs to a
     client, a trip or a partner is part of that record (AA-1336)."""
     if kind == "conversation":
-        free = await ctx.conn.fetchval(CONVERSATION_FREE_SQL, object_id)
-        return "conversation_linked" if free is False else None
+        reason: str | None = await ctx.conn.fetchval(CONVERSATION_KEEP_SQL, object_id)
+        return reason
     return "accounting_record" if await _accounting_record(ctx, kind, object_id) else None
 
 

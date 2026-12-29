@@ -208,6 +208,29 @@ async def test_mail_that_loses_the_race_against_delete_opens_a_new_conversation(
             await trash.restore(ctx, "conversation", mail, None)
 
 
+async def test_a_reply_to_a_linked_conversation_takes_no_lock(app_pool: asyncpg.Pool) -> None:
+    """The mail sender touches a linked conversation after the provider took the mail: a wait there could time out and
+    send the mail twice."""
+    a = await _inquiry(app_pool, _keys(), "owner", "agent")
+    linked = await _conversation(app_pool, a["tenant"], traveler_id=a["lead"])
+    message_id = b"r" * 32
+    await _sql(
+        app_pool,
+        a["tenant"],
+        "INSERT INTO crm.message (conversation_id, direction, status, match_method, occurred_at, rfc_message_id_hash) "
+        "VALUES ($1, 'in', 'received', 'sender', now(), $2)",
+        linked,
+        message_id,
+    )
+    async with tenant_tx(app_pool, a["owner"], a["tenant"]) as ctx:
+        found = await threads.thread(
+            ctx, reference_hashes=[message_id], trip_token=None, client_bidxs=[], sender_bidx=None
+        )
+        assert (found.conversation_id, found.match_method) == (linked, "reply_header")
+        touch = "UPDATE crm.conversation SET last_message_at = now() WHERE conversation_id = $1"
+        await asyncio.wait_for(_sql(app_pool, a["tenant"], touch, linked), timeout=3)
+
+
 async def test_the_purge_gives_a_linked_conversation_back(app_pool: asyncpg.Pool) -> None:
     keys = _keys()
     a = await _inquiry(app_pool, keys)

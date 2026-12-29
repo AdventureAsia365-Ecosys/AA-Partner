@@ -153,7 +153,7 @@ async def test_threading_order() -> None:
     ctx = system_ctx(
         ScriptedConn().on(
             "FROM crm.message m JOIN crm.conversation c",
-            {"conversation_id": CONV, "trip_id": TRIP, "traveler_id": None},
+            {"conversation_id": CONV, "trip_id": TRIP, "traveler_id": None, "unlinked": False},
         )
     )
     found = await threads.thread(ctx, reference_hashes=[b"h"], trip_token=None, client_bidxs=[], sender_bidx=None)
