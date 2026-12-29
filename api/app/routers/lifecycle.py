@@ -73,6 +73,7 @@ TRASH_ACTIONS: dict[str, Action] = {
     "document": Action.DOCUMENT_DELETE,
     "booking_line": Action.TRIP_EDIT,  # AA-944: the DELETE routes are in app.routers.ledger
     "agency_supplier": Action.TRIP_EDIT,
+    "conversation": Action.TRIP_EDIT,  # AA-1336: an unmatched e-mail; the trash refuses an assistant
 }
 
 RUNS_SQL = """
@@ -233,7 +234,7 @@ async def post_restore(
     request: Request,
     caller: CallerDep,
     tenant_id: TenantDep,
-    kind: Literal["trip", "traveler", "task", "note", "document", "booking_line", "agency_supplier"],
+    kind: Literal["trip", "traveler", "task", "note", "document", "booking_line", "agency_supplier", "conversation"],
     object_id: uuid.UUID,
 ) -> dict[str, Any]:
     pool = await request_pool(request)
@@ -266,6 +267,14 @@ async def delete_task(request: Request, caller: CallerDep, tenant_id: TenantDep,
 @router.delete("/notes/{note_id}")
 async def delete_note(request: Request, caller: CallerDep, tenant_id: TenantDep, note_id: uuid.UUID) -> dict:
     return await _delete(request, caller, tenant_id, "note", note_id)
+
+
+@router.delete("/conversations/{conversation_id}")
+async def delete_conversation(
+    request: Request, caller: CallerDep, tenant_id: TenantDep, conversation_id: uuid.UUID
+) -> dict:
+    """AA-1336: an unmatched e-mail conversation to the trash (a linked one or another channel answers 409)."""
+    return await _delete(request, caller, tenant_id, "conversation", conversation_id)
 
 
 @router.post("/travelers/{traveler_id}/archive")

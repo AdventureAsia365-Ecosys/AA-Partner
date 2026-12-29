@@ -92,7 +92,18 @@ HISTORY_DAYS = 30
 BATCH = 500
 OPEN_STAGES = ("inquiry", "qualifying", "proposal", "booked", "pre_departure", "travelling")
 # AA-944: planning lines before their trips; suppliers last (a purge refuses one that any line still names).
-TRASH_ORDER = ("relation", "task", "note", "document", "booking_line", "trip", "traveler", "agency_supplier")
+# AA-1336: an unmatched e-mail conversation hangs off nothing, it only has to go before the trips and clients.
+TRASH_ORDER = (
+    "relation",
+    "task",
+    "note",
+    "document",
+    "conversation",
+    "booking_line",
+    "trip",
+    "traveler",
+    "agency_supplier",
+)
 # AA-1398 (crm-100): the trash kinds whose erase can reach an accounting record (asked before each erase); crm-101: a
 # document that is an accounting voucher.
 ACCOUNTING_KINDS = ("trip", "booking_line", "agency_supplier")
@@ -113,6 +124,7 @@ TRASH_TABLE = {
     "task": ("task", "task_id"),
     "note": ("note", "note_id"),
     "document": ("document", "document_id"),
+    "conversation": ("conversation", "conversation_id"),
     "trip": ("trip", "trip_id"),
     "traveler": ("traveler", "traveler_id"),
     "booking_line": ("booking_line", "booking_line_id"),
