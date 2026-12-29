@@ -74,7 +74,7 @@ ADR 0006b decision 6). Decisions: `docs/implementation-notes/AA-1019.md`.
   (`staff_session_secret`). Any missing = the console says it is not set up; `/healthz` reports `staff_auth_configured`
   and the web post-deploy verify requires it.
 - **Pages** (kit only: `app/_kit/local/StaffShell.tsx` over `PageFrame`, DataTable, Field controls, ConfirmModal; EN with
-  VI in `web/lib/i18nStaff.ts`): `/staff/ops`, `/staff/ops/<agency>/<trip>`, `/staff/assistant` (AA-704, `crm-ops`), `/staff/support`,
+  VI in `web/lib/i18nStaff.ts`): `/staff` (Today, both groups), `/staff/ops`, `/staff/ops/<agency>/<trip>`, `/staff/assistant` (AA-704, `crm-ops`), `/staff/support`,
   `/staff/support/<agency>`, `/staff/support/<agency>/trips/<trip>` (sections above).
 - **Today (AA-1340)**: `GET /crm/staff/v1/today` (`app/routers/staff_today.py`, `app/staff_today.py`; contract
   `crm.staff_today.v1`, the row shape of `crm.today.v1`): what waits on this person over every agency, counts, times and
@@ -87,6 +87,12 @@ ADR 0006b decision 6). Decisions: `docs/implementation-notes/AA-1019.md`.
   `GET /ops-releases?view=missing|withdrawn` is the board of one row; `started` on `GET /support/agencies` tells which
   grants still wait. **No audit event**: only counts leave the agency, and the audited lists would otherwise write into
   every agency's access log on each landing. The log line `crm_staff_today` holds ms, agencies and rows, never a count.
+  The page (`/staff`, `web/components/staff/StaffToday.tsx`, `web/lib/staffToday.ts`) reads it in the browser on open,
+  Refresh and Retry, never by polling, and draws the kit `NeedsYouNow`; a failed or malformed answer is never "All
+  clear". No link in it is prefetched: rendering the board or an agency page writes audit events. `/staff/ops?view=`
+  names its filter from the board's answer (not the URL) and offers "Show all"; `/staff/ops#extra-nights` is the open
+  requests; `/staff/support` puts the agencies nobody has started on first and lists the caller's live emergency
+  sessions above the form.
 - **Dev E2E staff user**: AA-CIS-Infra `tools/identity/crm_dev_identity.py e2e-staff` (root ADR 0006a A10c), synthetic
   agencies only and never the pilot agency, current or former (route classes table). AA-1086 G9: on Dev every agency
   is created synthetic, the pilot included, so `crm_entitlement_pull` clears `is_synthetic` for good the first time it

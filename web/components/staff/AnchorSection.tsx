@@ -10,7 +10,7 @@ export function AnchorSection({ id, children }: { id: string; children: React.Re
     if (window.location.hash === `#${id}`) ref.current?.scrollIntoView();
   }, [id]);
   return (
-    <div ref={ref} id={id} style={{ scrollMarginTop: 160, minWidth: 0 }}>
+    <div ref={ref} id={id} style={{ scrollMarginTop: 168, minWidth: 0 }}>
       {children}
     </div>
   );
