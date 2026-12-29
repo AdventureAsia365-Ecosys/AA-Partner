@@ -1,6 +1,7 @@
 // AA-1019 — the AA staff console: configuration, the staff session kept apart from the agency session (names, paths,
 // key, client), the staff sign-in / refresh / sign-out routes, the staff BFF allow-list onto /crm/staff/v1 with its
 // group check, the proxy gate for /staff, and the page helpers. Fake values only; fetch is stubbed.
+// real-clock-ok: the sessions expire relative to now, no assertion depends on the date.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { NextRequest } from "next/server";
