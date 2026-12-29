@@ -67,16 +67,31 @@ const MISS_MAX_VIEWERS = 10_000;
 const misses = new Map<string, number>();
 let missWindowStart = 0;
 
-function missAllowed(viewer: string, now: number): boolean {
+function rollMissWindow(now: number): void {
   if (now - missWindowStart >= MISS_WINDOW_MS) {
     missWindowStart = now;
     misses.clear();
   }
+}
+
+/** Count one miss of the viewer (AA-1486: the trip page counts an unknown form key here too). */
+export function countMiss(viewer: string, now: number = Date.now()): number {
+  rollMissWindow(now);
   const count = (misses.get(viewer) ?? 0) + 1;
   misses.delete(viewer);
   misses.set(viewer, count); // re-inserted last: the most recently seen viewer
   while (misses.size > MISS_MAX_VIEWERS) misses.delete(misses.keys().next().value as string);
-  return count <= MISS_LIMIT_PER_MINUTE;
+  return count;
+}
+
+/** Whether the viewer has used up its misses of this minute, without counting one. */
+export function missesUsedUp(viewer: string, now: number = Date.now()): boolean {
+  rollMissWindow(now);
+  return (misses.get(viewer) ?? 0) >= MISS_LIMIT_PER_MINUTE;
+}
+
+function missAllowed(viewer: string, now: number): boolean {
+  return countMiss(viewer, now) <= MISS_LIMIT_PER_MINUTE;
 }
 
 /** The viewer key from CloudFront-Viewer-Address (`<ip>:<port>`, IPv6 without brackets; CloudFront sets it and a

@@ -12,6 +12,9 @@ serves one published version (also after a newer one or the item's retirement). 
 
 AA-1191 (contract 1.5): ``GET /currencies`` serves the enabled currencies of the platform (the CIS setting
 ``cis.billing.enabled_currencies``) with the cache window the CRM keeps them for. Read by :mod:`app.catalog.currencies`.
+
+AA-1486 (contract 1.8): ``GET /tenants/{tenant_id}/tours/{source_id}/text`` serves one agency's own publishable text of
+one tour. Read by :mod:`app.intake.trip_text`.
 """
 
 from __future__ import annotations
@@ -19,6 +22,7 @@ from __future__ import annotations
 import json
 import re
 import urllib.parse
+import uuid
 from dataclasses import dataclass
 from typing import Any
 
@@ -37,6 +41,9 @@ _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 CONTENT_KINDS = ("prep_pack", "starter_template", "campaign_block")
 LOCALES = ("en", "vi")
 MAX_CONTENT_BODY = 200_000
+# getTenantTourText (1.8): the 404 reasons that mean "no text to show"; any other 404 is a fault (an older CIS).
+NO_TENANT_TEXT = ("no_agency_text", "tour_not_served", "tenant_not_in_service")
+TENANT_TEXT_FIELDS = ("subtitle", "summary", "itinerary_text", "seo_title", "seo_meta", "country", "duration")
 
 
 class CatalogUnavailable(Exception):
@@ -104,6 +111,54 @@ def summary(item: Any) -> Summary:
     return Summary(source_id, title, country, days, digest)
 
 
+def _ai_mark(value: Any) -> dict[str, Any]:
+    """The contract's ``AiMark`` (1.3), its five fields only."""
+    if not isinstance(value, dict):
+        raise CatalogUnavailable("cis_contract")
+    generated, generator, edited = value.get("ai_generated"), value.get("generator"), value.get("human_edited")
+    model, at = value.get("model"), value.get("generated_at")
+    if (
+        not isinstance(generated, bool)
+        or not isinstance(generator, str)
+        or not 1 <= len(generator) <= 200
+        or not (edited is None or isinstance(edited, bool))
+        or not (model is None or isinstance(model, str))
+        or not (at is None or isinstance(at, str))
+    ):
+        raise CatalogUnavailable("cis_contract")
+    return {
+        "ai_generated": generated,
+        "generator": generator,
+        "model": model,
+        "generated_at": at,
+        "human_edited": edited,
+    }
+
+
+def tenant_text(body: Any, tenant_id: uuid.UUID, source_id: str) -> dict[str, Any]:
+    """The public fields of ``TenantTourText``: an answer for another agency or tour is a contract break, and the
+    agency id, the tour ids and the version time stay on the server."""
+    if not isinstance(body, dict):
+        raise CatalogUnavailable("cis_contract")
+    title, highlights = body.get("title"), body.get("highlights")
+    if (
+        str(body.get("tenant_id")).lower() != str(tenant_id)
+        or body.get("source_id") != source_id
+        or not isinstance(title, str)
+        or not title
+        or not isinstance(highlights, list)
+        or not all(isinstance(h, str) for h in highlights)
+        or not all(body.get(k) is None or isinstance(body[k], str) for k in TENANT_TEXT_FIELDS)
+    ):
+        raise CatalogUnavailable("cis_contract")
+    return {
+        "title": title,
+        "highlights": list(highlights),
+        **{k: body.get(k) for k in TENANT_TEXT_FIELDS},
+        "ai": _ai_mark(body.get("ai")),
+    }
+
+
 class CatalogClient:
     def __init__(self, config: CatalogConfig) -> None:
         self._config = config
@@ -168,6 +223,18 @@ class CatalogClient:
         summary(body)  # the fields the cache keeps are valid
         tag = {k.lower(): v for k, v in resp.headers.items()}.get("etag")
         return TourAnswer("served", body=body, etag=tag if isinstance(tag, str) and len(tag) <= 100 else None)
+
+    async def get_tenant_text(self, tenant_id: uuid.UUID, source_id: str) -> dict[str, Any] | None:
+        """AA-1486 (contract 1.8): the agency's own publishable text of the tour (:func:`tenant_text`), None without
+        one."""
+        resp = await self._get(f"/tenants/{tenant_id}/tours/{urllib.parse.quote(source_id, safe='')}/text")
+        if resp.status == 404:
+            problem = _json(resp.body) if resp.body else {}
+            if isinstance(problem, dict) and problem.get("reason") in NO_TENANT_TEXT:
+                return None
+        if resp.status != 200:
+            raise self._failed(resp.status)
+        return tenant_text(_json(resp.body), tenant_id, source_id)
 
     async def get_currencies(self) -> tuple[tuple[str, ...], int]:
         """AA-1191 (contract 1.5): ``(enabled, cache_s)`` from ``GET /currencies``; USD first, every code ISO-shaped."""

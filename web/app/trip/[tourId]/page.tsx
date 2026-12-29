@@ -15,40 +15,77 @@
 // (its inquiry form). Words in English unless the visitor chose Vietnamese (cookie).
 // AA-1094: the widget books the page's own AA catalogue key (CIS `source_id`); a `p=` key in the link only counts
 // while CIS sends none, so a link can no longer put another tour's booking under this page's text.
+//
+// AA-1486 item 4 (root ADR 0019 d10): when the agency of `?f=` has a publishable text of this tour, the page shows the
+// agency's name, text and search fields with `noindex, follow` (lib/tripText.ts); any other link, and any fault, shows
+// Adventure Asia's page as before. AA's text never stands under the agency's name. Both redirects keep `f` and `p`.
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { notFound, permanentRedirect } from "next/navigation";
 import { cache } from "react";
 import { AiNotice, K, PageFrame, sans, serif } from "@/app/_kit";
 import { SUPPORT_EMAIL } from "@/app/_kit/core/brand";
 import { config } from "@/lib/config";
-import { dayBlock, itineraryParagraphs, loadTrip, TOUR_ID, type TripLookup } from "@/lib/tripPage";
+import { dayBlock, itineraryParagraphs, loadTrip, TOUR_ID, type TripLookup, type TripPageData } from "@/lib/tripPage";
 import { TripHeader, tripLabel as label } from "./TripHeader";
 import { BookNowWidget } from "@/components/booking/BookNowWidget";
-import { bookingLink, widgetTour } from "@/lib/bookNow";
+import { bookingLink, tripPath, widgetTour } from "@/lib/bookNow";
 import { dictionary } from "@/lib/i18n";
+import { viewerKey } from "@/lib/intakeForms";
 import { serverContext } from "@/lib/serverContext";
+import { loadAgencyTrip, type AgencyTrip } from "@/lib/tripText";
 
 type Search = Promise<{ f?: string | string[]; p?: string | string[] }>;
+type Props = { params: Promise<{ tourId: string }>; searchParams?: Search };
+type Link = ReturnType<typeof bookingLink>;
 
 /** Only the widget's strings go to the browser (not the agency app's dictionary). */
 function bookMessages(lang: "en" | "vi"): Record<string, string> {
   return Object.fromEntries(Object.entries(dictionary(lang)).filter(([k]) => k.startsWith("book.")));
 }
 
+/** The machine-readable AI mark CIS sends with the agency's text (catalog.http.v1 AiMark), on the text itself. */
+function aiMarks(agency: AgencyTrip | null): Record<string, string> {
+  if (!agency) return {};
+  const { ai_generated, generator, model, generated_at, human_edited } = agency.ai;
+  return {
+    "data-ai-generated": String(ai_generated),
+    "data-ai-generator": generator,
+    ...(model ? { "data-ai-model": model } : {}),
+    ...(generated_at ? { "data-ai-generated-at": generated_at } : {}),
+    ...(human_edited === null ? {} : { "data-ai-human-edited": String(human_edited) }),
+  };
+}
+
 // One CIS read per request for the metadata and the page.
 const lookup = cache((tourId: string): Promise<TripLookup> => loadTrip(config().cisApiUrl, tourId));
 
+// The agency's own text for the link's form key, once per request too (the arguments are strings and the cached trip).
+const agencyLookup = cache(async (formKey: string, trip: TripPageData): Promise<AgencyTrip | null> => {
+  const viewer = viewerKey((await headers()).get("cloudfront-viewer-address"));
+  return loadAgencyTrip(config().crmApiOrigin, formKey, trip, viewer);
+});
+
 // One URL per trip: a tour id with upper-case hex answers 308 to its lower-case form before any CIS read, so the
 // indexable page never has two addresses.
-function redirectToLowerCase(tourId: string): void {
-  if (TOUR_ID.test(tourId) && tourId !== tourId.toLowerCase()) permanentRedirect(`/trip/${tourId.toLowerCase()}`);
+function redirectToLowerCase(tourId: string, link: Link): void {
+  if (TOUR_ID.test(tourId) && tourId !== tourId.toLowerCase()) permanentRedirect(tripPath(tourId.toLowerCase(), link));
 }
 
-export async function generateMetadata({ params }: { params: Promise<{ tourId: string }> }): Promise<Metadata> {
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const { tourId } = await params;
-  redirectToLowerCase(tourId);
+  const link = bookingLink((await searchParams) ?? {});
+  redirectToLowerCase(tourId, link);
   const found = await lookup(tourId);
   if (found.kind !== "ok") return { title: "Trip Not Found — Adventure Asia" };
+  const agency = link ? await agencyLookup(link.formKey, found.trip) : null;
+  if (agency) {
+    return {
+      title: agency.trip.seo_title || agency.trip.name || agency.agencyName,
+      description: agency.trip.seo_meta || agency.trip.summary || undefined,
+      robots: { index: false, follow: true },
+    };
+  }
   const { trip } = found;
   return {
     title: trip.seo_title || trip.name || "Adventure Asia",
@@ -57,23 +94,24 @@ export async function generateMetadata({ params }: { params: Promise<{ tourId: s
   };
 }
 
-export default async function TripPage({ params, searchParams }: { params: Promise<{ tourId: string }>; searchParams?: Search }) {
+export default async function TripPage({ params, searchParams }: Props) {
   const { tourId } = await params;
   const booking = bookingLink((await searchParams) ?? {});
-  redirectToLowerCase(tourId);
+  redirectToLowerCase(tourId, booking);
   const found = await lookup(tourId);
-  if (found.kind === "moved") permanentRedirect(`/trip/${found.tourId}`);
+  if (found.kind === "moved") permanentRedirect(tripPath(found.tourId, booking));
   if (found.kind === "not_found") notFound();
   if (found.kind === "error") throw new Error("trip_page_unavailable");
-  const { trip } = found;
+  const agency = booking ? await agencyLookup(booking.formKey, found.trip) : null;
+  const trip = agency?.trip ?? found.trip;
   const ctx = booking ? await serverContext() : null;
 
   return (
     <PageFrame testId="trip-page" style={{ background: K.bg, minHeight: "100vh", color: K.ink, padding: 0, overflowY: "visible" }}>
       <div lang="en">
-      <TripHeader />
+      <TripHeader agencyName={agency?.agencyName} />
 
-      <section style={{ maxWidth: 760, margin: "0 auto", padding: "56px 16px 80px" }}>
+      <section style={{ maxWidth: 760, margin: "0 auto", padding: "56px 16px 80px" }} {...aiMarks(agency)}>
         {trip.country && (
           <div
             style={{
@@ -151,7 +189,9 @@ export default async function TripPage({ params, searchParams }: { params: Promi
         )}
 
         {/* AA-1033: the summary, highlights and itinerary above are written with the help of AI (CIS pipeline). */}
-        <AiNotice variant="traveller" lang="en" testId="trip-ai-notice" style={{ margin: "0 0 28px", fontSize: 13 }} />
+        {agency?.ai.ai_generated !== false && (
+          <AiNotice variant="traveller" lang="en" testId="trip-ai-notice" style={{ margin: "0 0 28px", fontSize: 13 }} />
+        )}
 
         {booking && ctx ? (
           <div style={{ padding: "28px 0 0", borderTop: `1px solid ${K.line}` }} lang={ctx.lang}>

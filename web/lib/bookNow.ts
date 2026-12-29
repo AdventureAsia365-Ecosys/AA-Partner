@@ -48,6 +48,15 @@ export function bookingLink(search: { f?: string | string[]; p?: string | string
   return { formKey: f, tour: p && TOUR_KEY.test(p) ? p : null };
 }
 
+/** AA-1486: the address of a tour page that keeps the agency of the link: only a valid `f` and, with it, a valid `p`
+ * (bookingLink); every other parameter is dropped. */
+export function tripPath(tourId: string, link: { formKey: string; tour: string | null } | null): string {
+  if (!link) return `/trip/${tourId}`;
+  const q = new URLSearchParams({ f: link.formKey });
+  if (link.tour) q.set("p", link.tour);
+  return `/trip/${tourId}?${q.toString()}`;
+}
+
 /** AA-1094 (S278 audit M12): the AA tour key the widget books. The page's own catalogue key (CIS `GET /v1/trip/{id}`
  * `source_id`) wins, so the widget always offers the tour the page text describes; a `p=` key in the link is used only
  * while CIS sends no key (an older CIS answer). Null = neither (the API then tries the page id). */

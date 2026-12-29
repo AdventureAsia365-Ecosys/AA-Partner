@@ -1776,6 +1776,22 @@
     "when": "Chỉ đổi cùng lúc với các trang về quyền riêng tư, nơi nêu thời hạn này; giảm nếu quy định của một đại lý đòi hỏi ngắn hơn.",
     "example": "Với mặc định 90 ngày, câu hỏi đặt ngày 1 tháng 3 bị xoá vào cuối tháng 5."
    }
+  },
+  "crm.trip_page.agency_text_cache_s": {
+   "en": {
+    "what": "How many seconds the CRM keeps an agency's own tour text for the public tour page (a tour link that carries the agency's form key), before it asks CIS again. The answer that the agency has no text of the tour is kept as long. From 0 to 600.",
+    "raise": "CIS is asked less often when a campaign sends many visitors to one tour, but a text the agency changed or withdrew stays on the page longer.",
+    "lower": "A changed or withdrawn text leaves the page sooner, with more reads of CIS. At 0 every view is a read, and an agency with many visitors in one minute can reach its limit; those visitors then see Adventure Asia's own page.",
+    "when": "Raise it when the tour page asks CIS too often; lower it when agencies need a withdrawn text to disappear faster.",
+    "example": "With the default of 60, a text an agency withdraws at 10:00:00 is gone from its tour page by 10:01:00."
+   },
+   "vi": {
+    "what": "Số giây CRM giữ bài viết tour riêng của đại lý cho trang tour công khai (đường dẫn tour có mã biểu mẫu của đại lý) trước khi hỏi lại CIS. Câu trả lời \"đại lý chưa có bài cho tour này\" cũng được giữ bằng đó. Từ 0 đến 600.",
+    "raise": "CIS bị hỏi ít hơn khi một chiến dịch đưa nhiều khách vào cùng một tour, nhưng bài mà đại lý đã sửa hoặc rút sẽ còn trên trang lâu hơn.",
+    "lower": "Bài đã sửa hoặc đã rút rời trang sớm hơn, đổi lại CIS bị đọc nhiều hơn. Ở mức 0, mỗi lượt xem là một lần đọc, và đại lý có nhiều khách trong một phút có thể chạm giới hạn; khi đó khách thấy trang của Adventure Asia.",
+    "when": "Tăng khi trang tour hỏi CIS quá nhiều; giảm khi đại lý cần bài đã rút biến mất nhanh hơn.",
+    "example": "Với mặc định 60, bài đại lý rút lúc 10:00:00 sẽ không còn trên trang tour chậm nhất lúc 10:01:00."
+   }
   }
  }
 }
