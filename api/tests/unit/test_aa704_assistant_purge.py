@@ -97,7 +97,8 @@ async def test_one_run_a_day_from_the_retention_hour(monkeypatch: pytest.MonkeyP
 @pytest.mark.parametrize(
     ("last", "candidates", "reason"),
     [
-        (None, 1, purge.NOT_COUNTED),
+        (None, 500, purge.NOT_COUNTED),
+        (None, 501, growth.STOP_REASON),  # also when the baseline left the job history during a stop
         ({"retention_days": 30, "candidates_count": 9, "dry_run": True}, 1, purge.NOT_COUNTED),
         ({"retention_days": 90, "candidates_count": 9, "dry_run": True}, 500, None),
         ({"retention_days": 90, "candidates_count": 9, "dry_run": True}, 501, growth.STOP_REASON),

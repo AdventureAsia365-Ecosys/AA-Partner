@@ -12,7 +12,8 @@ Agency by agency, each in its own :func:`app.tenancy.lifecycle_tx`:
 3. A **live** run first needs a counted run to stand on: the newest run that was not stopped, with the same number of
    days. Without one it only counts (``reason_code`` :data:`NOT_COUNTED`) and the next daily run may delete. Then the
    growth stop of DM-7.2 (:mod:`app.lifecycle.growth`): above the multiplier times that run's count, and above the
-   floor, nothing is deleted and the ops alert goes out.
+   floor, nothing is deleted and the ops alert goes out. With no such run at all the floor alone is the limit: a stop
+   that outlives its baseline (``HISTORY_DAYS`` of job history) holds until a person approves the count.
 4. **Delete** the due turns that are not held, a batch per transaction. Each batch takes the hold table's SHARE lock
    first (hold rule 4g, as ``crm.erase_subject`` does), so a hold being placed is either seen or waits for the batch.
 
@@ -150,9 +151,13 @@ async def _delete(pool: asyncpg.Pool, tenant_id: uuid.UUID, days: int, totals: T
 async def _decide(pool: asyncpg.Pool, days: int, candidates: int) -> dict[str, Any]:
     """Why a live run may not delete (``reason_code``), with the counts compared; no ``reason_code`` = it may."""
     last = await queue.last_result(pool, ASSISTANT_PURGE, skip_reason_code=growth.STOP_REASON)
-    if last is None or last.get("retention_days") != days:
+    if last is not None and last.get("retention_days") != days:
         return {"reason_code": NOT_COUNTED}
-    baseline = growth.Baseline(int(last.get("candidates_count") or 0), "dry_run" if last.get("dry_run") else "live")
+    if last is None:
+        # Nothing ran yet, or only stopped runs are left in the history: counting a surge here would approve it.
+        baseline = growth.Baseline.none()
+    else:
+        baseline = growth.Baseline(int(last.get("candidates_count") or 0), "dry_run" if last.get("dry_run") else "live")
     decision = growth.decide(candidates, baseline, growth.GrowthRule.lifecycle())
     if decision.stop:
         log.error(
@@ -170,6 +175,8 @@ async def _decide(pool: asyncpg.Pool, days: int, candidates: int) -> dict[str, A
             allowed=decision.allowed,
             baseline=f"baseline_{baseline.source}",
         )
+    elif last is None:
+        return {"reason_code": NOT_COUNTED}
     return decision.result()
 
 

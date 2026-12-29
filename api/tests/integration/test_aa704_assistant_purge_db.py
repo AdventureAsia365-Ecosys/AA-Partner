@@ -4,7 +4,7 @@ that already erase them, and the staff view.
 - A run counts only while its switch is on; a live run deletes what is past the retention days, in batches, and keeps
   what a legal hold on the agency, the trip or a client of the trip reaches. The first live run, and one after a changed
   number of days, only count.
-- The growth stop, the pilot agency, an offboarding agency.
+- The growth stop, also after its baseline left the job history; the pilot agency, an offboarding agency.
 - Erasing a client's trip (``crm.erase_subject``) and offboarding the agency still remove the turns, without the purge.
 - The staff view: numbers per agency and per day, the month's total, the last run; no text, no member; one audit event.
 Invented names only; the "texts" are random-looking bytes that must never appear anywhere.
@@ -27,6 +27,7 @@ from app import platform_settings as ps
 from app.assistant import purge, staff_view
 from app.auth.route_guard import Caller
 from app.documents.store import MemoryDocumentStore
+from app.jobs import queue
 from app.jobs.kinds import ASSISTANT_PURGE
 from app.jobs.payload_guard import check_payload
 from app.jobs.queue import Job
@@ -206,6 +207,30 @@ async def test_the_growth_stop_and_who_is_left_alone(
     await _run(app_pool, dry=True)
     assert (await _run(app_pool, dry=False))["deleted_count"] == 3
     assert len(await turns.left(pilot)) == 1 and len(await turns.left(leaving)) == 1
+
+
+async def test_the_growth_stop_outlives_its_baseline(app_pool: asyncpg.Pool, turns: Turns) -> None:
+    """The daily hook prunes the last counted run after HISTORY_DAYS; the stop holds until a person approves."""
+    tenant, [(_, member)] = await _agency(app_pool)
+    await turns.add(tenant, member, days=200)
+    settings_serve.serve({ps.RETENTION_LIFECYCLE_GROWTH_FLOOR: "0"})
+    await _run(app_pool, dry=True)
+    await app_pool.execute(
+        "UPDATE crm.job SET created_at = created_at - make_interval(days => $2), "
+        "started_at = started_at - make_interval(days => $2), finished_at = finished_at - make_interval(days => $2) "
+        "WHERE kind = $1",
+        ASSISTANT_PURGE,
+        purge.HISTORY_DAYS + 1,
+    )
+    await turns.add(tenant, member, days=200, n=2)
+    assert (await _run(app_pool, dry=False))["mode"] == "baseline_dry_run"
+    assert await queue.prune(app_pool, ASSISTANT_PURGE, purge.HISTORY_DAYS) == 1
+    for _ in range(3):
+        stopped = await _run(app_pool, dry=False)
+        assert (stopped["reason_code"], stopped["mode"]) == ("growth_stopped", "baseline_none")
+        assert stopped["deleted_count"] == 0 and len(await turns.left(tenant)) == 3
+    await _run(app_pool, dry=True)  # the approval
+    assert (await _run(app_pool, dry=False))["deleted_count"] == 3
 
 
 async def test_erasing_the_trip_or_the_agency_still_removes_the_turns(
