@@ -127,7 +127,7 @@ export interface LifecycleView {
   accounting_retention_years?: number;
 }
 
-export type TrashKind = "trip" | "traveler" | "task" | "note" | "document";
+export type TrashKind = "trip" | "traveler" | "task" | "note" | "document" | "conversation";
 
 export interface TrashItem {
   kind: TrashKind;

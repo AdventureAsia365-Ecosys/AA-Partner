@@ -122,7 +122,7 @@ export const BFF_ROUTES: readonly BffRoute[] = [
   { method: "POST", pattern: /^lifecycle\/holds$/, tenant: true, card: "AA-942" },
   { method: "POST", pattern: new RegExp(`^lifecycle/holds/${UUID}/release$`), tenant: true, card: "AA-942" },
   { method: "GET", pattern: /^trash$/, tenant: true, card: "AA-942" },
-  { method: "POST", pattern: new RegExp(`^trash/(trip|traveler|task|note|document|booking_line|agency_supplier)/${UUID}/restore$`), tenant: true, card: "AA-942/AA-944" },
+  { method: "POST", pattern: new RegExp(`^trash/(trip|traveler|task|note|document|booking_line|agency_supplier|conversation)/${UUID}/restore$`), tenant: true, card: "AA-942/AA-944/AA-1336" },
   { method: "DELETE", pattern: new RegExp(`^(trips|travelers|tasks|notes)/${UUID}$`), tenant: true, card: "AA-942" },
   { method: "POST", pattern: new RegExp(`^travelers/${UUID}/(archive|unarchive|erasure)$`), tenant: true, card: "AA-942" },
   { method: "GET", pattern: /^lifecycle\/offboarding$/, tenant: true, card: "AA-942" },

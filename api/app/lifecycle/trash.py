@@ -28,14 +28,18 @@
   ``crm.legal_hold_blocks(kind, id)`` = "``crm.erase_subject`` would refuse with CRM10") is not moved to the trash:
   409 ``legal_hold``, a committed ``denied`` audit event. The pre-check and the purge use the same function, so the
   trash never holds something its purge could not erase (review S249).
+- **An unmatched conversation** (AA-1336): only an e-mail conversation that belongs to nobody (no trip, client, supplier
+  or sales partner). A linked one is part of that record: 409 ``conversation_linked``. SMS / WhatsApp: 409
+  ``channel_not_supported``, because the sender's STOP (``opted_out_at``) lives only on that row and a purge would lose
+  it. Unmatched mail keeps no attachment (``app.mail.ingest``), so the purge leaves no file behind.
 - **Restore** inside the window by the owner or the member who deleted it. A trip with AA lines still open in the
   ledger (requested / held / confirmed) re-checks Booking first (:mod:`app.lifecycle.booking`): holds may have
   expired, and the lines come back with Booking's current status; Booking unreachable = 503, the trip stays in the
   trash.
 - Who deletes (design §4.6): trip — owner, an agent their own (or an unassigned) trip; client — owner only (R8);
   task, document — owner or agent; note — owner or its author; AA-944: a planning booking line, an own supplier that
-  no live line names — owner or agent. Assistants delete nothing. A refusal is a committed
-  ``denied`` audit event, like every refused owner-only action (AA-940).
+  no live line names, an unmatched conversation (AA-1336) — owner or agent. Assistants delete nothing. A refusal is a
+  committed ``denied`` audit event, like every refused owner-only action (AA-940).
 """
 
 from __future__ import annotations
@@ -76,6 +80,7 @@ KINDS: dict[str, Kind] = {
     # AA-944 (crm-014): a planning booking line and an own supplier (the ledger checks its rules first).
     "booking_line": Kind("booking_line", "booking_line_id", frozenset({"owner", "agent"})),
     "agency_supplier": Kind("agency_supplier", "agency_supplier_id", frozenset({"owner", "agent"})),
+    "conversation": Kind("conversation", "conversation_id", frozenset({"owner", "agent"})),  # AA-1336
 }
 
 _ROW_EXTRA = {
@@ -86,6 +91,11 @@ _ROW_EXTRA = {
     "document": "NULL::uuid AS owner_member_id, trip_id",
     "booking_line": "NULL::uuid AS owner_member_id, trip_id",
     "agency_supplier": "NULL::uuid AS owner_member_id, NULL::uuid AS trip_id",
+    # AA-1336: trip_id stays NULL (a conversation with a trip never reaches the trash); ``linked`` and ``channel`` are
+    # read under the same FOR UPDATE, so a link that is being made is seen; one that
+    # comes after finds the row deleted (``conversations.link``), and the purge asks again.
+    "conversation": "NULL::uuid AS owner_member_id, NULL::uuid AS trip_id, channel, "
+    "num_nonnulls(trip_id, traveler_id, agency_supplier_id, sales_partner_id) > 0 AS linked",
 }
 ROW_SQL = {
     k: f"SELECT deleted_at, deleted_by, purge_after, created_by, {_ROW_EXTRA[k]} FROM crm.{v.table} "  # noqa: S608
@@ -137,6 +147,9 @@ SELECT 'booking_line', booking_line_id, title, NULL, deleted_at, deleted_by, pur
 UNION ALL
 SELECT 'agency_supplier', agency_supplier_id, name, NULL, deleted_at, deleted_by, purge_after
   FROM crm.agency_supplier WHERE deleted_at IS NOT NULL AND ($1::text IS NULL OR deleted_by = $1)
+UNION ALL
+SELECT 'conversation', conversation_id, channel, NULL, deleted_at, deleted_by, purge_after
+  FROM crm.conversation WHERE deleted_at IS NOT NULL AND ($1::text IS NULL OR deleted_by = $1)
 ORDER BY deleted_at DESC, id
 LIMIT $2
 """
@@ -203,6 +216,16 @@ async def _refuse_blocked(ctx: TenantContext, kind: str, object_id: uuid.UUID) -
         raise Conflict(codes[0], message, blockers=codes, alternative=alternative, accounting=accounting, **extra)
 
 
+def _refuse_conversation(ctx: TenantContext, object_id: uuid.UUID, row: Any) -> None:
+    """AA-1336: only an e-mail conversation that belongs to nobody goes to the trash."""
+    if row["linked"]:
+        ctx.audit("delete", "denied", "conversation", str(object_id), reason="conversation_linked")
+        raise Conflict("conversation_linked", "this conversation belongs to a client, a trip or a partner")
+    if row["channel"] != "email":
+        ctx.audit("delete", "denied", "conversation", str(object_id), reason="channel_not_supported")
+        raise Conflict("channel_not_supported", "only e-mail conversations can be deleted")
+
+
 async def move_to_trash(ctx: TenantContext, kind: str, object_id: uuid.UUID) -> dict[str, Any]:
     spec = _kind(kind)
     if ctx.member_role not in spec.roles:
@@ -221,6 +244,8 @@ async def move_to_trash(ctx: TenantContext, kind: str, object_id: uuid.UUID) -> 
         _refuse(ctx, "delete", kind, object_id, "not_your_trip", "agents delete their own trips")
     if kind == "note" and ctx.member_role != "owner" and row["created_by"] != _me(ctx):
         _refuse(ctx, "delete", kind, object_id, "not_your_note", "a note is deleted by its author or the owner")
+    if kind == "conversation":
+        _refuse_conversation(ctx, object_id, row)
     if await ctx.conn.fetchval(HOLD_SQL, kind, object_id):
         ctx.audit("delete", "denied", kind, str(object_id), reason="legal_hold")
         raise Conflict("legal_hold", "an active legal hold reaches this, so it cannot be deleted until it is released")

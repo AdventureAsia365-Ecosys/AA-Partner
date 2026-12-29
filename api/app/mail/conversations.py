@@ -96,7 +96,8 @@ SELECT message_id, direction, status, sender_kind, author_member_id, subject_enc
 """
 LINK_SQL = """
 UPDATE crm.conversation SET traveler_id = coalesce(traveler_id, $2), trip_id = coalesce(trip_id, $3)
- WHERE conversation_id = $1
+ WHERE conversation_id = $1 AND deleted_at IS NULL
+RETURNING conversation_id
 """
 TRAVELER_SQL = "SELECT 1 FROM crm.traveler WHERE traveler_id = $1 AND deleted_at IS NULL"
 TRIP_SQL = "SELECT owner_member_id FROM crm.trip WHERE trip_id = $1 AND deleted_at IS NULL"
@@ -326,7 +327,8 @@ async def link(
         raise NotFound("traveler_not_found")
     if trip_id is not None and await ctx.conn.fetchrow(TRIP_SQL, trip_id) is None:
         raise NotFound("trip_not_found")
-    await ctx.conn.execute(LINK_SQL, conversation_id, traveler_id, trip_id)
+    if await ctx.conn.fetchval(LINK_SQL, conversation_id, traveler_id, trip_id) is None:
+        raise NotFound("conversation_not_found")  # AA-1336: someone moved it to the trash a moment ago
     ctx.audit("conversation_link", "allowed", "conversation", str(conversation_id))
     return {
         "conversation_id": str(conversation_id),
@@ -389,6 +391,7 @@ async def save_draft(
         }
     if row["author_member_id"] != ctx.member_id or row["status"] != "draft_autosaved":
         raise Conflict("not_a_draft", "only the author's own draft is edited")
+    await _conversation(ctx, row["conversation_id"])  # AA-1336: no autosave into a thread that is in the trash
     updated = await ctx.conn.fetchval(UPDATE_DRAFT_SQL, draft_id, subject_enc, body_enc, mailbox)
     return {
         "message_id": str(draft_id),

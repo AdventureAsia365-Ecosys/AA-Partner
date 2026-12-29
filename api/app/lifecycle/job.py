@@ -24,7 +24,10 @@ ahead: the deploy gate and the DB Migrate idle check count a queued row as busy)
    refuses it since): the run moves it back out of the trash (``deleted_at`` cleared, a ``restore`` event with reason
    ``accounting_record``) and counts ``trash_restored_accounting_record``, so it is visible again instead of sitting in
    a trash it can neither leave nor be restored from (the restore window passed). A DRY RUN only counts it. The
-   database refuses its erase too (CRM11 for a trip, CRM58 for the cascade of a line or a supplier).
+   database refuses its erase too (CRM11 for a trip, CRM58 for the cascade of a line or a supplier). AA-1336: an
+   unmatched mail conversation is trash too. One that was linked to a client or trip while it waited, or that is not a
+   mail conversation, is never erased: it moves back out of the trash and is counted
+   ``trash_restored_conversation_linked`` or ``trash_restored_channel_not_supported`` (a DRY RUN only counts it).
 4. **Auto-archive**: a client with no trip activity for ``auto_archive_months`` and no open trip is archived with
    reason ``auto_inactive``; the owner then decides on Settings > Data and privacy whether to delete it.
 5. One ``crm.lifecycle_run`` row and one ``lifecycle_run`` audit event per agency (counts only).
@@ -92,12 +95,29 @@ HISTORY_DAYS = 30
 BATCH = 500
 OPEN_STAGES = ("inquiry", "qualifying", "proposal", "booked", "pre_departure", "travelling")
 # AA-944: planning lines before their trips; suppliers last (a purge refuses one that any line still names).
-TRASH_ORDER = ("relation", "task", "note", "document", "booking_line", "trip", "traveler", "agency_supplier")
+# AA-1336: an unmatched e-mail conversation hangs off nothing, it only has to go before the trips and clients.
+TRASH_ORDER = (
+    "relation",
+    "task",
+    "note",
+    "document",
+    "conversation",
+    "booking_line",
+    "trip",
+    "traveler",
+    "agency_supplier",
+)
 # AA-1398 (crm-100): the trash kinds whose erase can reach an accounting record (asked before each erase); crm-101: a
 # document that is an accounting voucher.
 ACCOUNTING_KINDS = ("trip", "booking_line", "agency_supplier")
 ACCOUNTING_SQL = "SELECT crm.accounting_delete_blockers($1, $2)"
 VOUCHER_SQL = "SELECT crm.document_is_accounting_voucher($1)"
+# AA-1336: the purge deletes only an e-mail conversation that still belongs to nobody (asked again under a lock).
+CONVERSATION_KEEP_SQL = """
+SELECT CASE WHEN num_nonnulls(trip_id, traveler_id, agency_supplier_id, sales_partner_id) > 0 THEN 'conversation_linked'
+            WHEN channel <> 'email' THEN 'channel_not_supported' END
+  FROM crm.conversation WHERE conversation_id = $1 FOR UPDATE
+"""
 RESTORE_SQL = {
     kind: f"UPDATE crm.{table} SET deleted_at = NULL, deleted_by = NULL, purge_after = NULL "  # noqa: S608
     f"WHERE {key} = $1"
@@ -106,6 +126,7 @@ RESTORE_SQL = {
         "booking_line": ("booking_line", "booking_line_id"),
         "agency_supplier": ("agency_supplier", "agency_supplier_id"),
         "document": ("document", "document_id"),
+        "conversation": ("conversation", "conversation_id"),
     }.items()
 }
 TRASH_TABLE = {
@@ -113,6 +134,7 @@ TRASH_TABLE = {
     "task": ("task", "task_id"),
     "note": ("note", "note_id"),
     "document": ("document", "document_id"),
+    "conversation": ("conversation", "conversation_id"),
     "trip": ("trip", "trip_id"),
     "traveler": ("traveler", "traveler_id"),
     "booking_line": ("booking_line", "booking_line_id"),
@@ -191,6 +213,16 @@ async def _accounting_record(ctx: LifecycleContext, kind: str, object_id: Any) -
     return False
 
 
+async def _keep_reason(ctx: LifecycleContext, kind: str, object_id: Any) -> str | None:
+    """Why a due trash item goes back out of the trash instead of being erased; None = erase it. An accounting record
+    is never purged (Accounting Law Art. 41(5); trashed before the rule existed); a conversation that belongs to a
+    client, a trip or a partner is part of that record (AA-1336)."""
+    if kind == "conversation":
+        reason: str | None = await ctx.conn.fetchval(CONVERSATION_KEEP_SQL, object_id)
+        return reason
+    return "accounting_record" if await _accounting_record(ctx, kind, object_id) else None
+
+
 async def _purge_one(
     ctx: LifecycleContext,
     kind: str,
@@ -202,15 +234,15 @@ async def _purge_one(
 ) -> str:
     """One due trash item: erased (``trash_<kind>_purged``), kept (``trash_kept_<code>``), already gone
     (``trash_<kind>_already_gone``, AA-1268: an earlier erase of the same run took it), or (AA-1398) moved back out of
-    the trash when it carries an accounting record. Returns the count key."""
+    the trash when it must stay (:func:`_keep_reason`). Returns the count key."""
     if kind == "traveler" and vault is None:
         return "trash_kept_no_keys"
-    if await _accounting_record(ctx, kind, object_id):
-        # Never purged (Accounting Law Art. 41(5)); trashed before the rule existed: back out of the trash.
+    reason = await _keep_reason(ctx, kind, object_id)
+    if reason is not None:
         if not dry_run:
             await ctx.conn.execute(RESTORE_SQL[kind], object_id)
-            ctx.audit("restore", "allowed", kind, str(object_id), reason="accounting_record")
-        return "trash_restored_accounting_record"
+            ctx.audit("restore", "allowed", kind, str(object_id), reason=reason)
+        return f"trash_restored_{reason}"
     try:
         async with ctx.conn.transaction():  # one item per savepoint: a refusal keeps that item only
             await erase.erase(ctx, kind, object_id, dry_run=dry_run, vault=vault, store=store)
