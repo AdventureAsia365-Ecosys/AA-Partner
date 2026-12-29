@@ -61,6 +61,10 @@ describe("Settings > Add-ons > Trip planner", () => {
       expect(route?.tenant).toBe(true);
       expect(route?.card).toBe("AA-1139");
     }
+    for (const [method, sub] of [["PUT", "trip-planner/intro"], ["PUT", "trip-planner/logo"], ["DELETE", "trip-planner/logo"]] as const) {
+      expect(matchBff(method, sub, BFF_ROUTES)?.tenant).toBe(true);
+    }
+    expect(matchBff("DELETE", "trip-planner/intro", BFF_ROUTES)).toBeNull(); // cleared with a null, never deleted
     expect(matchBff("GET", "trip-planner/webhook-key", BFF_ROUTES)).toBeNull(); // the key is never read back
     expect(matchBff("DELETE", "trip-planner/lead-route", BFF_ROUTES)).toBeNull();
     expect(matchBff("PUT", "trip-planner/theme", BFF_ROUTES)).toBeNull();

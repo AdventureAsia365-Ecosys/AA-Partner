@@ -40,6 +40,9 @@ export const MAIL_IMPORT_BODY_BYTES = 25 * 1024 * 1024;
 /** AA-962: a client import file (CSV / .xlsx) is the raw file of at most 5 MiB (api/app/imports/formats.py MAX_BYTES),
  * under the proxy's 10 MiB clone limit, so its path stays inside the proxy matcher. */
 export const CLIENT_IMPORT_BODY_BYTES = 5 * 1024 * 1024;
+/** AA-1486: the Trip planner logo is base64 JSON; the CRM API takes at most 1 MiB (api/app/bodylimit.py
+ * DEFAULT_MAX_BYTES). The file's own limit is a CIS setting, checked by the page and by CIS. */
+export const PLANNER_LOGO_BODY_BYTES = 1024 * 1024;
 /** Raw uploads (<= 25 MiB each) one web process reads / forwards at once (the task has 512 MB); more -> 503. */
 export const MAX_RAW_IN_FLIGHT = 2;
 /**
@@ -105,6 +108,9 @@ export const BFF_ROUTES: readonly BffRoute[] = [
   { method: "GET", pattern: /^trip-planner$/, tenant: true, card: "AA-1139" },
   { method: "GET", pattern: /^trip-planner\/leads$/, tenant: true, card: "AA-1139" },
   { method: "PUT", pattern: /^trip-planner\/(lead-route|appearance)$/, tenant: true, card: "AA-1139" },
+  { method: "PUT", pattern: /^trip-planner\/intro$/, tenant: true, card: "AA-1486" },
+  { method: "PUT", pattern: /^trip-planner\/logo$/, tenant: true, card: "AA-1486", maxBody: PLANNER_LOGO_BODY_BYTES },
+  { method: "DELETE", pattern: /^trip-planner\/logo$/, tenant: true, card: "AA-1486" },
   { method: "POST", pattern: /^trip-planner\/webhook-key$/, tenant: true, card: "AA-1139" },
   { method: "GET", pattern: /^recovery$/, tenant: true, card: "AA-939" },
   { method: "POST", pattern: new RegExp(`^recovery/${UUID}/cancel$`), tenant: true, card: "AA-939" },

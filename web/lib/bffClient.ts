@@ -23,18 +23,20 @@ const SESSION_EXPIRED = { ok: false, status: 401, detail: "session_expired", red
  * A JSON call to /bff/<path>. On a 401 the page reloads through /auth/refresh. With `renew: true` it first renews the
  * token in the background and sends the same request once more (bffFetch); the body is always a JSON string, so it can
  * be sent twice. Use `renew` for a call whose page state must survive (a 401 from the BFF or the API means nothing was
- * applied, so the second send is not a duplicate).
+ * applied, so the second send is not a duplicate). `keepalive` lets a small request finish while the page is left (the
+ * commit of an undo toast).
  */
 export async function bffSend<T>(
   method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE",
   path: string,
   body?: unknown,
-  opts: { renew?: boolean } = {},
+  opts: { renew?: boolean; keepalive?: boolean } = {},
 ): Promise<BffResult<T>> {
   const init: RequestInit = {
     method,
     headers: body === undefined ? { Accept: "application/json" } : { Accept: "application/json", "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
+    keepalive: opts.keepalive,
   };
   let res: Response;
   try {

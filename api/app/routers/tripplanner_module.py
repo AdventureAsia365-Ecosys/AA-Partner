@@ -11,10 +11,13 @@ Route                                       What                                
 ``PUT  /trip-planner/lead-route``           where leads go while the agency has no CRM add-on         owner
                                             (none / webhook / e-mail; CIS's checks)                  (MANAGE)
 ``PUT  /trip-planner/appearance``           the planner's theme (brand colours) and language         owner
+``PUT  /trip-planner/intro``                the start page's introduction (null or blank clears it)  owner
+``PUT  /trip-planner/logo``                 the start page's logo (a PNG, JPEG or WebP as base64)    owner
+``DELETE /trip-planner/logo``               no logo; also 200 when there is none                     owner
 ``POST /trip-planner/webhook-key``          a new webhook signing key, answered once                 owner
 ==========================================  =======================================================  ==================
 
-CIS owns the site settings (``tenant.addons.v1`` 1.1, :mod:`app.cis.tripplanner`, scope ``cis.tenant/addons``) and
+CIS owns the site settings (``tenant.addons.v1`` 1.3, :mod:`app.cis.tripplanner`, scope ``cis.tenant/addons``) and
 TripPlanner the leads, usage and key (``lead.submitted.v1`` 1.1, :mod:`app.tripplanner.planner`, scope
 ``tripplanner.leads/manage``); the CRM stores nothing of them and reads no table of another app (root ADR 0008a).
 
@@ -22,9 +25,12 @@ As for the add-ons (:mod:`app.routers.addons`), no database connection is held a
 checks the membership and the role first (a refusal is on record), the remote call runs with no slot of the fair
 share, and a write's outcome is recorded in a second short ``tenant_tx()`` in the agency audit:
 ``tripplanner_manage`` allowed (object ``tripplanner_route`` / ``tripplanner_appearance`` / ``tripplanner_webhook_key``,
-reason ``saved`` / ``rotated``) or denied (reason ``cis_<reason>`` / ``tp_<code>``, the closed sets
+reason ``saved`` / ``cleared`` / ``rotated``) or denied (reason ``cis_<reason>`` / ``tp_<code>``, the closed sets
 :data:`app.cis.tripplanner.REASONS` and :data:`app.tripplanner.planner.REASONS`). Never in the audit or a log: the
-webhook URL, the e-mail address, a colour or the key.
+webhook URL, the e-mail address, a colour, the introduction, the picture or the key.
+
+The limits of a logo and an introduction are CIS settings (``module.limits``); CIS decides and names the rule it
+refused, so the two bodies carry no bound here but the API's body ceiling (:mod:`app.bodylimit`, 413).
 """
 
 from __future__ import annotations
@@ -32,6 +38,7 @@ from __future__ import annotations
 import logging
 import re
 import uuid
+from collections.abc import Awaitable, Callable
 from typing import Annotated, Any, Literal
 
 from fastapi import Depends, Request
@@ -87,6 +94,16 @@ class AppearanceIn(BaseModel):
         return {k: c.lower() for k, c in value.items()}
 
 
+class IntroIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    intro_text: str | None
+
+
+class LogoIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    image_base64: str
+
+
 def _cis(request: Request) -> Any:
     """The CRM's CIS client config (shared with the add-ons and the studio activation); None = unconfigured."""
     return getattr(request.app.state, "studio_activation", None)
@@ -105,6 +122,8 @@ def _cis_error(exc: cis_tp.ModuleRefused | cis_tp.ModuleUnavailable, tenant_id: 
         return NotFound(exc.reason, "This agency has no Adventure Asia account for the Trip planner yet.")
     if exc.status == 409:
         return Conflict(exc.reason, "Adventure Asia cannot take this change now.")
+    if exc.status == 503:
+        return Unavailable(exc.reason, "The logo cannot be stored right now; nothing changed.")
     return Invalid(exc.reason, "The value was not accepted.")
 
 
@@ -181,13 +200,17 @@ async def put_trip_planner_lead_route(
     return JSONResponse({"module": module}, headers=NO_STORE)
 
 
-@router.put("/trip-planner/appearance")
-async def put_trip_planner_appearance(
-    request: Request, caller: CallerDep, tenant_id: TenantDep, body: AppearanceIn
+async def _write_look(
+    request: Request,
+    caller: Caller,
+    tenant_id: uuid.UUID,
+    write: Callable[[uuid.UUID], Awaitable[dict[str, Any]]],
+    reason: str,
 ) -> JSONResponse:
+    """One owner's change of the planner's look at CIS (``write`` gets the member id), on record."""
     member_id = await _check(request, caller, tenant_id, Action.TRIPPLANNER_MANAGE)
     try:
-        module = await cis_tp.put_appearance(_cis(request), tenant_id, member_id, theme=body.theme, locale=body.locale)
+        module = await write(member_id)
     except cis_tp.ModuleRefused as exc:
         async with tenant_tx(await request_pool(request), caller, tenant_id, action=Action.TRIPPLANNER_MANAGE) as ctx:
             ctx.audit(
@@ -197,9 +220,55 @@ async def put_trip_planner_appearance(
     except cis_tp.ModuleUnavailable as exc:
         raise _cis_error(exc, tenant_id) from None
     async with tenant_tx(await request_pool(request), caller, tenant_id, action=Action.TRIPPLANNER_MANAGE) as ctx:
-        ctx.audit(Action.TRIPPLANNER_MANAGE.value, "allowed", "tripplanner_appearance", reason="saved")
-    log.info("crm_tripplanner_appearance_set tenant_id=%s locale=%s", tenant_id, body.locale)
+        ctx.audit(Action.TRIPPLANNER_MANAGE.value, "allowed", "tripplanner_appearance", reason=reason)
     return JSONResponse({"module": module}, headers=NO_STORE)
+
+
+@router.put("/trip-planner/appearance")
+async def put_trip_planner_appearance(
+    request: Request, caller: CallerDep, tenant_id: TenantDep, body: AppearanceIn
+) -> JSONResponse:
+    async def write(member_id: uuid.UUID) -> dict[str, Any]:
+        return await cis_tp.put_appearance(_cis(request), tenant_id, member_id, theme=body.theme, locale=body.locale)
+
+    out = await _write_look(request, caller, tenant_id, write, "saved")
+    log.info("crm_tripplanner_appearance_set tenant_id=%s locale=%s", tenant_id, body.locale)
+    return out
+
+
+@router.put("/trip-planner/intro")
+async def put_trip_planner_intro(
+    request: Request, caller: CallerDep, tenant_id: TenantDep, body: IntroIn
+) -> JSONResponse:
+    async def write(member_id: uuid.UUID) -> dict[str, Any]:
+        return await cis_tp.put_intro(_cis(request), tenant_id, member_id, intro_text=body.intro_text)
+
+    cleared = not (body.intro_text or "").strip()
+    out = await _write_look(request, caller, tenant_id, write, "cleared" if cleared else "saved")
+    log.info("crm_tripplanner_intro_set tenant_id=%s cleared=%s", tenant_id, cleared)
+    return out
+
+
+@router.put("/trip-planner/logo")
+async def put_trip_planner_logo(
+    request: Request, caller: CallerDep, tenant_id: TenantDep, body: LogoIn
+) -> JSONResponse:
+    async def write(member_id: uuid.UUID) -> dict[str, Any]:
+        return await cis_tp.put_logo(_cis(request), tenant_id, member_id, image_base64=body.image_base64)
+
+    out = await _write_look(request, caller, tenant_id, write, "saved")
+    log.info("crm_tripplanner_logo_set tenant_id=%s", tenant_id)
+    return out
+
+
+@router.delete("/trip-planner/logo")
+async def delete_trip_planner_logo(request: Request, caller: CallerDep, tenant_id: TenantDep) -> JSONResponse:
+    async def write(member_id: uuid.UUID) -> dict[str, Any]:
+        return await cis_tp.delete_logo(_cis(request), tenant_id, member_id)
+
+    out = await _write_look(request, caller, tenant_id, write, "cleared")
+    log.info("crm_tripplanner_logo_removed tenant_id=%s", tenant_id)
+    return out
 
 
 @router.post("/trip-planner/webhook-key")

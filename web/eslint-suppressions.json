@@ -2053,7 +2053,7 @@
   },
   "components/settings/TripPlannerModuleView.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 10
+      "count": 9
     },
     "aa-kit/no-raw-spacing": {
       "count": 16

@@ -2,9 +2,9 @@
 // AA-1139 — the agency app's TripPlanner module (Settings > Add-ons > Trip planner, TRIP_PLANNER_PATH): the planner's
 // link and custom domains, where its leads go, its theme and language, its leads with their delivery status, the AI
 // sessions of the month against the plan, and the webhook signing secret (shown once). The CRM API relays to CIS
-// (site settings: contract tenant.addons.v1 1.1) and to TripPlanner (leads, usage and webhook signing: contract
+// (site settings: contract tenant.addons.v1 1.3) and to TripPlanner (leads, usage and webhook signing: contract
 // lead.submitted.v1 1.1). Routes: GET /crm/v1/trip-planner and GET /crm/v1/trip-planner/leads (owner, agent);
-// PUT .../lead-route, PUT .../appearance and POST .../webhook-key (owner).
+// PUT .../lead-route, .../appearance, .../intro and .../logo, DELETE .../logo and POST .../webhook-key (owner).
 // Pure helpers here; the page is app/(crm)/settings/add-ons/trip-planner, the view
 // components/settings/TripPlannerModuleView.tsx.
 
@@ -24,6 +24,20 @@ export type ThemeToken = (typeof THEME_TOKENS)[number];
 /** The two the module edits; the brand layer derives contrast for the rest (an agency may still have set others). */
 export const EDITED_TOKENS: ThemeToken[] = ["accent", "accent-deep"];
 
+/** The start page's logo as CIS stores it: a WebP on the photos CDN, its URL new with every logo (AA-1486). */
+export interface PlannerLogo {
+  url: string;
+  width: number;
+  height: number;
+}
+
+/** What CIS accepts now (its settings; the web keeps no copy of them). */
+export interface PlannerLimits {
+  logo_max_kb: number;
+  logo_max_side_px: number;
+  intro_max_chars: number;
+}
+
 export interface TripPlannerModule {
   active: boolean;
   in_service: boolean;
@@ -40,6 +54,10 @@ export interface TripPlannerModule {
   theme: Partial<Record<ThemeToken, string>>;
   locale: PlannerLocale;
   ai_sessions_monthly: number | null;
+  /** AA-1486 (contract 1.3), absent from an older CIS: the page then says they are not available yet. */
+  intro_text?: string | null;
+  logo?: PlannerLogo | null;
+  limits?: PlannerLimits;
 }
 
 export interface PlannerUsage {
@@ -132,6 +150,30 @@ export function themeToSend(current: TripPlannerModule["theme"], edited: Partial
   return out;
 }
 
+/** The picture types of the contract, for the file picker only: CIS decides the type from the file's bytes. */
+export const LOGO_ACCEPT = "image/png,image/jpeg,image/webp";
+
+/** A client-side check before a logo is read and sent (CIS checks the bytes, the type and the pixels). */
+export function logoFileProblem(file: { size: number }, limits: PlannerLimits): MessageKey | null {
+  if (file.size === 0) return "tp.err.logo_unreadable";
+  return file.size > limits.logo_max_kb * 1024 ? "tp.err.logo_too_large" : null;
+}
+
+/** The introduction as CIS stores it: one paragraph, white space collapsed. */
+function introClean(text: string): string {
+  return text.trim().replace(/\s+/g, " ");
+}
+
+/** Its length as CIS counts it (characters, an emoji is one). */
+export function introLength(text: string): number {
+  return [...introClean(text)].length;
+}
+
+/** The value sent: null clears the introduction. */
+export function introToSend(text: string): string | null {
+  return introClean(text) || null;
+}
+
 /** A client-side check before the route is sent (CIS checks again, with its public-host rule). */
 export function routeProblem(channel: LeadChannel, webhookUrl: string, email: string): MessageKey | null {
   if (channel === "webhook") {
@@ -156,6 +198,14 @@ const REASON_KEYS: Record<string, MessageKey> = {
   theme_token_unknown: "tp.err.theme",
   theme_colour_invalid: "tp.err.theme",
   locale_invalid: "tp.err.save",
+  logo_too_large: "tp.err.logo_too_large",
+  body_too_large: "tp.err.logo_too_large", // the BFF's or the API's own ceiling; only a logo can reach it
+  logo_type_not_allowed: "tp.err.logo_type_not_allowed",
+  logo_unreadable: "tp.err.logo_unreadable",
+  logo_dimensions_too_large: "tp.err.logo_dimensions_too_large",
+  logo_store_unavailable: "tp.err.logo_store_unavailable",
+  intro_too_long: "tp.err.intro_too_long",
+  intro_invalid: "tp.err.intro_invalid",
   tripplanner_not_active: "tp.err.notActive",
   tenant_offboarded: "tp.err.closing",
   webhook_key_unavailable: "tp.err.keyUnavailable",

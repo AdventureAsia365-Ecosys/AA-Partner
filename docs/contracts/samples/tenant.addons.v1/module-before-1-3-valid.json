@@ -1,0 +1,29 @@
+{
+  "contract": "tenant.addons.v1",
+  "schema": "TripPlannerModule",
+  "expect": "valid",
+  "why": "1.3 (AA-1486): the new fields are optional, so the module of an older CIS still conforms",
+  "payload": {
+    "active": true,
+    "in_service": true,
+    "planner": {
+      "url": "https://planner.example/brindle-coast/plan",
+      "domains": [],
+      "launcher": true
+    },
+    "domains": [],
+    "crm_core": true,
+    "lead_route": {
+      "lead_channel": "none",
+      "lead_webhook_url": null,
+      "lead_email": null,
+      "effective_channel": "crm",
+      "updated_at": null
+    },
+    "theme": {
+      "accent": "#2a6f97"
+    },
+    "locale": "en",
+    "ai_sessions_monthly": 300
+  }
+}
