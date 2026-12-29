@@ -2,7 +2,7 @@
 // AA-1139 (fix pass) — the Content studio's Trip planner page, for an agency WITHOUT the CRM add-on (no CRM agency, so
 // the CRM's /bff/trip-planner routes cannot serve it). Same paths and answer shapes as those BFF routes (the page
 // reuses the CRM's view), two upstreams (lib/studio/tripPlanner.ts):
-//   - CIS /v1/account/tripplanner[/lead-route|/appearance] with the verified studio token (requireStudio): the site
+//   - CIS /v1/account/tripplanner[/lead-route|/appearance|/intro|/logo] with the verified studio token (requireStudio): the site
 //     settings; CIS enforces the studio role (only the owner writes);
 //   - the CRM API /crm/v1/studio/trip-planner[/leads|/webhook-key] with the person's own partner access token and the
 //     studio's tenant (crmCall, lib/bff.ts SERVER_ONLY_ROUTES): TripPlanner's usage, leads and signing key; the API asks
@@ -11,13 +11,15 @@
 // The tenant is the verified studio token's, never the request's. Cross-site writes are refused before any cookie is
 // read (lib/writeGuard.ts). Answers are no-store; the signing key passes through once and is never logged.
 import { NextRequest, NextResponse } from "next/server";
+import { PLANNER_LOGO_BODY_BYTES } from "@/lib/bff";
+import { readCapped } from "@/lib/bffBody";
 import { requestConfig } from "@/lib/config";
 import { crmCall } from "@/lib/crmApi";
 import { jsonInit } from "@/lib/jsonResponse";
 import { accessValid, readSession } from "@/lib/session";
 import { requireStudio, withRenewed } from "@/lib/studio/auth-server";
 import { studioClaims } from "@/lib/studio/studioSession";
-import { cisDetail, plannerAction, studioMay, type PlannerAction } from "@/lib/studio/tripPlanner";
+import { cisDetail, cisDownDetail, plannerAction, studioMay, type PlannerAction, type PlannerSiteWrite } from "@/lib/studio/tripPlanner";
 import { refuseForeignWrite } from "@/lib/writeGuard";
 
 export const dynamic = "force-dynamic";
@@ -31,7 +33,7 @@ function answer(body: unknown, status = 200): NextResponse {
   return NextResponse.json(body, jsonInit({ status, headers: NO_STORE }));
 }
 
-async function cis(apiUrl: string, token: string, method: "GET" | "PUT", rest: string, body?: unknown): Promise<Upstream> {
+async function cis(apiUrl: string, token: string, method: "GET" | "PUT" | "DELETE", rest: string, body?: unknown): Promise<Upstream> {
   let res: Response;
   try {
     res = await fetch(`${apiUrl}/v1/account/tripplanner${rest}`, {
@@ -50,13 +52,16 @@ async function cis(apiUrl: string, token: string, method: "GET" | "PUT", rest: s
   }
   const json = (await res.json().catch(() => null)) as unknown;
   if (res.ok) return { ok: true, data: json };
-  if (res.status >= 500) return { ok: false, status: 503, detail: "tripplanner_unavailable" };
+  if (res.status >= 500) return { ok: false, status: 503, detail: cisDownDetail(res.headers.get("x-error-code"), json) };
   return { ok: false, status: res.status, detail: cisDetail(res.headers.get("x-error-code"), json) };
 }
 
-async function readBody(req: NextRequest): Promise<Record<string, unknown> | null> {
+/** The JSON object sent; null when it is not one. The same ceiling as the CRM page's BFF gives a logo (AA-1486). */
+async function readBody(req: NextRequest): Promise<Record<string, unknown> | "too_large" | null> {
   try {
-    const body = (await req.json()) as unknown;
+    const read = await readCapped(req.body, PLANNER_LOGO_BODY_BYTES);
+    if (typeof read === "string") return read === "too_large" ? read : null;
+    const body = JSON.parse(await read.text()) as unknown;
     return body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
   } catch {
     return null;
@@ -84,11 +89,16 @@ async function page(req: NextRequest, auth: Studio): Promise<NextResponse> {
   return answer({ module: site.data, usage: parts.usage ?? null, webhook_key: parts.webhook_key ?? null });
 }
 
-/** PUT "lead-route" / "appearance": the owner's change, at CIS -> {module}. */
-async function siteWrite(req: NextRequest, auth: Studio, action: "lead-route" | "appearance"): Promise<NextResponse> {
+/** PUT "lead-route" / "appearance" / "intro" / "logo", DELETE "logo": the owner's change, at CIS -> {module}. */
+async function siteWrite(req: NextRequest, auth: Studio, action: PlannerSiteWrite): Promise<NextResponse> {
+  if (action === "logo-remove") return moduleAnswer(await cis(auth.cfg.cisApiUrl, auth.token, "DELETE", "/logo"));
   const body = await readBody(req);
+  if (body === "too_large") return answer({ detail: "body_too_large" }, 413);
   if (!body) return answer({ detail: "invalid_body" }, 400);
-  const site = await cis(auth.cfg.cisApiUrl, auth.token, "PUT", `/${action}`, body);
+  return moduleAnswer(await cis(auth.cfg.cisApiUrl, auth.token, "PUT", `/${action}`, body));
+}
+
+function moduleAnswer(site: Upstream): NextResponse {
   return site.ok ? answer({ module: site.data }) : answer({ detail: site.detail }, site.status);
 }
 
@@ -103,8 +113,8 @@ async function plannerPart(req: NextRequest, auth: Studio, action: "leads" | "we
 
 function run(req: NextRequest, auth: Studio, action: PlannerAction): Promise<NextResponse> {
   if (action === "page") return page(req, auth);
-  if (action === "lead-route" || action === "appearance") return siteWrite(req, auth, action);
-  return plannerPart(req, auth, action);
+  if (action === "leads" || action === "webhook-key") return plannerPart(req, auth, action);
+  return siteWrite(req, auth, action);
 }
 
 async function handler(req: NextRequest, { params }: { params: Promise<{ path?: string[] }> }) {
@@ -122,3 +132,4 @@ async function handler(req: NextRequest, { params }: { params: Promise<{ path?: 
 export const GET = handler;
 export const PUT = handler;
 export const POST = handler;
+export const DELETE = handler;

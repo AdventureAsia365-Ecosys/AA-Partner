@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { openSearch, SEARCH_TTL_S, searchCookie, searchCookieName } from "@/lib/clientSearch";
 import type { Session } from "@/lib/session";
 import { testConfig } from "./helpers";
-import { BFF_ROUTES, DOCUMENT_BODY_BYTES, matchBff } from "@/lib/bff";
+import { BFF_ROUTES, DOCUMENT_BODY_BYTES, matchBff, PLANNER_LOGO_BODY_BYTES } from "@/lib/bff";
 import {
   AGE_BANDS,
   DIETARY,
@@ -149,10 +149,12 @@ describe("BFF allow-list (AA-937 lines)", () => {
     }
   });
 
-  it("raises the body limit for the uploads only (documents; AA-945 the mail history file; AA-962 the client import)", () => {
+  it("raises the body limit for the uploads only (documents; AA-945 the mail history file; AA-962 the client import; AA-1486 the planner logo)", () => {
     expect(matchBff("POST", "documents")?.maxBody).toBe(DOCUMENT_BODY_BYTES);
+    expect(matchBff("PUT", "trip-planner/logo")?.maxBody).toBe(PLANNER_LOGO_BODY_BYTES);
     expect(BFF_ROUTES.filter((r) => r.maxBody !== undefined).map((r) => `${r.method} ${r.pattern.source}`)).toEqual([
       "POST ^documents$",
+      "PUT ^trip-planner\\/logo$",
       "POST ^mail\\/imports$",
       "POST ^client-imports(\\/preview)?$",
     ]);

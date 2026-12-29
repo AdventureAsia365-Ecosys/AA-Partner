@@ -406,18 +406,22 @@ studio rules. Deploy Web Dev verifies the studio paths and runs the studio smoke
   (`web/app/(crm)/settings/add-ons/trip-planner`, `components/settings/TripPlannerModuleView.tsx`, `lib/tripPlannerModule.ts`,
   kit Section / Field / Input / Select / Radio / Badge / KpiTile / DataTable / ConfirmModal; linked from the Add-ons
   card when the planner is on and from Settings for owner and agent). The CRM API (`app/routers/tripplanner_module.py`)
-  relays to the owning apps and stores nothing: CIS `tenant.addons.v1` 1.1 (`app/cis/tripplanner.py`, scope
+  relays to the owning apps and stores nothing: CIS `tenant.addons.v1` 1.3 (`app/cis/tripplanner.py`, scope
   `cis.tenant/addons`: the planner's address and own domains with their state, the lead route stored and in force,
-  theme, locale, the `tp.ai_sessions` quota; the owner's lead route and appearance writes, CIS's checks, audited in CIS
-  as `crm-member:<id>`) and TripPlanner `lead.submitted.v1` 1.1 (`app/tripplanner/planner.py`, scope
+  theme, locale, the `tp.ai_sessions` quota, the start page's logo and introduction with the limits in force; the
+  owner's lead route, appearance, introduction and logo writes, CIS's checks, audited in CIS as `crm-member:<id>`) and TripPlanner `lead.submitted.v1` 1.1 (`app/tripplanner/planner.py`, scope
   `tripplanner.leads/manage`, `app.state.tp_planner` = the lead pull's origin and M2M client: the newest leads with
   their delivery status (ids, times, states only), this month's AI sessions and leads, the webhook key version, and the
   rotation that answers the new key once). Roles: `TRIPPLANNER_VIEW` owner + agent, `TRIPPLANNER_MANAGE` owner; the
   assistant is refused before any remote call. No connection is held across a remote call; a write is on record in the
   agency audit (`tripplanner_manage`, object `tripplanner_route` / `_appearance` / `_webhook_key`, reason `saved` /
-  `rotated`, or `cis_<reason>` / `tp_<code>` from the closed sets `app.cis.tripplanner.REASONS` /
-  `app.tripplanner.planner.REASONS`, worded in the access log; never a URL, an address, a colour or the key). TripPlanner
+  `cleared` / `rotated`, or `cis_<reason>` / `tp_<code>` from the closed sets `app.cis.tripplanner.REASONS` /
+  `app.tripplanner.planner.REASONS`, worded in the access log; never a URL, an address, a colour, the introduction, the picture or the key). TripPlanner
   down: the CIS part still shows (usage and key `null`); CIS down: 503 `tripplanner_unavailable`.
+  **Logo and introduction** (AA-1486; `components/settings/TripPlannerBrand.tsx`, `docs/implementation-notes/AA-1486.md`):
+  two forms inside "Look and language", each with its own save and message; the logo goes as base64 JSON (BFF and studio
+  handler ceiling 1 MiB, the CRM API's), its limits come from CIS (`module.limits`), a removal is sent when its undo
+  toast closes. A CIS without contract 1.3 sends no limits: the page says "not available yet".
   **For an agency without the CRM add-on** (it has no CRM agency, and it is the agency whose leads go by e-mail or
   webhook): the Content studio's **Account › Trip planner** (`web/app/(studio)/portal/account/trip-planner`, the same
   view with its own sender; linked from the studio's Add-ons card for owner and editors) through the studio's route

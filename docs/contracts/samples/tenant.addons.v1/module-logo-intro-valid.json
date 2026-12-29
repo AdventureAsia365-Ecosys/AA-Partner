@@ -1,0 +1,40 @@
+{
+  "contract": "tenant.addons.v1",
+  "schema": "TripPlannerModule",
+  "expect": "valid",
+  "why": "1.3 (AA-1486): the module with the agency's logo, introduction and the limits in force",
+  "payload": {
+    "active": true,
+    "in_service": true,
+    "planner": {
+      "url": "https://planner.example/brindle-coast/plan",
+      "domains": [],
+      "launcher": true
+    },
+    "domains": [],
+    "crm_core": true,
+    "lead_route": {
+      "lead_channel": "none",
+      "lead_webhook_url": null,
+      "lead_email": null,
+      "effective_channel": "crm",
+      "updated_at": null
+    },
+    "theme": {
+      "accent": "#2a6f97"
+    },
+    "locale": "en",
+    "ai_sessions_monthly": 300,
+    "intro_text": "Small-group river journeys, planned by people who live there.",
+    "logo": {
+      "url": "https://photos.example/agency-logos/3c1f7a52-9d4e-4b7a-8f21-6a0b5c9d1e34-logo.webp?v=5d41402abc4b",
+      "width": 480,
+      "height": 160
+    },
+    "limits": {
+      "logo_max_kb": 512,
+      "logo_max_side_px": 2000,
+      "intro_max_chars": 300
+    }
+  }
+}

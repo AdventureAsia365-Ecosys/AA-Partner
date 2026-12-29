@@ -1,0 +1,10 @@
+{
+  "contract": "tenant.addons.v1",
+  "schema": "TripPlannerLogoIn",
+  "expect": "valid",
+  "why": "1.3 (AA-1486): the logo travels as base64 with the CRM member id",
+  "payload": {
+    "image_base64": "iVBORw0KGgo=",
+    "crm_member_id": "7f4a5b6c-8d9e-4fa0-b1c2-3d4e5f607182"
+  }
+}
