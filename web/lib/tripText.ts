@@ -9,12 +9,42 @@
 // page shows Adventure Asia's text under Adventure Asia's name, never one under the other's name.
 //
 // The API keeps the answer (setting crm.trip_page.agency_text_cache_s), so nothing is cached here. The web asks from
-// one address for every visitor, so a visitor who tries many unknown keys is stopped here (lib/intakeForms.ts).
+// one address for every visitor, so a visitor is stopped here: after 20 unknown keys a minute (lib/intakeForms.ts) and
+// after AGENCY_TOURS_PER_MINUTE different agency tours a minute, so nobody can use up an agency's reads by cycling tours.
 import { FORM_KEY, TOUR_KEY } from "./bookNow";
-import { countMiss, missesUsedUp } from "./intakeForms";
+import { countMiss, missesUsedUp, releaseMiss } from "./intakeForms";
 import type { TripPageData } from "./tripPage";
 
 const FETCH_TIMEOUT_MS = 5_000; // technical-constant: request timeout, as the CIS read of the page (lib/tripPage.ts)
+
+// technical-constant (security invariant): different agency tours one viewer opens in a minute. The same tour again is
+// not counted.
+export const AGENCY_TOURS_PER_MINUTE = 20;
+const TOURS_WINDOW_MS = 60_000;
+const TOURS_MAX_VIEWERS = 10_000; // technical-constant: memory bound
+const toursSeen = new Map<string, Set<string>>();
+let toursWindowStart = 0;
+
+function tourAllowed(viewer: string, tour: string, now: number): boolean {
+  if (now - toursWindowStart >= TOURS_WINDOW_MS) {
+    toursWindowStart = now;
+    toursSeen.clear();
+  }
+  const seen = toursSeen.get(viewer) ?? new Set<string>();
+  toursSeen.delete(viewer);
+  toursSeen.set(viewer, seen); // re-inserted last: the most recently seen viewer
+  while (toursSeen.size > TOURS_MAX_VIEWERS) toursSeen.delete(toursSeen.keys().next().value as string);
+  if (seen.has(tour)) return true;
+  if (seen.size >= AGENCY_TOURS_PER_MINUTE) return false;
+  seen.add(tour);
+  return true;
+}
+
+/** Tests only. */
+export function clearToursSeen(): void {
+  toursSeen.clear();
+  toursWindowStart = 0;
+}
 
 /** The machine-readable mark of AI-written text (catalog.http.v1 AiMark). */
 export interface TripAiMark {
@@ -89,7 +119,11 @@ export async function loadAgencyTrip(
   fetchImpl: typeof fetch = fetch,
 ): Promise<AgencyTrip | null> {
   if (!apiOrigin || !FORM_KEY.test(formKey) || !trip.source_id || !TOUR_KEY.test(trip.source_id)) return null;
-  if (missesUsedUp(viewer)) return null;
+  const now = Date.now();
+  if (missesUsedUp(viewer, now) || !tourAllowed(viewer, `${formKey} ${trip.source_id}`, now)) return null;
+  // The slot is taken before the read and given back when the key is known: parallel requests cannot all pass first.
+  countMiss(viewer, now);
+  let missed = false;
   try {
     const query = new URLSearchParams({ tour: trip.source_id });
     const res = await fetchImpl(`${apiOrigin}/crm/public/v1/forms/${encodeURIComponent(formKey)}/tour-text?${query}`, {
@@ -97,9 +131,11 @@ export async function loadAgencyTrip(
       cache: "no-store",
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
-    if (res.status === 404) countMiss(viewer);
+    missed = res.status === 404;
     return res.ok ? agencyTrip(await res.json(), trip) : null;
   } catch {
     return null;
+  } finally {
+    if (!missed) releaseMiss(viewer, now);
   }
 }

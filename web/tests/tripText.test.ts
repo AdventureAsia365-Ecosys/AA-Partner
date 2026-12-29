@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bookingLink, tripPath } from "@/lib/bookNow";
 import { clearFormMemo, MISS_LIMIT_PER_MINUTE } from "@/lib/intakeForms";
 import type { TripPageData } from "@/lib/tripPage";
-import { agencyTrip, loadAgencyTrip } from "@/lib/tripText";
+import { AGENCY_TOURS_PER_MINUTE, agencyTrip, clearToursSeen, loadAgencyTrip } from "@/lib/tripText";
 import { testConfig } from "./helpers";
 
 vi.mock("next/headers", () => ({
@@ -54,7 +54,10 @@ function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 }
 
-beforeEach(() => clearFormMemo());
+beforeEach(() => {
+  clearFormMemo();
+  clearToursSeen();
+});
 
 describe("tripPath", () => {
   it("keeps only a valid f and p", () => {
@@ -109,6 +112,29 @@ describe("loadAgencyTrip", () => {
     // Views that find their agency are never counted.
     for (let i = 0; i < MISS_LIMIT_PER_MINUTE + 5; i++) await loadAgencyTrip(API, KEY, AA, "198.51.100.4", good as never);
     expect(good).toHaveBeenCalledTimes(MISS_LIMIT_PER_MINUTE + 6);
+  });
+
+  it("stops parallel unknown keys at the same number, and gives the slots of good views back", async () => {
+    const unknown = vi.fn(async () => json({ detail: "form_not_found" }, 404));
+    const keys = Array.from({ length: 200 }, (_, i) => String(i).padStart(22, "0"));
+    await Promise.all(keys.map((key) => loadAgencyTrip(API, key, AA, VIEWER, unknown as never)));
+    expect(unknown).toHaveBeenCalledTimes(MISS_LIMIT_PER_MINUTE);
+    clearFormMemo();
+    const good = vi.fn(async () => json(ANSWER));
+    for (let round = 0; round < 3; round++) {
+      await Promise.all(Array.from({ length: 15 }, () => loadAgencyTrip(API, KEY, AA, "198.51.100.4", good as never)));
+    }
+    expect(good).toHaveBeenCalledTimes(45);
+  });
+
+  it("asks for a bounded number of different tours a minute per visitor", async () => {
+    const good = vi.fn(async () => json(ANSWER));
+    const view = (i: number, viewer = VIEWER) => loadAgencyTrip(API, KEY, { ...AA, source_id: `INV-${i}` }, viewer, good as never);
+    for (let i = 0; i < AGENCY_TOURS_PER_MINUTE; i++) expect(await view(i)).not.toBeNull();
+    expect(await view(AGENCY_TOURS_PER_MINUTE)).toBeNull();
+    expect(await view(0)).not.toBeNull(); // a tour already opened
+    expect(await view(AGENCY_TOURS_PER_MINUTE, "198.51.100.4")).not.toBeNull(); // another visitor
+    expect(good).toHaveBeenCalledTimes(AGENCY_TOURS_PER_MINUTE + 2);
   });
 });
 

@@ -84,6 +84,13 @@ export function countMiss(viewer: string, now: number = Date.now()): number {
   return count;
 }
 
+/** Give back a slot {@link countMiss} took for a request that turned out not to be a miss (nothing is given back
+ * once the minute of that slot ended). */
+export function releaseMiss(viewer: string, takenAt: number): void {
+  const count = misses.get(viewer) ?? 0;
+  if (takenAt >= missWindowStart && count > 0) misses.set(viewer, count - 1);
+}
+
 /** Whether the viewer has used up its misses of this minute, without counting one. */
 export function missesUsedUp(viewer: string, now: number = Date.now()): boolean {
   rollMissWindow(now);

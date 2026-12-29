@@ -11,6 +11,7 @@ from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from typing import Any
 
+import asyncpg
 import pytest
 from fastapi.testclient import TestClient
 
@@ -234,8 +235,39 @@ async def test_the_memory_is_bounded(world: World, monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(trip_text, "MAX_TEXTS", 1)
     await world.read(KEY_A)
     await world.read(KEY_B)
-    assert list(world.texts._agencies) == [KEY_B] and list(world.texts._texts) == [(B, TOUR)]
+    assert list(world.texts._agencies) == [KEY_B]
+    # "No text" answers have their own store: they never push a shown text out.
+    assert list(world.texts._texts) == [(A, TOUR)] and list(world.texts._blanks) == [(B, TOUR)]
     assert not world.texts._locks
+    monkeypatch.setattr(trip_text, "MAX_TOURS", 1)
+    world.tours.add("T-2")
+    for tour in ("T-2", "random-1", "random-2"):
+        await world.read(KEY_A, tour)
+    assert list(world.texts._known_tours) == ["T-2"] and list(world.texts._unknown_tours) == ["random-2"]
+
+
+@pytest.mark.asyncio
+async def test_a_text_keeps_one_place_when_it_is_withdrawn_or_published(world: World) -> None:
+    await world.read()
+    world.cis.tenant_texts.clear()
+    world.now += 61
+    assert (await world.read())["text"] is None
+    assert not world.texts._texts and list(world.texts._blanks) == [(A, TOUR)]
+    world.cis.tenant_texts[(str(A), TOUR)] = tenant_text(A, TOUR, "Lantern bay")
+    world.now += 61
+    assert (await world.read())["text"] is not None
+    assert not world.texts._blanks and list(world.texts._texts) == [(A, TOUR)]
+
+
+@pytest.mark.asyncio
+async def test_a_shorter_window_counts_for_what_is_in_memory_already(monkeypatch: pytest.MonkeyPatch) -> None:
+    world = World(monkeypatch, cache_s=600)
+    await world.read()
+    world.cis.tenant_texts.clear()
+    world.now += 10
+    assert (await world.read())["text"] is not None
+    world.cache_s = 0
+    assert (await world.read())["text"] is None
 
 
 # ── the limits ───────────────────────────────────────────────────────────────────────────────────
@@ -357,6 +389,21 @@ async def test_with_a_window_of_zero_every_read_is_charged(monkeypatch: pytest.M
     assert e.value.code == "agency_rate_limited" and world.cis.calls["tenant_text"] == 25
 
 
+@pytest.mark.asyncio
+async def test_a_tour_the_database_refuses_counts_as_an_unknown_one(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    @asynccontextmanager
+    async def refuses(_pool: Any, _key: str) -> AsyncIterator[Any]:
+        raise asyncpg.DataError("invalid byte sequence")
+        yield
+
+    monkeypatch.setattr(trip_text, "intake_tx", refuses)
+    with pytest.raises(asyncpg.DataError):
+        await world.read()
+    assert world.misses == {"tour": 1}
+
+
 # ── the route ────────────────────────────────────────────────────────────────────────────────────
 
 
@@ -379,13 +426,62 @@ def test_the_route(monkeypatch: pytest.MonkeyPatch) -> None:
         assert client.get(url).status_code == 422
         assert client.get(url, params={"tour": "x" * 129}).status_code == 422
         assert client.get("/crm/public/v1/forms/short/tour-text", params={"tour": TOUR}).status_code == 422
+        for bad in ("a\x00b", "\x00", "a\nb", "\x7f", "\x85", ""):
+            assert client.get(url, params={"tour": bad}).status_code == 422
         limit = app.state.trip_text_miss_limiter._limit
+        monkeypatch.setattr(public_router, "TRIP_KEY_MISSES_PER_MINUTE", limit + 7)
         missing = f"/crm/public/v1/forms/{KEY_X}/tour-text"
-        answers = [client.get(missing, params={"tour": TOUR}).status_code for _ in range(limit + 1)]
-        assert answers == [404] * limit + [429]
+        answers = [client.get(missing, params={"tour": TOUR}).status_code for _ in range(limit + 8)]
+        assert answers == [404] * (limit + 7) + [429]
         # Unknown tours of a known key have a bucket of their own.
         tours = [client.get(url, params={"tour": f"random-{i}"}).status_code for i in range(limit + 1)]
         assert tours == [200] * limit + [429]
         # The page's caller is one address for every visitor: genuine views are never refused by it.
         for _ in range(limit + 5):
             assert client.get(url, params={"tour": TOUR}).status_code == 200
+
+
+def test_one_address_takes_at_most_half_of_an_agencys_reads(monkeypatch: pytest.MonkeyPatch) -> None:
+    pools = LocalPools()
+    settings = pools.settings()
+    app = create_app(settings, verifier=pools.verifier(settings), keys=object())
+
+    async def pool(_request: Any) -> object:
+        return object()
+
+    monkeypatch.setattr(public_router, "request_pool", pool)
+    world = World(monkeypatch)
+    others = [f"T-{i}" for i in range(30)]
+    world.tours.update(others)
+    app.state.trip_texts = world.texts
+    url = f"/crm/public/v1/forms/{KEY_A}/tour-text"
+    with TestClient(app, base_url="https://go.test") as client:
+
+        def view(address: str, tour: str) -> int:
+            headers = {"CloudFront-Viewer-Address": f"{address}:4000"}
+            return client.get(url, params={"tour": tour}, headers=headers).status_code
+
+        flood = [view("203.0.113.7", tour) for tour in others]
+        assert flood == [200] * 13 + [429] * 17  # the agency allows 25 a minute
+        assert view("198.51.100.9", TOUR) == 200  # the page still gets a text nobody has seen yet
+        assert view("198.51.100.9", others[-1]) == 200
+
+
+def test_many_unknown_keys_from_the_web_do_not_refuse_a_genuine_first_view(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Three viewers at the web's own stop (20 each) used to fill the web server's whole budget (60)."""
+    pools = LocalPools()
+    settings = pools.settings()
+    app = create_app(settings, verifier=pools.verifier(settings), keys=object())
+
+    async def pool(_request: Any) -> object:
+        return object()
+
+    monkeypatch.setattr(public_router, "request_pool", pool)
+    world = World(monkeypatch)
+    app.state.trip_texts = world.texts
+    with TestClient(app, base_url="https://go.test") as client:
+        for i in range(200):
+            missing = f"/crm/public/v1/forms/{i:022d}/tour-text"
+            assert client.get(missing, params={"tour": TOUR}).status_code == 404
+        res = client.get(f"/crm/public/v1/forms/{KEY_A}/tour-text", params={"tour": TOUR})
+        assert res.status_code == 200 and res.json()["text"] is not None

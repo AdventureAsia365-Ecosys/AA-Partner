@@ -149,10 +149,11 @@ hold / feed only, "from"-price warning, AA-aware Lost reasons, outage queue); mi
   answer for another agency or tour is a contract break, 503). No tenant id, tour id, version or status leaves the API.
   Works with "Book now" off. Kept in process per (agency, tour) for the setting `crm.trip_page.agency_text_cache_s`
   (crm-115, default 60, 0 to 600; "no text" too). The web asks for every visitor from one address, so there is no
-  per-address limit on every call: unknown keys and tours outside `crm.aa_catalog_tour` count per address
-  (`crm.rate.public_per_minute`, a bucket each) and never reach CIS; CIS reads count per agency
-  (`public_price_per_minute`, own `text:<tenant id>` bucket, 429 `agency_rate_limited`), except reading again a text
-  already shown (at most one read per window), so other tours' reads cannot take it off the page.
+  per-address limit on every call: unknown keys (`TRIP_KEY_MISSES_PER_MINUTE`) and tours outside `crm.aa_catalog_tour`
+  (`crm.rate.public_per_minute`) count per address, in a bucket each, and never reach CIS; CIS reads count per agency
+  (`public_price_per_minute`, own `text:<tenant id>` bucket, at most half for one address, 429 `agency_rate_limited`),
+  except reading again a text already shown (at most one read per window), so other tours' reads cannot take it off the
+  page. The web stops a visitor after 20 unknown keys and after 20 different agency tours a minute.
 - **Book now and online payment** (AA-1072, crm-057, items crm-02 / crm-03 of the S275 study; `app/intake/booking.py`,
   `app/intake/booking_settings.py`, `app/payments/gateway.py`, `app/payments/vnpay.py`; decisions in
   `docs/implementation-notes/AA-1072.md`):
