@@ -425,12 +425,12 @@ export function BuilderPage({
           <ul style={{ margin: "8px 0 0", padding: 0, listStyle: "none", display: "flex", gap: 6, flexWrap: "wrap" }} data-testid="builder-checks">
             {view.checks.blocking.map((c) => (
               <li key={c}>
-                <Badge tone="danger">{tr(checkKey(c))}</Badge>
+                <Badge tone="danger" style={{ whiteSpace: "normal" }}>{tr(checkKey(c))}</Badge>
               </li>
             ))}
             {view.checks.warnings.map((c) => (
               <li key={c}>
-                <Badge tone="warning">{tr(checkKey(c))}</Badge>
+                <Badge tone="warning" style={{ whiteSpace: "normal" }}>{tr(checkKey(c))}</Badge>
               </li>
             ))}
           </ul>

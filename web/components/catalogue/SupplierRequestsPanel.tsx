@@ -13,7 +13,7 @@ import { Badge, Button, Checkbox, Field, Input, K, Textarea, useHydrated, useToa
 import { useReportUnsaved } from "@/components/useReportUnsaved";
 import { bffSend } from "@/lib/bffClient";
 import { catalogueErrorKey, type SupplierRequest, type SupplierRequests } from "@/lib/catalogue";
-import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
+import { fmt, plural, t, type Lang, type MessageKey } from "@/lib/i18n";
 
 export function SupplierRequestsPanel({
   tripId,
@@ -111,7 +111,7 @@ export function SupplierRequestsPanel({
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
             <strong style={{ fontSize: 13, overflowWrap: "anywhere" }}>{d.supplier_name}</strong>
             <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
-              <span style={{ fontSize: 12, color: K.muted }}>{fmt(tr("requests.lines"), { n: d.line_ids.length })}</span>
+              <span style={{ fontSize: 12, color: K.muted }}>{plural(lang, "requests.lines", d.line_ids.length)}</span>
               {sent[d.agency_supplier_id] && <Badge tone="success">{tr("ledger.status.requested")}</Badge>}
             </span>
           </div>

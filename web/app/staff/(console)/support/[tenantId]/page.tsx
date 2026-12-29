@@ -15,7 +15,7 @@ import { SessionHistory } from "@/components/staff/SessionHistory";
 import { codeLabel } from "@/lib/accessLog";
 import { t } from "@/lib/i18n";
 import { staffCall } from "@/lib/staffApi";
-import { endedNoticeKey, liveSession, refusalKey, TRIPS_PAGE, uuidParam, type MySessions, type Overview, type TripsPage } from "@/lib/staffConsole";
+import { endedNoticeKey, liveSession, refusalKey, shortRef, TRIPS_PAGE, uuidParam, type MySessions, type Overview, type TripsPage } from "@/lib/staffConsole";
 import { staffContext } from "@/lib/staffContext";
 import { settingRows } from "@/lib/staffSettings";
 
@@ -42,7 +42,9 @@ export default async function StaffAgencyPage({ params }: { params: Promise<{ te
       </div>
     );
   }
-  const agencyName = mine.data.agency_name ?? tenantId.slice(0, 8);
+  const agencyName = mine.data.agency_name || t(lang, "staff.agency.unnamed");
+  // without a name the short reference tells two agencies apart, as a second line and never as the name (AA-1340)
+  const reference = mine.data.agency_name ? "" : `${t(lang, "staff.trip.reference")}: ${shortRef(tenantId)}`;
   const live = liveSession(mine.data.sessions);
   const history = (
     <Panel title={t(lang, "staff.session.history")}>
@@ -55,7 +57,7 @@ export default async function StaffAgencyPage({ params }: { params: Promise<{ te
     return (
       <div style={{ display: "grid", gap: 12 }} data-testid="staff-agency-refused">
         {back}
-        <PageTitle title={agencyName} />
+        <PageTitle title={agencyName} subtitle={reference || undefined} />
         <ErrorState message={t(lang, message)} />
         {mine.data.sessions.length > 0 && history}
       </div>
@@ -68,8 +70,8 @@ export default async function StaffAgencyPage({ params }: { params: Promise<{ te
   return (
     <div style={{ display: "grid", gap: 16, gridTemplateColumns: "minmax(0, 1fr)" }} data-testid="staff-agency">
       {back}
-      <SessionBanner session={live} agencyName={o.agency_name} lang={lang} locale={locale} />
-      <PageTitle title={o.agency_name} subtitle={t(lang, "staff.audited")} />
+      <SessionBanner session={live} agencyName={agencyName} lang={lang} locale={locale} />
+      <PageTitle title={agencyName} subtitle={[reference, t(lang, "staff.audited")].filter(Boolean).join(" · ")} />
       <Panel title={t(lang, "staff.agency.overview")}>
         <FactList layout="rows">
           <Fact label={t(lang, "staff.agency.status")}>{o.status}</Fact>

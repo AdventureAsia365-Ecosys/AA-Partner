@@ -1,6 +1,6 @@
 // AA-1220 — the staff console names a trip for a person (AA tour or destinations, and the start), never by an id; the
 // studio shows no internal score; message files carry no internal label (the kit copy check covers the patterns).
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { MESSAGES } from "@/lib/i18n";
@@ -54,6 +54,18 @@ describe("staff console titles", () => {
       expect(src, f).not.toMatch(/departure_ids\.join\(", "\) \|\| "—"\}<\/span>/);
     }
   });
+});
+
+describe("staff console sources (AA-1340)", () => {
+  const files = ["app/staff", "components/staff"].flatMap((dir) =>
+    (readdirSync(join(process.cwd(), dir), { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f)).map((f) => `${dir}/${f}`),
+  );
+  it.each(files)("%s cuts no id into a name and prints no fixed UTC time", (f) => {
+    const src = readFileSync(join(process.cwd(), f), "utf8");
+    expect(src).not.toMatch(/_?id\.slice\(0, ?8\)|Id\.slice\(0, ?8\)/);
+    expect(src).not.toMatch(/formatInstant\([^;]*"UTC"/);
+  });
+  it("finds the files", () => expect(files.length).toBeGreaterThan(10));
 });
 
 describe("studio writer", () => {

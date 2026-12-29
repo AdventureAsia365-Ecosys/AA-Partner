@@ -10,7 +10,7 @@ import { useRouter } from "next/navigation";
 import { useMemo } from "react";
 import { Badge, DataTable, K, SegmentedControl, TYPE } from "@/app/_kit";
 import { formatDate, type DateLocale } from "@/lib/dates";
-import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
+import { fmt, plural, t, type Lang, type MessageKey } from "@/lib/i18n";
 import {
   boardWindows,
   departureHref,
@@ -129,7 +129,7 @@ export function OpsBoard({ board, days, lang, locale }: { board: Board; days: nu
           );
         },
       },
-      { id: "views", header: tr("staff.ops.col.views"), accessorFn: (r) => r.view_count, cell: ({ row }) => fmt(tr("staff.ops.views"), { n: row.original.view_count }) },
+      { id: "views", header: tr("staff.ops.col.views"), accessorFn: (r) => r.view_count, cell: ({ row }) => plural(lang, "staff.ops.views", row.original.view_count) },
       {
         id: "status",
         header: tr("staff.ops.col.status"),

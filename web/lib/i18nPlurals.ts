@@ -39,6 +39,11 @@ export const pluralsEn = {
   "travel.pax.adults.one": "{n} adult",
   "travel.pax.children.one": "{n} child",
   "travel.pax.infants.one": "{n} infant",
+  // AA-1340: the staff console and the supplier e-mail panel
+  "staff.ops.views.one": "{n} time",
+  "staff.release.viewNote.one": "This view is counted and shown to the agency (opened {n} time so far).",
+  "staff.extraNights.rooms.one": "{n} room",
+  "requests.lines.one": "{n} line",
 } as const;
 
 export const pluralsVi: Record<keyof typeof pluralsEn, string> = {
@@ -74,4 +79,8 @@ export const pluralsVi: Record<keyof typeof pluralsEn, string> = {
   "travel.pax.adults.one": "{n} người lớn",
   "travel.pax.children.one": "{n} trẻ em",
   "travel.pax.infants.one": "{n} em bé",
+  "staff.ops.views.one": "{n} lần",
+  "staff.release.viewNote.one": "Lần xem này được đếm và hiển thị cho đại lý (đã mở {n} lần).",
+  "staff.extraNights.rooms.one": "{n} phòng",
+  "requests.lines.one": "{n} dòng",
 };

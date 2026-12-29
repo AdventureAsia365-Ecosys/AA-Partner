@@ -317,7 +317,7 @@ export function LinesPanel({
         {line.money ? amount(line, "sell") : "—"}
         {line.aa?.below_from_price && (
           <div style={{ marginTop: 4 }} data-testid="aa-below-from">
-            <Badge tone="warning">{tr("aa.belowFrom")}</Badge>
+            <Badge tone="warning" style={{ whiteSpace: "normal" }}>{tr("aa.belowFrom")}</Badge>
           </div>
         )}
       </>

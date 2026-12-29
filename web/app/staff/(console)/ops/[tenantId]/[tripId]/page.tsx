@@ -11,10 +11,11 @@ import { ManifestDownload } from "@/components/staff/ManifestDownload";
 import { OpenStep } from "@/components/staff/OpenStep";
 import { ReleaseTravellers } from "@/components/staff/ReleaseTravellers";
 import { formatDate } from "@/lib/dates";
-import { fmt, t } from "@/lib/i18n";
+import { fmt, plural, t } from "@/lib/i18n";
 import { staffCall } from "@/lib/staffApi";
 import {
-  departureHref, missingItems, refusalKey, releaseHref, shortRef, tripName, uuidParam, type Release,
+  departureHref, missingItems, refusalKey, releaseHref, shortRef, partyText,
+  tripName, uuidParam, type Release,
 } from "@/lib/staffConsole";
 import { staffContext } from "@/lib/staffContext";
 
@@ -64,7 +65,7 @@ export default async function StaffReleasePage({ params }: { params: Promise<{ t
       {back}
       <PageTitle
         title={name || t(lang, "staff.trip.unnamed")}
-        subtitle={fmt(t(lang, "staff.release.viewNote"), { n: r.view_count })}
+        subtitle={plural(lang, "staff.release.viewNote", r.view_count)}
       />
       <Panel title={t(lang, "staff.release.summary")}>
         <FactList layout="rows">
@@ -77,7 +78,7 @@ export default async function StaffReleasePage({ params }: { params: Promise<{ t
             {day(doc.trip.start_date)} – {day(doc.trip.end_date)}
           </Fact>
           <Fact label={t(lang, "staff.release.party")}>
-            {fmt(t(lang, "staff.release.party.value"), { adults: doc.trip.adults, children: doc.trip.children })}
+            {partyText(lang, doc.trip.adults, doc.trip.children)}
           </Fact>
           <Fact label={t(lang, "staff.ops.col.completeness")}>
             <span style={{ display: "inline-flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>

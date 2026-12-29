@@ -7,7 +7,7 @@
 // the same. A certificate earned by this attempt shows its share link once.
 import { useState } from "react";
 import { Badge, Button, Checkbox, K, Radio, Section } from "@/app/_kit";
-import { LocalTime } from "@/components/academy/LocalTime";
+import { LocalTime } from "@/components/LocalTime";
 import { quizResponses, toggleChoice, verifyUrl, type GradedItem, type QuizAttempt, type QuizItem, type QuizResult } from "@/lib/academy";
 import { academySend } from "@/lib/academyClient";
 import type { DateLocale } from "@/lib/dates";

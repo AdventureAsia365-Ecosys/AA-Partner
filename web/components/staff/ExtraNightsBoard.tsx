@@ -9,8 +9,8 @@ import { useMemo } from "react";
 import { DataTable, K } from "@/app/_kit";
 import type { ExtraNightRequest } from "@/lib/agencyItems";
 import { formatDate, type DateLocale } from "@/lib/dates";
-import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
-import { tripName } from "@/lib/staffConsole";
+import { plural, t, type Lang, type MessageKey } from "@/lib/i18n";
+import { partyText, tripName } from "@/lib/staffConsole";
 
 export interface StaffExtraNight extends ExtraNightRequest {
   tenant_id: string;
@@ -34,10 +34,9 @@ export function ExtraNightsBoard({ items, lang, locale }: { items: StaffExtraNig
         // AA-1220: the AA tour names the trip; the short reference stays as a secondary line
         cell: ({ row }) => {
           const name = tripName({ tour: row.original.tour_title }, (iso) => iso);
-          if (!name) return <span style={{ fontFamily: mono }}>{row.original.trip_ref}</span>;
           return (
             <span style={{ display: "grid", gap: 2 }}>
-              <span>{name}</span>
+              <span>{name || tr("staff.trip.unnamed")}</span>
               <span style={{ fontFamily: mono, fontSize: 11.5, color: K.muted }}>{row.original.trip_ref}</span>
             </span>
           );
@@ -58,7 +57,7 @@ export function ExtraNightsBoard({ items, lang, locale }: { items: StaffExtraNig
         header: tr("staff.extraNights.col.party"),
         enableSorting: false,
         cell: ({ row }) =>
-          fmt(tr("staff.extraNights.party"), { rooms: row.original.rooms, adults: row.original.adults, children: row.original.children }),
+          `${plural(lang, "staff.extraNights.rooms", row.original.rooms)} · ${partyText(lang, row.original.adults, row.original.children)}`,
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the words follow lang, the dates locale
