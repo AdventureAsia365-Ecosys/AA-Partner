@@ -3,11 +3,12 @@
 // One `ops_release_list` event per agency listed is written by the API (the agencies see "AA ops listed ...").
 import { ErrorState } from "@/app/_kit";
 import { PageTitle } from "@/components/PageTitle";
+import { AnchorSection } from "@/components/staff/AnchorSection";
 import { ExtraNightsBoard, type StaffExtraNight } from "@/components/staff/ExtraNightsBoard";
 import { OpsBoard } from "@/components/staff/OpsBoard";
 import { fmt, t, type Lang } from "@/lib/i18n";
 import { staffCall } from "@/lib/staffApi";
-import { boardDays, refusalKey, type Board } from "@/lib/staffConsole";
+import { boardDays, boardQuery, boardView, refusalKey, type Board } from "@/lib/staffConsole";
 import { staffContext } from "@/lib/staffContext";
 
 export const dynamic = "force-dynamic";
@@ -27,10 +28,11 @@ function boardSubtitle(res: BoardResult, lang: Lang): string | undefined {
   return days === undefined ? undefined : fmt(t(lang, "staff.ops.subtitle"), { days });
 }
 
-export default async function StaffOpsPage({ searchParams }: { searchParams: Promise<{ days?: string | string[] }> }) {
-  const { days: raw } = await searchParams;
+export default async function StaffOpsPage({ searchParams }: { searchParams: Promise<{ days?: string | string[]; view?: string | string[] }> }) {
+  const { days: raw, view: rawView } = await searchParams;
   const { cfg, session, lang, locale } = await staffContext();
-  const days = boardDays(raw);
+  const view = boardView(rawView); // AA-1340: what one row of Today counts; it has its own window
+  const days = view ? null : boardDays(raw);
   if (!session || !session.groups.includes("crm-ops")) {
     const title = <PageTitle title={t(lang, "staff.ops.title")} />;
     return (
@@ -41,7 +43,7 @@ export default async function StaffOpsPage({ searchParams }: { searchParams: Pro
     );
   }
   const res = await readBoard((d) =>
-    staffCall<Board>(cfg, session, "GET", "ops-releases", { query: new URLSearchParams(d === null ? {} : { days: String(d) }) }), days);
+    staffCall<Board>(cfg, session, "GET", "ops-releases", { query: boardQuery(view, d) }), days);
   const title = <PageTitle title={t(lang, "staff.ops.title")} subtitle={boardSubtitle(res, lang)} />;
   // AA-1144 (B11): the agencies' open requests for extra hotel nights, under the board (its own error line).
   const nights = await staffCall<{ items: StaffExtraNight[] }>(cfg, session, "GET", "aa-extra-nights");
@@ -53,11 +55,13 @@ export default async function StaffOpsPage({ searchParams }: { searchParams: Pro
       ) : (
         <ErrorState message={t(lang, res.status === 0 || res.status >= 500 ? "staff.error.api" : refusalKey(res.detail))} />
       )}
-      {nights.ok ? (
-        <ExtraNightsBoard items={nights.data.items} lang={lang} locale={locale} />
-      ) : (
-        <ErrorState message={t(lang, "staff.extraNights.error")} />
-      )}
+      <AnchorSection id="extra-nights">
+        {nights.ok ? (
+          <ExtraNightsBoard items={nights.data.items} lang={lang} locale={locale} />
+        ) : (
+          <ErrorState message={t(lang, "staff.extraNights.error")} />
+        )}
+      </AnchorSection>
     </>
   );
 }

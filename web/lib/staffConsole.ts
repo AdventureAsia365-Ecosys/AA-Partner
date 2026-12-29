@@ -4,7 +4,6 @@
 // session banner, refusal codes. Edge-safe (no Node API), unit-tested (tests/staffConsole.test.ts).
 
 import { plural, type Lang } from "./i18n";
-import type { StaffGroup } from "./staffSession";
 
 // ── S-02 ops releases ────────────────────────────────────────────────────────────────────────────────────────────
 export const MISSING_ITEMS = ["stage3", "waiver", "arrival_flight", "departure_flight"] as const;
@@ -57,6 +56,30 @@ export interface Board {
   purge_warning_days?: number;
   retention_days?: number;
   t21_days?: number;
+  /** AA-1340: the view the answer holds; absent when none was asked (or an older API, which then sent every row). */
+  view?: string;
+}
+
+/** AA-1340: the views of the board, one per row of the staff Today page that opens it (API staff_ops.py). */
+export const BOARD_VIEWS = ["missing", "withdrawn"] as const;
+export type BoardView = (typeof BOARD_VIEWS)[number];
+
+/** The view of the URL or of an answer, or null for none or one this page does not know. */
+export function boardView(raw: string | string[] | undefined): BoardView | null {
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  return BOARD_VIEWS.find((v) => v === value) ?? null;
+}
+
+/** The query of the board read: the view alone (it has its own window), else the days asked for. */
+export function boardQuery(view: BoardView | null, days: number | null): URLSearchParams {
+  if (view) return new URLSearchParams({ view });
+  return new URLSearchParams(days === null ? {} : { days: String(days) });
+}
+
+/** The view an ANSWER holds and the days its sentence names (the board's own numbers), or null for the whole board. */
+export function boardFilter(board: Pick<Board, "view" | "t21_days" | "past_days">): { view: BoardView; days: number | "" } | null {
+  const view = boardView(board.view);
+  return view && { view, days: (view === "missing" ? board.t21_days : board.past_days) ?? "" };
 }
 
 export interface Flight {
@@ -281,6 +304,14 @@ export interface GrantedAgency {
   show_identity: boolean;
   in_use: boolean;
   mine: boolean;
+  /** AA-1340: a session was opened under this grant; absent on an older API (then nothing is said). */
+  started?: boolean;
+}
+
+/** AA-1340: the agencies nobody has started on first (the row "Agencies waiting for support" of Today), the API's order
+ *  inside each part. */
+export function waitingFirst(agencies: readonly GrantedAgency[]): GrantedAgency[] {
+  return [...agencies].sort((a, b) => Number(a.started !== false) - Number(b.started !== false));
 }
 
 export interface BreakglassAgency {
@@ -435,11 +466,6 @@ export function envBadgeKey(environment: string): "staff.env.dev" | "staff.env.s
   return environment === "dev" || environment === "stg" || environment === "test" || environment === "local"
     ? (`staff.env.${environment}` as const)
     : null;
-}
-
-/** The console's first page for these groups: ops for crm-ops, else support. */
-export function homeFor(groups: readonly StaffGroup[]): "/staff/ops" | "/staff/support" {
-  return groups.includes("crm-ops") ? "/staff/ops" : "/staff/support";
 }
 
 /** An agency id from a URL segment: a lower-case UUID, else null (the page answers not found). */

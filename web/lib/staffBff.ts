@@ -7,6 +7,7 @@
 //
 // Server components use the same list (lib/staffApi.ts). Adding a browser call = adding one line here.
 
+import { boardView } from "./staffConsole";
 import type { StaffGroup } from "./staffSession";
 
 export type StaffMethod = "GET" | "POST";
@@ -30,6 +31,8 @@ const ANY: readonly StaffGroup[] = ["crm-ops", "crm-support"];
 export const STAFF_API_PREFIX = "/crm/staff/v1";
 
 export const STAFF_BFF_ROUTES: readonly StaffBffRoute[] = [
+  // AA-1340: the Today page (counts, times and links over every agency; no audit event).
+  { method: "GET", pattern: /^today$/, groups: ANY, card: "AA-1340" },
   // S-02 ops release (AA-956 API): the board, one release (counted and audited), the watermarked manifest.
   { method: "GET", pattern: /^ops-releases$/, groups: OPS, card: "AA-1019" },
   // AA-1144 (B11): the open requests of every agency for extra hotel nights (no personal data).
@@ -65,7 +68,10 @@ export function allowedQuery(subPath: string, search: URLSearchParams): URLSearc
   const keep = (name: string, valid: (v: string) => boolean) => {
     for (const v of search.getAll(name)) if (valid(v)) out.append(name, v);
   };
-  if (subPath === "ops-releases") keep("days", (v) => /^\d{1,3}$/.test(v));
+  if (subPath === "ops-releases") {
+    keep("days", (v) => /^\d{1,3}$/.test(v));
+    keep("view", (v) => boardView(v) !== null);
+  }
   if (subPath === "assistant/usage") {
     keep("month", (v) => /^\d{4}-\d{2}$/.test(v));
     keep("by", (v) => v === "month" || v === "day");

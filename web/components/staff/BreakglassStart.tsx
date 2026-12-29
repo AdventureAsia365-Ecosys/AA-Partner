@@ -3,11 +3,11 @@
 // crm-ops: the agency picked by NAME (GET breakglass/agencies, never a typed id), a reason code, a ticket and the minutes
 // (AA-1341: the bounds and the length filled in come with the agencies: the database's CHECK and a setting), then a confirmation that says what happens (the owners are e-mailed, AA ops alerted, names stay hidden).
 // No owner permission is needed, so the confirmation is the speed bump. An agency where the caller already holds a
-// live session just opens.
+// live session just opens; those are listed above the form (AA-1340: Today counts them).
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Button, ConfirmModal, Field, Input, K, Select, useHydrated } from "@/app/_kit";
+import { Button, ConfirmModal, Field, Input, K, Select, SPACE, TYPE, useHydrated } from "@/app/_kit";
 import { useDisplayZone } from "@/components/useDisplayZone";
 import { formatInstant, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
@@ -78,6 +78,7 @@ export function BreakglassStart({
 
   return (
     <div style={{ display: "grid", gap: 12 }} data-testid="staff-breakglass" data-hydrated={hydrated ? "true" : undefined}>
+      <LiveSessions agencies={agencies} lang={lang} locale={locale} zone={zone} />
       <BreakglassHelp range={range} tr={tr} />
       <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", alignItems: "end" }}>
         <Field label={tr("staff.breakglass.agency")} required>
@@ -109,7 +110,7 @@ export function BreakglassStart({
       {agency?.my_session_expires_at ? (
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", fontSize: 13 }}>
           <span>{fmt(tr("staff.breakglass.mineUntil"), { time: formatInstant(agency.my_session_expires_at, locale, zone) })}</span>
-          <Link href={`/staff/support/${agency.tenant_id}`}>{tr("staff.support.open")} →</Link>
+          <Link href={`/staff/support/${agency.tenant_id}`} prefetch={false}>{tr("staff.support.open")} →</Link>
         </div>
       ) : (
         <div>
@@ -151,6 +152,24 @@ export function BreakglassStart({
 /** The agency's name; without one, words and the short reference, so two unnamed agencies stay apart (AA-1340). */
 function agencyLabel(a: BreakglassAgency, tr: (key: string) => string): string {
   return a.agency_name || `${tr("staff.agency.unnamed")} (${shortRef(a.tenant_id)})`;
+}
+
+/** AA-1340: the caller's live emergency sessions, each with its way in. */
+function LiveSessions({ agencies, lang, locale, zone }: { agencies: BreakglassAgency[]; lang: Lang; locale: DateLocale; zone: string }) {
+  const tr = (key: string) => t(lang, key as MessageKey);
+  const live = agencies.filter((a) => a.my_session_expires_at);
+  if (live.length === 0) return null;
+  return (
+    <ul data-testid="staff-breakglass-mine" style={{ margin: 0, padding: 0, display: "grid", gap: SPACE.sm, fontSize: TYPE.small }}>
+      {live.map((a) => (
+        <li key={a.tenant_id} style={{ listStyle: "none", display: "flex", gap: SPACE.sm, alignItems: "center", flexWrap: "wrap" }}>
+          <strong style={{ color: K.ink }}>{agencyLabel(a, tr)}</strong>
+          <span>{fmt(tr("staff.breakglass.mineUntil"), { time: formatInstant(a.my_session_expires_at!, locale, zone) })}</span>
+          <Link href={`/staff/support/${a.tenant_id}`} prefetch={false}>{tr("staff.support.open")} →</Link>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 // AA-1341: the minutes bounds (crm-033 CHECK) and the length filled in (a platform setting) come from the API; from an
