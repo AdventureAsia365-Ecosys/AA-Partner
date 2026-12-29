@@ -13,13 +13,14 @@ Row                      Band       Counts                                      
 ``sessions.mine``        do         the caller's own live support and break-glass sessions            either
 =======================  =========  ================================================================  ==============
 
-A person gets the rows of their groups only, and an agency is walked only for a group they hold. The counters live with
-the lists the rows open (:func:`app.ops_release.staff.today_counts`, :func:`app.support.sessions.today_counts`), share
-their ``WHERE`` and leave out the same agencies, the E2E identity's non-synthetic ones included.
+A person gets the rows of their groups only, and an agency is counted only for a group they hold. One database call
+reads every agency (:mod:`app.staff_counts`); the rules that add them up live with the lists the rows open
+(:func:`app.ops_release.staff.today_counts`, :func:`app.support.sessions.today_counts`). The counts have the ``WHERE``
+of those lists and leave out the same agencies, the E2E identity's non-synthetic ones included.
 
 **No audit event.** Only counts, times and links leave an agency here: no name, no trip, no person. The lists behind the
 rows write one event per agency, so building this page from them would fill every agency's access log on each landing.
-The log line holds the time taken, the agencies walked and the number of rows, never a count or a link.
+The log line holds the time taken, the agencies counted and the number of rows, never a count or a link.
 """
 
 from __future__ import annotations
@@ -31,6 +32,7 @@ from typing import Any
 
 import asyncpg
 
+from app import staff_counts
 from app.auth.identity_config import GROUP_CRM_OPS, GROUP_CRM_SUPPORT
 from app.auth.route_guard import Caller
 from app.ops_release import staff as ops
@@ -61,17 +63,12 @@ def support_rows(c: sessions.SupportCounts, *, grants: bool) -> list[dict[str, A
 
 
 async def today(pool: asyncpg.Pool, caller: Caller) -> dict[str, Any]:
-    """The caller's rows (see the module table). The two walks run one after the other: the pool is small."""
+    """The caller's rows (see the module table), from one read over every agency (:func:`app.staff_counts.read`)."""
     started = time.perf_counter()
-    rows: list[dict[str, Any]] = []
-    walked = 0
-    if GROUP_CRM_OPS in caller.groups:
-        ops_counts = await ops.today_counts(pool, caller)
-        rows += ops_rows(ops_counts)
-        walked = ops_counts.agencies
-    grants = GROUP_CRM_SUPPORT in caller.groups
-    support = await sessions.today_counts(pool, caller, grants=grants)
-    rows += support_rows(support, grants=grants)
-    log.info("crm_staff_today ms=%d agencies=%d rows=%d", (time.perf_counter() - started) * 1000,
-             max(walked, support.agencies), len(rows))  # fmt: skip
+    ops_group, grants = GROUP_CRM_OPS in caller.groups, GROUP_CRM_SUPPORT in caller.groups
+    counts = await staff_counts.read(pool, caller, ops=ops_group, grants=grants)
+    rows = ops_rows(ops.today_counts(counts)) if ops_group else []
+    rows += support_rows(sessions.today_counts(counts), grants=grants)
+    log.info("crm_staff_today ms=%d agencies=%d rows=%d", (time.perf_counter() - started) * 1000, len(counts),
+             len(rows))  # fmt: skip
     return {"contract": CONTRACT, "generated_at": dt.datetime.now(dt.UTC).isoformat(), "rows": rows}

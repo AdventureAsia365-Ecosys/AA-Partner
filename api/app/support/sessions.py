@@ -17,7 +17,8 @@ agency is :mod:`app.support.reads`.
 - :func:`end_session`: the caller ends their own live session of one kind.
 - :func:`my_sessions` / :func:`granted_agencies`: what the staff UI needs to start, and why a session is over (no
   agency data).
-- :func:`today_counts`: the support counts of the staff Today page (AA-1340): counts and times, no audit event.
+- :func:`today_counts`: the support counts of the staff Today page (AA-1340), added up from one database call
+  (:mod:`app.staff_counts`).
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ from __future__ import annotations
 import datetime as dt
 import logging
 import uuid
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -83,6 +85,8 @@ SELECT support_session_id, kind, status, staff_iss, staff_sub, ticket_ref, reaso
 # The caller's own sessions in this agency for the console (AA-1019 S262 live finding D1): the live one first, then the
 # most recent ended / revoked / expired ones, so the page can say why the session is over and list the history. A
 # support session is live only while its grant is active and unexpired too (as ``support_tx`` and the owner's view).
+# AA-1340: crm.staff_today_counts (crm-116) has the text of _LIVE and of GRANT_SUMMARY_SQL's WHERE
+# (tests/unit/test_aa1340_counts_where.py): a change to either needs a new version of that function.
 _LIVE = """s.status = 'active' AND s.expires_at > now()
          AND (s.kind = 'breakglass' OR (g.status = 'active' AND g.expires_at > now()))"""
 MINE_SQL = f"""
@@ -96,12 +100,6 @@ SELECT s.support_session_id, s.kind, s.status, s.staff_iss, s.staff_sub, s.ticke
  WHERE s.staff_iss = $1 AND s.staff_sub = $2
  ORDER BY (s.status = 'active') DESC, s.started_at DESC, s.support_session_id
  LIMIT $3
-"""  # noqa: S608 — fixed text
-MINE_LIVE_SQL = f"""
-SELECT s.kind, s.started_at, s.expires_at
-  FROM crm.support_session s
-  LEFT JOIN crm.support_grant g ON g.support_grant_id = s.support_grant_id
- WHERE s.staff_iss = $1 AND s.staff_sub = $2 AND {_LIVE}
 """  # noqa: S608 — fixed text
 START_SUPPORT_SQL = """
 INSERT INTO crm.support_session (kind, support_grant_id, staff_iss, staff_sub, ticket_ref, show_identity, expires_at)
@@ -375,48 +373,31 @@ class SupportCounts:
     mine_due: dt.datetime | None = None
     # The agency that holds the caller's live sessions, when it is exactly one (the row's link).
     mine_agency: uuid.UUID | None = None
-    agencies: int = 0
 
 
-async def today_counts(pool: asyncpg.Pool, caller: Caller, *, grants: bool) -> SupportCounts:
-    """The support rows of the staff Today page (AA-1340), in one transaction per agency.
+def today_counts(rows: Sequence[Mapping[str, Any]]) -> SupportCounts:
+    """The support rows of the staff Today page (AA-1340), added up from the rows of :func:`app.staff_counts.read`.
 
     - waiting: live owner grants under which nobody has opened a session yet (``started`` of
-      :func:`granted_agencies`); read only when ``grants`` (the caller holds ``crm-support``) and the agency is active.
+      :func:`granted_agencies`); counted only for a caller with ``crm-support``, in an active agency.
     - mine: the caller's own live sessions, as :data:`MINE_SQL` says live. A lock does not end a support session but
-      :func:`app.tenancy.support_tx` refuses it, so in a locked agency only break-glass counts.
-
-    No audit event: only counts leave the agency, as :func:`granted_agencies`."""
-    actor = staff_actor("support", caller)
-    waiting: list[asyncpg.Record] = []
-    mine: list[asyncpg.Record] = []
-    holders: set[uuid.UUID] = set()
-    visited = 0
-    for agency in await registry.agencies(pool):
-        try:
-            async with staff_tx(pool, agency.tenant_id, caller=caller, actor=actor,
-                                statuses=STAFF_STATUSES["breakglass"]) as ctx:  # fmt: skip
-                active = ctx.status in STAFF_STATUSES["support"]
-                grant = await ctx.conn.fetchrow(GRANT_SUMMARY_SQL) if grants and active else None
-                held = await ctx.conn.fetch(MINE_LIVE_SQL, caller.iss, caller.sub)
-        except (NotFound, Conflict, Forbidden):
-            continue  # trashed or offboarding (the E2E identity: not synthetic)
-        visited += 1
-        if grant is not None and not grant["started"]:
-            waiting.append(grant)
-        usable = [s for s in held if active or s["kind"] == "breakglass"]
-        if usable:
-            mine += usable
-            holders.add(agency.tenant_id)
+      :func:`app.tenancy.support_tx` refuses it, so in a locked agency only break-glass counts."""
+    held = [
+        (r["agency_id"], r[f"{kind}_sessions"], r[f"{kind}_oldest"], r[f"{kind}_due"])
+        for r in rows
+        for kind in ("support", "breakglass")
+        if r["agency_status"] in STAFF_STATUSES[kind] and r[f"{kind}_sessions"]
+    ]
+    waiting = [r for r in rows if r["waiting"]]
+    holders = {agency for agency, *_ in held}
     return SupportCounts(
-        waiting=len(waiting),
-        waiting_oldest=min((g["starts_at"] for g in waiting), default=None),
-        waiting_due=min((g["expires_at"] for g in waiting), default=None),
-        mine=len(mine),
-        mine_oldest=min((s["started_at"] for s in mine), default=None),
-        mine_due=min((s["expires_at"] for s in mine), default=None),
+        waiting=sum(r["waiting"] for r in waiting),
+        waiting_oldest=min((r["waiting_oldest"] for r in waiting), default=None),
+        waiting_due=min((r["waiting_due"] for r in waiting), default=None),
+        mine=sum(n for _, n, _, _ in held),
+        mine_oldest=min((oldest for _, _, oldest, _ in held), default=None),
+        mine_due=min((due for *_, due in held), default=None),
         mine_agency=next(iter(holders)) if len(holders) == 1 else None,
-        agencies=visited,
     )
 
 

@@ -6,6 +6,8 @@
 - Late or due today is decided on each agency's own calendar day.
 - Groups: no ops count without ``crm-ops``, no grant count without ``crm-support``; the Dev-only E2E identity counts
   synthetic agencies only; nothing is written, the agency's audit included.
+- One database call: the statements do not grow with the agencies, and no tenant setting stays on the connection.
+  The function itself: test_aa1340_counts_fn_db.py.
 
 The database is shared by the whole run, so a test narrows the agency registry to its own agencies.
 """
@@ -15,12 +17,14 @@ from __future__ import annotations
 import datetime as dt
 import json
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 import asyncpg
 import pytest
 
-from app import staff_today
+from app import staff_counts, staff_today
 from app.audit_export import registry
 from app.booking import extra_nights
 from app.ops_release import staff as ops_staff
@@ -314,3 +318,40 @@ async def test_the_e2e_identity_counts_synthetic_agencies_only_and_nothing_is_au
     # No page load above left a trace in the agency's access log or on the release.
     assert await _audit_count(admin, tenant) == before
     assert (await _owner_fetch(admin, tenant, views))[0]["view_count"] == 0
+
+
+async def test_the_statements_do_not_grow_with_the_agencies_and_no_tenant_stays_set(
+    app_pool: asyncpg.Pool, only: Any
+) -> None:
+    ids = [(await _inquiry(app_pool, _keys()))[0] for _ in range(4)]
+    both = staff("crm-ops", "crm-support")
+
+    async def statements(*agencies: uuid.UUID) -> list[str]:
+        """What one page load sends, over a pool of one connection that is left as a page load leaves it."""
+        only(*agencies)
+        seen: list[str] = []
+        async with app_pool.acquire() as conn:
+            pool: Any = _OneConnection(conn)
+            conn.add_query_logger(lambda q: seen.append(q.query))
+            await staff_today.today(pool, both)
+            sent = list(seen)
+            assert not await conn.fetchval("SELECT current_setting('app.tenant_id', true)")
+            assert await conn.fetchval("SELECT count(*) FROM crm.tenant") == 0
+        return sent
+
+    await statements(ids[0])  # a new connection first asks PostgreSQL about the array types
+    one = await statements(ids[0])
+    assert await statements(*ids) == one
+    assert sum(staff_counts.COUNTS_SQL == q for q in one) == 1 and len(one) <= 4, one
+
+
+class _OneConnection:
+    """A pool that always hands out the same connection."""
+
+    def __init__(self, conn: Any) -> None:
+        self.conn = conn
+        self.fetch = conn.fetch
+
+    @asynccontextmanager
+    async def acquire(self) -> AsyncIterator[Any]:
+        yield self.conn
