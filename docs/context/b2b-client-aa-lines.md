@@ -148,7 +148,7 @@ hold / feed only, "from"-price warning, AA-aware Lost reasons, outage queue); mi
   the form key in `intake_tx`; the text from `catalog.http.v1` 1.8 `getTenantTourText` after that transaction closed (an
   answer for another agency or tour is a contract break, 503). No tenant id, tour id, version or status leaves the API.
   Works with "Book now" off. Kept in process per (agency, tour) for the setting `crm.trip_page.agency_text_cache_s`
-  (crm-NEXT_crm, default 60, 0 to 600; "no text" too). The web asks for every visitor from one address, so there is no
+  (crm-115, default 60, 0 to 600; "no text" too). The web asks for every visitor from one address, so there is no
   per-address limit on every call: unknown keys and tours outside `crm.aa_catalog_tour` count per address
   (`crm.rate.public_per_minute`, a bucket each) and never reach CIS; CIS reads count per agency
   (`public_price_per_minute`, own `text:<tenant id>` bucket, 429 `agency_rate_limited`), except reading again a text

@@ -1,8 +1,8 @@
--- Migration crm-NEXT_crm: AA-1486 — how long the hosted tour page keeps an agency's own tour text, as a CRM setting the
+-- Migration crm-115: AA-1486 — how long the hosted tour page keeps an agency's own tour text, as a CRM setting the
 -- tech lead edits on the CIS Platform > Settings page (CRM tab) (tech lead S279: a cache window is an admin-editable
 -- setting, never a code literal).
 --
--- Owner: AA-Partner (api/migrations/NEXT_crm_crm_trip_page_text_cache_setting.sql). AA-CIS-Infra db/migrations/crm/
+-- Owner: AA-Partner (api/migrations/115_crm_trip_page_text_cache_setting.sql). AA-CIS-Infra db/migrations/crm/
 -- holds the byte copy Migration Apply runs. The number is assigned at ship (tools/github/mig_number.py).
 --
 -- What:
@@ -10,7 +10,7 @@
 --      api/scripts/gen_settings_defaults.py into app/platform_settings/compiled_defaults.json; guide in
 --      app/platform_settings/guides.json; reader shipped in this PR, app/intake/trip_text.py):
 --        crm.trip_page.agency_text_cache_s  integer, seconds, platform: default 60, 0 to 600 (0 keeps nothing).
---   2. Register crm-NEXT_crm.
+--   2. Register crm-115.
 --
 -- Behaviour on apply: none for running code (the reader serves the compiled default, the same value, until a value is
 -- approved).
@@ -34,14 +34,14 @@ SET LOCAL statement_timeout = '1min';
 DO $$
 BEGIN
     IF current_user <> 'crm_owner' THEN
-        RAISE EXCEPTION 'crm-NEXT_crm: must run as crm_owner (Migration Apply live-owner switch), runs as %', current_user;
+        RAISE EXCEPTION 'crm-115: must run as crm_owner (Migration Apply live-owner switch), runs as %', current_user;
     END IF;
     IF NOT EXISTS (SELECT 1 FROM shared.schema_versions WHERE version = 'crm-064') THEN
-        RAISE EXCEPTION 'crm-NEXT_crm: crm-064 (the settings registry) lands first';
+        RAISE EXCEPTION 'crm-115: crm-064 (the settings registry) lands first';
     END IF;
     IF EXISTS (SELECT 1 FROM shared.schema_versions
-                WHERE version = 'crm-NEXT_crm' AND description NOT LIKE 'AA-1486 trip page text cache setting:%') THEN
-        RAISE EXCEPTION 'crm-NEXT_crm: the key crm-NEXT_crm is already held by another migration (not AA-1486): renumber one';
+                WHERE version = 'crm-115' AND description NOT LIKE 'AA-1486 trip page text cache setting:%') THEN
+        RAISE EXCEPTION 'crm-115: the key crm-115 is already held by another migration (not AA-1486): renumber one';
     END IF;
 END $$;
 
@@ -67,12 +67,12 @@ ON CONFLICT (key) DO NOTHING;
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM crm.setting_definition WHERE key = 'crm.trip_page.agency_text_cache_s') THEN
-        RAISE EXCEPTION 'crm-NEXT_crm: the trip page text cache setting is not defined';
+        RAISE EXCEPTION 'crm-115: the trip page text cache setting is not defined';
     END IF;
 END $$;
 
 INSERT INTO shared.schema_versions (version, applied_at, description)
-VALUES ('crm-NEXT_crm', now(), 'AA-1486 trip page text cache setting: crm.trip_page.agency_text_cache_s (how long the hosted tour page keeps an agency text)')
+VALUES ('crm-115', now(), 'AA-1486 trip page text cache setting: crm.trip_page.agency_text_cache_s (how long the hosted tour page keeps an agency text)')
 ON CONFLICT (version) DO NOTHING;
 
 COMMIT;
