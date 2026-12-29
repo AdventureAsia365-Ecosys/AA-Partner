@@ -4,7 +4,7 @@
 // page. Each is its own form with its own Save, busy and message state: saving the colours sends neither of them.
 // The limits are the CIS settings in force (module.limits); CIS checks again and decides the type from the file's
 // bytes. An older CIS sends no limits: the two are then "not available yet", not an error.
-import { useContext, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { Button, Field, K, RADIUS, SPACE, Textarea, TYPE, undoableToast, useHydrated, useToast } from "@/app/_kit";
 import { Message, type Msg, SendContext } from "@/components/settings/tripPlannerShared";
 import { useUnsaved } from "@/components/settings/UnsavedGuard";
@@ -63,13 +63,16 @@ function useLogo({ site, lang, onSaved, limits }: EditorProps) {
   // The removal waiting for its undo toast: a new file or an undo takes it back, a newer removal replaces it.
   const removal = useRef<object | null>(null);
   const stored = answer?.on === site ? answer.logo : (site.logo ?? null);
+  // The module on screen now: a removal is sent seconds after its click, and another save may have refreshed the page.
+  const latest = useRef(site);
+  useEffect(() => { latest.current = site; }, [site]);
 
   async function change(method: "PUT" | "DELETE", body?: unknown): Promise<string | null> {
     setBusy(true);
     const res = await send<Saved>(method, "trip-planner/logo", body);
     setBusy(false);
     if (!res.ok) return res.redirecting ? null : t(lang, refusalKey(res.detail));
-    setAnswer({ on: site, logo: res.data.module.logo ?? null });
+    setAnswer({ on: latest.current, logo: res.data.module.logo ?? null });
     onSaved();
     return null;
   }

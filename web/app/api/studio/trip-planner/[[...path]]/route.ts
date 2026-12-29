@@ -12,6 +12,7 @@
 // read (lib/writeGuard.ts). Answers are no-store; the signing key passes through once and is never logged.
 import { NextRequest, NextResponse } from "next/server";
 import { PLANNER_LOGO_BODY_BYTES } from "@/lib/bff";
+import { readCapped } from "@/lib/bffBody";
 import { requestConfig } from "@/lib/config";
 import { crmCall } from "@/lib/crmApi";
 import { jsonInit } from "@/lib/jsonResponse";
@@ -58,9 +59,9 @@ async function cis(apiUrl: string, token: string, method: "GET" | "PUT" | "DELET
 /** The JSON object sent; null when it is not one. The same ceiling as the CRM page's BFF gives a logo (AA-1486). */
 async function readBody(req: NextRequest): Promise<Record<string, unknown> | "too_large" | null> {
   try {
-    const text = await req.text();
-    if (Buffer.byteLength(text) > PLANNER_LOGO_BODY_BYTES) return "too_large";
-    const body = JSON.parse(text) as unknown;
+    const read = await readCapped(req.body, PLANNER_LOGO_BODY_BYTES);
+    if (typeof read === "string") return read === "too_large" ? read : null;
+    const body = JSON.parse(await read.text()) as unknown;
     return body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
   } catch {
     return null;

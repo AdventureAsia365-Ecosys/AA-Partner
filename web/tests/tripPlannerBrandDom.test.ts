@@ -52,12 +52,14 @@ async function mount(module: TripPlannerModule, reply: (c: Call) => BffResult<un
   const page: PlannerPage = { module, usage: null, webhook_key: null };
   const el = document.createElement("div");
   document.body.appendChild(el);
-  await act(async () => {
-    const root = createRoot(el);
-    roots.push(root);
+  const root = createRoot(el);
+  roots.push(root);
+  const render = (now: PlannerPage) => act(async () => {
     root.render(createElement(ToastProvider, null, createElement(TripPlannerModuleView, {
-      page, leads: null, owner, lang: "en", locale: "en-GB", send: send as never, onRefresh: refreshed })));
+      page: now, leads: null, owner, lang: "en", locale: "en-GB", send: send as never, onRefresh: refreshed })));
   });
+  await render(page);
+  const refresh = (next: TripPlannerModule) => render({ ...page, module: next });
   const q = <T extends HTMLElement>(id: string) => el.querySelector<T>(`[data-testid="${id}"]`);
   const text = (id: string) => q(id)?.textContent ?? null;
   const click = (id: string) => act(async () => { q(id)!.click(); });
@@ -74,7 +76,7 @@ async function mount(module: TripPlannerModule, reply: (c: Call) => BffResult<un
   const undo = () => act(async () => {
     [...document.querySelectorAll("button")].find((b) => b.textContent === en["confirm.undo"])!.click();
   });
-  return { calls, refreshed, q, text, click, choose, type, undo };
+  return { calls, refreshed, refresh, q, text, click, choose, type, undo };
 }
 
 const ok = (over: Partial<TripPlannerModule>) => (): BffResult<unknown> => ({ ok: true, data: { module: { ...SITE, ...over } } });
@@ -140,6 +142,15 @@ describe("the start page's logo", () => {
     await wait(10_000);
     expect(v.calls.map((c) => c.method)).toEqual(["PUT"]);
     expect(v.q("tp-logo-image")?.getAttribute("src")).toBe(NEW_LOGO.url);
+  });
+
+  it("keeps a removed logo away when the page was refreshed while the undo toast was open", async () => {
+    const v = await mount(SITE, ok({ logo: null }));
+    await v.click("tp-logo-remove");
+    await v.refresh({ ...SITE, intro_text: "Saved meanwhile" });
+    await wait(10_000);
+    expect(v.calls.map((c) => c.method)).toEqual(["DELETE"]);
+    expect(v.q("tp-logo-image")).toBeNull();
   });
 
   it("shows the logo again and says why when the removal is refused", async () => {
