@@ -1,10 +1,13 @@
-"""The CRM's calls to CIS ``tenant.addons.v1`` 1.1 for the agency app's TripPlanner module (AA-1139): the agency's
-Trip planner as CIS holds it (planner addresses, custom domains, lead route, theme, locale, AI sessions quota) and the
-owner's edits of the lead route and the appearance.
+"""The CRM's calls to CIS ``tenant.addons.v1`` 1.3 for the agency app's TripPlanner module (AA-1139): the agency's
+Trip planner as CIS holds it (planner addresses, custom domains, lead route, theme, locale, AI sessions quota, and the
+start page's introduction and logo, AA-1486) and the owner's edits of the lead route, the appearance and those two.
 
 ``GET <CIS_API_URL>/tenant/v1/tenants/{tenant_id}/tripplanner``                  -> :func:`get_module`
 ``PUT <CIS_API_URL>/tenant/v1/tenants/{tenant_id}/tripplanner/lead-route``       -> :func:`put_lead_route`
 ``PUT <CIS_API_URL>/tenant/v1/tenants/{tenant_id}/tripplanner/appearance``       -> :func:`put_appearance`
+``PUT <CIS_API_URL>/tenant/v1/tenants/{tenant_id}/tripplanner/intro``            -> :func:`put_intro`
+``PUT <CIS_API_URL>/tenant/v1/tenants/{tenant_id}/tripplanner/logo``             -> :func:`put_logo`
+``DELETE <CIS_API_URL>/tenant/v1/tenants/{tenant_id}/tripplanner/logo``          -> :func:`delete_logo`
 
 The same client config, token and scope as :mod:`app.cis.addons` (``cis.tenant/addons``); the CRM checks the person's
 role first and names the member by its CRM member id. CIS applies its Tenant 360 editor's checks (an https webhook
@@ -12,15 +15,20 @@ URL whose host can be public, an e-mail address whose domain is not internal, th
 write as ``crm-member:<id>``.
 
 The CIS answer is copied field by field (a field CIS adds later is dropped) and every value is checked: a body that is
-not the contract shape is :class:`ModuleUnavailable` (``cis_contract``). Outcomes:
+not the contract shape is :class:`ModuleUnavailable` (``cis_contract``). The 1.3 fields (:data:`BRAND_FIELDS`) are not
+required by the contract: one an older CIS does not send is left out here too, and the page says "not available".
+The limits of a logo and an introduction are CIS settings, sent as ``limits``: this module holds no copy of them.
+Outcomes:
 
 - a transport or token failure, a 5xx, a 401 (the cached token is dropped), a 403 (scope not granted) or a 404 without
   ``tenant_not_found`` (CIS does not serve 1.1 yet): :class:`ModuleUnavailable`;
 - 404 ``tenant_not_found``: :class:`ModuleRefused` 404 ``tripplanner_no_account``;
 - 409 ``tripplanner_not_active`` / ``tenant_offboarded`` and 422 with the editor's code (which names the field):
-  :class:`ModuleRefused` with CIS's reason; an unknown reason is the status's generic code.
+  :class:`ModuleRefused` with CIS's reason; an unknown reason is the status's generic code;
+- 503 ``logo_store_unavailable`` (the picture could not be stored, nothing changed): :class:`ModuleRefused` 503.
 
-Nothing from a body is logged: the webhook URL and the e-mail are the agency's business targets, shown back to it only.
+Nothing from a body is logged: the webhook URL and the e-mail are the agency's business targets, shown back to it only;
+the picture and the introduction are neither logged nor audited here.
 """
 
 from __future__ import annotations
@@ -31,11 +39,12 @@ import uuid
 from typing import Any
 
 from app.cis.addons import SCOPE_TENANT_ADDONS
-from app.cis.http import HttpError
+from app.cis.http import DEFAULT_TIMEOUT_S, HttpError
 from app.cis.m2m import TokenError
 
 MODULE_PATH = "/tenant/v1/tenants/{tenant_id}/tripplanner"
 TIMEOUT_S = 5.0
+LOGO_TIMEOUT_S = DEFAULT_TIMEOUT_S  # CIS decodes, re-encodes and stores the picture before it answers
 
 CHANNELS = ("none", "webhook", "email")
 EFFECTIVE = frozenset({"crm", "webhook", "email", "none"})
@@ -45,7 +54,11 @@ DOMAIN_STATUSES = frozenset({"pending", "validating", "attaching", "active", "fa
 THEME_TOKENS = ("accent", "accent-deep", "accent-soft", "accent-tint", "accent-border", "on-accent")
 WEBHOOK_URL_MAX = 500  # technical-constant: the CIS 390 CHECK length of a stored URL (contract shape)
 EMAIL_MAX = 254  # technical-constant: the RFC 5321 address length, the CIS 390 CHECK
-# CIS's stable refusal codes of contract 1.1 (Problem.reason); any other one is the status's generic code.
+INTRO_CEILING = 600  # technical-constant: the contract's maxLength of intro_text (the limit in force is a CIS setting)
+LOGO_URL_MAX = 500  # technical-constant: the contract's maxLength of logo.url
+LOGO_SIDE_CEILING = 960  # technical-constant: the contract's largest side of the stored picture
+LOGO_STORE_UNAVAILABLE = "logo_store_unavailable"
+# CIS's stable refusal codes of contract 1.3 (Problem.reason); any other one is the status's generic code.
 REASONS = frozenset(
     {
         "tripplanner_not_active",
@@ -63,6 +76,13 @@ REASONS = frozenset(
         "theme_token_unknown",
         "theme_colour_invalid",
         "locale_invalid",
+        "logo_too_large",
+        "logo_type_not_allowed",
+        "logo_unreadable",
+        "logo_dimensions_too_large",
+        "intro_too_long",
+        "intro_invalid",
+        "logo_store_unavailable",
         # the CRM's own codes for a refusal CIS gave without a known reason, or for no CIS account (audited as cis_*)
         "tripplanner_invalid",
         "tripplanner_refused",
@@ -80,6 +100,9 @@ MODULE_FIELDS = (
     "locale",
     "ai_sessions_monthly",
 )
+# 1.3 (AA-1486): not in the contract's required list; an older CIS sends none of them.
+BRAND_FIELDS = ("intro_text", "logo", "limits")
+LIMIT_FIELDS = ("logo_max_kb", "logo_max_side_px", "intro_max_chars")
 ROUTE_FIELDS = ("lead_channel", "lead_webhook_url", "lead_email", "effective_channel", "updated_at")
 _HEX = re.compile(r"^#[0-9a-f]{6}$")
 
@@ -186,6 +209,41 @@ def _quota(value: Any) -> int | None:
     return value
 
 
+def _positive(value: Any, ceiling: int | None = None) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise _Shape
+    if ceiling is not None and value > ceiling:
+        raise _Shape
+    return value
+
+
+def _logo(value: Any) -> dict[str, Any] | None:
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise _Shape
+    url = _text(value.get("url"), LOGO_URL_MAX, nullable=False)
+    if not str(url).startswith("https://"):
+        raise _Shape
+    return {
+        "url": url,
+        "width": _positive(value.get("width"), LOGO_SIDE_CEILING),
+        "height": _positive(value.get("height"), LOGO_SIDE_CEILING),
+    }
+
+
+def _limits(value: Any) -> dict[str, int]:
+    if not isinstance(value, dict):
+        raise _Shape
+    return {name: _positive(value.get(name)) for name in LIMIT_FIELDS}
+
+
+def _brand(body: dict[str, Any]) -> dict[str, Any]:
+    """The 1.3 fields CIS sent, checked; a field it did not send stays out."""
+    parsers = {"intro_text": lambda v: _text(v, INTRO_CEILING), "logo": _logo, "limits": _limits}
+    return {name: parsers[name](body[name]) for name in BRAND_FIELDS if name in body}
+
+
 def parse_module(body: Any) -> dict[str, Any]:
     """The contract's ``TripPlannerModule``, copied field by field. Raises :class:`ModuleUnavailable`."""
     try:
@@ -201,6 +259,7 @@ def parse_module(body: Any) -> dict[str, Any]:
             "theme": _theme(body.get("theme")),
             "locale": _one_of(body.get("locale"), LOCALES),
             "ai_sessions_monthly": _quota(body.get("ai_sessions_monthly")),
+            **_brand(body),
         }
     except _Shape:
         raise ModuleUnavailable("cis_contract") from None
@@ -215,7 +274,9 @@ def _reason(body: bytes) -> str | None:
     return reason if isinstance(reason, str) else None
 
 
-async def _call(config: Any, method: str, path: str, payload: dict[str, Any] | None) -> dict[str, Any]:
+async def _call(
+    config: Any, method: str, path: str, payload: dict[str, Any] | None, timeout_s: float = TIMEOUT_S
+) -> dict[str, Any]:
     """One call with the add-ons token; returns the parsed module, raises the outcomes above."""
     if config is None:
         raise ModuleUnavailable("not_configured")
@@ -229,7 +290,7 @@ async def _call(config: Any, method: str, path: str, payload: dict[str, Any] | N
         headers["Content-Type"] = "application/json"
         body = json.dumps(payload).encode()
     try:
-        resp = await config.transport(method, f"{config.base_url}{path}", headers, body, TIMEOUT_S)
+        resp = await config.transport(method, f"{config.base_url}{path}", headers, body, timeout_s)
     except HttpError as exc:
         raise ModuleUnavailable(f"cis_{exc.error_class}") from None
     return _outcome(config, resp.status, resp.body)
@@ -253,6 +314,8 @@ def _outcome(config: Any, status: int, raw: bytes) -> dict[str, Any]:
     if status in (400, 409, 422):
         known = reason if reason in REASONS else {400: "tripplanner_invalid", 409: "tripplanner_refused"}.get(status)
         raise ModuleRefused(status, known or "tripplanner_invalid")
+    if status == 503 and reason == LOGO_STORE_UNAVAILABLE:
+        raise ModuleRefused(503, reason)
     raise ModuleUnavailable(f"cis_http_{status}")
 
 
@@ -286,3 +349,23 @@ async def put_appearance(
         raise ValueError("unknown locale")
     payload = {"theme": theme, "locale": locale, "crm_member_id": str(member_id)}
     return await _call(config, "PUT", MODULE_PATH.format(tenant_id=tenant_id) + "/appearance", payload)
+
+
+async def put_intro(
+    config: Any, tenant_id: uuid.UUID, member_id: uuid.UUID, *, intro_text: str | None
+) -> dict[str, Any]:
+    """Relay the owner's introduction (``TripPlannerIntroIn``; None clears it); answers the module after the change."""
+    payload = {"intro_text": intro_text, "crm_member_id": str(member_id)}
+    return await _call(config, "PUT", MODULE_PATH.format(tenant_id=tenant_id) + "/intro", payload)
+
+
+async def put_logo(config: Any, tenant_id: uuid.UUID, member_id: uuid.UUID, *, image_base64: str) -> dict[str, Any]:
+    """Relay the owner's logo file (``TripPlannerLogoIn``); CIS checks the bytes and answers the module after it."""
+    payload = {"image_base64": image_base64, "crm_member_id": str(member_id)}
+    return await _call(config, "PUT", MODULE_PATH.format(tenant_id=tenant_id) + "/logo", payload, LOGO_TIMEOUT_S)
+
+
+async def delete_logo(config: Any, tenant_id: uuid.UUID, member_id: uuid.UUID) -> dict[str, Any]:
+    """Relay the owner's removal of the logo (also fine when there is none); the actor goes in the query."""
+    path = MODULE_PATH.format(tenant_id=tenant_id) + f"/logo?crm_member_id={member_id}"
+    return await _call(config, "DELETE", path, None)

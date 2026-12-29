@@ -78,13 +78,14 @@ export async function apiGet<T>(path: string, opts: { admin?: boolean } = {}): P
 /** Send a JSON body (POST/PUT/PATCH/DELETE) to a BFF path. */
 export async function apiSend<T>(
   path: string,
-  opts: { method?: string; body?: unknown; admin?: boolean } = {},
+  opts: { method?: string; body?: unknown; admin?: boolean; keepalive?: boolean } = {},
 ): Promise<T> {
-  const { method = "POST", body, admin = false } = opts;
+  const { method = "POST", body, admin = false, keepalive } = opts;
   const res = await fetch(path, {
     method,
     headers: admin ? adminHeaders(true) : { "Content-Type": "application/json" },
     body: body !== undefined ? JSON.stringify(body) : undefined,
+    keepalive,
   });
   return parseOrThrow<T>(res);
 }

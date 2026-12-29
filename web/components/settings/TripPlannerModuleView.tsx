@@ -6,15 +6,17 @@
 // (GET /crm/v1/trip-planner, GET /crm/v1/trip-planner/leads); changes through the BFF (lib/bff.ts), owner only (the
 // API refuses the others; the view shows them read-only). AA-1139 fix pass: the Content studio page of an agency without
 // the CRM (app/(studio)/portal/account/trip-planner) shows the same view with its own sender (`send`) and refresh. Kit: Section, Field, Input, Select, Radio, Button, Badge,
-// KpiTile, DataTable.
+// KpiTile, DataTable. AA-1486: the look section also holds the start page's logo and introduction
+// (TripPlannerBrand.tsx), each its own form.
 import type { ColumnDef } from "@tanstack/react-table";
 import { useRouter } from "next/navigation";
-import { createContext, useContext, useState } from "react";
+import { useContext, useState } from "react";
 import {
   Badge, Button, ConfirmModal, DataTable, EmptyState, Field, Input, K, KpiTile, Radio, RoleLockNote, Section, Select, useHydrated, useToast,
 } from "@/app/_kit";
+import { BrandEditors } from "@/components/settings/TripPlannerBrand";
+import { crmSend, Message, type Msg, type PlannerSend, SendContext } from "@/components/settings/tripPlannerShared";
 import { useUnsaved } from "@/components/settings/UnsavedGuard";
-import { bffSend, type BffResult } from "@/lib/bffClient";
 import { type DateLocale, formatDate } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import {
@@ -39,25 +41,9 @@ import {
   type TripPlannerModule,
 } from "@/lib/tripPlannerModule";
 
+export type { PlannerSend };
+
 const small = { margin: 0, fontSize: 12.5, color: K.muted, lineHeight: 1.55 } as const;
-
-/** One change of the module ("trip-planner/<x>"). The CRM page sends it through its BFF; the Content studio page
- * (an agency without the CRM, app/(studio)/portal/account/trip-planner) through its own route handler. */
-export type PlannerSend = <T>(method: "PUT" | "POST", path: string, body?: unknown) => Promise<BffResult<T>>;
-const crmSend: PlannerSend = (method, path, body) => bffSend(method, path, body, { renew: true });
-const SendContext = createContext<PlannerSend>(crmSend);
-
-type Msg = { tone: "danger" | "success"; text: string } | null;
-
-function Message({ msg, testId }: { msg: Msg; testId: string }) {
-  if (!msg) return null;
-  return (
-    <p role={msg.tone === "danger" ? "alert" : "status"} data-testid={testId}
-       style={{ margin: 0, fontSize: 12.5, color: msg.tone === "danger" ? K.danger : K.success }}>
-      {msg.text}
-    </p>
-  );
-}
 
 function CopyButton({ text, lang }: { text: string; lang: Lang }) {
   const [copied, setCopied] = useState(false);
@@ -300,6 +286,7 @@ function LookSection({ site, owner, lang, onSaved }: { site: TripPlannerModule; 
         )}
         {bad && <p role="alert" style={{ margin: 0, fontSize: 12.5, color: K.danger }}>{tr("tp.err.theme")}</p>}
         <Message msg={msg} testId="tp-look-message" />
+        <BrandEditors site={site} owner={owner} lang={lang} onSaved={onSaved} />
       </div>
     </Section>
   );

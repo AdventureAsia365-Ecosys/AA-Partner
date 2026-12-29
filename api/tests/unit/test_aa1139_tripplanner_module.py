@@ -1,4 +1,4 @@
-"""AA-1139: the agency app's TripPlanner module (app.routers.tripplanner_module) relays to CIS ``tenant.addons.v1`` 1.1
+"""AA-1139: the agency app's TripPlanner module (app.routers.tripplanner_module) relays to CIS ``tenant.addons.v1`` 1.3
 (app.cis.tripplanner) and TripPlanner ``lead.submitted.v1`` 1.1 (app.tripplanner.planner).
 
 The CIS contract copy (``docs/contracts/tenant.addons.v1.openapi.yaml``, pinned in test_aa1036_crm_addons.py) gives the
@@ -55,6 +55,11 @@ MODULE: dict[str, Any] = {
     "theme": {"accent": "#2a6f97"},
     "locale": "vi",
     "ai_sessions_monthly": 300,
+}
+BRAND: dict[str, Any] = {
+    "intro_text": "Quiet river journeys planned by people who live there.",
+    "logo": {"url": "https://photos.example.invalid/agency-logos/a-logo.webp?v=1", "width": 480, "height": 160},
+    "limits": {"logo_max_kb": 512, "logo_max_side_px": 2000, "intro_max_chars": 300},
 }
 USAGE = {"month": "2026-11", "ai_allowance": {"used": 17, "quota": 300}, "leads_24h": {"count": 2, "cap": 200}}
 KEY_INFO = {"version": 0, "rotated_at": None, "available": True}
@@ -113,7 +118,8 @@ class Remote:
 
     async def transport(self, method: str, url: str, headers: Any, body: bytes | None, timeout_s: float):
         self.calls.append((method, url, json.loads(body) if body else None))
-        assert headers["Authorization"] == "Bearer m2m-token" and timeout_s == 5.0
+        assert headers["Authorization"] == "Bearer m2m-token"
+        assert timeout_s == (10.0 if method == "PUT" and url.endswith("/logo") else 5.0)
         item = self.responses.pop(0)
         if isinstance(item, Exception):
             raise item
@@ -140,6 +146,12 @@ def test_the_field_lists_match_the_contract() -> None:
     assert _required(_schema_block("PlannerLeadRoute")) == set(cis_tp.ROUTE_FIELDS)
     assert _required(_schema_block("TripPlannerLeadRouteIn")) == {"lead_channel", "crm_member_id"}
     assert _required(_schema_block("TripPlannerAppearanceIn")) == {"theme", "locale", "crm_member_id"}
+    assert _required(_schema_block("TripPlannerIntroIn")) == {"intro_text", "crm_member_id"}
+    assert _required(_schema_block("TripPlannerLogoIn")) == {"image_base64", "crm_member_id"}
+    assert _required(_schema_block("PlannerBrandLimits")) == set(cis_tp.LIMIT_FIELDS)
+    assert _required(_schema_block("PlannerLogo")) == {"url", "width", "height"}
+    for name in cis_tp.BRAND_FIELDS:  # optional: an older CIS sends none of them
+        assert f"\n        {name}:" in "\n" + _schema_block("TripPlannerModule") and name not in cis_tp.MODULE_FIELDS
     tokens = re.search(r"enum: \[([^\]]*)\]", _schema_block("BrandToken"))
     assert tokens and [t.strip() for t in tokens.group(1).split(",")] == list(cis_tp.THEME_TOKENS)
     reasons = SPEC.read_text(encoding="utf-8").split("reason:", 1)[1].split("message:", 1)[0]
@@ -154,6 +166,33 @@ def test_the_module_parses_field_for_field_and_drops_unknown_fields() -> None:
     sent["plan_key"] = "tripplanner.hosted"
     sent["lead_route"]["updated_by"] = "crm-member:x"
     assert cis_tp.parse_module(sent) == MODULE
+
+
+def test_the_logo_introduction_and_limits_pass_and_an_older_cis_leaves_them_out() -> None:
+    sent = {**copy.deepcopy(MODULE), **copy.deepcopy(BRAND)}
+    assert cis_tp.parse_module(sent) == {**MODULE, **BRAND}
+    empty = {**sent, "intro_text": None, "logo": None}
+    assert cis_tp.parse_module(empty) == empty
+    assert not set(cis_tp.BRAND_FIELDS) & set(cis_tp.parse_module(MODULE))
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"intro_text": "x" * 601},
+        {"intro_text": 7},
+        {"logo": "https://photos.example.invalid/a.webp"},
+        {"logo": {**BRAND["logo"], "url": "http://photos.example.invalid/a.webp"}},
+        {"logo": {**BRAND["logo"], "width": 0}},
+        {"logo": {**BRAND["logo"], "height": 961}},
+        {"limits": None},
+        {"limits": {"logo_max_kb": 512, "logo_max_side_px": 2000}},
+        {"limits": {**BRAND["limits"], "intro_max_chars": True}},
+    ],
+)
+def test_a_logo_introduction_or_limit_outside_the_contract_is_unavailable(bad: dict[str, Any]) -> None:
+    with pytest.raises(cis_tp.ModuleUnavailable, match="cis_contract"):
+        cis_tp.parse_module({**MODULE, **BRAND, **bad})
 
 
 @pytest.mark.parametrize(
@@ -395,6 +434,9 @@ def test_the_leads_list() -> None:
     [
         ("PUT", "lead-route", {"lead_channel": "none"}),
         ("PUT", "appearance", {"theme": {}, "locale": "en"}),
+        ("PUT", "intro", {"intro_text": "Hello"}),
+        ("PUT", "logo", {"image_base64": "iVBORw0KGgo="}),
+        ("DELETE", "logo", None),
         ("POST", "webhook-key", None),
     ],
 )
@@ -454,6 +496,74 @@ def test_the_appearance_is_checked_here_first_and_relayed_lower_case() -> None:
     assert bad.status_code == 422 and ok.status_code == 200
     assert cis.calls == [("PUT", f"https://cis.example.invalid/tenant/v1/tenants/{TENANT}/tripplanner/appearance",
                           {"theme": {"accent": "#2a6f97"}, "locale": "vi", "crm_member_id": str(MEMBER)})]  # fmt: skip
+
+
+LOOK_URL = f"https://cis.example.invalid/tenant/v1/tenants/{TENANT}/tripplanner"
+PICTURE = "iVBORw0KGgoAAAA="
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body", "sent_url", "sent_body", "reason"),
+    [
+        ("PUT", "intro", {"intro_text": "Quiet rivers."}, "/intro", {"intro_text": "Quiet rivers."}, "saved"),
+        ("PUT", "intro", {"intro_text": None}, "/intro", {"intro_text": None}, "cleared"),
+        ("PUT", "intro", {"intro_text": "  "}, "/intro", {"intro_text": "  "}, "cleared"),
+        ("PUT", "logo", {"image_base64": PICTURE}, "/logo", {"image_base64": PICTURE}, "saved"),
+        ("DELETE", "logo", None, f"/logo?crm_member_id={MEMBER}", None, "cleared"),
+    ],
+)
+def test_the_owner_changes_the_introduction_and_the_logo(
+    method: str, path: str, body: Any, sent_url: str, sent_body: Any, reason: str
+) -> None:
+    module = {**MODULE, **BRAND}
+    cis, conn = _cis(_resp(200, module)), _conn()
+    client, headers = _client(conn, cis, _tp())
+    with client:
+        r = client.request(method, f"/crm/v1/trip-planner/{path}", headers=headers, json=body)
+    assert r.status_code == 200 and r.json() == {"module": module} and r.headers["Cache-Control"] == "no-store"
+    expected = None if sent_body is None else {**sent_body, "crm_member_id": str(MEMBER)}
+    assert cis.calls == [(method, LOOK_URL + sent_url, expected)]
+    (event,) = [a for a in _audits(conn) if a[3] == "allowed"]
+    assert (event[4], event[7]) == ("tripplanner_appearance", reason)
+    written = json.dumps([list(map(str, a)) for a in conn.calls])
+    assert "Quiet rivers" not in written and PICTURE not in written
+
+
+@pytest.mark.parametrize(
+    ("status", "code"),
+    [
+        (422, "logo_too_large"),
+        (422, "logo_type_not_allowed"),
+        (422, "logo_unreadable"),
+        (422, "logo_dimensions_too_large"),
+        (409, "tripplanner_not_active"),
+        (503, "logo_store_unavailable"),
+    ],
+)
+def test_a_refused_logo_keeps_its_code_and_is_on_record(status: int, code: str) -> None:
+    conn = _conn()
+    client, headers = _client(conn, _cis(_resp(status, {"error": "x", "message": "x", "reason": code})), _tp())
+    with client:
+        r = client.put("/crm/v1/trip-planner/logo", headers=headers, json={"image_base64": PICTURE})
+    assert (r.status_code, r.json()["detail"]) == (status, code)
+    assert [a[7] for a in _audits(conn) if a[3] == "denied"] == [f"cis_{code}"]
+
+
+def test_any_other_503_is_cis_not_answering() -> None:
+    client, headers = _client(_conn(), _cis(_resp(503, {"error": "x", "message": "x", "reason": "busy"})), _tp())
+    with client:
+        r = client.put("/crm/v1/trip-planner/intro", headers=headers, json={"intro_text": "Hello"})
+    assert (r.status_code, r.json()["detail"]) == (503, "tripplanner_unavailable")
+
+
+def test_a_600_kb_file_reaches_cis_and_a_body_over_the_ceiling_does_not() -> None:
+    cis = _cis(_resp(200, {**MODULE, **BRAND}))
+    client, headers = _client(_conn(), cis, _tp())
+    with client:
+        ok = client.put("/crm/v1/trip-planner/logo", headers=headers, json={"image_base64": "A" * 819_200})
+        big = client.put("/crm/v1/trip-planner/logo", headers=headers, json={"image_base64": "A" * 1_100_000})
+    assert ok.status_code == 200 and len(cis.calls) == 1
+    assert (big.status_code, big.json()["detail"]) == (413, "body_too_large")
 
 
 def test_the_key_is_answered_once_and_never_written_here() -> None:

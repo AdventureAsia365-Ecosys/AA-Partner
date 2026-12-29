@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { BFF_ROUTES, matchBff, SERVER_ONLY_ROUTES } from "@/lib/bff";
 import {
   cisDetail,
+  cisDownDetail,
   plannerAction,
   STUDIO_TRIP_PLANNER_PATH,
   studioMay,
@@ -19,6 +20,9 @@ describe("studio trip planner actions", () => {
     ["GET", ["leads"], "leads"],
     ["PUT", ["lead-route"], "lead-route"],
     ["PUT", ["appearance"], "appearance"],
+    ["PUT", ["intro"], "intro"],
+    ["PUT", ["logo"], "logo"],
+    ["DELETE", ["logo"], "logo-remove"],
     ["POST", ["webhook-key"], "webhook-key"],
     ["get", [], "page"],
   ] as const)("%s /%j is %s", (method, segments, action) => {
@@ -30,6 +34,9 @@ describe("studio trip planner actions", () => {
     ["PUT", ["leads"]],
     ["GET", ["webhook-key"]],
     ["DELETE", ["lead-route"]],
+    ["DELETE", ["intro"]],
+    ["GET", ["logo"]],
+    ["POST", ["logo"]],
     ["GET", ["leads", "extra"]],
     ["PUT", ["..", "appearance"]],
   ] as const)("%s /%j is not a route", (method, segments) => {
@@ -41,7 +48,7 @@ describe("studio trip planner actions", () => {
       expect([studioMay("owner", action), studioMay("editor", action), studioMay("viewer", action), studioMay(null, action)])
         .toEqual([true, true, false, false]);
     }
-    for (const action of ["lead-route", "appearance", "webhook-key"] as const) {
+    for (const action of ["lead-route", "appearance", "intro", "logo", "logo-remove", "webhook-key"] as const) {
       expect([studioMay("owner", action), studioMay("editor", action), studioMay("viewer", action)]).toEqual([true, false, false]);
     }
   });
@@ -61,6 +68,13 @@ describe("CIS refusal codes", () => {
     expect(cisDetail(null, { detail: "studio_role_forbidden", message: "no" })).toBe("role_forbidden");
     expect(cisDetail(null, { detail: "Free text sentence." })).toBe("error");
     expect(cisDetail(null, null)).toBe("error");
+  });
+
+  it("keeps the logo store's code of a 5xx and hides any other", () => {
+    expect(cisDownDetail("logo_store_unavailable", null)).toBe("logo_store_unavailable");
+    expect(cisDownDetail(null, { detail: { detail: "logo_store_unavailable" } })).toBe("logo_store_unavailable");
+    expect(cisDownDetail(null, { detail: "The Trip planner settings are not available yet." })).toBe("tripplanner_unavailable");
+    expect(cisDownDetail("db_down", null)).toBe("tripplanner_unavailable");
   });
 });
 

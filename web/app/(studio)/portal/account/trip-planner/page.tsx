@@ -26,9 +26,9 @@ function failure(e: unknown): { ok: false; status: number; detail: string } {
   return { ok: false, status: 0, detail: "network" };
 }
 
-const studioSend: PlannerSend = async <T,>(method: "PUT" | "POST", path: string, body?: unknown) => {
+const studioSend: PlannerSend = async <T,>(method: "PUT" | "POST" | "DELETE", path: string, body?: unknown) => {
   try {
-    return { ok: true as const, data: await apiSend<T>(studioPlannerUrl(path), { method, body }) };
+    return { ok: true as const, data: await apiSend<T>(studioPlannerUrl(path), { method, body, keepalive: method === "DELETE" }) };
   } catch (e) {
     return failure(e);
   }
