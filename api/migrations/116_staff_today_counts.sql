@@ -1,13 +1,13 @@
--- Migration crm-NEXT_crm: AA-1340 (root ADR 0025) — the counts of the staff Today page over many agencies in one call,
+-- Migration crm-116: AA-1340 (root ADR 0025) — the counts of the staff Today page over many agencies in one call,
 -- instead of one transaction with several round trips per agency.
 --
--- Owner: AA-Partner (api/migrations/NEXT_crm_staff_today_counts.sql). AA-CIS-Infra db/migrations/crm/ holds the byte
+-- Owner: AA-Partner (api/migrations/116_staff_today_counts.sql). AA-CIS-Infra db/migrations/crm/ holds the byte
 -- copy Migration Apply runs. The number is assigned at ship (tools/github/mig_number.py).
 --
 -- What:
 --   1. crm.staff_today_counts(...): one row per agency of p_agencies that the caller's gates let through: its status,
 --      its calendar day, counts and times. No name, no id but the agency's own, no personal data.
---   2. Register crm-NEXT_crm.
+--   2. Register crm-116.
 --
 -- SECURITY INVOKER on purpose. The function reads as crm_app under the FORCE RLS policy tenant_isolation: for each
 -- agency it sets app.tenant_id for the transaction (what app.tenancy.staff_tx / ops_tx do), counts, and puts the
@@ -47,16 +47,16 @@ SET LOCAL statement_timeout = '1min';
 DO $$
 BEGIN
     IF current_user <> 'crm_owner' THEN
-        RAISE EXCEPTION 'crm-NEXT_crm: must run as crm_owner (Migration Apply live-owner switch), runs as %',
+        RAISE EXCEPTION 'crm-116: must run as crm_owner (Migration Apply live-owner switch), runs as %',
             current_user;
     END IF;
     IF to_regclass('crm.support_session') IS NULL OR to_regclass('crm.ops_release') IS NULL
        OR to_regclass('crm.aa_extra_night_request') IS NULL THEN
-        RAISE EXCEPTION 'crm-NEXT_crm: crm-033, crm-034 and crm-080 land first';
+        RAISE EXCEPTION 'crm-116: crm-033, crm-034 and crm-080 land first';
     END IF;
     IF EXISTS (SELECT 1 FROM shared.schema_versions
-                WHERE version = 'crm-NEXT_crm' AND description NOT LIKE 'AA-1340 staff Today counts:%') THEN
-        RAISE EXCEPTION 'crm-NEXT_crm: the key crm-NEXT_crm is already held by another migration (not AA-1340): renumber one';
+                WHERE version = 'crm-116' AND description NOT LIKE 'AA-1340 staff Today counts:%') THEN
+        RAISE EXCEPTION 'crm-116: the key crm-116 is already held by another migration (not AA-1340): renumber one';
     END IF;
 END $$;
 
@@ -156,7 +156,7 @@ REVOKE ALL ON FUNCTION crm.staff_today_counts(uuid[], text[], text[], text[], te
                                               text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION crm.staff_today_counts(uuid[], text[], text[], text[], text, text, boolean, integer,
                                                  integer, text) TO crm_app;
-COMMENT ON FUNCTION crm.staff_today_counts(uuid[], text[], text[], text[], text, text, boolean, integer, integer, text) IS 'AA-1340 (crm-NEXT_crm): the counts of the staff Today page (GET /crm/staff/v1/today), one row per agency of p_agencies that is not in the trash, has a status of p_ops_statuses or p_session_statuses and, unless p_synthetic_only is false, is synthetic and not the pilot. Counts and times only. SECURITY INVOKER: it sets app.tenant_id per agency under the RLS of crm_app and puts the caller''s value back. EXECUTE crm_app.';
+COMMENT ON FUNCTION crm.staff_today_counts(uuid[], text[], text[], text[], text, text, boolean, integer, integer, text) IS 'AA-1340 (crm-116): the counts of the staff Today page (GET /crm/staff/v1/today), one row per agency of p_agencies that is not in the trash, has a status of p_ops_statuses or p_session_statuses and, unless p_synthetic_only is false, is synthetic and not the pilot. Counts and times only. SECURITY INVOKER: it sets app.tenant_id per agency under the RLS of crm_app and puts the caller''s value back. EXECUTE crm_app.';
 
 -- ── Post-check ────────────────────────────────────────────────────────────────────────────────────
 DO $$
@@ -165,15 +165,15 @@ DECLARE
         'crm.staff_today_counts(uuid[],text[],text[],text[],text,text,boolean,integer,integer,text)'::regprocedure;
 BEGIN
     IF (SELECT p.prosecdef FROM pg_proc p WHERE p.oid = v_fn) THEN
-        RAISE EXCEPTION 'crm-NEXT_crm: crm.staff_today_counts must be SECURITY INVOKER';
+        RAISE EXCEPTION 'crm-116: crm.staff_today_counts must be SECURITY INVOKER';
     END IF;
     IF NOT has_function_privilege('crm_app', v_fn, 'EXECUTE') THEN
-        RAISE EXCEPTION 'crm-NEXT_crm: crm_app cannot execute crm.staff_today_counts';
+        RAISE EXCEPTION 'crm-116: crm_app cannot execute crm.staff_today_counts';
     END IF;
 END $$;
 
 INSERT INTO shared.schema_versions (version, applied_at, description)
-VALUES ('crm-NEXT_crm', now(), 'AA-1340 staff Today counts: crm.staff_today_counts (one row of counts per agency, SECURITY INVOKER under crm_app RLS)')
+VALUES ('crm-116', now(), 'AA-1340 staff Today counts: crm.staff_today_counts (one row of counts per agency, SECURITY INVOKER under crm_app RLS)')
 ON CONFLICT (version) DO NOTHING;
 
 COMMIT;
