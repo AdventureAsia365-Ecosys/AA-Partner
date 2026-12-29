@@ -33,7 +33,18 @@ ERASE_SQL = "SELECT crm.erase_subject($1, $2, $3, $4)"
 # scope reads it.
 KEPT_TRIPS_SQL = "SELECT set_config('app.erase_kept_trips', 'on', true)"
 PURGE_EXPIRED_SQL = "SELECT crm.lifecycle_purge_expired($1)"
-SCOPES = ("trip", "traveler", "task", "note", "document", "relation", "booking_line", "agency_supplier", "tenant")
+SCOPES = (
+    "trip",
+    "traveler",
+    "task",
+    "note",
+    "document",
+    "relation",
+    "booking_line",
+    "agency_supplier",
+    "conversation",
+    "tenant",
+)
 POINTER_SQL = "SELECT profile_token_enc FROM crm.traveler WHERE traveler_id = $1"
 DOC_KEYS_SQL: dict[str, str] = {
     "trip": "SELECT s3_key FROM crm.document WHERE trip_id = $1",

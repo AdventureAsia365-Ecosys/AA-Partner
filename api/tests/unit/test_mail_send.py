@@ -419,7 +419,7 @@ async def test_a_reply_threads_by_header_whatever_the_provider_does_to_our_messa
     reply = parse(_client_reply(_delivered(raw, rewrites=rewrites)), ingest_domain=INGEST_DOMAIN)
     assert stored_hash in reply.references_hashes
     # The threading lookup (hash = ANY(...)) finds A's conversation, before the token / sender / Unmatched rules.
-    a_conversation = {"conversation_id": CONV, "trip_id": None, "traveler_id": CLIENT}
+    a_conversation = {"conversation_id": CONV, "trip_id": None, "traveler_id": CLIENT, "unlinked": False}
     conn = ScriptedConn().on(
         "FROM crm.message m JOIN crm.conversation c", lambda hashes: a_conversation if stored_hash in hashes else None
     )

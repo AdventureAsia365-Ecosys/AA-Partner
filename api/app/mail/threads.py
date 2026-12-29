@@ -28,11 +28,21 @@ from app.tenancy import AnyContext
 OPEN_STAGES = ("inquiry", "qualifying", "proposal", "booked", "pre_departure", "travelling")
 
 BY_HEADER_SQL = """
-SELECT c.conversation_id, c.trip_id, c.traveler_id
+SELECT c.conversation_id, c.trip_id, c.traveler_id,
+       num_nonnulls(c.trip_id, c.traveler_id, c.agency_supplier_id, c.sales_partner_id) = 0 AS unlinked
   FROM crm.message m JOIN crm.conversation c ON c.conversation_id = m.conversation_id
  WHERE m.rfc_message_id_hash = ANY($1::bytea[]) AND c.deleted_at IS NULL AND m.deleted_at IS NULL
  ORDER BY m.occurred_at DESC
  LIMIT 1
+"""
+# AA-1336: mail for an unlinked conversation locks it (here and in UNMATCHED_SQL), so a delete at the same moment waits
+# for the mail, or the mail sees the deleted row (PostgreSQL checks the WHERE again after the wait) and goes to another
+# conversation; without the lock it would land in the trash unseen. A linked conversation is never locked here: it
+# cannot go to the trash, and the mail sender, a client merge and an erasure write to it while a mail is stored.
+LOCK_UNLINKED_SQL = """
+SELECT conversation_id, trip_id, traveler_id FROM crm.conversation
+ WHERE conversation_id = $1 AND deleted_at IS NULL
+   FOR NO KEY UPDATE
 """
 TRIP_BY_MAIL_REF_SQL = "SELECT trip_id FROM crm.trip WHERE mail_token = $1 AND deleted_at IS NULL"
 TRAVELER_BY_BIDX_SQL = """
@@ -59,6 +69,7 @@ SELECT c.conversation_id FROM crm.conversation c
    AND EXISTS (SELECT 1 FROM crm.message m WHERE m.conversation_id = c.conversation_id AND m.from_bidx = $1)
  ORDER BY c.last_message_at DESC
  LIMIT 1
+   FOR NO KEY UPDATE OF c
 """
 NEW_CONVERSATION_SQL = """
 INSERT INTO crm.conversation (traveler_id, trip_id, channel) VALUES ($1, $2, 'email') RETURNING conversation_id
@@ -89,6 +100,16 @@ async def conversation_for(ctx: AnyContext, trip_id: uuid.UUID | None, traveler_
     return await ctx.conn.fetchval(NEW_CONVERSATION_SQL, traveler_id, trip_id)
 
 
+async def _by_header(ctx: AnyContext, reference_hashes: list[bytes]) -> Thread | None:
+    """The conversation of the newest message the mail answers; an unlinked one is locked (LOCK_UNLINKED_SQL)."""
+    row: Any = await ctx.conn.fetchrow(BY_HEADER_SQL, reference_hashes)
+    if row is not None and row["unlinked"]:
+        row = await ctx.conn.fetchrow(LOCK_UNLINKED_SQL, row["conversation_id"])
+    if row is None:
+        return None
+    return Thread(row["conversation_id"], row["trip_id"], row["traveler_id"], "reply_header")
+
+
 async def thread(
     ctx: AnyContext,
     *,
@@ -100,9 +121,9 @@ async def thread(
     """``client_bidxs``: the blind indexes of the addresses that may be the client (the sender of an inbound mail,
     the recipients of the agency's own copied mail); ``sender_bidx`` groups Unmatched mail by sender."""
     if reference_hashes:
-        row: Any = await ctx.conn.fetchrow(BY_HEADER_SQL, reference_hashes)
-        if row is not None:
-            return Thread(row["conversation_id"], row["trip_id"], row["traveler_id"], "reply_header")
+        found = await _by_header(ctx, reference_hashes)
+        if found is not None:
+            return found
     traveler_id = None
     for bidx in client_bidxs:
         traveler_id = await _traveler(ctx, bidx)

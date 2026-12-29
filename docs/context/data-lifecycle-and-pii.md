@@ -19,11 +19,14 @@ Design v3 §3.5 "Trash, delete block, archive" (R21, R23, Fix B7), §3.6 retenti
   tenant table must be named in the function in the migration that creates it (integration test). The append-only
   consent, stage history and LLM-call tables open to DELETE only inside it (crm_owner + `app.erasing`); the audit never.
   Document objects are deleted from the bucket after the rows, before the commit.
-- **Trash** (`app/lifecycle/trash.py`, `DELETE /crm/v1/{trips,travelers,tasks,notes,documents}/{id}`, `GET /trash`,
+- **Trash** (`app/lifecycle/trash.py`, `DELETE /crm/v1/{trips,travelers,tasks,notes,documents,conversations}/{id}`, `GET /trash`,
   `POST /trash/{kind}/{id}/restore`): window = `tenant_settings.trash_days` (default 30, an owner picks 7 to 30: AA-1268 crm-104); restore inside the window by
   the owner or whoever deleted it. Who deletes: trip owner / agent (own or unassigned trip); client owner only (R8);
   task, document owner / agent; note owner or author. Nothing whose erase the hold rule refuses is moved to the trash
   (409 `legal_hold`, `crm.legal_hold_blocks`, every kind): its purge could never run.
+  An unmatched conversation (AA-1336, owner / agent): e-mail only and linked to nothing, else 409 `conversation_linked`
+  / `channel_not_supported` (the STOP of an SMS / WhatsApp sender lives only on that row); the purge deletes its
+  messages with it, and the trash list shows the channel, never the sender or the subject.
   Settings > Data and privacy pages the trash (kit DataTable) and words each removal date by `deletion_dry_run`
   ("Would have been removed on …" while deletion is a dry run, `web/lib/lifecycle.ts` `trashPurgeLine`); the exports,
   the data requests (first rows, then "Show all n", `web/lib/fold.ts`) and Settings > Agreements (the New version
