@@ -13,7 +13,6 @@ When a client wants nights before or after the tour, the agent asks AA from the 
 - :func:`staff_board`: the open requests of every agency for AA ground operations (``crm-ops``, one agency at a time
   through :func:`app.tenancy.ops_tx`, one ``extra_nights_list`` audit event per agency listed): agency name, trip
   reference, place, dates and counts.
-- :func:`open_count`: the number of those requests in one agency, for the staff Today page (AA-1340; no audit event).
 
 The bounds below are the crm-080 CHECK constraints worded for the member (technical constants, not business
 thresholds): the database refuses the same values.
@@ -65,7 +64,8 @@ RETURNING request_id
 """
 # AA-1220: the staff list names a trip by its AA tour (a catalogue title, no personal data; a live AA line, the
 # confirmed one first), never by the agency's own trip title (it can hold traveller names) or an id slice alone.
-# AA-1340: one fragment for the list and for its count on the staff Today page, so the two never disagree.
+# AA-1340: crm.staff_today_counts (crm-116) counts this list for the staff Today page with the same text
+# (tests/unit/test_aa1340_counts_where.py): a change here needs a new version of that function.
 OPEN_WHERE = "status = 'open' AND deleted_at IS NULL"
 BOARD_SQL = f"""
 SELECT {_COLUMNS},
@@ -79,9 +79,6 @@ SELECT {_COLUMNS},
  ORDER BY check_in, created_at, request_id
  LIMIT $1
 """  # noqa: S608 — fixed text
-OPEN_COUNT_SQL = (
-    f"SELECT count(*)::int AS n, min(created_at) AS oldest FROM crm.aa_extra_night_request WHERE {OPEN_WHERE}"  # noqa: S608
-)
 AGENCY_NAME_SQL = "SELECT display_name FROM crm.tenant WHERE tenant_id = $1"
 
 
@@ -182,13 +179,6 @@ async def staff_board(pool: asyncpg.Pool, caller: Caller) -> dict[str, Any]:
             continue  # offboarding or gone; AA-1019: the Dev-only E2E staff identity on a non-synthetic agency
     items.sort(key=lambda i: (i["check_in"], i["agency_name"] or "", i["request_id"]))
     return {"items": items}
-
-
-async def open_count(ctx: OpsContext) -> tuple[int, dt.datetime | None]:
-    """AA-1340: how many requests of this agency are open and when the oldest was made, for the staff Today page
-    (:func:`app.ops_release.staff.today_counts`). A count only: no audit event."""
-    row = await ctx.conn.fetchrow(OPEN_COUNT_SQL)
-    return row["n"], row["oldest"]
 
 
 async def _agency_board(ctx: OpsContext) -> list[dict[str, Any]]:

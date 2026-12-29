@@ -81,9 +81,12 @@ ADR 0006b decision 6). Decisions: `docs/implementation-notes/AA-1019.md`.
   links only. A person gets the rows of their groups: `crm-ops` = `releases.missing` (leaving within 21 days with
   traveller details missing; late or due today on each agency's own calendar day), `extra_nights`,
   `releases.withdrawn` (the `crm.staff_console.board_past_days` look-back); `crm-support` = `support.waiting` (a live
-  grant under which nobody has started); either group = `sessions.mine`. The counters live next to the lists
-  (`today_counts` in `app/ops_release/staff.py` and `app/support/sessions.py`) and share their `WHERE`, so a count is
-  the number of rows on its page (the lists stop at 200 rows per agency, the counts do not).
+  grant under which nobody has started); either group = `sessions.mine`. **One database call reads every
+  agency** (`app/staff_counts.py`, `crm.staff_today_counts`, crm-116): SECURITY INVOKER, `crm_app` under RLS, one agency
+  at a time, behind the gates of `ops_tx` / `staff_tx`; no tenant setting stays on the connection. `today_counts` in
+  `app/ops_release/staff.py` and `app/support/sessions.py` add the rows up. The function has the `WHERE` text of the
+  lists (`tests/unit/test_aa1340_counts_where.py`), so a count is the number of rows on its page (the lists stop at 200
+  rows per agency, the counts do not); a list that changes its `WHERE` needs a new version of the function.
   `GET /ops-releases?view=missing|withdrawn` is the board of one row; `started` on `GET /support/agencies` tells which
   grants still wait. **No audit event**: only counts leave the agency, and the audited lists would otherwise write into
   every agency's access log on each landing. The log line `crm_staff_today` holds ms, agencies and rows, never a count.

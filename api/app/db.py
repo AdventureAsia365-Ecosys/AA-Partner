@@ -121,6 +121,7 @@ REQUIRED_SCHEMA_VERSIONS: tuple[str, ...] = (
     "crm-107",  # AA-1433: crm.tenant_settings.role_tabs, read by /me and Settings > Team (contract, MIG-4)
     "crm-109",  # AA-1456: crm.aa_line_request overload with the agency's price option (contract, MIG-4)
     "crm-111",  # AA-704: crm.assistant_turn and crm.assistant_usage_monthly, the agency assistant
+    "crm-116",  # AA-1340: crm.staff_today_counts, the staff Today counts in one call (contract, MIG-4)
 )
 REQUIRED_SCHEMA_VERSION = max(REQUIRED_SCHEMA_VERSIONS)
 

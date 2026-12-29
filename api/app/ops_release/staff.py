@@ -8,7 +8,8 @@ at a time; the route (``app/routers/staff.py``) has already checked the WORKFORC
   **No personal data**: agency name, trip reference, dates, party size, completeness counts, Booking departure ids,
   the purge countdown, views. One ``ops_release_list`` event per agency listed. ``view`` (AA-1340) narrows it to what
   one row of the staff Today page counts.
-- :func:`today_counts`: the ``crm-ops`` counts of the staff Today page (AA-1340). Counts and times only, no audit event.
+- :func:`today_counts`: the ``crm-ops`` counts of the staff Today page (AA-1340), added up from one database call
+  (:mod:`app.staff_counts`).
 - :func:`read`: one release document, opened under the agency's ``ops_release`` DEK. 404 ``release_not_found`` unless
   the release is live (not withdrawn, not purged) and the trip still has a confirmed AA line now (card R). Each view:
   ``view_count`` + 1 (the crm-034 guard lets this actor change nothing else) and one ``ops_release_view`` event, the
@@ -31,6 +32,7 @@ import json
 import logging
 import secrets
 import uuid
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -40,9 +42,8 @@ from app import platform_settings as ps
 from app import thresholds
 from app.audit_export import registry
 from app.auth.route_guard import Caller
-from app.booking import extra_nights
 from app.errors import Forbidden, Invalid, NotFound
-from app.ops_release import build, service
+from app.ops_release import service
 from app.tenancy import OpsContext, ops_tx
 from app.travel_ops import rooming
 from app.vault import KeyProvider, Vault
@@ -80,9 +81,10 @@ SELECT r.ops_release_id, r.trip_id, r.payload_version, r.completeness, r.complet
   FROM crm.ops_release r
 """
 _BOARD_ORDER = " ORDER BY r.start_date NULLS LAST, r.ops_release_id"
-# AA-1340: the two views of the board, one fragment each for the list and for its count on the staff Today page, so the
-# two never disagree. Missing: traveller details still missing on a trip that leaves from today ($1) to today + T-21
-# ($2); a trip already under way, one without a start date and a withdrawal are not in it.
+# AA-1340: the two views of the board. crm.staff_today_counts (crm-116) counts them for the staff Today page with the
+# same text (tests/unit/test_aa1340_counts_where.py): a change here needs a new version of that function.
+# Missing: traveller details still missing on a trip that leaves from today ($1) to today + T-21 ($2); a trip already
+# under way, one without a start date and a withdrawal are not in it.
 MISSING_WHERE = (
     "r.purged_at IS NULL AND r.withdrawn_at IS NULL AND NOT r.complete AND r.start_date BETWEEN $1::date AND $2::date"
 )
@@ -95,18 +97,6 @@ BOARD_SQL = f"""{_BOARD_SELECT}
 """
 MISSING_SQL = f"{_BOARD_SELECT} WHERE {MISSING_WHERE} {_BOARD_ORDER} LIMIT $3"
 WITHDRAWN_SQL = f"{_BOARD_SELECT} WHERE {WITHDRAWN_WHERE} {_BOARD_ORDER} LIMIT $2"
-# A release is due 21 days before departure, or on the day it was released (agency zone, $3 the default) when the
-# booking came later than that: a late booking is not late before it existed.
-MISSING_COUNT_SQL = f"""
-SELECT count(*)::int AS n,
-       min(greatest(r.start_date - {service.T21_DAYS},
-                    (r.released_at AT TIME ZONE coalesce((SELECT timezone FROM crm.tenant_settings LIMIT 1), $3))::date
-           )) AS due
-  FROM crm.ops_release r WHERE {MISSING_WHERE}
-"""  # noqa: S608 — fixed text
-WITHDRAWN_COUNT_SQL = f"""
-SELECT count(*)::int AS n, min(r.withdrawn_at) AS oldest FROM crm.ops_release r WHERE {WITHDRAWN_WHERE}
-"""  # noqa: S608 — fixed text
 View = Literal["missing", "withdrawn"]
 READ_SQL = """
 SELECT r.ops_release_id, r.payload_enc, r.payload_version, r.fields_released, r.completeness, r.complete,
@@ -219,55 +209,30 @@ class OpsCounts:
     extra_nights_oldest: dt.datetime | None = None
     withdrawn: int = 0
     withdrawn_oldest: dt.datetime | None = None
-    agencies: int = 0
 
 
-async def today_counts(pool: asyncpg.Pool, caller: Caller) -> OpsCounts:
-    """The ``crm-ops`` rows of the staff Today page (AA-1340), in one transaction per agency.
+def today_counts(rows: Sequence[Mapping[str, Any]]) -> OpsCounts:
+    """The ``crm-ops`` rows of the staff Today page (AA-1340), added up from the rows of :func:`app.staff_counts.read`.
 
     Each count has the ``WHERE`` of the list its row opens (``board`` with ``view``, ``extra_nights.staff_board``) and
     the same agencies are left out, so it equals that list's rows up to ``BOARD_MAX_PER_AGENCY`` rows per agency (the
-    lists stop there, the counts do not). "Late" is decided per agency, each on its own calendar day.
-
-    No audit event: only counts leave the agency (as ``support.sessions.granted_agencies``), and one event per page load
-    would bury the agency's access log. The list one click away is audited."""
-    past = dt.timedelta(days=int(ps.get(ps.STAFF_BOARD_PAST_DAYS)))
-    missing = extra = withdrawn = visited = 0
-    dues: list[tuple[bool, dt.date]] = []  # (not late, the earliest due day) of each agency: a late one sorts first
-    extra_oldest: list[dt.datetime] = []
-    withdrawn_oldest: list[dt.datetime] = []
-    for agency in await registry.agencies(pool):
-        try:
-            async with ops_tx(pool, caller, agency.tenant_id) as ctx:
-                on = await service.today(ctx)
-                m = await ctx.conn.fetchrow(
-                    MISSING_COUNT_SQL, on, on + dt.timedelta(days=service.T21_DAYS), build.DEFAULT_TZ
-                )
-                w = await ctx.conn.fetchrow(WITHDRAWN_COUNT_SQL, on - past)
-                nights, nights_oldest = await extra_nights.open_count(ctx)
-        except (NotFound, Forbidden):
-            continue  # offboarding or gone; AA-1019: the Dev-only E2E staff identity on a non-synthetic agency
-        visited += 1
-        missing += m["n"]
-        withdrawn += w["n"]
-        extra += nights
-        if m["due"] is not None:
-            dues.append((m["due"] >= on, m["due"]))
-        if w["oldest"] is not None:
-            withdrawn_oldest.append(w["oldest"])
-        if nights_oldest is not None:
-            extra_oldest.append(nights_oldest)
+    lists stop there, the counts do not). "Late" is decided per agency, each on its own calendar day."""
+    # (not late, the earliest due day) of each agency: a late one sorts first
+    dues = [(r["missing_due"] >= r["local_day"], r["missing_due"]) for r in rows if r["missing_due"] is not None]
     not_late, due = min(dues, default=(True, None))
     return OpsCounts(
-        missing=missing,
+        missing=sum(r["missing"] for r in rows),
         missing_late=not not_late,
         missing_due=due,
-        extra_nights=extra,
-        extra_nights_oldest=min(extra_oldest, default=None),
-        withdrawn=withdrawn,
-        withdrawn_oldest=min(withdrawn_oldest, default=None),
-        agencies=visited,
+        extra_nights=sum(r["extra_nights"] for r in rows),
+        extra_nights_oldest=_first(r["extra_nights_oldest"] for r in rows),
+        withdrawn=sum(r["withdrawn"] for r in rows),
+        withdrawn_oldest=_first(r["withdrawn_oldest"] for r in rows),
     )
+
+
+def _first(times: Iterable[dt.datetime | None]) -> dt.datetime | None:
+    return min((t for t in times if t is not None), default=None)
 
 
 async def _agency_board(

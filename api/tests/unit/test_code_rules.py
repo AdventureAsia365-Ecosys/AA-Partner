@@ -77,6 +77,9 @@ DB_MODULES = frozenset(
         "app/cis/studio_audit.py",
         # AA-1189 D6: the agency's CRM plan lapse, read by tenant_tx() on its own connection (the agency's context)
         "app/plan_lapse.py",
+        # AA-1340 (crm-116): the staff Today counts, one read-only call of a SECURITY INVOKER function that sets the
+        # tenant itself, one agency at a time under RLS (no tenant set here)
+        "app/staff_counts.py",
     }
 )
 # The only modules that may open the platform context provisioning_tx() (no membership check): agency creation and the
