@@ -103,6 +103,8 @@ class GrantedAgency(_Out):
     show_identity: bool
     in_use: bool
     mine: bool
+    # AA-1340: a session was opened under this grant (by anyone, live or over); False = the agency is still waiting.
+    started: bool = False
 
 
 class GrantedAgenciesOut(_Out):

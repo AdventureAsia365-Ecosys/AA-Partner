@@ -6,9 +6,11 @@ any other group: 403 ``missing_group``; card R). The work is in :mod:`app.ops_re
 ==========================================================  ======================================================
 Route                                                       What
 ==========================================================  ======================================================
-``GET  /ops-releases?days=``                                the board: live releases of every active or locked
+``GET  /ops-releases?days=&view=``                          the board: live releases of every active or locked
                                                             agency departing in the window (no personal data), the
-                                                            Booking incident admin link (Fix B3)
+                                                            Booking incident admin link (Fix B3). AA-1340: ``view``
+                                                            = ``missing`` / ``withdrawn`` keeps what that row of the
+                                                            staff Today page counts (``days`` is then not read)
 ``GET  /agencies/{tenant}/trips/{trip}/ops-release``        one release document (audited "AA ops viewed trip X");
                                                             404 ``release_not_found`` without a confirmed AA line
 ``GET  /agencies/{tenant}/trips/{trip}/ops-release/manifest``  the minimal supplier manifest (CSV text, watermarked,
@@ -48,10 +50,14 @@ def _admin_url(request: Request) -> str:
 
 @router.get("/ops-releases")
 async def get_board(
-    request: Request, caller: Ops, days: Annotated[int | None, Query(ge=1, le=staff.BOARD_HORIZON_DAYS)] = None
+    request: Request,
+    caller: Ops,
+    days: Annotated[int | None, Query(ge=1, le=staff.BOARD_HORIZON_DAYS)] = None,
+    view: staff.View | None = None,
 ) -> dict[str, Any]:
     pool = await request_pool(request)
-    return await staff.board(pool, caller, horizon_days=days, booking_admin_url=_admin_url(request))
+    horizon = None if view else days
+    return await staff.board(pool, caller, horizon_days=horizon, booking_admin_url=_admin_url(request), view=view)
 
 
 @router.get("/agencies/{tenant_id}/trips/{trip_id}/ops-release")

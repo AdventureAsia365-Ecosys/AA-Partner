@@ -118,6 +118,7 @@ from app.routers import (
     staff,
     staff_assistant,
     staff_ops,
+    staff_today,
     studio_aa_prices,
     studio_tripplanner,
     support_access,
@@ -435,6 +436,7 @@ def create_app(
     app.include_router(staff.router)
     app.include_router(staff_ops.router)
     app.include_router(staff_assistant.router)  # AA-704: the usage of the agency assistant, counts and cost
+    app.include_router(staff_today.router)  # AA-1340: what waits on this staff member, counts only
     app.include_router(ops_release.router)
     app.include_router(travel_ops.router)  # AA-1070: departure roster, vouchers, PDFs, rooming, passports, visas
     app.include_router(commissions.router)
