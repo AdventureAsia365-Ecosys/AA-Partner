@@ -76,6 +76,17 @@ ADR 0006b decision 6). Decisions: `docs/implementation-notes/AA-1019.md`.
 - **Pages** (kit only: `app/_kit/local/StaffShell.tsx` over `PageFrame`, DataTable, Field controls, ConfirmModal; EN with
   VI in `web/lib/i18nStaff.ts`): `/staff/ops`, `/staff/ops/<agency>/<trip>`, `/staff/assistant` (AA-704, `crm-ops`), `/staff/support`,
   `/staff/support/<agency>`, `/staff/support/<agency>/trips/<trip>` (sections above).
+- **Today (AA-1340)**: `GET /crm/staff/v1/today` (`app/routers/staff_today.py`, `app/staff_today.py`; contract
+  `crm.staff_today.v1`, the row shape of `crm.today.v1`): what waits on this person over every agency, counts, times and
+  links only. A person gets the rows of their groups: `crm-ops` = `releases.missing` (leaving within 21 days with
+  traveller details missing; late or due today on each agency's own calendar day), `extra_nights`,
+  `releases.withdrawn` (the `crm.staff_console.board_past_days` look-back); `crm-support` = `support.waiting` (a live
+  grant under which nobody has started); either group = `sessions.mine`. The counters live next to the lists
+  (`today_counts` in `app/ops_release/staff.py` and `app/support/sessions.py`) and share their `WHERE`, so a count is
+  the number of rows on its page (the lists stop at 200 rows per agency, the counts do not).
+  `GET /ops-releases?view=missing|withdrawn` is the board of one row; `started` on `GET /support/agencies` tells which
+  grants still wait. **No audit event**: only counts leave the agency, and the audited lists would otherwise write into
+  every agency's access log on each landing. The log line `crm_staff_today` holds ms, agencies and rows, never a count.
 - **Dev E2E staff user**: AA-CIS-Infra `tools/identity/crm_dev_identity.py e2e-staff` (root ADR 0006a A10c), synthetic
   agencies only and never the pilot agency, current or former (route classes table). AA-1086 G9: on Dev every agency
   is created synthetic, the pilot included, so `crm_entitlement_pull` clears `is_synthetic` for good the first time it

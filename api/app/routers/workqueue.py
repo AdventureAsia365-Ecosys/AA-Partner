@@ -9,9 +9,9 @@ The guard has refused every bad request already; this handler only answers:
   identity), ``mfa_required`` (the administrator MFA rule). The CRM has no "never signed in" state for staff (no staff
   row), so it never answers ``link_required``.
 - ``queues``: the CRM keys of the root registry ``docs/contracts/rules/workqueue.registry.v1.json`` (byte copy in this
-  repo) that the person may act on. The CRM block is empty until the CRM staff Today (its own counters with the WHERE
-  of the staff console lists) lands, so ``queues`` is ``[]`` today; :data:`QUEUES` and the registry test keep the two in
-  step.
+  repo) that the person may act on. The CRM block is still empty, so ``queues`` is ``[]``: the counters exist
+  (:mod:`app.staff_today`, the CRM staff Today), the registry keys and their mapping per group do not yet;
+  :data:`QUEUES` and the registry test keep the two in step.
 
 No database read, no write, no outbound call, no audit row (counts are not personal data); ``Cache-Control:
 no-store``, no CORS header. Log line ``workqueue_counts_served``: client kind, ``sub``, access, number of queues,
@@ -38,7 +38,8 @@ log = logging.getLogger(__name__)
 CONTRACT = "workqueue.counts.v1"
 APP = "partner"
 MAX_COUNT = 100_000  # technical-constant: the contract's bound on one count (workqueue.counts.v1)
-# The CRM block of the root registry: key -> band. Empty until the CRM staff Today (its queues and counters) lands.
+# The CRM block of the root registry: key -> band. Empty until the queues of the CRM staff Today
+# (app.staff_today) get their keys there.
 QUEUES: dict[str, str] = {}
 
 router = class_router(WORKQUEUE, tags=["workqueue"])

@@ -6,7 +6,9 @@ at a time; the route (``app/routers/staff.py``) has already checked the WORKFORC
 - :func:`board`: the live releases of every active or locked agency, departing from ``on - 14 days`` (still on the
   ground) to ``on + horizon``, and the withdrawals of the last 14 days (a cancelled trip: the notice to AA ops).
   **No personal data**: agency name, trip reference, dates, party size, completeness counts, Booking departure ids,
-  the purge countdown, views. One ``ops_release_list`` event per agency listed.
+  the purge countdown, views. One ``ops_release_list`` event per agency listed. ``view`` (AA-1340) narrows it to what
+  one row of the staff Today page counts.
+- :func:`today_counts`: the ``crm-ops`` counts of the staff Today page (AA-1340). Counts and times only, no audit event.
 - :func:`read`: one release document, opened under the agency's ``ops_release`` DEK. 404 ``release_not_found`` unless
   the release is live (not withdrawn, not purged) and the trip still has a confirmed AA line now (card R). Each view:
   ``view_count`` + 1 (the crm-034 guard lets this actor change nothing else) and one ``ops_release_view`` event, the
@@ -29,7 +31,8 @@ import json
 import logging
 import secrets
 import uuid
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, Literal
 
 import asyncpg
 
@@ -37,8 +40,9 @@ from app import platform_settings as ps
 from app import thresholds
 from app.audit_export import registry
 from app.auth.route_guard import Caller
+from app.booking import extra_nights
 from app.errors import Forbidden, Invalid, NotFound
-from app.ops_release import service
+from app.ops_release import build, service
 from app.tenancy import OpsContext, ops_tx
 from app.travel_ops import rooming
 from app.vault import KeyProvider, Vault
@@ -64,7 +68,7 @@ AGENCY_NAME_SQL = "SELECT display_name FROM crm.tenant WHERE tenant_id = $1"
 # AA-1220: the board names a trip by its AA tour (``tour_title``: a catalogue title, no personal data), not an id
 # slice. Only the lines the release document reads (confirmed); a withdrawn release may also be named by the line that
 # was cancelled (what was released). A planning or requested line never names a trip.
-BOARD_SQL = """
+_BOARD_SELECT = """
 SELECT r.ops_release_id, r.trip_id, r.payload_version, r.completeness, r.complete, r.traveller_count,
        r.departure_ids, r.start_date, r.end_date, r.purge_at, r.refreshed_at, r.t21_alerted_at, r.view_count,
        r.last_viewed_at, r.withdrawn_at, r.withdraw_reason,
@@ -74,12 +78,36 @@ SELECT r.ops_release_id, r.trip_id, r.payload_version, r.completeness, r.complet
          ORDER BY (bl.status = 'confirmed') DESC, bl.service_from NULLS LAST, bl.booking_line_id
          LIMIT 1) AS tour_title
   FROM crm.ops_release r
+"""
+_BOARD_ORDER = " ORDER BY r.start_date NULLS LAST, r.ops_release_id"
+# AA-1340: the two views of the board, one fragment each for the list and for its count on the staff Today page, so the
+# two never disagree. Missing: traveller details still missing on a trip that leaves from today ($1) to today + T-21
+# ($2); a trip already under way, one without a start date and a withdrawal are not in it.
+MISSING_WHERE = (
+    "r.purged_at IS NULL AND r.withdrawn_at IS NULL AND NOT r.complete AND r.start_date BETWEEN $1::date AND $2::date"
+)
+WITHDRAWN_WHERE = "r.withdrawn_at IS NOT NULL AND r.withdrawn_at >= $1::date"
+BOARD_SQL = f"""{_BOARD_SELECT}
  WHERE ((r.purged_at IS NULL AND r.withdrawn_at IS NULL
          AND (r.start_date IS NULL OR r.start_date BETWEEN $1 AND $2 OR (r.start_date < $1 AND r.end_date >= $1)))
-        OR (r.withdrawn_at IS NOT NULL AND r.withdrawn_at >= $1::date))
- ORDER BY r.start_date NULLS LAST, r.ops_release_id
- LIMIT $3
+        OR ({WITHDRAWN_WHERE}))
+{_BOARD_ORDER} LIMIT $3
 """
+MISSING_SQL = f"{_BOARD_SELECT} WHERE {MISSING_WHERE} {_BOARD_ORDER} LIMIT $3"
+WITHDRAWN_SQL = f"{_BOARD_SELECT} WHERE {WITHDRAWN_WHERE} {_BOARD_ORDER} LIMIT $2"
+# A release is due 21 days before departure, or on the day it was released (agency zone, $3 the default) when the
+# booking came later than that: a late booking is not late before it existed.
+MISSING_COUNT_SQL = f"""
+SELECT count(*)::int AS n,
+       min(greatest(r.start_date - {service.T21_DAYS},
+                    (r.released_at AT TIME ZONE coalesce((SELECT timezone FROM crm.tenant_settings LIMIT 1), $3))::date
+           )) AS due
+  FROM crm.ops_release r WHERE {MISSING_WHERE}
+"""  # noqa: S608 — fixed text
+WITHDRAWN_COUNT_SQL = f"""
+SELECT count(*)::int AS n, min(r.withdrawn_at) AS oldest FROM crm.ops_release r WHERE {WITHDRAWN_WHERE}
+"""  # noqa: S608 — fixed text
+View = Literal["missing", "withdrawn"]
 READ_SQL = """
 SELECT r.ops_release_id, r.payload_enc, r.payload_version, r.fields_released, r.completeness, r.complete,
        r.traveller_count, r.departure_ids, r.bk_booking_ids, r.start_date, r.end_date, r.released_at, r.refreshed_at,
@@ -132,9 +160,18 @@ def board_windows() -> tuple[list[int], int]:
 
 
 async def board(
-    pool: asyncpg.Pool, caller: Caller, *, horizon_days: int | None = None, booking_admin_url: str = ""
+    pool: asyncpg.Pool,
+    caller: Caller,
+    *,
+    horizon_days: int | None = None,
+    booking_admin_url: str = "",
+    view: View | None = None,
 ) -> dict[str, Any]:
     """The S-02 list across agencies (no personal data).
+
+    ``view`` (AA-1340) keeps only what one row of the staff Today page counts, and the answer names it: ``missing``
+    (always the T-21 window, whatever ``horizon_days`` says) or ``withdrawn`` (the look-back). The read is audited the
+    same way.
 
     Every registered agency is visited (like the job and the other cross-agency staff reads): the registry lists
     offboarded and trashed agencies too, in tenant_id order, so a cap on that list hid whole agencies (their live
@@ -142,18 +179,21 @@ async def board(
     choices, default = board_windows()
     if horizon_days is None:
         horizon_days = default
+    if view == "missing":
+        horizon_days = service.T21_DAYS
     past_days = int(ps.get(ps.STAFF_BOARD_PAST_DAYS))
     items: list[dict[str, Any]] = []
     for agency in await registry.agencies(pool):
         try:
             async with ops_tx(pool, caller, agency.tenant_id) as ctx:
-                items.extend(await _agency_board(ctx, horizon_days, past_days))
+                items.extend(await _agency_board(ctx, horizon_days, past_days, view))
         except NotFound:
             continue  # offboarding or gone
         except Forbidden:
             continue  # AA-1019: the Dev-only E2E staff identity, an agency that is not synthetic
     items.sort(key=lambda i: (i["start_date"] or "9999-12-31", i["agency_name"] or "", i["trip_id"]))
     return {
+        **({"view": view} if view else {}),
         "items": items,
         "horizon_days": horizon_days,
         # AA-1341: the numbers the console writes into its copy and its chips (settings, or the data standard).
@@ -168,11 +208,79 @@ async def board(
     }
 
 
-async def _agency_board(ctx: OpsContext, horizon_days: int, past_days: int) -> list[dict[str, Any]]:
-    on = await service.today(ctx)
-    rows = await ctx.conn.fetch(
-        BOARD_SQL, on - dt.timedelta(days=past_days), on + dt.timedelta(days=horizon_days), BOARD_MAX_PER_AGENCY
+@dataclass(frozen=True)
+class OpsCounts:
+    """What waits for AA ground operations over every agency the caller may see: counts and times, never whose."""
+
+    missing: int = 0
+    missing_late: bool = False
+    missing_due: dt.date | None = None
+    extra_nights: int = 0
+    extra_nights_oldest: dt.datetime | None = None
+    withdrawn: int = 0
+    withdrawn_oldest: dt.datetime | None = None
+    agencies: int = 0
+
+
+async def today_counts(pool: asyncpg.Pool, caller: Caller) -> OpsCounts:
+    """The ``crm-ops`` rows of the staff Today page (AA-1340), in one transaction per agency.
+
+    Each count has the ``WHERE`` of the list its row opens (``board`` with ``view``, ``extra_nights.staff_board``) and
+    the same agencies are left out, so it equals that list's rows up to ``BOARD_MAX_PER_AGENCY`` rows per agency (the
+    lists stop there, the counts do not). "Late" is decided per agency, each on its own calendar day.
+
+    No audit event: only counts leave the agency (as ``support.sessions.granted_agencies``), and one event per page load
+    would bury the agency's access log. The list one click away is audited."""
+    past = dt.timedelta(days=int(ps.get(ps.STAFF_BOARD_PAST_DAYS)))
+    missing = extra = withdrawn = visited = 0
+    dues: list[tuple[bool, dt.date]] = []  # (not late, the earliest due day) of each agency: a late one sorts first
+    extra_oldest: list[dt.datetime] = []
+    withdrawn_oldest: list[dt.datetime] = []
+    for agency in await registry.agencies(pool):
+        try:
+            async with ops_tx(pool, caller, agency.tenant_id) as ctx:
+                on = await service.today(ctx)
+                m = await ctx.conn.fetchrow(
+                    MISSING_COUNT_SQL, on, on + dt.timedelta(days=service.T21_DAYS), build.DEFAULT_TZ
+                )
+                w = await ctx.conn.fetchrow(WITHDRAWN_COUNT_SQL, on - past)
+                nights, nights_oldest = await extra_nights.open_count(ctx)
+        except (NotFound, Forbidden):
+            continue  # offboarding or gone; AA-1019: the Dev-only E2E staff identity on a non-synthetic agency
+        visited += 1
+        missing += m["n"]
+        withdrawn += w["n"]
+        extra += nights
+        if m["due"] is not None:
+            dues.append((m["due"] >= on, m["due"]))
+        if w["oldest"] is not None:
+            withdrawn_oldest.append(w["oldest"])
+        if nights_oldest is not None:
+            extra_oldest.append(nights_oldest)
+    not_late, due = min(dues, default=(True, None))
+    return OpsCounts(
+        missing=missing,
+        missing_late=not not_late,
+        missing_due=due,
+        extra_nights=extra,
+        extra_nights_oldest=min(extra_oldest, default=None),
+        withdrawn=withdrawn,
+        withdrawn_oldest=min(withdrawn_oldest, default=None),
+        agencies=visited,
     )
+
+
+async def _agency_board(
+    ctx: OpsContext, horizon_days: int, past_days: int, view: View | None = None
+) -> list[dict[str, Any]]:
+    on = await service.today(ctx)
+    since, until = on - dt.timedelta(days=past_days), on + dt.timedelta(days=horizon_days)
+    if view == "missing":
+        rows = await ctx.conn.fetch(MISSING_SQL, on, until, BOARD_MAX_PER_AGENCY)
+    elif view == "withdrawn":
+        rows = await ctx.conn.fetch(WITHDRAWN_SQL, since, BOARD_MAX_PER_AGENCY)
+    else:
+        rows = await ctx.conn.fetch(BOARD_SQL, since, until, BOARD_MAX_PER_AGENCY)
     if not rows:
         return []
     name = await ctx.conn.fetchval(AGENCY_NAME_SQL, ctx.tenant_id)
