@@ -22,14 +22,17 @@ and a per-address limit on every call would stop genuine page views):
   public, so one caller could otherwise use up the agency's reads. A tour this process has seen in the catalogue does
   not wait on that bucket. A value the database refuses counts as an unknown tour;
 - a CIS read takes one of the agency's reads a minute (``agency_quota``: the agency's ``public_price_per_minute``
-  value as for the "Book now" widget, in its own bucket): 429 ``agency_rate_limited``. One address may take half of
-  them (:func:`address_share`), so a direct caller who cycles real tours leaves the other half to the page. Reading
-  again a text the page already shows is not charged (at most one read per window and text; with a window of 0 it is),
-  so nobody can take a shown text off the page by using up the agency's reads with other tours; "no text" answers are
-  kept apart from the texts, so they cannot push a shown one out of memory either.
+  value as for the "Book now" widget, in its own bucket, and never under the platform's default): 429
+  ``agency_rate_limited``. One address may take half of them (:func:`address_share`), so a direct caller who cycles
+  real tours leaves the other half to the page. Reading again a text the page already shows is not charged (at most
+  one read per window and text; with a window of 0 it is), so nobody can take a shown text off the page by using up
+  the agency's reads with other tours; "no text" answers are kept apart from the texts, so they cannot push a shown
+  one out of memory either.
 
 Not closed: callers on several addresses together can still use up one agency's reads. New texts of that agency then
-show AA's page until a genuine view gets a read; texts already shown stay.
+show AA's page until a genuine view gets a read; texts already shown stay. The bucket of unknown keys is shared by all
+visitors of the web as well: 30 addresses at the web's stop of 20 fill it, and then the first view of a key this process
+has not resolved yet shows AA's page for the rest of that minute.
 """
 
 from __future__ import annotations
@@ -79,13 +82,13 @@ class _Agency:
     tenant_id: uuid.UUID
     name: str
     ceiling: int
-    until: float
+    read_at: float
 
 
 @dataclass(frozen=True)
 class _Text:
     text: dict[str, Any] | None
-    until: float
+    read_at: float
     failed: bool = False
     shown: bool = False  # CIS's last answer held a text (kept through a failed read)
 
@@ -112,32 +115,31 @@ class TripTexts:
         self._texts: OrderedDict[tuple[uuid.UUID, str], _Text] = OrderedDict()  # shown texts only
         self._blanks: OrderedDict[tuple[uuid.UUID, str], _Text] = OrderedDict()  # "no text" and failed first reads
         self._known_tours: OrderedDict[str, None] = OrderedDict()
-        self._unknown_tours: OrderedDict[str, float] = OrderedDict()  # tour -> until
+        self._unknown_tours: OrderedDict[str, float] = OrderedDict()  # tour -> read_at
         self._locks: weakref.WeakValueDictionary[tuple[str, str], asyncio.Lock] = weakref.WeakValueDictionary()
 
     def _cached(self, public_key: str, tour: str) -> dict[str, Any] | None:
         now = self._clock()
         agency = self._agencies.get(public_key)
-        if agency is None or not self._live(agency.until):
+        if agency is None or not self._live(agency.read_at, self._window()):
             return None
         self._agencies.move_to_end(public_key)
-        if self._live(self._unknown_tours.get(tour, 0.0)):
+        if self._live(self._unknown_tours.get(tour), max(self._window(), RETRY_S)):
             return _answer(agency, _Text(None, now))
         found = self._fresh((agency.tenant_id, tour))
         return _answer(agency, found) if found is not None else None
 
-    def _live(self, until: float) -> bool:
-        """Whether an entry still counts, also under the window in force now: a shorter setting (a withdrawal in a
-        hurry) takes effect on what is already in memory."""
-        left = until - self._clock()
-        return 0 < left <= max(self._window(), RETRY_S) + 0.001  # the margin is float rounding only
+    def _live(self, read_at: float | None, window: float) -> bool:
+        """Whether an entry still counts, by its age under the window in force now: a shorter setting (a withdrawal in
+        a hurry) also takes effect on what is already in memory."""
+        return read_at is not None and self._clock() - read_at < window
 
     def _found(self, slot: tuple[uuid.UUID, str]) -> _Text | None:
         return self._texts.get(slot) or self._blanks.get(slot)
 
     def _fresh(self, slot: tuple[uuid.UUID, str]) -> _Text | None:
         found = self._found(slot)
-        if found is None or not self._live(found.until):
+        if found is None or not self._live(found.read_at, RETRY_S if found.failed else self._window()):
             return None
         (self._texts if found.shown else self._blanks).move_to_end(slot)
         return found
@@ -219,13 +221,10 @@ class TripTexts:
             _keep(self._known_tours, tour, None, MAX_TOURS)
         else:
             self._known_tours.pop(tour, None)
-            _keep(self._unknown_tours, tour, max(self._expiry(), self._clock() + RETRY_S), MAX_TOURS)
+            _keep(self._unknown_tours, tour, self._clock(), MAX_TOURS)
 
     def _window(self) -> int:
         return int(ps.get(ps.TRIP_PAGE_TEXT_CACHE_S))
-
-    def _expiry(self) -> float:
-        return self._clock() + self._window()
 
     async def _resolve_counted(
         self, pool: asyncpg.Pool, public_key: str, tour: str, count_miss: Callable[[MissKind], object]
@@ -246,21 +245,23 @@ class TripTexts:
             row = await ctx.conn.fetchrow(AGENCY_SQL, ctx.tenant_id)
             in_catalogue = await ctx.conn.fetchval(KNOWN_TOUR_SQL, tour) is not None
             tenant_id = ctx.tenant_id
-        ceiling = int(row["public_price_per_minute"] or default_price_checks())
-        agency = _Agency(tenant_id, row["display_name"], ceiling, self._expiry())
+        # Never under the platform's default: an agency lowers its number against price scraping, and half of a low one
+        # would leave all visitors of its tour pages (one address, the web server) a handful of new texts a minute.
+        ceiling = max(int(row["public_price_per_minute"] or 0), default_price_checks())
+        agency = _Agency(tenant_id, row["display_name"], ceiling, self._clock())
         _keep(self._agencies, public_key, agency, MAX_KEYS)
         self._remember_tour(tour, in_catalogue)
         return agency, in_catalogue
 
     async def _fetch(self, tenant_id: uuid.UUID, tour: str) -> _Text:
         if self._client is None:
-            return _Text(None, self._clock() + RETRY_S, failed=True)
+            return _Text(None, self._clock(), failed=True)
         try:
             text = await self._client.get_tenant_text(tenant_id, tour)
         except CatalogUnavailable as exc:
             log.warning("crm_trip_text_unavailable error=%s", exc.error_class)
-            return _Text(None, self._clock() + RETRY_S, failed=True)
-        return _Text(text, self._expiry(), shown=text is not None)
+            return _Text(None, self._clock(), failed=True)
+        return _Text(text, self._clock(), shown=text is not None)
 
 
 def _answer(agency: _Agency, found: _Text) -> dict[str, Any]:

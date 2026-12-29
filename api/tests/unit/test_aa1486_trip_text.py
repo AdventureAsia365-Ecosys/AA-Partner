@@ -48,7 +48,7 @@ class World:
         self.ceilings: set[int] = set()
         self.cis = FakeCis(tenant_texts={(str(A), TOUR): tenant_text(A, TOUR, "Lantern bay")})
         monkeypatch.setattr(trip_text, "intake_tx", self.intake_tx)
-        monkeypatch.setattr(ps, "get", lambda key, *a: self.cache_s if key == ps.TRIP_PAGE_TEXT_CACHE_S else 60)
+        monkeypatch.setattr(ps, "get", lambda key, *a: self.cache_s if key == ps.TRIP_PAGE_TEXT_CACHE_S else 25)
         self.texts = TripTexts(catalog_config(self), clock=lambda: self.now)  # type: ignore[arg-type]
 
     async def __call__(self, *args: Any) -> Any:  # the CIS transport
@@ -65,7 +65,7 @@ class World:
 
         async def fetchrow(sql: str, *args: Any) -> Any:
             assert sql == AGENCY_SQL and args == (tenant,)
-            return {"display_name": self.names[tenant], "public_price_per_minute": 25 if tenant == A else None}
+            return {"display_name": self.names[tenant], "public_price_per_minute": 10 if tenant == A else 60}
 
         async def fetchval(_sql: str, tour: str) -> Any:
             return 1 if tour in self.tours else None
@@ -261,13 +261,14 @@ async def test_a_text_keeps_one_place_when_it_is_withdrawn_or_published(world: W
 
 @pytest.mark.asyncio
 async def test_a_shorter_window_counts_for_what_is_in_memory_already(monkeypatch: pytest.MonkeyPatch) -> None:
-    world = World(monkeypatch, cache_s=600)
-    await world.read()
-    world.cis.tenant_texts.clear()
-    world.now += 10
-    assert (await world.read())["text"] is not None
-    world.cache_s = 0
-    assert (await world.read())["text"] is None
+    for shorter, age in ((0, 10), (0, 596), (60, 61), (60, 545)):
+        world = World(monkeypatch, cache_s=600)
+        await world.read()
+        world.cis.tenant_texts.clear()
+        world.now += age
+        assert (await world.read())["text"] is not None
+        world.cache_s = shorter
+        assert (await world.read())["text"] is None
 
 
 # ── the limits ───────────────────────────────────────────────────────────────────────────────────
@@ -376,7 +377,7 @@ async def test_real_tours_stop_at_the_agencys_ceiling_and_a_shown_text_stays(wor
     world.now += 61
     assert (await world.read())["text"] is None
     assert (await world.read(KEY_B, others[0]))["text"] is None  # the other agency has its own reads
-    assert world.ceilings == {25, 60}  # the agency's own value, else the platform default
+    assert world.ceilings == {25, 60}  # the platform default under a lower value of the agency (10), else its own
 
 
 @pytest.mark.asyncio
