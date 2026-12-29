@@ -3,7 +3,8 @@
 
 The seed of crm.setting_definition lives in the migrations, between the lines ``-- settings-seed:begin`` and
 ``-- settings-seed:end``, as one JSON array inside ``$seed$ … $seed$`` (crm-064 is the first; the AA-CIS-App CIS 407
-format). Migrations are read in number order and a later row of a key replaces an earlier one. The reader
+format). Migrations are read in number order and a later row of a key replaces an earlier one; a file that still has its
+``NEXT_<owner>`` placeholder (the number is assigned at ship) is read after the numbered ones. The reader
 (app.platform_settings) serves these defaults when the database cannot be read, so they must equal the seed:
 ``--check`` exits 1 when the committed file differs (tests/unit/test_aa1096_settings_seed_parity.py runs it in CI).
 
@@ -29,7 +30,7 @@ MIGRATIONS = API / "migrations"
 OUT = API / "app" / "platform_settings" / "compiled_defaults.json"
 BLOCK_RE = re.compile(r"--\s*settings-seed:begin.*?\$seed\$(.*?)\$seed\$.*?--\s*settings-seed:end", re.S)
 EDIT_RE = re.compile(r"--\s*settings-edit:begin.*?\$edit\$(.*?)\$edit\$.*?--\s*settings-edit:end", re.S)
-FILE_RE = re.compile(r"^(\d{3})_.*\.sql$")
+FILE_RE = re.compile(r"^(?:\d{3}|NEXT_[a-z]+\d*)_.*\.sql$")
 FIELDS = (
     "key",
     "app",
