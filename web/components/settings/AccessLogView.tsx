@@ -5,7 +5,7 @@
 // Download fetches the same filtered rows as CSV / JSON lines through the BFF and saves them as a file.
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { Badge, Button, DateField, EmptyState, K, ChipButton } from "@/app/_kit";
+import { Badge, Button, DateField, EmptyState, K, ChipButton, SPACE, TEXT } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import { bffDownload, bffFetch } from "@/lib/bffClient";
 import {
@@ -23,6 +23,8 @@ import {
   exportFilename,
   exportPath,
   filterQuery,
+  hasRoutine,
+  isQuiet,
   memberDirectory,
   objectHref,
   whenText,
@@ -118,11 +120,12 @@ export function AccessLogView({
               {codeLabel(lang, "log.actor", g)}
             </ChipButton>
           ))}
+          <RoutineChip filter={filter} lang={lang} go={go} />
         </div>
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            go({ ...draft, actor: filter.actor });
+            go({ ...draft, actor: filter.actor, routine: filter.routine });
           }}
           style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "flex-end" }}
         >
@@ -180,6 +183,7 @@ export function AccessLogView({
       )}
 
       <Panel testId="access-log-list">
+        <RoutineNote filter={filter} lang={lang} />
         {events.length === 0 ? (
           <EmptyState title={t(lang, "log.none")} />
         ) : (
@@ -199,6 +203,27 @@ export function AccessLogView({
         <p style={{ margin: "12px 0 0", fontSize: 12, color: K.muted }}>{t(lang, "log.viewedNote")}</p>
       </Panel>
     </div>
+  );
+}
+
+/** AA-1336: the switch for the everyday views; none where the filter lists no such view (an action, refusals, AA, AI). */
+function RoutineChip({ filter, lang, go }: { filter: LogFilter; lang: Lang; go: (next: LogFilter) => void }) {
+  if (!hasRoutine(filter)) return null;
+  const quiet = isQuiet(filter);
+  return (
+    <ChipButton selected={!quiet} onClick={() => go({ ...filter, routine: quiet ? "show" : undefined })} testId="log-routine">
+      {t(lang, "log.routine")}
+    </ChipButton>
+  );
+}
+
+/** What the list leaves out, said above it. */
+function RoutineNote({ filter, lang }: { filter: LogFilter; lang: Lang }) {
+  if (!isQuiet(filter)) return null;
+  return (
+    <p data-testid="log-routine-note" style={{ margin: 0, paddingBottom: SPACE.sm, ...TEXT.caption, color: K.muted }}>
+      {t(lang, "log.routineNote")}
+    </p>
   );
 }
 

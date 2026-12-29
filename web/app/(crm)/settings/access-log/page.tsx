@@ -6,7 +6,7 @@
 import { ErrorState, RoleLockNote } from "@/app/_kit";
 import { AccessLogView } from "@/components/settings/AccessLogView";
 import { SettingsPage } from "@/components/settings/SettingsPage";
-import { type AuditPage, cleanFilter, filterQuery } from "@/lib/accessLog";
+import { type AuditPage, cleanFilter, eventsQuery, filterQuery } from "@/lib/accessLog";
 import type { Member } from "@/lib/pipeline";
 import { crmCall } from "@/lib/crmApi";
 import { crmContext } from "@/lib/crmContext";
@@ -31,7 +31,7 @@ export default async function AccessLogPage({ searchParams }: { searchParams: Pr
   // is itself one logged list view. Without it the lines fall back to the role alone, never an id.
   const [res, members] = session
     ? await Promise.all([
-        crmCall<AuditPage>(ctx.cfg, session, "GET", "audit/events", { query: filterQuery(filter, { limit: "50" }) }),
+        crmCall<AuditPage>(ctx.cfg, session, "GET", "audit/events", { query: eventsQuery(filter, { limit: "50" }) }),
         crmCall<{ members: Member[] }>(ctx.cfg, session, "GET", "members"),
       ])
     : [null, null];

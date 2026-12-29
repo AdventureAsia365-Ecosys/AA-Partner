@@ -241,6 +241,42 @@ async def test_the_access_log_is_for_the_owner(app_pool: asyncpg.Pool, admin: as
     assert [r["reason"] for r in exported] == ["format_csv"]
 
 
+async def test_quiet_leaves_out_routine_views_only(app_pool: asyncpg.Pool) -> None:
+    """AA-1336: on real rows and across two pages: a page or list view goes; a refusal, a reveal, a write and a view
+    that showed the full visa number stay; without ``quiet`` and in the file everything is there."""
+    tenant_id, [(owner, _)] = await _agency(app_pool)
+    routine = [("view", "trip", ()), ("list_view", "trip", ("voucher",)), ("audit_view", "audit_log", ())]
+    kept = [("view", "visa_application", ("visa_no",)), ("reveal", "traveler", ("passport_no_enc",))]
+    async with tenant_tx(app_pool, owner, tenant_id) as ctx:
+        for action, kind, fields in (*routine, *kept):
+            ctx.audit(action, "allowed", kind, str(uuid.uuid4()), fields=fields)
+        ctx.audit("view", "denied", "trip", str(uuid.uuid4()), reason="role_forbidden")
+        ctx.audit("update", "allowed", "trip", str(uuid.uuid4()))
+    seen: list[tuple[str, str, str]] = []
+    cursor = None
+    while True:
+        async with tenant_tx(app_pool, owner, tenant_id) as ctx:
+            page = await audit_log.list_events(
+                ctx, audit_log.AuditFilter(actor="user", quiet=True), cursor=cursor, limit=3
+            )
+        seen += [(e["action"], e["outcome"], e["object_kind"]) for e in page["events"]]
+        cursor = page["next_cursor"]
+        if cursor is None:
+            break
+    assert sorted(seen) == [
+        ("reveal", "allowed", "traveler"),
+        ("update", "allowed", "trip"),
+        ("view", "allowed", "visa_application"),
+        ("view", "denied", "trip"),
+    ]
+    async with tenant_tx(app_pool, owner, tenant_id) as ctx:
+        full = await audit_log.list_events(ctx, audit_log.AuditFilter(actor="user"), cursor=None, limit=50)
+        body, _count = await audit_log.export_events(ctx, audit_log.AuditFilter(actor="user"), "csv")
+    everything = [e["action"] for e in full["events"]]
+    assert {"list_view", "audit_view"} <= set(everything) and len(everything) >= len(seen) + len(routine)
+    assert b"list_view" in body
+
+
 async def test_key_creation_is_audited(app_pool: asyncpg.Pool, admin: asyncpg.Connection) -> None:
     keys = _keys()
     tenant_id, [(owner, _)] = await _agency(app_pool)
