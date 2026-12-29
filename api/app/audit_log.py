@@ -6,6 +6,9 @@ download"; card CRM-12). Helpers that run inside an open :func:`app.tenancy.tena
 - **Filters** of WF-8: the actor groups ``user`` (members and travellers), ``ai``, ``aa_ops`` (AA ops and staff),
   ``aa_support``, ``aa_emergency`` (break-glass) and ``system``; plus action, outcome, member, object, and a date range
   inside the last 12 months (the database keeps 12 months; older months live in the archive only).
+- **Quiet** (AA-1336, the page's default): the allowed everyday reads of the agency's own people, its clients
+  and the system are left out of the list, except an opened record with a sensitive field. They are still recorded, and
+  the download always holds them.
 - **Paging**: newest first, keyset on ``(at, event_id)``; the cursor is opaque base64 of the last row's keys.
 - **Download**: CSV (spreadsheet-safe) or JSON lines of the same filtered rows, at most :data:`EXPORT_MAX_ROWS`.
 - Viewing the log and downloading it are audited too (``audit_view`` / ``audit_export``, object ``audit_log``).
@@ -42,6 +45,14 @@ ACTOR_GROUPS: dict[str, tuple[str, ...]] = {
     "aa_emergency": ("breakglass",),
     "system": ("system",),
 }
+# AA-1336: what the page leaves out unless asked: the everyday opening of a page or a list by the agency's own people
+# (and the system). Everything else, every refusal and every read by AA or by AI always shows.
+ROUTINE_READS = ("view", "list_view", "self_view", "audit_view", "sales_partner_list")
+ROUTINE_ACTOR_KINDS = ("user", "traveler", "system")
+# An opened record that shows one of these in clear is no routine view: the full visa number, a voucher's booking
+# reference and pickup, an invoice as a document (its bill-to). List views stay routine: a visa list masks the number,
+# and a trip's voucher list does show the details but loads with the trip's travel panel (a line for every load).
+SENSITIVE_VIEW_FIELDS = ("visa_no", "voucher", "document")
 GROUP_OF = {kind: group for group, kinds in ACTOR_GROUPS.items() for kind in kinds}
 _CODE = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
 _ID = re.compile(r"^[A-Za-z0-9:_-]{1,80}$")
@@ -80,6 +91,7 @@ class AuditFilter:
     object_id: str | None = None
     date_from: date | None = None
     date_to: date | None = None
+    quiet: bool = False  # AA-1336: without the routine reads; an explicit ``action`` wins
 
     def __post_init__(self) -> None:
         if self.actor is not None and self.actor not in ACTOR_GROUPS:
@@ -107,6 +119,11 @@ def window_start(now: datetime) -> datetime:
     return now.astimezone(UTC) - timedelta(days=365)
 
 
+def _leaves_out_routine(f: AuditFilter) -> bool:
+    """A chosen action already decides what is listed, so ``quiet`` then changes nothing."""
+    return f.quiet and f.action is None
+
+
 def _where(f: AuditFilter, now: datetime, params: list[Any]) -> str:
     clauses = []
 
@@ -122,16 +139,19 @@ def _where(f: AuditFilter, now: datetime, params: list[Any]) -> str:
         clauses.append(f"at < {bind(datetime.combine(f.date_to + timedelta(days=1), time.min, tzinfo=UTC))}")
     if f.actor is not None:
         clauses.append(f"actor_kind = ANY({bind(list(ACTOR_GROUPS[f.actor]))}::text[])")
-    if f.action is not None:
-        clauses.append(f"action = {bind(f.action)}")
-    if f.outcome is not None:
-        clauses.append(f"outcome = {bind(f.outcome)}")
+    for column, value in (("action", f.action), ("outcome", f.outcome), ("object_kind", f.object_kind)):
+        if value is not None:
+            clauses.append(f"{column} = {bind(value)}")
     if f.member_id is not None:
         clauses.append(f"actor_ref = {bind(f'member:{f.member_id}')}")
-    if f.object_kind is not None:
-        clauses.append(f"object_kind = {bind(f.object_kind)}")
     if f.object_id is not None:
         clauses.append(f"(object_id = {bind(f.object_id)} OR {bind(f.object_id)} = ANY(object_ids))")
+    if _leaves_out_routine(f):
+        clauses.append(
+            f"NOT (outcome = 'allowed' AND actor_kind = ANY({bind(list(ROUTINE_ACTOR_KINDS))}::text[])"
+            f" AND action = ANY({bind(list(ROUTINE_READS))}::text[])"
+            f" AND NOT (action = 'view' AND fields && {bind(list(SENSITIVE_VIEW_FIELDS))}::text[]))"
+        )
     return " AND ".join(clauses)
 
 

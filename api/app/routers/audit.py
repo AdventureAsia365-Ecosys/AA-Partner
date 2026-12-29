@@ -19,6 +19,7 @@ A non-owner reading the log gets 403 ``role_forbidden`` from the permission matr
 from __future__ import annotations
 
 import uuid
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal
 
@@ -72,10 +73,12 @@ async def list_audit_events(
     filters: FilterDep,
     cursor: Annotated[str | None, Query(max_length=200)] = None,
     limit: Annotated[int, Query(ge=1, le=audit_log.PAGE_MAX)] = 50,
+    # AA-1336: only here, not on the export: the file is always complete for its filters
+    quiet: Annotated[bool, Query()] = False,
 ) -> dict[str, Any]:
     pool = await request_pool(request)
     async with tenant_tx(pool, caller, tenant_id, action=Action.ACCESS_LOG_VIEW) as ctx:
-        return await audit_log.list_events(ctx, filters, cursor=cursor, limit=limit)
+        return await audit_log.list_events(ctx, replace(filters, quiet=quiet), cursor=cursor, limit=limit)
 
 
 @router.get("/audit/events/export")

@@ -107,10 +107,16 @@ export interface LogFilter {
   outcome?: Outcome;
   from?: string; // YYYY-MM-DD
   to?: string;
+  /** AA-1336: "show" lists the everyday page and list views too; without it the page leaves them out. */
+  routine?: "show";
 }
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const CODE = /^[a-z][a-z0-9_]{0,39}$/;
+
+function oneOf<T extends string>(allowed: readonly T[], value: string | undefined): T | undefined {
+  return allowed.find((a) => a === value);
+}
 
 /** Only well-formed values reach the query (the API validates again). */
 export function cleanFilter(raw: Record<string, string | string[] | undefined>): LogFilter {
@@ -119,17 +125,34 @@ export function cleanFilter(raw: Record<string, string | string[] | undefined>):
     return typeof v === "string" ? v : undefined;
   };
   const out: LogFilter = {};
-  const actor = one("actor");
-  if (actor && (ACTOR_GROUPS as readonly string[]).includes(actor)) out.actor = actor as ActorGroup;
+  const actor = oneOf(ACTOR_GROUPS, one("actor"));
+  if (actor) out.actor = actor;
   const action = one("action");
   if (action && CODE.test(action)) out.action = action;
-  const outcome = one("outcome");
-  if (outcome && (OUTCOMES as readonly string[]).includes(outcome)) out.outcome = outcome as Outcome;
+  const outcome = oneOf(OUTCOMES, one("outcome"));
+  if (outcome) out.outcome = outcome;
   const from = one("from");
   if (from && ISO_DAY.test(from)) out.from = from;
   const to = one("to");
   if (to && ISO_DAY.test(to)) out.to = to;
+  if (one("routine") === "show") out.routine = "show";
   return out;
+}
+
+/** True when the filter can list routine views at all: allowed reads by the agency's people, its clients or the
+ *  system, with no action chosen (a chosen action already decides what is listed). */
+export function hasRoutine(f: LogFilter): boolean {
+  return !f.action && f.outcome !== "denied" && (!f.actor || f.actor === "user" || f.actor === "system");
+}
+
+/** True when the list leaves the routine views out: there may be some, and they were not asked for. */
+export function isQuiet(f: LogFilter): boolean {
+  return f.routine !== "show" && hasRoutine(f);
+}
+
+/** The list's query for the API: `routine` is the page's own word for the API's `quiet`. */
+export function eventsQuery(f: LogFilter, extra: Record<string, string | undefined> = {}): URLSearchParams {
+  return filterQuery({ ...f, routine: undefined }, { quiet: isQuiet(f) ? "true" : undefined, ...extra });
 }
 
 export function filterQuery(f: LogFilter, extra: Record<string, string | undefined> = {}): URLSearchParams {
@@ -140,12 +163,12 @@ export function filterQuery(f: LogFilter, extra: Record<string, string | undefin
 
 /** "audit/events?actor=ai&cursor=…" for the BFF (lib/bff.ts allow-list). */
 export function eventsPath(f: LogFilter, cursor?: string | null): string {
-  const q = filterQuery(f, { cursor: cursor ?? undefined, limit: "50" });
+  const q = eventsQuery(f, { cursor: cursor ?? undefined, limit: "50" });
   return `audit/events?${q.toString()}`;
 }
 
 export function exportPath(f: LogFilter, format: ExportFormat): string {
-  return `audit/events/export?${filterQuery(f, { format }).toString()}`;
+  return `audit/events/export?${filterQuery({ ...f, routine: undefined }, { format }).toString()}`;
 }
 
 export function exportFilename(format: ExportFormat, now: Date = new Date()): string {

@@ -67,6 +67,21 @@ describe("access log filters", () => {
   });
 });
 
+describe("routine views (AA-1336)", () => {
+  it("are left out of the list unless asked for or an action is chosen, and never out of the file", () => {
+    expect(cleanFilter({ routine: "show" })).toEqual({ routine: "show" });
+    expect(cleanFilter({ routine: "yes" })).toEqual({});
+    expect(eventsPath({})).toBe("audit/events?quiet=true&limit=50");
+    expect(eventsPath({ routine: "show" })).toBe("audit/events?limit=50");
+    expect(eventsPath({ action: "view" })).toBe("audit/events?action=view&limit=50");
+    // refusals and reads by AA or AI are never routine, so there is nothing to leave out
+    for (const f of [{ outcome: "denied" }, { actor: "ai" }, { actor: "aa_support" }] as const) expect(eventsPath(f)).not.toContain("quiet");
+    expect(eventsPath({ actor: "user" })).toBe("audit/events?actor=user&quiet=true&limit=50");
+    expect(exportPath({}, "csv")).toBe("audit/events/export?format=csv");
+    expect(exportPath({ routine: "show" }, "csv")).toBe("audit/events/export?format=csv");
+  });
+});
+
 describe("access log lines", () => {
   it("say who did what, in English and Vietnamese, without ids", () => {
     const e = event();
