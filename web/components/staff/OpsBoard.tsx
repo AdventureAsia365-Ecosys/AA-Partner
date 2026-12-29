@@ -2,7 +2,8 @@
 // web/components/staff/OpsBoard.tsx — S-02, the AA ground operations board (AA-1019 on the AA-956 API; design v3 S-02,
 // Fix B3): the releases of every agency departing in the window and the withdrawals of the last 14 days, without any
 // personal data (agency, trip reference, dates, party size, completeness counts, the Booking departure ids, the
-// deletion countdown, views). "Open" goes to one release (that view is counted and shown to the agency). Incidents are
+// deletion countdown, views). AA-1340: a row of the Today page opens one view of it (the line that names it, "Show all").
+// "Open" goes to one release (that view is counted and shown to the agency). Incidents are
 // flagged in the Booking staff admin (the link above the table), never here.
 import type { ColumnDef } from "@tanstack/react-table";
 import Link from "next/link";
@@ -13,6 +14,7 @@ import { useDisplayZone } from "@/components/useDisplayZone";
 import { formatDate, formatInstant, type DateLocale } from "@/lib/dates";
 import { fmt, plural, t, type Lang, type MessageKey } from "@/lib/i18n";
 import {
+  boardFilter,
   boardWindows,
   departureHref,
   missingItems,
@@ -30,6 +32,7 @@ export function OpsBoard({ board, days, lang, locale }: { board: Board; days: nu
   const router = useRouter();
   const tr = (key: string) => t(lang, key as MessageKey);
   const zone = useDisplayZone(null);
+  const filter = boardFilter(board); // AA-1340: from the answer, never from the URL alone
   const day = (iso: string | null) => (iso ? formatDate(iso.slice(0, 10), locale) : "—");
   const columns = useMemo<ColumnDef<BoardItem, unknown>[]>(
     () => [
@@ -158,12 +161,19 @@ export function OpsBoard({ board, days, lang, locale }: { board: Board; days: nu
   return (
     <div style={{ display: "grid", gap: 14, gridTemplateColumns: "minmax(0, 1fr)" }} data-testid="staff-ops-board">
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
-        <SegmentedControl<string>
-          label={tr("staff.ops.window")}
-          options={boardWindows(board).map((n) => ({ value: String(n), label: fmt(tr("staff.ops.days"), { n }) }))}
-          value={String(days)}
-          onChange={(v) => router.push(`/staff/ops?days=${v}`)}
-        />
+        {filter ? (
+          <p data-testid="staff-ops-view" style={{ margin: 0, fontSize: TYPE.small, color: K.ink }}>
+            {fmt(tr(`staff.ops.view.${filter.view}`), { days: filter.days })}{" "}
+            <Link href="/staff/ops" prefetch={false} style={{ color: K.accentDeep }}>{tr("staff.ops.view.all")}</Link>
+          </p>
+        ) : (
+          <SegmentedControl<string>
+            label={tr("staff.ops.window")}
+            options={boardWindows(board).map((n) => ({ value: String(n), label: fmt(tr("staff.ops.days"), { n }) }))}
+            value={String(days)}
+            onChange={(v) => router.push(`/staff/ops?days=${v}`)}
+          />
+        )}
         {board.incident_admin_url ? (
           <a
             href={board.incident_admin_url}
@@ -179,7 +189,7 @@ export function OpsBoard({ board, days, lang, locale }: { board: Board; days: nu
         )}
       </div>
       <p style={{ margin: 0, fontSize: 12.5, color: K.muted }}>{tr("staff.ops.incidentHelp")}</p>
-      {typeof board.past_days === "number" && (
+      {!filter && typeof board.past_days === "number" && (
         <p data-testid="staff-ops-past" style={{ margin: 0, fontSize: TYPE.caption, color: K.muted }}>
           {fmt(tr("staff.ops.pastNote"), { n: board.past_days })}
         </p>
@@ -193,7 +203,7 @@ export function OpsBoard({ board, days, lang, locale }: { board: Board; days: nu
         paginate={false}
         compact
         tableMinWidth={980}
-        emptyTitle={tr("staff.ops.empty")}
+        emptyTitle={tr(filter ? `staff.ops.view.${filter.view}.empty` : "staff.ops.empty")}
       />
       <p style={{ margin: 0, fontSize: 12, color: K.muted }}>{tr("staff.audited")}</p>
     </div>

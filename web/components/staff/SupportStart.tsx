@@ -10,8 +10,15 @@ import { Badge, Button, Field, Input, K, useHydrated } from "@/app/_kit";
 import { useDisplayZone } from "@/components/useDisplayZone";
 import { formatInstant, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
-import { refusalKey, ticketValid, type GrantedAgency, type SessionView } from "@/lib/staffConsole";
+import { refusalKey, ticketValid, waitingFirst, type GrantedAgency, type SessionView } from "@/lib/staffConsole";
 import { staffSend } from "@/lib/staffClient";
+
+/** Who works under this grant: nobody yet (AA-1340), the reader, or someone else. */
+function WorkBadge({ agency, tr }: { agency: GrantedAgency; tr: (key: string) => string }) {
+  if (agency.mine) return <Badge tone="success">{tr("staff.support.mine")}</Badge>;
+  if (agency.in_use) return <Badge tone="warning">{tr("staff.support.inUse")}</Badge>;
+  return agency.started === false ? <Badge tone="warning">{tr("staff.support.notStarted")}</Badge> : null;
+}
 
 function StartRow({ agency, lang, locale }: { agency: GrantedAgency; lang: Lang; locale: DateLocale }) {
   const router = useRouter();
@@ -52,8 +59,7 @@ function StartRow({ agency, lang, locale }: { agency: GrantedAgency; lang: Lang;
         <Badge tone={agency.show_identity ? "warning" : "info"} dot={false}>
           {tr(agency.show_identity ? "staff.support.identityShown" : "staff.support.identityHidden")}
         </Badge>
-        {agency.mine && <Badge tone="success">{tr("staff.support.mine")}</Badge>}
-        {agency.in_use && !agency.mine && <Badge tone="warning">{tr("staff.support.inUse")}</Badge>}
+        <WorkBadge agency={agency} tr={tr} />
       </div>
       {agency.mine ? (
         <div>
@@ -92,7 +98,7 @@ export function SupportStart({ agencies, lang, locale }: { agencies: GrantedAgen
   }
   return (
     <ul style={{ margin: 0, padding: 0, display: "grid", gap: 10 }}>
-      {agencies.map((a) => (
+      {waitingFirst(agencies).map((a) => (
         <StartRow key={a.tenant_id} agency={a} lang={lang} locale={locale} />
       ))}
     </ul>

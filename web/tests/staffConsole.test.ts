@@ -20,11 +20,13 @@ import { allowedQuery, consoleCallRefusal, foreignNavigation, groupAllowed, matc
 import { staffSend } from "@/lib/staffClient";
 import {
   boardDays,
+  boardFilter,
+  boardQuery,
+  boardView,
   boardWindows,
   breakglassMinutes,
   envBadgeKey,
   flightText,
-  homeFor,
   manifestFilename,
   manifestQuery,
   minutesValid,
@@ -36,6 +38,8 @@ import {
   REFUSALS,
   ticketValid,
   uuidParam,
+  waitingFirst,
+  type GrantedAgency,
 } from "@/lib/staffConsole";
 import {
   clearedStaffCookies,
@@ -304,6 +308,7 @@ describe("the staff BFF", () => {
   // shown to the agency, every S-04 read is an access-log line). A navigation, an <img> or another origin's page
   // carries the Lax staff cookie but cannot send the console header.
   const SAMPLE_PATHS: Record<string, string> = {
+    today: "today", // AA-1340
     "ops-releases": "ops-releases",
     "aa-extra-nights": "aa-extra-nights", // AA-1144 (B11)
     "assistant\\/usage": "assistant/usage", // AA-704
@@ -460,6 +465,23 @@ describe("page helpers", () => {
     ]);
   });
 
+  it("reads a view of the board: from the URL only a known one, on the page only the one the answer names (AA-1340)", () => {
+    expect(["missing", "withdrawn", "all", undefined].map(boardView)).toEqual(["missing", "withdrawn", null, null]);
+    expect(boardView(["withdrawn", "missing"])).toBe("withdrawn");
+    expect(boardQuery("missing", 30).toString()).toBe("view=missing");
+    expect([boardQuery(null, 30).toString(), boardQuery(null, null).toString()]).toEqual(["days=30", ""]);
+    expect(boardFilter({ view: "missing", t21_days: 21, past_days: 14 })).toEqual({ view: "missing", days: 21 });
+    expect(boardFilter({ view: "withdrawn", t21_days: 21, past_days: 14 })).toEqual({ view: "withdrawn", days: 14 });
+    expect([boardFilter({ past_days: 14 }), boardFilter({ view: "newer" })]).toEqual([null, null]);
+  });
+
+  it("puts the agencies nobody has started on first; an older API's answer keeps its order (AA-1340)", () => {
+    const a = (tenant_id: string, started?: boolean) => ({ tenant_id, started }) as GrantedAgency;
+    const ids = (list: GrantedAgency[]) => waitingFirst(list).map((x) => x.tenant_id);
+    expect(ids([a("1", true), a("2", false), a("3", true), a("4", false)])).toEqual(["2", "4", "1", "3"]);
+    expect(ids([a("1"), a("2")])).toEqual(["1", "2"]);
+  });
+
   it("builds the manifest request and a safe file name", () => {
     expect(pickFields(["mobility", "name", "passport"])).toEqual(["name", "mobility"]);
     expect(manifestQuery(["name", "age_band"]).toString()).toBe("fields=name&fields=age_band");
@@ -493,8 +515,6 @@ describe("page helpers", () => {
       expect(MESSAGES.vi[key], code).toMatch(/\S/);
       expect(MESSAGES.vi[key], code).not.toBe(MESSAGES.en[key]);
     }
-    expect(homeFor(["crm-support"])).toBe("/staff/support");
-    expect(homeFor(["crm-support", "crm-ops"])).toBe("/staff/ops");
     expect(uuidParam(TENANT.toUpperCase())).toBe(TENANT);
     expect(uuidParam("../x")).toBeNull();
   });

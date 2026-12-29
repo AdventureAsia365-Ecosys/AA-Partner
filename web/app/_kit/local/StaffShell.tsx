@@ -33,7 +33,9 @@ function ThemeButton({ label }: { label: string }) {
   );
 }
 
-const SECTIONS: { href: string; key: MessageKey; group: StaffGroup | null }[] = [
+/** `exact`: marked on its own page only (every staff page is under /staff, the Today page). */
+const SECTIONS: { href: string; key: MessageKey; group: StaffGroup | null; exact?: boolean }[] = [
+  { href: "/staff", key: "staff.nav.today", group: null, exact: true },
   { href: "/staff/ops", key: "staff.nav.ops", group: "crm-ops" },
   { href: "/staff/assistant", key: "staff.nav.assistant", group: "crm-ops" },
   { href: "/staff/support", key: "staff.nav.support", group: null },
@@ -85,7 +87,7 @@ export function StaffShell({
           </div>
           <nav aria-label={dict["staff.title"]} style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
             {sections.map((s) => {
-              const active = pathname === s.href || pathname.startsWith(`${s.href}/`);
+              const active = pathname === s.href || (!s.exact && pathname.startsWith(`${s.href}/`));
               return (
                 <Link
                   key={s.href}
