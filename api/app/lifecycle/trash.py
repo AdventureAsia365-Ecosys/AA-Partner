@@ -92,7 +92,8 @@ _ROW_EXTRA = {
     "booking_line": "NULL::uuid AS owner_member_id, trip_id",
     "agency_supplier": "NULL::uuid AS owner_member_id, NULL::uuid AS trip_id",
     # AA-1336: trip_id stays NULL (a conversation with a trip never reaches the trash); ``linked`` and ``channel`` are
-    # read under the same FOR UPDATE, so a link made at the same moment cannot slip through.
+    # read under the same FOR UPDATE, so a link that is being made is seen; one that
+    # comes after finds the row deleted (``conversations.link``), and the purge asks again.
     "conversation": "NULL::uuid AS owner_member_id, NULL::uuid AS trip_id, channel, "
     "num_nonnulls(trip_id, traveler_id, agency_supplier_id, sales_partner_id) > 0 AS linked",
 }

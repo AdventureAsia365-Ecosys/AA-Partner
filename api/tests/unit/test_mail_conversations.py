@@ -95,6 +95,9 @@ async def test_a_thread_is_decrypted_and_viewed_once() -> None:
 async def test_link_an_unmatched_conversation() -> None:
     conn = ScriptedConn().on("FROM crm.conversation WHERE conversation_id", _conv(traveler_id=None, trip_id=None))
     conn.on("FROM crm.traveler WHERE traveler_id", 1).on("FROM crm.trip WHERE trip_id", {"owner_member_id": MEMBER})
+    with pytest.raises(NotFound):  # AA-1336: it went to the trash between the read and the write
+        await conversations.link(tenant_ctx(conn), CONV, CLIENT, TRIP)
+    conn.on("UPDATE crm.conversation SET traveler_id", CONV)
     out = await conversations.link(tenant_ctx(conn), CONV, CLIENT, TRIP)
     assert out["traveler_id"] == str(CLIENT) and conn.sql("UPDATE crm.conversation SET traveler_id")
     linked = ScriptedConn().on("FROM crm.conversation WHERE conversation_id", _conv(traveler_id=uuid.uuid4()))

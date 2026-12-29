@@ -109,6 +109,11 @@ TRASH_ORDER = (
 ACCOUNTING_KINDS = ("trip", "booking_line", "agency_supplier")
 ACCOUNTING_SQL = "SELECT crm.accounting_delete_blockers($1, $2)"
 VOUCHER_SQL = "SELECT crm.document_is_accounting_voucher($1)"
+# AA-1336: the purge deletes only an e-mail conversation that still belongs to nobody (asked again under a lock).
+CONVERSATION_FREE_SQL = """
+SELECT channel = 'email' AND num_nonnulls(trip_id, traveler_id, agency_supplier_id, sales_partner_id) = 0
+  FROM crm.conversation WHERE conversation_id = $1 FOR UPDATE
+"""
 RESTORE_SQL = {
     kind: f"UPDATE crm.{table} SET deleted_at = NULL, deleted_by = NULL, purge_after = NULL "  # noqa: S608
     f"WHERE {key} = $1"
@@ -117,6 +122,7 @@ RESTORE_SQL = {
         "booking_line": ("booking_line", "booking_line_id"),
         "agency_supplier": ("agency_supplier", "agency_supplier_id"),
         "document": ("document", "document_id"),
+        "conversation": ("conversation", "conversation_id"),
     }.items()
 }
 TRASH_TABLE = {
@@ -203,6 +209,16 @@ async def _accounting_record(ctx: LifecycleContext, kind: str, object_id: Any) -
     return False
 
 
+async def _keep_reason(ctx: LifecycleContext, kind: str, object_id: Any) -> str | None:
+    """Why a due trash item goes back out of the trash instead of being erased; None = erase it. An accounting record
+    is never purged (Accounting Law Art. 41(5); trashed before the rule existed); a conversation that belongs to a
+    client, a trip or a partner is part of that record (AA-1336)."""
+    if kind == "conversation":
+        free = await ctx.conn.fetchval(CONVERSATION_FREE_SQL, object_id)
+        return "conversation_linked" if free is False else None
+    return "accounting_record" if await _accounting_record(ctx, kind, object_id) else None
+
+
 async def _purge_one(
     ctx: LifecycleContext,
     kind: str,
@@ -214,15 +230,15 @@ async def _purge_one(
 ) -> str:
     """One due trash item: erased (``trash_<kind>_purged``), kept (``trash_kept_<code>``), already gone
     (``trash_<kind>_already_gone``, AA-1268: an earlier erase of the same run took it), or (AA-1398) moved back out of
-    the trash when it carries an accounting record. Returns the count key."""
+    the trash when it must stay (:func:`_keep_reason`). Returns the count key."""
     if kind == "traveler" and vault is None:
         return "trash_kept_no_keys"
-    if await _accounting_record(ctx, kind, object_id):
-        # Never purged (Accounting Law Art. 41(5)); trashed before the rule existed: back out of the trash.
+    reason = await _keep_reason(ctx, kind, object_id)
+    if reason is not None:
         if not dry_run:
             await ctx.conn.execute(RESTORE_SQL[kind], object_id)
-            ctx.audit("restore", "allowed", kind, str(object_id), reason="accounting_record")
-        return "trash_restored_accounting_record"
+            ctx.audit("restore", "allowed", kind, str(object_id), reason=reason)
+        return f"trash_restored_{reason}"
     try:
         async with ctx.conn.transaction():  # one item per savepoint: a refusal keeps that item only
             await erase.erase(ctx, kind, object_id, dry_run=dry_run, vault=vault, store=store)

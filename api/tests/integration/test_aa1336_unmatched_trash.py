@@ -6,6 +6,7 @@ daily run counts it in DRY RUN and deletes it when live, in its own agency only.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import uuid
 from typing import Any
@@ -17,7 +18,7 @@ from app.errors import Conflict, Forbidden, NotFound
 from app.jobs.queue import Job
 from app.lifecycle import policy, trash
 from app.lifecycle.job import build_handler as build_lifecycle
-from app.mail import conversations
+from app.mail import conversations, threads
 from app.tenancy import tenant_tx
 from app.vault import Vault
 from tests.integration.test_crm005_intake import _keys
@@ -139,3 +140,91 @@ async def test_the_daily_run_counts_then_purges(app_pool: asyncpg.Pool) -> None:
     assert await _left(app_pool, a["tenant"], gone) == (0, 0)
     for tenant, cid in ((a["tenant"], waiting), (a["tenant"], kept), (b["tenant"], other)):
         assert await _left(app_pool, tenant, cid) == (1, 1)
+
+
+async def _blocked(admin: asyncpg.Connection, racing: asyncio.Task[Any]) -> None:
+    """Wait until another session waits for a lock (the second writer of a race is really in the race).
+    It opens with ``long=True``: this process gives an agency one ordinary slot (app.tenant_gate); on Dev the other
+    writer is the job worker or another task."""
+    for _ in range(200):
+        if await admin.fetchval("SELECT count(*) FROM pg_locks WHERE NOT granted"):
+            return
+        assert not racing.done(), f"the second writer did not wait: {racing}"
+        await asyncio.sleep(0.02)
+    raise AssertionError("the second writer never waited")
+
+
+async def test_a_link_that_loses_the_race_against_delete_is_refused(
+    app_pool: asyncpg.Pool, admin: asyncpg.Connection
+) -> None:
+    a = await _inquiry(app_pool, _keys(), "owner", "agent")
+    agent = a["people"][1][0]
+    mail = await _conversation(app_pool, a["tenant"])
+
+    async def link() -> None:
+        async with tenant_tx(app_pool, agent, a["tenant"], long=True) as ctx:
+            await conversations.link(ctx, mail, a["lead"], None)
+
+    async with tenant_tx(app_pool, a["owner"], a["tenant"]) as ctx:
+        await trash.move_to_trash(ctx, "conversation", mail)
+        racing = asyncio.create_task(link())  # reads the row as live, then waits for this transaction
+        await _blocked(admin, racing)
+    with _raises(NotFound, "conversation_not_found"):
+        await racing
+
+
+async def test_mail_that_loses_the_race_against_delete_opens_a_new_conversation(
+    app_pool: asyncpg.Pool, admin: asyncpg.Connection
+) -> None:
+    a = await _inquiry(app_pool, _keys(), "owner", "agent")
+    agent = a["people"][1][0]
+    mail = await _conversation(app_pool, a["tenant"])
+    sender, message_id = b"s" * 16, b"m" * 32
+    await _sql(
+        app_pool,
+        a["tenant"],
+        "INSERT INTO crm.message (conversation_id, direction, status, match_method, occurred_at, from_bidx, "
+        "rfc_message_id_hash) VALUES ($1, 'in', 'received', 'unmatched', now(), $2, $3)",
+        mail,
+        sender,
+        message_id,
+    )
+
+    async def arrive(refs: list[bytes]) -> uuid.UUID:
+        async with tenant_tx(app_pool, agent, a["tenant"], long=True) as ctx:
+            found = await threads.thread(
+                ctx, reference_hashes=refs, trip_token=None, client_bidxs=[], sender_bidx=sender
+            )
+            return found.conversation_id
+
+    assert await arrive([]) == mail and await arrive([message_id]) == mail
+    for refs in ([], [message_id]):
+        async with tenant_tx(app_pool, a["owner"], a["tenant"]) as ctx:
+            await trash.move_to_trash(ctx, "conversation", mail)
+            racing = asyncio.create_task(arrive(refs))
+            await _blocked(admin, racing)
+        assert await racing != mail
+        async with tenant_tx(app_pool, a["owner"], a["tenant"]) as ctx:
+            await trash.restore(ctx, "conversation", mail, None)
+
+
+async def test_the_purge_gives_a_linked_conversation_back(app_pool: asyncpg.Pool) -> None:
+    keys = _keys()
+    a = await _inquiry(app_pool, keys)
+    mail = await _conversation(app_pool, a["tenant"])
+    async with tenant_tx(app_pool, a["owner"], a["tenant"]) as ctx:
+        await trash.move_to_trash(ctx, "conversation", mail)
+    await _sql(
+        app_pool,
+        a["tenant"],
+        "UPDATE crm.conversation SET purge_after = now() - interval '1 hour', traveler_id = $2 "
+        "WHERE conversation_id = $1",
+        mail,
+        a["lead"],
+    )
+    await build_lifecycle(dry_run=False, keys=keys)(app_pool, Job("j", "crm_lifecycle", {}, 1, 3))
+    assert await _left(app_pool, a["tenant"], mail) == (1, 1)
+    [row] = await _sql(
+        app_pool, a["tenant"], "SELECT deleted_at FROM crm.conversation WHERE conversation_id = $1", mail
+    )
+    assert row["deleted_at"] is None

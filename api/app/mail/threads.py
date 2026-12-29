@@ -27,12 +27,16 @@ from app.tenancy import AnyContext
 
 OPEN_STAGES = ("inquiry", "qualifying", "proposal", "booked", "pre_departure", "travelling")
 
+# AA-1336: both lookups lock the conversation they pick, so a delete at the same moment waits for the mail, or the mail
+# sees the deleted row (PostgreSQL checks the WHERE again after the wait) and goes to another conversation. Without the
+# lock it would land in the trash unseen.
 BY_HEADER_SQL = """
 SELECT c.conversation_id, c.trip_id, c.traveler_id
   FROM crm.message m JOIN crm.conversation c ON c.conversation_id = m.conversation_id
  WHERE m.rfc_message_id_hash = ANY($1::bytea[]) AND c.deleted_at IS NULL AND m.deleted_at IS NULL
  ORDER BY m.occurred_at DESC
  LIMIT 1
+   FOR NO KEY UPDATE OF c
 """
 TRIP_BY_MAIL_REF_SQL = "SELECT trip_id FROM crm.trip WHERE mail_token = $1 AND deleted_at IS NULL"
 TRAVELER_BY_BIDX_SQL = """
@@ -59,6 +63,7 @@ SELECT c.conversation_id FROM crm.conversation c
    AND EXISTS (SELECT 1 FROM crm.message m WHERE m.conversation_id = c.conversation_id AND m.from_bidx = $1)
  ORDER BY c.last_message_at DESC
  LIMIT 1
+   FOR NO KEY UPDATE OF c
 """
 NEW_CONVERSATION_SQL = """
 INSERT INTO crm.conversation (traveler_id, trip_id, channel) VALUES ($1, $2, 'email') RETURNING conversation_id
