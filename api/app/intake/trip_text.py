@@ -150,9 +150,7 @@ class TripTexts:
             if hit is not None:
                 return hit
             known = self._agencies.get(public_key)
-            if known is None and miss_exhausted("key"):
-                raise RateLimited("rate_limited", quota_window_s)
-            if tour not in self._known_tours and miss_exhausted("tour"):
+            if self._refused(known, tour, miss_exhausted):
                 raise RateLimited("rate_limited", quota_window_s)
 
             def charge(agency: _Agency) -> None:
@@ -174,6 +172,12 @@ class TripTexts:
             if first is None:
                 charge(agency)
             return _answer(agency, await self._text(agency.tenant_id, tour))
+
+    def _refused(self, known: _Agency | None, tour: str, miss_exhausted: Callable[[MissKind], bool]) -> bool:
+        """Whether the caller's address has used up its misses for what this process does not know of the request."""
+        if known is None and miss_exhausted("key"):
+            return True
+        return tour not in self._known_tours and miss_exhausted("tour")
 
     async def _text(self, tenant_id: uuid.UUID, tour: str) -> _Text:
         slot = (tenant_id, tour)

@@ -134,7 +134,8 @@ describe("public trip page", () => {
   it("shows the traveller notice under the AI-written tour text, before the call to action", () => {
     const page = readFileSync(join(WEB, "app/trip/[tourId]/page.tsx"), "utf8");
     const notice = page.indexOf('<AiNotice variant="traveller"');
-    expect(notice).toBeGreaterThan(page.indexOf("itineraryParagraphs(trip.itineraries)"));
-    expect(notice).toBeLessThan(page.indexOf("Design This Journey"));
+    expect(notice).toBeGreaterThan(page.indexOf("<Itinerary text={trip.itineraries}"));
+    expect(page).toContain("<Itinerary text={trip.itineraries}");
+    expect(notice).toBeLessThan(page.indexOf("{action}")); // the "Book now" widget or "Design This Journey"
   });
 });
