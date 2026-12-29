@@ -15,8 +15,9 @@ Agency by agency, each in its own :func:`app.tenancy.lifecycle_tx`:
    With no such run the floor alone is the limit, so neither a new number of days nor a baseline that left the job
    history (``HISTORY_DAYS``) ends a stop: only a dry run, a person's choice, does. At or below the floor a run with no
    counted run only counts (``reason_code`` :data:`NOT_COUNTED`) and the next daily run may delete.
-4. **Delete** the due turns that are not held, a batch per transaction. Each batch takes the hold table's SHARE lock
-   first (hold rule 4g, as ``crm.erase_subject`` does), so a hold being placed is either seen or waits for the batch.
+4. **Delete** the due turns that are not held, a batch per transaction, and never more of an agency's turns than step 1
+   counted: turns that a hold released meanwhile wait for the next run's count. Each batch takes the hold table's SHARE
+   lock first (hold rule 4g, like ``crm.erase_subject``), so a hold being placed is either seen or waits for the batch.
    Both dry-run keys are read again before each batch: turning the switch on ends a run that is already deleting
    (``reason_code`` :data:`SWITCHED_ON`), once this process has re-read its settings (the settings cache window).
 
@@ -144,24 +145,32 @@ async def _record(pool: asyncpg.Pool, tenants: list[uuid.UUID], *, stopped: bool
 
 
 async def _delete(
-    pool: asyncpg.Pool, tenant_id: uuid.UUID, days: int, totals: Totals, dry_run: bool | Callable[[], bool] = False
+    pool: asyncpg.Pool,
+    tenant_id: uuid.UUID,
+    days: int,
+    limit: int,
+    totals: Totals,
+    dry_run: bool | Callable[[], bool] = False,
 ) -> bool:
-    """The agency's due turns that no hold keeps, a batch per transaction; the event commits with the first rows.
-    False when a dry-run key came on before a batch."""
+    """At most ``limit`` (the turns this run counted) of the agency's due turns that no hold keeps, a batch per
+    transaction; the event commits with the first rows. False when a dry-run key came on before a batch."""
     recorded = False
-    while True:
+    while limit > 0:
         if ps.flag(dry_run):
             return False
         async with lifecycle_tx(pool, tenant_id, actor=ACTOR) as ctx:
             await ctx.conn.execute(LOCK_SQL)
-            status = await ctx.conn.execute(DELETE_SQL, days, BATCH)
+            batch = min(BATCH, limit)
+            status = await ctx.conn.execute(DELETE_SQL, days, batch)
             deleted = int(status.split()[-1])
             if deleted and not recorded:
                 ctx.audit("lifecycle_run", "allowed", "assistant_turn", None, reason="applied")
         recorded = True
         totals.deleted += deleted
-        if deleted < BATCH:
-            return True
+        limit -= deleted
+        if deleted < batch:
+            break
+    return True
 
 
 def _counted(last: dict[str, Any] | None, days: int) -> dict[str, Any] | None:
@@ -218,7 +227,7 @@ def build_handler(*, dry_run: bool | Callable[[], bool]) -> Handler:
                 if due == held:
                     continue
                 try:
-                    if not await _delete(pool, tenant_id, days, totals, dry_run):
+                    if not await _delete(pool, tenant_id, days, due - held, totals, dry_run):
                         why = {**why, "reason_code": SWITCHED_ON}
                         log.warning("assistant_purge_switched_on deleted=%s", totals.deleted)
                         break

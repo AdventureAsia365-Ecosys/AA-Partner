@@ -43,6 +43,7 @@ it("says what the last cleanup did, in both languages", () => {
     [{ dry_run: null }, "counted"],
     [{ reason_code: "window_not_counted" }, "uncounted"],
     [{ dry_run: false, reason_code: "growth_stopped" }, "stopped"],
+    [{ dry_run: false, reason_code: "dry_run_switched_on" }, "switched"],
     [{ status: "failed", dry_run: null }, "broken"],
   ];
   for (const [change, word] of cases) {

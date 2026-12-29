@@ -176,6 +176,30 @@ async def test_the_switch_ends_a_run_that_is_deleting(
     assert len(await turns.left(tenant)) == 2
 
 
+async def test_turns_released_after_the_count_wait_for_the_next_count(
+    app_pool: asyncpg.Pool, turns: Turns, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A hold released between the count and the delete frees turns that no growth rule has seen."""
+    s = await _setup(app_pool)
+    owner, member = s["who"]["owner"], s["members"]["agent"]
+    await turns.add(s["tenant"], member, days=200, trip=s["trip"], n=3)
+    await turns.add(s["tenant"], member, days=200)
+    async with tenant_tx(app_pool, owner, s["tenant"]) as ctx:
+        hold = await policy.place_hold(ctx, "trip", s["trip"], "dispute")
+    await _run(app_pool, dry=True)
+    decide = purge._decide
+
+    async def released_meanwhile(*args: Any) -> dict[str, Any]:
+        async with tenant_tx(app_pool, owner, s["tenant"]) as ctx:
+            await policy.release_hold(ctx, uuid.UUID(hold["hold_id"]))
+        return await decide(*args)
+
+    monkeypatch.setattr(purge, "_decide", released_meanwhile)
+    done = await _run(app_pool, dry=False)
+    assert (done["candidates_count"], done["deleted_count"]) == (1, 1)
+    assert len(await turns.left(s["tenant"])) == 3
+
+
 async def test_a_legal_hold_keeps_its_turns_and_they_are_counted(app_pool: asyncpg.Pool, turns: Turns) -> None:
     s = await _setup(app_pool)
     owner, member = s["who"]["owner"], s["members"]["agent"]
@@ -208,7 +232,7 @@ async def test_a_hold_being_placed_is_waited_for(app_pool: asyncpg.Pool, turns: 
     async with tenant_tx(app_pool, owner, tenant) as ctx:
         await policy.place_hold(ctx, "tenant", None, "dispute")
         totals = purge.Totals()
-        delete = asyncio.create_task(purge._delete(app_pool, tenant, 90, totals))
+        delete = asyncio.create_task(purge._delete(app_pool, tenant, 90, 1, totals))
         await asyncio.wait({delete}, timeout=0.5)
         assert not delete.done()
     await delete

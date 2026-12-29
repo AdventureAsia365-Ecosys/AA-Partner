@@ -81,5 +81,6 @@ export function purgeOutcomeKey(run: AssistantPurgeRun): MessageKey {
   if (run.status !== "succeeded") return "staff.assistant.purge.broken";
   if (run.reason_code === "growth_stopped") return "staff.assistant.purge.stopped";
   if (run.reason_code === "window_not_counted") return "staff.assistant.purge.uncounted";
+  if (run.reason_code === "dry_run_switched_on") return "staff.assistant.purge.switched";
   return run.dry_run === false ? "staff.assistant.purge.deleted" : "staff.assistant.purge.counted";
 }
