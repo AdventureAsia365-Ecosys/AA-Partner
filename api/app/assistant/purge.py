@@ -9,13 +9,19 @@ Agency by agency, each in its own :func:`app.tenancy.lifecycle_tx`:
 2. **DRY RUN** while the switch ``crm.retention.assistant_dry_run`` (seeded on) or the Terraform floor
    ``LIFECYCLE_DRY_RUN`` ("every hard delete of agency data only counts") is on: the run ends here. A job payload cannot
    ask for a live run.
-3. A **live** run first needs a counted run to stand on: the newest run that was not stopped, with the same number of
-   days. Without one it only counts (``reason_code`` :data:`NOT_COUNTED`) and the next daily run may delete. Then the
-   growth stop of DM-7.2 (:mod:`app.lifecycle.growth`): above the multiplier times that run's count, and above the
-   floor, nothing is deleted and the ops alert goes out. With no such run at all the floor alone is the limit: a stop
-   that outlives its baseline (``HISTORY_DAYS`` of job history) holds until a person approves the count.
+3. A **live** run first needs a counted run to stand on: the newest run that was not stopped, when it has the same
+   number of days and read at least one agency. The growth stop of DM-7.2 (:mod:`app.lifecycle.growth`) comes first:
+   above the multiplier times that run's count, and above the floor, nothing is deleted and the ops alert goes out.
+   With no such run the floor alone is the limit, so neither a new number of days nor a baseline that left the job
+   history (``HISTORY_DAYS``) ends a stop: only a dry run, a person's choice, does. At or below the floor a run with no
+   counted run only counts (``reason_code`` :data:`NOT_COUNTED`) and the next daily run may delete.
 4. **Delete** the due turns that are not held, a batch per transaction. Each batch takes the hold table's SHARE lock
    first (hold rule 4g, as ``crm.erase_subject`` does), so a hold being placed is either seen or waits for the batch.
+   Both dry-run keys are read again before each batch: turning the switch on ends a run that is already deleting
+   (``reason_code`` :data:`SWITCHED_ON`), once this process has re-read its settings (the settings cache window).
+
+A process that never read the approved settings refuses the run (:class:`SettingsNotRead`, retried): the compiled
+defaults say "dry run", and their count would pass for the dry run that approves a surge.
 
 The AA-initiated clean-up leaves the pilot agency alone (root ADR 0019 d16, as ``crm_lifecycle`` does); an offboarding
 agency belongs to its own erase. Erasing a client's trip, a member or an agency removes their turns at once, without
@@ -54,6 +60,7 @@ log = logging.getLogger(__name__)
 ACTOR = "job:crm_assistant_purge"
 SCHEDULER = "scheduler:crm-assistant-purge"
 NOT_COUNTED = "window_not_counted"
+SWITCHED_ON = "dry_run_switched_on"
 
 COUNT_SQL = """
 SELECT count(*)::int AS due, (count(*) FILTER (WHERE crm.hold_row(trip_id, NULL)))::int AS held
@@ -67,6 +74,10 @@ DELETE FROM crm.assistant_turn
          WHERE created_at < now() - make_interval(days => $1) AND NOT crm.hold_row(trip_id, NULL)
          ORDER BY created_at, assistant_turn_id LIMIT $2)
 """
+
+
+class SettingsNotRead(RuntimeError):
+    """The approved settings were never read in this process; the job is retried."""
 
 
 @dataclass
@@ -132,10 +143,15 @@ async def _record(pool: asyncpg.Pool, tenants: list[uuid.UUID], *, stopped: bool
             _failed(totals, tenant_id, exc)
 
 
-async def _delete(pool: asyncpg.Pool, tenant_id: uuid.UUID, days: int, totals: Totals) -> None:
-    """The agency's due turns that no hold keeps, a batch per transaction; the event commits with the first rows."""
+async def _delete(
+    pool: asyncpg.Pool, tenant_id: uuid.UUID, days: int, totals: Totals, dry_run: bool | Callable[[], bool] = False
+) -> bool:
+    """The agency's due turns that no hold keeps, a batch per transaction; the event commits with the first rows.
+    False when a dry-run key came on before a batch."""
     recorded = False
     while True:
+        if ps.flag(dry_run):
+            return False
         async with lifecycle_tx(pool, tenant_id, actor=ACTOR) as ctx:
             await ctx.conn.execute(LOCK_SQL)
             status = await ctx.conn.execute(DELETE_SQL, days, BATCH)
@@ -145,16 +161,21 @@ async def _delete(pool: asyncpg.Pool, tenant_id: uuid.UUID, days: int, totals: T
         recorded = True
         totals.deleted += deleted
         if deleted < BATCH:
-            return
+            return True
+
+
+def _counted(last: dict[str, Any] | None, days: int) -> dict[str, Any] | None:
+    """``last`` when a live run may stand on it: the same number of days, and not a run that failed in every agency."""
+    if last is None or last.get("retention_days") != days:
+        return None
+    return None if last.get("failed_count") and not last.get("agency_count") else last
 
 
 async def _decide(pool: asyncpg.Pool, days: int, candidates: int) -> dict[str, Any]:
     """Why a live run may not delete (``reason_code``), with the counts compared; no ``reason_code`` = it may."""
-    last = await queue.last_result(pool, ASSISTANT_PURGE, skip_reason_code=growth.STOP_REASON)
-    if last is not None and last.get("retention_days") != days:
-        return {"reason_code": NOT_COUNTED}
+    last = _counted(await queue.last_result(pool, ASSISTANT_PURGE, skip_reason_code=growth.STOP_REASON), days)
     if last is None:
-        # Nothing ran yet, or only stopped runs are left in the history: counting a surge here would approve it.
+        # Nothing to stand on (first run, new window, pruned history): counting a surge here would approve it.
         baseline = growth.Baseline.none()
     else:
         baseline = growth.Baseline(int(last.get("candidates_count") or 0), "dry_run" if last.get("dry_run") else "live")
@@ -182,6 +203,8 @@ async def _decide(pool: asyncpg.Pool, days: int, candidates: int) -> dict[str, A
 
 def build_handler(*, dry_run: bool | Callable[[], bool]) -> Handler:
     async def assistant_purge(pool: asyncpg.Pool, _job: Job) -> dict[str, Any]:
+        if not await ps.loaded(pool):
+            raise SettingsNotRead
         dry = ps.flag(dry_run)  # the Terraform floor and the admin switch, read at each run
         days = int(ps.get(ps.ASSISTANT_RETENTION_DAYS))
         totals = Totals()
@@ -195,7 +218,10 @@ def build_handler(*, dry_run: bool | Callable[[], bool]) -> Handler:
                 if due == held:
                     continue
                 try:
-                    await _delete(pool, tenant_id, days, totals)
+                    if not await _delete(pool, tenant_id, days, totals, dry_run):
+                        why = {**why, "reason_code": SWITCHED_ON}
+                        log.warning("assistant_purge_switched_on deleted=%s", totals.deleted)
+                        break
                 except (Forbidden, NotFound):
                     totals.skipped += 1  # went offboarding since the count
                 except Exception as exc:  # noqa: BLE001 — see _failed

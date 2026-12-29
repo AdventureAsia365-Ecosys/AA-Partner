@@ -27,6 +27,7 @@ from app.main import create_app
 from tests.tokens import LocalPools
 
 PATH = "/crm/staff/v1/assistant/usage"
+COUNTED = {"retention_days": 90, "candidates_count": 9, "dry_run": True}
 
 
 @pytest.fixture(scope="module")
@@ -100,6 +101,11 @@ async def test_one_run_a_day_from_the_retention_hour(monkeypatch: pytest.MonkeyP
         (None, 500, purge.NOT_COUNTED),
         (None, 501, growth.STOP_REASON),  # also when the baseline left the job history during a stop
         ({"retention_days": 30, "candidates_count": 9, "dry_run": True}, 1, purge.NOT_COUNTED),
+        ({"retention_days": 30, "candidates_count": 900, "dry_run": True}, 501, growth.STOP_REASON),  # a new window
+        # a run that failed in every agency counted nothing; one that read some agencies did
+        ({**COUNTED, "candidates_count": 0, "failed_count": 2, "agency_count": 0}, 1, purge.NOT_COUNTED),
+        ({**COUNTED, "candidates_count": 0, "failed_count": 2, "agency_count": 0}, 501, growth.STOP_REASON),
+        ({**COUNTED, "failed_count": 1, "agency_count": 1}, 500, None),
         ({"retention_days": 90, "candidates_count": 9, "dry_run": True}, 500, None),
         ({"retention_days": 90, "candidates_count": 9, "dry_run": True}, 501, growth.STOP_REASON),
         ({"retention_days": 90, "candidates_count": 400, "dry_run": False}, 800, None),
@@ -119,6 +125,29 @@ async def test_what_lets_a_live_run_delete(
     out = await purge._decide(None, 90, candidates)  # type: ignore[arg-type]
     assert out.get("reason_code") == reason
     check_payload(out)
+
+
+@pytest.mark.asyncio
+async def test_a_process_that_never_read_its_settings_does_not_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The compiled defaults say dry run: their count would pass for a person's approval of a surge."""
+
+    class NoDatabase:
+        def acquire(self, **_kw: Any) -> Any:
+            raise OSError("down")
+
+    async def count(*_a: Any) -> dict[Any, Any]:
+        raise AssertionError("counted")
+
+    monkeypatch.setattr(ps.READER, "_snapshot", None)
+    monkeypatch.setattr(ps.READER, "_loaded_at", ps.READER._loaded_at)
+    monkeypatch.setattr(ps.READER, "last_error", None)
+    monkeypatch.setattr(purge, "_count", count)
+    run = purge.build_handler(dry_run=True)
+    with pytest.raises(purge.SettingsNotRead):
+        await run(NoDatabase(), None)  # type: ignore[arg-type]
+    monkeypatch.setattr(ps.READER, "_snapshot", {})  # a last good read is enough
+    with pytest.raises(AssertionError, match="counted"):
+        await run(NoDatabase(), None)  # type: ignore[arg-type]
 
 
 # ── the staff route ────────────────────────────────────────────────────────────────────────────────

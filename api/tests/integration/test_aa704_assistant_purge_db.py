@@ -15,7 +15,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from decimal import Decimal
 from typing import Any
 
@@ -83,7 +83,9 @@ class Turns:
 async def turns(admin: asyncpg.Connection, app_pool: asyncpg.Pool) -> AsyncIterator[Turns]:
     await app_pool.execute("DELETE FROM crm.job WHERE kind = $1", ASSISTANT_PURGE)
     made = Turns(admin)
+    before, ps.READER._snapshot = ps.READER._snapshot, {}  # read once: the values are served or the defaults
     yield made
+    ps.READER._snapshot = before
     for tenant in made.tenants:
         await _owner_fetch(admin, tenant, "DELETE FROM crm.assistant_turn")
         # a pilot agency left behind would get a backup job from the other tests' scheduled runs
@@ -93,7 +95,7 @@ async def turns(admin: asyncpg.Connection, app_pool: asyncpg.Pool) -> AsyncItera
     settings_serve.reset()
 
 
-async def _run(pool: asyncpg.Pool, *, dry: bool) -> dict[str, Any]:
+async def _run(pool: asyncpg.Pool, *, dry: bool | Callable[[], bool]) -> dict[str, Any]:
     """One run and its row in crm.job, as the worker leaves it (the next run reads the row)."""
     result = await purge.build_handler(dry_run=dry)(pool, Job("p", ASSISTANT_PURGE, {"dry_run": False}, 1, 3))
     check_payload(result, what="result")
@@ -145,6 +147,33 @@ async def test_the_first_live_run_and_a_changed_window_only_count(app_pool: asyn
     assert (changed["reason_code"], changed["due_count"]) == ("window_not_counted", 2)
     assert len(await turns.left(tenant)) == 2
     assert (await _run(app_pool, dry=False))["deleted_count"] == 2
+
+
+async def test_a_new_window_does_not_end_a_growth_stop(app_pool: asyncpg.Pool, turns: Turns) -> None:
+    tenant, [(_, member)] = await _agency(app_pool)
+    await turns.add(tenant, member, days=200)
+    settings_serve.serve({ps.RETENTION_LIFECYCLE_GROWTH_FLOOR: "0"})
+    await _run(app_pool, dry=True)
+    await turns.add(tenant, member, days=200, n=2)
+    assert (await _run(app_pool, dry=False))["reason_code"] == "growth_stopped"
+    settings_serve.serve({ps.ASSISTANT_RETENTION_DAYS: "100"})
+    for _ in range(2):
+        stopped = await _run(app_pool, dry=False)
+        assert (stopped["reason_code"], stopped["mode"]) == ("growth_stopped", "baseline_none")
+    assert len(await turns.left(tenant)) == 3
+
+
+async def test_the_switch_ends_a_run_that_is_deleting(
+    app_pool: asyncpg.Pool, turns: Turns, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tenant, [(_, member)] = await _agency(app_pool)
+    await turns.add(tenant, member, days=200, n=3)
+    await _run(app_pool, dry=True)
+    monkeypatch.setattr(purge, "BATCH", 1)
+    reads = iter([False, False, True])  # the start of the run, the first batch, then a person turns the switch on
+    stopped = await _run(app_pool, dry=lambda: next(reads))
+    assert (stopped["reason_code"], stopped["dry_run"], stopped["deleted_count"]) == ("dry_run_switched_on", False, 1)
+    assert len(await turns.left(tenant)) == 2
 
 
 async def test_a_legal_hold_keeps_its_turns_and_they_are_counted(app_pool: asyncpg.Pool, turns: Turns) -> None:

@@ -448,6 +448,12 @@ def install(pool: Any) -> None:
     READER.install(pool)
 
 
+async def loaded(pool: Any) -> bool:
+    """False while this process never read the approved values: every read then serves a compiled default. Tries one
+    read first. A last good snapshot counts as loaded."""
+    return READER._snapshot is not None or await READER.refresh(force=True, pool=pool)
+
+
 async def _refresh_forever(get_pool: Callable[[], Awaitable[Any]]) -> None:
     while True:  # the pool is created on first use (app.db.Database.pool); a failed connect retries next window
         try:
