@@ -6,6 +6,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Badge, ErrorState, Fact, FactList, K, KitLink } from "@/app/_kit";
+import { LocalTime } from "@/components/LocalTime";
 import { Panel, PageTitle } from "@/components/PageTitle";
 import { ManifestDownload } from "@/components/staff/ManifestDownload";
 import { OpenStep } from "@/components/staff/OpenStep";
@@ -14,7 +15,7 @@ import { formatDate } from "@/lib/dates";
 import { fmt, plural, t } from "@/lib/i18n";
 import { staffCall } from "@/lib/staffApi";
 import {
-  departureHref, missingItems, refusalKey, releaseHref, shortRef, partyText,
+  departureHref, missingItems, partyText, refusalKey, releaseHref, shortRef,
   tripName, uuidParam, type Release,
 } from "@/lib/staffConsole";
 import { staffContext } from "@/lib/staffContext";
@@ -60,6 +61,8 @@ export default async function StaffReleasePage({ params }: { params: Promise<{ t
   // AA-1220: the trip is named by its AA tour and start date; the id is a secondary reference, never the title
   const lines = [...doc.lines].sort((a, b) => (a.service_from ?? "9999").localeCompare(b.service_from ?? "9999"));
   const name = tripName({ tour: lines.find((ln) => ln.title)?.title, start: doc.trip.start_date }, (iso) => day(iso));
+  // the time inside the sentence is a component: it is in the reader's own zone once the page is live (AA-1340)
+  const [versionBefore, versionAfter] = fmt(t(lang, "staff.release.version"), { n: r.payload_version }).split("{date}");
   return (
     <div style={{ display: "grid", gap: 16, gridTemplateColumns: "minmax(0, 1fr)" }} data-testid="staff-release">
       {back}
@@ -69,7 +72,7 @@ export default async function StaffReleasePage({ params }: { params: Promise<{ t
       />
       <Panel title={t(lang, "staff.release.summary")}>
         <FactList layout="rows">
-          <Fact label={t(lang, "staff.release.agency")}>{doc.trip.agency_name ?? "—"}</Fact>
+          <Fact label={t(lang, "staff.release.agency")}>{doc.trip.agency_name || t(lang, "staff.agency.unnamed")}</Fact>
           <Fact label={t(lang, "staff.trip.reference")}>
             <span style={{ fontFamily: mono, fontSize: 12 }} data-testid="staff-release-ref">{doc.trip.trip_ref}</span>
           </Fact>
@@ -103,7 +106,11 @@ export default async function StaffReleasePage({ params }: { params: Promise<{ t
           </Fact>
         </FactList>
         <div style={{ display: "grid", gap: 6, marginTop: 12, fontSize: 13, color: K.body }}>
-          <span>{fmt(t(lang, "staff.release.version"), { n: r.payload_version, date: day(r.refreshed_at) })}</span>
+          <span>
+            {versionBefore}
+            {r.refreshed_at ? <LocalTime iso={r.refreshed_at} locale={locale} /> : "—"}
+            {versionAfter}
+          </span>
           {r.incident_admin_url ? (
             <span>
               <KitLink look="external" href={r.incident_admin_url} data-testid="staff-release-incident-link">

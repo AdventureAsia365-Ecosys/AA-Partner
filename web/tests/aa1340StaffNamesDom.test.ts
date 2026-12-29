@@ -5,6 +5,7 @@ import { act, createElement, type ReactElement } from "react";
 import { hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { plural } from "@/lib/i18n";
 import { partyText, type BreakglassAgency, type SessionView } from "@/lib/staffConsole";
 import type { StaffExtraNight } from "@/components/staff/ExtraNightsBoard";
 
@@ -68,7 +69,26 @@ describe("names", () => {
     expect(box.innerHTML).toContain("Agency without a name (824ac043)");
   });
 
+  it("the emergency confirmation names an unnamed agency too", async () => {
+    const agency = { tenant_id: ID, agency_name: null, agency_status: "active", my_session_expires_at: null } as unknown as BreakglassAgency;
+    const { box } = await hydrate(createElement(BreakglassStart, { agencies: [agency], minutes: null, lang: "en", locale: "en-GB" }));
+    const type = async (el: HTMLInputElement | HTMLSelectElement, value: string) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value")!.set!.call(el, value);
+        el.dispatchEvent(new Event(el.tagName === "SELECT" ? "change" : "input", { bubbles: true }));
+      });
+    const [picker, reason] = [...box.querySelectorAll("select")];
+    await type(picker, ID);
+    await type(reason, "service_outage");
+    await type(box.querySelector("input")!, "INC-7");
+    await act(async () => (box.querySelector('[data-testid="staff-breakglass-start"]') as HTMLButtonElement).click());
+    expect(document.body.textContent).toContain("You will read Agency without a name (824ac043)");
+  });
+
   it("counts read in the singular", () => {
+    expect(plural("en", "staff.ops.views", 1)).toBe("1 time");
+    expect(plural("en", "staff.release.viewNote", 1)).toContain("(opened 1 time so far)");
+    expect(plural("en", "requests.lines", 1)).toBe("1 line");
     expect([partyText("en", 1, 1), partyText("en", 2, 0), partyText("vi", 1, 1)]).toEqual(["1 adult, 1 child", "2 adults, 0 children", "1 người lớn, 1 trẻ em"]);
   });
 });

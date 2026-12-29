@@ -26,7 +26,7 @@ export function ExtraNightsBoard({ items, lang, locale }: { items: StaffExtraNig
   const tr = (key: string) => t(lang, key as MessageKey);
   const columns = useMemo<ColumnDef<StaffExtraNight, unknown>[]>(
     () => [
-      { id: "agency", header: tr("staff.extraNights.col.agency"), accessorFn: (r) => r.agency_name ?? "—" },
+      { id: "agency", header: tr("staff.extraNights.col.agency"), accessorFn: (r) => r.agency_name || tr("staff.agency.unnamed") },
       {
         id: "trip",
         header: tr("staff.extraNights.col.trip"),

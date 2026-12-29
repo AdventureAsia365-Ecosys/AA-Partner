@@ -9,7 +9,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo } from "react";
 import { Badge, DataTable, K, SegmentedControl, TYPE } from "@/app/_kit";
-import { formatDate, type DateLocale } from "@/lib/dates";
+import { useDisplayZone } from "@/components/useDisplayZone";
+import { formatDate, formatInstant, type DateLocale } from "@/lib/dates";
 import { fmt, plural, t, type Lang, type MessageKey } from "@/lib/i18n";
 import {
   boardWindows,
@@ -28,6 +29,7 @@ const mono = "ui-monospace, SFMono-Regular, Menlo, monospace";
 export function OpsBoard({ board, days, lang, locale }: { board: Board; days: number; lang: Lang; locale: DateLocale }) {
   const router = useRouter();
   const tr = (key: string) => t(lang, key as MessageKey);
+  const zone = useDisplayZone(null);
   const day = (iso: string | null) => (iso ? formatDate(iso.slice(0, 10), locale) : "—");
   const columns = useMemo<ColumnDef<BoardItem, unknown>[]>(
     () => [
@@ -37,7 +39,7 @@ export function OpsBoard({ board, days, lang, locale }: { board: Board; days: nu
         accessorFn: (r) => r.agency_name ?? "",
         cell: ({ row }) => (
           <span style={{ display: "grid", gap: 2 }}>
-            <span>{row.original.agency_name ?? "—"}</span>
+            <span>{row.original.agency_name || tr("staff.agency.unnamed")}</span>
             {row.original.agency_status === "locked" && <Badge tone="warning">{tr("staff.ops.locked")}</Badge>}
           </span>
         ),
@@ -141,7 +143,7 @@ export function OpsBoard({ board, days, lang, locale }: { board: Board; days: nu
             <span style={{ display: "grid", gap: 2 }}>
               <Badge tone="neutral">{tr("staff.ops.status.withdrawn")}</Badge>
               <span style={{ fontSize: 11.5, color: K.muted }}>
-                {fmt(tr("staff.ops.withdrawnOn"), { date: day(r.withdrawn_at) })}
+                {fmt(tr("staff.ops.withdrawnOn"), { date: r.withdrawn_at ? formatInstant(r.withdrawn_at, locale, zone) : "—" })}
                 {r.withdraw_reason ? ` (${tr(`staff.ops.reason.${r.withdraw_reason}`)})` : ""}
               </span>
             </span>
@@ -150,7 +152,7 @@ export function OpsBoard({ board, days, lang, locale }: { board: Board; days: nu
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps -- labels follow lang/locale; the Booking link its base
-    [lang, locale, board.departures_admin_url, board.t21_days, board.purge_warning_days],
+    [lang, locale, zone, board.departures_admin_url, board.t21_days, board.purge_warning_days],
   );
 
   return (

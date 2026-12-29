@@ -65,6 +65,21 @@ describe("staff console sources (AA-1340)", () => {
     expect(src).not.toMatch(/_?id\.slice\(0, ?8\)|Id\.slice\(0, ?8\)/);
     expect(src).not.toMatch(/formatInstant\([^;]*"UTC"/);
   });
+  it("prints no moment as a bare UTC calendar day", () => {
+    for (const f of files) {
+      const src = readFileSync(join(process.cwd(), f), "utf8");
+      expect(src, f).not.toMatch(/\bday\([\w.]*(last_activity_at|refreshed_at|withdrawn_at|started_at|ended_at|expires_at)\)/);
+    }
+  });
+  it("a sentence in a badge may wrap (it was 44 and 162 px too wide on a phone)", () => {
+    const wraps = { "components/ledger/AaItemForm.tsx": 1, "components/ledger/LinesPanel.tsx": 1, "components/proposals/BuilderPage.tsx": 3 };
+    for (const [f, n] of Object.entries(wraps)) {
+      const src = readFileSync(join(process.cwd(), f), "utf8");
+      const badges = src.match(/<Badge [^>]*>\{tr\((?:"aa\.belowFrom"|checkKey\(c\))\)\}/g) ?? [];
+      expect(badges, f).toHaveLength(n);
+      for (const b of badges) expect(b, f).toContain('whiteSpace: "normal"');
+    }
+  });
   it("finds the files", () => expect(files.length).toBeGreaterThan(10));
 });
 

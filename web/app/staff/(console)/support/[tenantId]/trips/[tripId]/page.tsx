@@ -72,7 +72,7 @@ export default async function StaffTripPage({ params }: { params: Promise<{ tena
             {partyText(lang, trip.party_adults, trip.party_children)}
           </Fact>
           <Fact label={t(lang, "staff.trip.destinations")}>{trip.destinations.join(", ") || "—"}</Fact>
-          <Fact label={t(lang, "staff.trip.activity")}>{day(trip.last_activity_at)}</Fact>
+          <Fact label={t(lang, "staff.trip.activity")}>{trip.last_activity_at ? <LocalTime iso={trip.last_activity_at} locale={locale} /> : "—"}</Fact>
         </FactList>
       </Panel>
       <Panel title={t(lang, "staff.trip.people")}>

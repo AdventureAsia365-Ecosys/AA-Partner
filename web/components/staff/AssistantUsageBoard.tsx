@@ -61,7 +61,7 @@ export function AssistantUsageBoard({ usage, currentMonth, lang, locale }: {
   const share = capShare(total);
   const columns = useMemo<ColumnDef<AssistantUsageRow, unknown>[]>(
     () => [
-      { id: "agency", header: tr("staff.assistant.col.agency"), accessorFn: (r) => r.agency_name ?? "—" },
+      { id: "agency", header: tr("staff.assistant.col.agency"), accessorFn: (r) => r.agency_name || tr("staff.agency.unnamed") },
       ...(by === "day"
         ? [{
             id: "day",
