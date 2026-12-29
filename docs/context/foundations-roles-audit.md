@@ -69,6 +69,9 @@
   `key_rotate`, `key_rewrap`, `key_destroy`, `app/vault/provider.py`), AI context builds (`ai_context_build`, actor
   `ai_agent` / `ai:<stage>`, one per LLM gateway call), intake job events, the access log's own views and downloads.
   Later cards add their actors (L1 writes, support reads, break-glass Decrypts) with the same table.
+- **Quiet by default** (AA-1336): Settings > Access log leaves out the allowed everyday reads of the agency's own people
+  (`audit_log.ROUTINE_READS`; `GET /audit/events?quiet=true`). Refusals, reveals, downloads, changes and every read by AA,
+  support or AI always show. The rows stay recorded, "Show routine views" lists them, and the download always has them.
 - **Partitions and retention** (crm-007): one partition per UTC month; the hourly job keeps three months ahead (no
   DEFAULT partition: an insert with no partition fails, which fails the request; ops check `audit_partitions`
   when next month has no partition). A partition is dropped only when it ends at or before the start of the UTC month twelve months ago **and**

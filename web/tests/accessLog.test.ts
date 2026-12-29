@@ -56,7 +56,7 @@ describe("access log filters", () => {
 
   it("builds the BFF paths the allow-list accepts", () => {
     const list = eventsPath({ actor: "aa_ops", from: "2026-10-01" }, "abc");
-    expect(list).toBe("audit/events?actor=aa_ops&from=2026-10-01&cursor=abc&limit=50");
+    expect(list).toBe("audit/events?actor=aa_ops&from=2026-10-01&quiet=true&cursor=abc&limit=50");
     expect(exportPath({ outcome: "denied" }, "csv")).toBe("audit/events/export?outcome=denied&format=csv");
     expect(matchBff("GET", list.split("?")[0])?.card).toBe("AA-940");
     expect(matchBff("GET", "audit/events/export")?.tenant).toBe(true);
@@ -64,6 +64,18 @@ describe("access log filters", () => {
     expect(matchBff("DELETE", "audit/events")).toBeNull();
     expect(matchBff("POST", "audit/events")).toBeNull();
     expect(exportFilename("jsonl", new Date("2026-10-24T10:00:00Z"))).toBe("access-log-20261024.jsonl");
+  });
+});
+
+describe("routine views (AA-1336)", () => {
+  it("are left out of the list unless asked for or an action is chosen, and never out of the file", () => {
+    expect(cleanFilter({ routine: "show" })).toEqual({ routine: "show" });
+    expect(cleanFilter({ routine: "yes" })).toEqual({});
+    expect(eventsPath({})).toBe("audit/events?quiet=true&limit=50");
+    expect(eventsPath({ routine: "show" })).toBe("audit/events?limit=50");
+    expect(eventsPath({ action: "view" })).toBe("audit/events?action=view&limit=50");
+    expect(exportPath({}, "csv")).toBe("audit/events/export?format=csv");
+    expect(exportPath({ routine: "show" }, "csv")).toBe("audit/events/export?format=csv");
   });
 });
 

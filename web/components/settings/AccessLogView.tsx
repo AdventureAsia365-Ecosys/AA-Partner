@@ -23,6 +23,7 @@ import {
   exportFilename,
   exportPath,
   filterQuery,
+  isQuiet,
   memberDirectory,
   objectHref,
   whenText,
@@ -118,11 +119,21 @@ export function AccessLogView({
               {codeLabel(lang, "log.actor", g)}
             </ChipButton>
           ))}
+          {/* AA-1336: a chosen action already decides what is listed, so the switch has nothing to do then */}
+          {!filter.action && (
+            <ChipButton
+              selected={!isQuiet(filter)}
+              onClick={() => go({ ...filter, routine: isQuiet(filter) ? "show" : undefined })}
+              testId="log-routine"
+            >
+              {t(lang, "log.routine")}
+            </ChipButton>
+          )}
         </div>
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            go({ ...draft, actor: filter.actor });
+            go({ ...draft, actor: filter.actor, routine: filter.routine });
           }}
           style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "flex-end" }}
         >
@@ -180,6 +191,11 @@ export function AccessLogView({
       )}
 
       <Panel testId="access-log-list">
+        {isQuiet(filter) && (
+          <p data-testid="log-routine-note" style={{ margin: "0 0 10px", fontSize: 12, color: K.muted }}>
+            {t(lang, "log.routineNote")}
+          </p>
+        )}
         {events.length === 0 ? (
           <EmptyState title={t(lang, "log.none")} />
         ) : (

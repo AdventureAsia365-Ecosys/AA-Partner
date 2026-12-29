@@ -128,6 +128,20 @@ async def test_the_owner_pages_newest_first_with_filters() -> None:
     assert audit_log._member_id("member:not-a-uuid") is None
 
 
+def test_quiet_leaves_out_only_the_allowed_routine_reads() -> None:
+    """AA-1336: the clause names the outcome, the agency's own actors and the read codes; a chosen action wins."""
+    params: list[Any] = []
+    where = audit_log._where(audit_log.AuditFilter(quiet=True), NOW, params)
+    assert where.endswith("NOT (outcome = 'allowed' AND actor_kind = ANY($2::text[]) AND action = ANY($3::text[]))")
+    assert params[1:] == [list(audit_log.ROUTINE_ACTOR_KINDS), list(audit_log.ROUTINE_READS)]
+    # AA, support, emergency and AI reads always show; so do reveals and downloads
+    own = {*audit_log.ACTOR_GROUPS["user"], *audit_log.ACTOR_GROUPS["system"]}
+    assert set(audit_log.ROUTINE_ACTOR_KINDS) == own
+    assert not {"reveal", "audit_export", "sign_in"} & set(audit_log.ROUTINE_READS)
+    for f in (audit_log.AuditFilter(), audit_log.AuditFilter(quiet=True, action="view")):
+        assert "NOT (" not in audit_log._where(f, NOW, [])
+
+
 @pytest.mark.asyncio
 async def test_the_download_is_csv_or_json_lines_and_audited() -> None:
     conn = ScriptedConn([("FROM crm.audit_event WHERE", [_row(1), _row(2)])])
@@ -227,7 +241,11 @@ def test_routes_reach_the_access_log(client: TestClient, pools: LocalPools, monk
     assert r.status_code == 200
     f, cursor, limit = seen[0][1]
     assert (f.actor, f.date_from, f.member_id, cursor, limit) == ("ai", date(2026, 10, 1), MEMBER, None, 5)
-    r = client.get("/crm/v1/audit/events/export?format=csv&outcome=denied", headers=h)
+    assert f.quiet is False  # AA-1336: only when asked, and never for the file
+    assert client.get("/crm/v1/audit/events?quiet=true", headers=h).status_code == 200
+    assert seen.pop()[1][0].quiet is True
+    r = client.get("/crm/v1/audit/events/export?format=csv&outcome=denied&quiet=true", headers=h)
+    assert seen[1][1][0].quiet is False
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/csv")
     assert r.headers["content-disposition"].startswith('attachment; filename="access-log-')
     assert r.headers["x-row-count"] == "0" and seen[1][1][1] == "csv"

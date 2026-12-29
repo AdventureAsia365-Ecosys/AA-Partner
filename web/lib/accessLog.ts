@@ -107,6 +107,8 @@ export interface LogFilter {
   outcome?: Outcome;
   from?: string; // YYYY-MM-DD
   to?: string;
+  /** AA-1336: "show" lists the everyday page and list views too; without it the page leaves them out. */
+  routine?: "show";
 }
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -129,7 +131,18 @@ export function cleanFilter(raw: Record<string, string | string[] | undefined>):
   if (from && ISO_DAY.test(from)) out.from = from;
   const to = one("to");
   if (to && ISO_DAY.test(to)) out.to = to;
+  if (one("routine") === "show") out.routine = "show";
   return out;
+}
+
+/** True when the list leaves the routine views out: not asked for, and no action chosen. */
+export function isQuiet(f: LogFilter): boolean {
+  return f.routine !== "show" && !f.action;
+}
+
+/** The list's query for the API: `routine` is the page's own word for the API's `quiet`. */
+export function eventsQuery(f: LogFilter, extra: Record<string, string | undefined> = {}): URLSearchParams {
+  return filterQuery({ ...f, routine: undefined }, { quiet: isQuiet(f) ? "true" : undefined, ...extra });
 }
 
 export function filterQuery(f: LogFilter, extra: Record<string, string | undefined> = {}): URLSearchParams {
@@ -140,12 +153,12 @@ export function filterQuery(f: LogFilter, extra: Record<string, string | undefin
 
 /** "audit/events?actor=ai&cursor=…" for the BFF (lib/bff.ts allow-list). */
 export function eventsPath(f: LogFilter, cursor?: string | null): string {
-  const q = filterQuery(f, { cursor: cursor ?? undefined, limit: "50" });
+  const q = eventsQuery(f, { cursor: cursor ?? undefined, limit: "50" });
   return `audit/events?${q.toString()}`;
 }
 
 export function exportPath(f: LogFilter, format: ExportFormat): string {
-  return `audit/events/export?${filterQuery(f, { format }).toString()}`;
+  return `audit/events/export?${filterQuery({ ...f, routine: undefined }, { format }).toString()}`;
 }
 
 export function exportFilename(format: ExportFormat, now: Date = new Date()): string {
