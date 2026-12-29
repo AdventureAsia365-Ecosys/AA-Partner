@@ -13,13 +13,19 @@ import { OpenStep } from "@/components/staff/OpenStep";
 import { SessionBanner } from "@/components/staff/SessionBanner";
 import { SessionHistory } from "@/components/staff/SessionHistory";
 import { codeLabel } from "@/lib/accessLog";
-import { t } from "@/lib/i18n";
+import { t, type Lang } from "@/lib/i18n";
 import { staffCall } from "@/lib/staffApi";
 import { endedNoticeKey, liveSession, refusalKey, shortRef, TRIPS_PAGE, uuidParam, type MySessions, type Overview, type TripsPage } from "@/lib/staffConsole";
 import { staffContext } from "@/lib/staffContext";
 import { settingRows } from "@/lib/staffSettings";
 
 export const dynamic = "force-dynamic";
+
+/** The agency's name; without one, words plus the short reference as a second line that tells two agencies apart (AA-1340). */
+function heading(lang: Lang, tenantId: string, name: string | null): { agencyName: string; reference?: string } {
+  if (name) return { agencyName: name };
+  return { agencyName: t(lang, "staff.agency.unnamed"), reference: `${t(lang, "staff.trip.reference")}: ${shortRef(tenantId)}` };
+}
 
 export default async function StaffAgencyPage({ params }: { params: Promise<{ tenantId: string }> }) {
   const tenantId = uuidParam((await params).tenantId);
@@ -42,9 +48,7 @@ export default async function StaffAgencyPage({ params }: { params: Promise<{ te
       </div>
     );
   }
-  const agencyName = mine.data.agency_name || t(lang, "staff.agency.unnamed");
-  // without a name the short reference tells two agencies apart, as a second line and never as the name (AA-1340)
-  const reference = mine.data.agency_name ? "" : `${t(lang, "staff.trip.reference")}: ${shortRef(tenantId)}`;
+  const { agencyName, reference } = heading(lang, tenantId, mine.data.agency_name);
   const live = liveSession(mine.data.sessions);
   const history = (
     <Panel title={t(lang, "staff.session.history")}>
@@ -57,7 +61,7 @@ export default async function StaffAgencyPage({ params }: { params: Promise<{ te
     return (
       <div style={{ display: "grid", gap: 12 }} data-testid="staff-agency-refused">
         {back}
-        <PageTitle title={agencyName} subtitle={reference || undefined} />
+        <PageTitle title={agencyName} subtitle={reference} />
         <ErrorState message={t(lang, message)} />
         {mine.data.sessions.length > 0 && history}
       </div>
