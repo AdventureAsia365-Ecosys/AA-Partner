@@ -187,15 +187,7 @@ class TripTexts:
             first = known if tour in self._known_tours else None
             if first is not None:
                 charge(first)  # before the database: once the agency's reads are used up, a refusal stays cheap
-            try:
-                agency, in_catalogue = await self._resolve(pool, public_key, tour)
-            except NotFound:
-                self._agencies.pop(public_key, None)
-                count_miss("key")
-                raise
-            except asyncpg.DataError:
-                count_miss("tour")
-                raise
+            agency, in_catalogue = await self._resolve_counted(pool, public_key, tour, count_miss)
             if not in_catalogue:
                 count_miss("tour")
                 return _answer(agency, _Text(None, self._clock()))
@@ -234,6 +226,20 @@ class TripTexts:
 
     def _expiry(self) -> float:
         return self._clock() + self._window()
+
+    async def _resolve_counted(
+        self, pool: asyncpg.Pool, public_key: str, tour: str, count_miss: Callable[[MissKind], object]
+    ) -> tuple[_Agency, bool]:
+        """:meth:`_resolve`, with an unknown key or a value the database refuses counted against the address."""
+        try:
+            return await self._resolve(pool, public_key, tour)
+        except NotFound:
+            self._agencies.pop(public_key, None)
+            count_miss("key")
+            raise
+        except asyncpg.DataError:
+            count_miss("tour")
+            raise
 
     async def _resolve(self, pool: asyncpg.Pool, public_key: str, tour: str) -> tuple[_Agency, bool]:
         async with intake_tx(pool, public_key) as (ctx, _form):

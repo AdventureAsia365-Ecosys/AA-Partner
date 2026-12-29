@@ -40,6 +40,10 @@ function tourAllowed(viewer: string, tour: string, now: number): boolean {
   return true;
 }
 
+function viewerAllowed(viewer: string, tour: string, now: number): boolean {
+  return !missesUsedUp(viewer, now) && tourAllowed(viewer, tour, now);
+}
+
 /** Tests only. */
 export function clearToursSeen(): void {
   toursSeen.clear();
@@ -118,14 +122,15 @@ export async function loadAgencyTrip(
   viewer: string,
   fetchImpl: typeof fetch = fetch,
 ): Promise<AgencyTrip | null> {
-  if (!apiOrigin || !FORM_KEY.test(formKey) || !trip.source_id || !TOUR_KEY.test(trip.source_id)) return null;
+  const tour = trip.source_id;
+  if (!apiOrigin || !FORM_KEY.test(formKey) || !tour || !TOUR_KEY.test(tour)) return null;
   const now = Date.now();
-  if (missesUsedUp(viewer, now) || !tourAllowed(viewer, `${formKey} ${trip.source_id}`, now)) return null;
+  if (!viewerAllowed(viewer, `${formKey} ${tour}`, now)) return null;
   // The slot is taken before the read and given back when the key is known: parallel requests cannot all pass first.
   countMiss(viewer, now);
   let missed = false;
   try {
-    const query = new URLSearchParams({ tour: trip.source_id });
+    const query = new URLSearchParams({ tour });
     const res = await fetchImpl(`${apiOrigin}/crm/public/v1/forms/${encodeURIComponent(formKey)}/tour-text?${query}`, {
       headers: { Accept: "application/json" },
       cache: "no-store",
