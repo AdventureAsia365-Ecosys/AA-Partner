@@ -50,6 +50,7 @@ import asyncpg
 
 from app.jobs import queue
 from app.jobs.kinds import (
+    ASSISTANT_PURGE,
     AUDIT_EXPORT,
     AUDIT_RETENTION,
     BOOKING_SYNC,
@@ -196,6 +197,7 @@ def build_handlers(
     tenant_erase_apply_enabled: bool | Callable[[], bool] = False,
     environment: str = "test",
     campaign_links: CampaignLinks | None = None,
+    assistant_purge_dry_run: bool | Callable[[], bool] = True,
 ) -> dict[str, Handler]:
     """Every kind the worker runs. ``keys``: the field-encryption provider the intake kind needs (AA-936); without
     it ``crm_intake_process`` jobs are retried until the provider is configured. ``audit_archive``: the two audit
@@ -220,7 +222,9 @@ def build_handlers(
     = not_configured), ``tenant_erase_apply_enabled`` (``TENANT_ERASE_APPLY_ENABLED``, the Terraform kill switch of
     the CRM erase apply) and ``environment`` (outside prod only a synthetic tenant is applied). AA-968:
     ``campaign_links`` (the client host and the TripPlanner site origins the campaign gate and the unsubscribe links
-    use; None = nothing configured, every live campaign is held ``not_configured``)."""
+    use; None = nothing configured, every live campaign is held ``not_configured``). AA-704:
+    ``assistant_purge_dry_run`` (``LIFECYCLE_DRY_RUN`` or the setting ``crm.retention.assistant_dry_run``)."""
+    from app.assistant import purge as assistant_purge
     from app.audit_export import export as audit_export
     from app.audit_export import retention as audit_retention
     from app.booking.sync import BookingSync
@@ -309,6 +313,7 @@ def build_handlers(
         CALENDAR_PUSH: calendar_push.build_handler(
             calendar_push.Runtime(keys=mail.keys or keys, clients=mail.calendars, web_origin=mail.web_origin)
         ),
+        ASSISTANT_PURGE: assistant_purge.build_handler(dry_run=assistant_purge_dry_run),
     }
 
 
@@ -354,6 +359,7 @@ def build_hooks(
 ) -> tuple[MaintenanceHook, ...]:
     """The due-now schedules. ``now``: a fixed clock for tests (default: the real UTC clock). AA-945:
     ``ingest_store`` (the forward-in scan; none = no scan)."""
+    from app.assistant.purge import DailyAssistantPurge
     from app.audit_export.export import HourlyAuditExportSchedule
     from app.audit_export.retention import DailyAuditRetentionSchedule
     from app.calendar.push import HourlyCalendarPush
@@ -398,6 +404,7 @@ def build_hooks(
         TenantEraseSchedule(clock),  # AA-1093 stage 2: the CIS tenant erasure saga, every 2 minutes
         HourlyCampaignTick(clock),  # AA-968: the campaign send pass, every hour
         HourlyCalendarPush(clock),  # AA-1011: the members' own calendars, every hour
+        DailyAssistantPurge(retention_utc_hour, clock),  # AA-704: old questions to the assistant, daily
     )
 
 
@@ -433,6 +440,7 @@ SCHEDULED_KINDS: frozenset[str] = frozenset(
         TENANT_ERASE,  # AA-1093 stage 2: every 2-minute slot, due now
         CAMPAIGN_TICK,  # AA-968: hourly, due now
         CALENDAR_PUSH,  # AA-1011: hourly, due now (+ one row per calendar connect / disconnect)
+        ASSISTANT_PURGE,  # AA-704: daily, due now
     }
 )
 # Kinds queued by request code, one row per event (AA-936: each stored inquiry), never scheduled.

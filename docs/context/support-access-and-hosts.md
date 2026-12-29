@@ -71,7 +71,7 @@ ADR 0006b decision 6). Decisions: `docs/implementation-notes/AA-1019.md`.
   (`staff_session_secret`). Any missing = the console says it is not set up; `/healthz` reports `staff_auth_configured`
   and the web post-deploy verify requires it.
 - **Pages** (kit only: `app/_kit/local/StaffShell.tsx` over `PageFrame`, DataTable, Field controls, ConfirmModal; EN with
-  VI in `web/lib/i18nStaff.ts`): `/staff/ops`, `/staff/ops/<agency>/<trip>`, `/staff/support`,
+  VI in `web/lib/i18nStaff.ts`): `/staff/ops`, `/staff/ops/<agency>/<trip>`, `/staff/assistant` (AA-704, `crm-ops`), `/staff/support`,
   `/staff/support/<agency>`, `/staff/support/<agency>/trips/<trip>` (sections above).
 - **Dev E2E staff user**: AA-CIS-Infra `tools/identity/crm_dev_identity.py e2e-staff` (root ADR 0006a A10c), synthetic
   agencies only and never the pilot agency, current or former (route classes table). AA-1086 G9: on Dev every agency

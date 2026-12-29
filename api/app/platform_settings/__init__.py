@@ -122,6 +122,8 @@ LIFECYCLE_DRY_RUN = "crm.retention.lifecycle_dry_run"
 JOB_RETENTION_DRY_RUN = "crm.retention.job_dry_run"
 AUDIT_RETENTION_DRY_RUN = "crm.retention.audit_dry_run"
 PARTNER_CLEANUP_DRY_RUN = "crm.retention.partner_account_cleanup_dry_run"
+# AA-704 slice 3 (crm-114): the switch of the purge of old assistant questions, seeded on; app/assistant/purge.py.
+ASSISTANT_PURGE_DRY_RUN = "crm.retention.assistant_dry_run"
 # AA-1396 (crm-099, data standards DM-7.2): the growth stop of the live retention runs (stop above factor x the
 # previous run's count, floor per kind); read by app/lifecycle/growth.py.
 RETENTION_GROWTH_FACTOR = "crm.retention.growth_factor"
@@ -444,6 +446,12 @@ def dry_run(floor: bool, key: str) -> Callable[[], bool]:
 
 def install(pool: Any) -> None:
     READER.install(pool)
+
+
+async def loaded(pool: Any) -> bool:
+    """False while this process never read the approved values: every read then serves a compiled default. Tries one
+    read first. A last good snapshot counts as loaded."""
+    return READER._snapshot is not None or await READER.refresh(force=True, pool=pool)
 
 
 async def _refresh_forever(get_pool: Callable[[], Awaitable[Any]]) -> None:

@@ -213,7 +213,7 @@ from help text and from ten read-only look-ups. It never writes and never acts.
   fixture `web/tests/fixtures/assistantLookups.json` keeps it equal to the shapes of `tools.py`. Content studio
   look-ups use a studio token made for the session's own agency for that one question; another agency's is never used.
   `GET /api/assistant?area=` tells the panel whether to show: any doubt is `{show: false}`. It never returns the
-  retention days (nothing is purged before slice 3).
+  retention days (the panel says nothing about storage until its wording is approved).
 - **The panel** (`web/components/assistant/`, words in `web/lib/i18nAssistant.ts`): the "Ask" button in the shared top
   bar of CRM and Content studio pages, rendered only when `GET /api/assistant` says so. One question, one answer, no
   memory, nothing in browser storage. The page's trip or piece comes from the address only (`web/lib/assistant/page.ts`).
@@ -232,8 +232,17 @@ from help text and from ten read-only look-ups. It never writes and never acts.
   markup, web and e-mail addresses. Only names of people and places are put back in a shown answer.
 - **What is kept**: codes, ids, cost and time in clear; the question after the filter and the answer shown, both with
   their placeholders, sealed in the vault. No text in a log line, an audit event or `crm.llm_call` (both calls carry
-  the turn id as `job_id`). The purge job (`crm.assistant.turn_retention_days`) and the usage views follow in
-  slice 3.
+  the turn id as `job_id`).
+- **How long it is kept**: the daily job `crm_assistant_purge` (`app/assistant/purge.py`) deletes turns older than
+  `crm.assistant.turn_retention_days`, per agency, in batches. It only counts while `LIFECYCLE_DRY_RUN` or the setting
+  `crm.retention.assistant_dry_run` (crm-114, seeded on) is on, and for the first run after the number of days changed.
+  A turn under a legal hold (agency, trip, or a client of the trip) is kept and counted; the DM-7.2 growth stop applies.
+  Erasing a trip or client and offboarding an agency remove turns on their own, without this job.
+- **Staff view**: `GET /crm/staff/v1/assistant/usage?month=YYYY-MM&by=month|day` (group `crm-ops` only,
+  `app/assistant/staff_view.py`, page `/staff/assistant`): per agency the questions by outcome and their cost, the
+  month's spend against its cap, and the purge's last run. No text, member, trip or page; one `assistant_usage_list`
+  audit event per agency listed. The rows count stored turns; the total comes from `crm.assistant_usage_monthly`, which
+  the purge does not touch.
 - **Help text**: `app/assistant/corpus.generated.json`, made by `api/scripts/gen_assistant_corpus.py` from the two agency
   guides of AA-Ecosys and this repo's `web/lib/i18nHelp.ts` and `web/lib/whatsNew.ts`; searched in memory (BM25,
   accent-insensitive). Every guide heading is classified in the script, so a new one stops it until somebody says who

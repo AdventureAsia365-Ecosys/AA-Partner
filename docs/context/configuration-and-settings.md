@@ -94,7 +94,8 @@ or an env var alone. The CRM keeps its own registry in `crm` (root ADR 0008a: no
   `allowed = max(crm.retention.growth_factor x previous, floor)`, the CIS / Booking / TripPlanner rule; the previous
   run is the newest recorded one, live or DRY RUN, so the first live run compares with the approved DRY RUN). A stopped
   run stays stopped on the next days until a person approves the count: the kind's dry-run switch on for one run (that
-  DRY RUN becomes the baseline), then off again.
+  DRY RUN becomes the baseline), then off again. `crm_assistant_purge` (crm-114) follows both rules; its floor is
+  `LIFECYCLE_DRY_RUN`.
 - **Edited on** CIS Platform > Settings, CRM tab, relayed with the staff member's own token to `crm.ops.v1` 1.13:
   `GET /crm/ops/v1/settings`, `GET /settings/{key}/history[?tenant_id]` (full OPS readers), `POST /settings/{key}/changes`
   and `POST /settings/changes/{id}/approve|reject` (`crm-platform-admin`); maker-checker self-approval only while

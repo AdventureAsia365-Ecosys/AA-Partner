@@ -133,6 +133,10 @@ CAMPAIGN_TICK = "crm_campaign_tick"
 # (app.calendar.push): queued due-now once per hour slot by a maintenance hook, plus one row per connect / disconnect of
 # one calendar (in the request's transaction). Not deploy-gate exempt (exists only while due / queued, seconds).
 CALENDAR_PUSH = "crm_calendar_push"
+# AA-704 slice 3: the daily purge of old questions to the agency assistant (app.assistant.purge): queued due-now by a
+# maintenance hook like crm_job_retention, so not deploy-gate exempt; each batch is its own transaction, so a released
+# run goes on where it stopped.
+ASSISTANT_PURGE = "crm_assistant_purge"
 
 DEFAULT_EXPECTED_SECONDS = 300
 
@@ -187,6 +191,7 @@ EXPECTED_SECONDS: dict[str, int] = {
     TENANT_ERASE: 600,
     CAMPAIGN_TICK: 300,
     CALENDAR_PUSH: 300,
+    ASSISTANT_PURGE: 300,
 }
 
 
