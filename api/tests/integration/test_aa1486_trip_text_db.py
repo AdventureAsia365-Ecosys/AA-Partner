@@ -48,8 +48,8 @@ async def _read(texts: TripTexts, pool: asyncpg.Pool, key: str, tour: str = TOUR
         pool,
         key,
         tour,
-        miss_exhausted=lambda: False,
-        count_miss=lambda: None,
+        miss_exhausted=lambda _kind: False,
+        count_miss=lambda _kind: None,
         agency_quota=lambda _tenant, ceiling: ceiling > 0,
         quota_window_s=60,
     )

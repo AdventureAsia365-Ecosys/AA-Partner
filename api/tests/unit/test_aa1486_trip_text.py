@@ -41,8 +41,8 @@ class World:
         self.cache_s = cache_s
         self.db = 0
         self.open = 0
-        self.misses = 0
-        self.exhausted = False
+        self.misses: Counter[str] = Counter()
+        self.miss_limit = 25
         self.reads: Counter[uuid.UUID] = Counter()
         self.ceilings: set[int] = set()
         self.cis = FakeCis(tenant_texts={(str(A), TOUR): tenant_text(A, TOUR, "Lantern bay")})
@@ -75,8 +75,13 @@ class World:
         finally:
             self.open -= 1
 
-    def _miss(self) -> None:
-        self.misses += 1
+    def _miss(self, kind: str) -> None:
+        self.misses[kind] += 1
+
+    def next_minute(self) -> None:
+        self.now += 61
+        self.misses.clear()
+        self.reads.clear()
 
     def _quota(self, tenant: uuid.UUID, ceiling: int) -> bool:
         self.reads[tenant] += 1
@@ -88,7 +93,7 @@ class World:
             None,  # type: ignore[arg-type]
             key,
             tour,
-            miss_exhausted=lambda: self.exhausted,
+            miss_exhausted=lambda kind: self.misses[kind] >= self.miss_limit,
             count_miss=self._miss,
             agency_quota=self._quota,
             quota_window_s=60,
@@ -241,8 +246,8 @@ async def test_unknown_keys_count_against_the_address_and_known_ones_never_wait_
     await world.read(KEY_A)
     with pytest.raises(NotFound):
         await world.read(KEY_X)
-    assert world.misses == 1
-    world.exhausted = True
+    assert world.misses == {"key": 1}
+    world.miss_limit = 1
     before = world.db
     with pytest.raises(RateLimited) as e:
         await world.read(KEY_X)
@@ -258,20 +263,98 @@ async def test_a_disabled_key_is_forgotten_within_the_window(world: World) -> No
     world.now += 60
     with pytest.raises(NotFound):
         await world.read(KEY_A)
-    assert KEY_A not in world.texts._agencies and world.misses == 1
+    assert KEY_A not in world.texts._agencies and world.misses == {"key": 1}
 
 
 @pytest.mark.asyncio
-async def test_an_unknown_tour_never_reaches_cis_and_random_tours_stop_at_the_agencys_ceiling(world: World) -> None:
-    for i in range(25):
+async def test_random_tours_stop_at_the_address_and_never_cost_the_agency(world: World) -> None:
+    assert (await world.read())["text"]["title"] == "Lantern bay"
+    for i in range(world.miss_limit):
         assert (await world.read(KEY_A, f"random-{i}"))["text"] is None
     before = world.db
     with pytest.raises(RateLimited) as e:
-        await world.read(KEY_A, "random-26")
-    assert e.value.code == "agency_rate_limited" and world.db == before
-    assert world.cis.calls["tenant_text"] == 0
-    assert (await world.read(KEY_B, "random-1"))["text"] is None  # the other agency has its own reads
+        await world.read(KEY_A, "random-more")
+    assert e.value.code == "rate_limited" and world.db == before
+    assert world.cis.calls["tenant_text"] == 1 and world.reads == {A: 1}
+    # The flood goes on in the same minute, the cache window of the real tour ends: its text is still answered, also
+    # when the caller of the page and of the flood share one address.
+    world.now += 61
+    assert (await world.read())["text"]["title"] == "Lantern bay"
+    # A tour the process has seen in the catalogue does not wait on the bucket for another agency either.
+    assert (await world.read(KEY_B))["agency_name"] == "Harbour Travel"
+
+
+@pytest.mark.asyncio
+async def test_unknown_keys_and_unknown_tours_are_counted_apart(world: World) -> None:
+    world.misses["key"] = world.miss_limit
+    await world.texts._resolve(None, KEY_A, "random-1")  # type: ignore[arg-type]  # the key is in use
+    assert (await world.read())["text"] is not None
+
+
+@pytest.mark.asyncio
+async def test_an_unknown_tour_is_remembered_for_every_agency_and_appears_once_synced(world: World) -> None:
+    await world.read(KEY_A)
+    await world.read(KEY_B)
+    for key in (KEY_A, KEY_B, KEY_A):
+        assert (await world.read(key, "T-new"))["text"] is None
+    assert world.misses == {"tour": 1}
+    world.tours.add("T-new")
+    world.cis.tenant_texts[(str(A), "T-new")] = tenant_text(A, "T-new", "Paper hills")
+    world.now += 61
+    assert (await world.read(KEY_A, "T-new"))["text"]["title"] == "Paper hills"
+    world.tours.remove("T-new")
+    world.now += 61
+    assert (await world.read(KEY_A, "T-new"))["text"] is None and "T-new" not in world.texts._known_tours
+
+
+@pytest.mark.asyncio
+async def test_real_tours_stop_at_the_agencys_ceiling_and_a_shown_text_stays(world: World) -> None:
+    others = [f"T-{i}" for i in range(40)]
+    world.tours.update(others)
+    await world.read()
+    await world.read(KEY_B)
+
+    async def flood() -> int:
+        refused = 0
+        for tour in others:
+            try:
+                await world.read(KEY_A, tour)
+            except RateLimited as e:
+                assert e.code == "agency_rate_limited"
+                refused += 1
+        return refused
+
+    for _ in range(3):
+        world.next_minute()
+        assert await flood() == 15  # 40 tours, 25 reads a minute
+        before = world.db
+        assert await flood() == 15 and world.db == before  # a refusal costs no database read
+        assert (await world.read())["text"]["title"] == "Lantern bay"
+    # A failed read does not turn a shown text into a charged one.
+    world.next_minute()
+    await flood()
+    world.cis.down = True
+    with pytest.raises(Unavailable):
+        await world.read()
+    world.cis.down = False
+    world.now += RETRY_S
+    assert (await world.read())["text"]["title"] == "Lantern bay"
+    # A withdrawn text leaves within the window all the same.
+    world.cis.tenant_texts.clear()
+    world.now += 61
+    assert (await world.read())["text"] is None
+    assert (await world.read(KEY_B, others[0]))["text"] is None  # the other agency has its own reads
     assert world.ceilings == {25, 60}  # the agency's own value, else the platform default
+
+
+@pytest.mark.asyncio
+async def test_with_a_window_of_zero_every_read_is_charged(monkeypatch: pytest.MonkeyPatch) -> None:
+    world = World(monkeypatch, cache_s=0)
+    for _ in range(25):
+        await world.read()
+    with pytest.raises(RateLimited) as e:
+        await world.read()
+    assert e.value.code == "agency_rate_limited" and world.cis.calls["tenant_text"] == 25
 
 
 # ── the route ────────────────────────────────────────────────────────────────────────────────────
@@ -300,6 +383,9 @@ def test_the_route(monkeypatch: pytest.MonkeyPatch) -> None:
         missing = f"/crm/public/v1/forms/{KEY_X}/tour-text"
         answers = [client.get(missing, params={"tour": TOUR}).status_code for _ in range(limit + 1)]
         assert answers == [404] * limit + [429]
+        # Unknown tours of a known key have a bucket of their own.
+        tours = [client.get(url, params={"tour": f"random-{i}"}).status_code for i in range(limit + 1)]
+        assert tours == [200] * limit + [429]
         # The page's caller is one address for every visitor: genuine views are never refused by it.
         for _ in range(limit + 5):
             assert client.get(url, params={"tour": TOUR}).status_code == 200

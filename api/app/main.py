@@ -324,7 +324,7 @@ def create_app(
     # M2M_CLIENT, or until CIS answers); every agency shares the process cache.
     app.state.enabled_currencies = EnabledCurrencies(build_catalog(settings, tokens))
     # AA-1486: the agency's own tour text on the hosted tour page, from CIS catalog.http.v1 1.8 (app.intake.trip_text;
-    # 503 without CIS_API_URL / M2M_CLIENT: the page shows AA's text), and the unknown form keys per address of it.
+    # 503 without CIS_API_URL / M2M_CLIENT: the page shows AA's text), and its unknown form keys and tours per address.
     app.state.trip_texts = TripTexts(build_catalog(settings, tokens))
     app.state.trip_text_miss_limiter = FixedWindowLimiter(ps.limit(ps.RATE_PUBLIC))
     # S298 (AA-1054 follow-up): the CIS pilot fence from catalog.http.v1 1.6, read only for a WORKFORCE E2E identity;

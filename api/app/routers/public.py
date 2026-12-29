@@ -18,8 +18,8 @@ is decided by the form key inside :func:`app.tenancy.intake_tx`.
 - ``GET  /crm/public/v1/forms/{public_key}/tour-text?tour=<catalogue key>`` (AA-1486): the agency's name and its own
   publishable text of that tour for the hosted tour page (:mod:`app.intake.trip_text`): ``text`` null without one; 404
   ``form_not_found``; 503 ``agency_text_unavailable``. **Not** under the per-address public limit: the web server asks
-  for every visitor from one address. Only unknown keys are counted per address (ceiling
-  ``crm.rate.public_per_minute``, its own bucket), and the reads of a known key per agency.
+  for every visitor from one address. Only unknown keys and unknown tours are counted per address (ceiling
+  ``crm.rate.public_per_minute``, a bucket each), and the CIS reads for a text not shown already per agency.
 
 - ``GET  /crm/public/v1/s/{token}`` (AA-943): the Stage 2 planning form a signed link opens
   (:func:`app.intake.stage2_public.read`): pages with their R31 branches, the trip style, the agency's name and the
@@ -194,8 +194,8 @@ async def get_tour_text(
         await request_pool(request),
         public_key,
         tour,
-        miss_exhausted=lambda: misses.exhausted(address),
-        count_miss=lambda: misses.allow(address),
+        miss_exhausted=lambda kind: misses.exhausted(f"{kind}:{address}"),
+        count_miss=lambda kind: misses.allow(f"{kind}:{address}"),
         agency_quota=lambda tenant_id, ceiling: agency_limiter.allow(f"text:{tenant_id}", ceiling),
         quota_window_s=int(misses.window_s),
     )
