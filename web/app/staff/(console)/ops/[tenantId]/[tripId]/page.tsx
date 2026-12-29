@@ -108,7 +108,7 @@ export default async function StaffReleasePage({ params }: { params: Promise<{ t
         <div style={{ display: "grid", gap: 6, marginTop: 12, fontSize: 13, color: K.body }}>
           <span>
             {versionBefore}
-            {r.refreshed_at ? <LocalTime iso={r.refreshed_at} locale={locale} /> : "—"}
+            <LocalTime iso={r.refreshed_at} locale={locale} />
             {versionAfter}
           </span>
           {r.incident_admin_url ? (

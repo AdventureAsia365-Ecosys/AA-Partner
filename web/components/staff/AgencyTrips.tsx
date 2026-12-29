@@ -40,7 +40,7 @@ export function AgencyTrips({ tenantId, first, lang, locale }: { tenantId: strin
       { id: "dates", header: tr("staff.trip.dates"), enableSorting: false, accessorFn: (r) => (r.start_date ? `${day(r.start_date)} – ${day(r.end_date)}` : r.month ?? "—") },
       { id: "party", header: tr("staff.trip.party"), enableSorting: false, accessorFn: (r) => `${r.party_adults} + ${r.party_children}` },
       { id: "destinations", header: tr("staff.trip.destinations"), enableSorting: false, accessorFn: (r) => r.destinations.join(", ") || "—" },
-      { id: "activity", header: tr("staff.trip.activity"), accessorFn: (r) => r.last_activity_at ?? "", cell: ({ row }) => (row.original.last_activity_at ? <LocalTime iso={row.original.last_activity_at} locale={locale} /> : "—") },
+      { id: "activity", header: tr("staff.trip.activity"), accessorFn: (r) => r.last_activity_at ?? "", cell: ({ row }) => <LocalTime iso={row.original.last_activity_at} locale={locale} /> },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps -- labels follow lang/locale only
     [lang, locale, tenantId],

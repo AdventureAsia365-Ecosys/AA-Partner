@@ -72,7 +72,7 @@ export default async function StaffTripPage({ params }: { params: Promise<{ tena
             {partyText(lang, trip.party_adults, trip.party_children)}
           </Fact>
           <Fact label={t(lang, "staff.trip.destinations")}>{trip.destinations.join(", ") || "—"}</Fact>
-          <Fact label={t(lang, "staff.trip.activity")}>{trip.last_activity_at ? <LocalTime iso={trip.last_activity_at} locale={locale} /> : "—"}</Fact>
+          <Fact label={t(lang, "staff.trip.activity")}><LocalTime iso={trip.last_activity_at} locale={locale} /></Fact>
         </FactList>
       </Panel>
       <Panel title={t(lang, "staff.trip.people")}>
@@ -94,7 +94,7 @@ export default async function StaffTripPage({ params }: { params: Promise<{ tena
         <ul style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 2, fontSize: 12.5, color: K.body }}>
           {trip.stage_history.map((h) => (
             <li key={h.history_id}>
-              {h.at ? <LocalTime iso={h.at} locale={locale} /> : "—"} · {h.from_stage ? `${codeLabel(lang, "stage", h.from_stage)} → ` : ""}
+              <LocalTime iso={h.at} locale={locale} /> · {h.from_stage ? `${codeLabel(lang, "stage", h.from_stage)} → ` : ""}
               {codeLabel(lang, "stage", h.to_stage)} · {h.reason_code.replace(/_/g, " ")}
             </li>
           ))}
