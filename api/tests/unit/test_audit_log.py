@@ -132,12 +132,16 @@ def test_quiet_leaves_out_only_the_allowed_routine_reads() -> None:
     """AA-1336: the clause names the outcome, the agency's own actors and the read codes; a chosen action wins."""
     params: list[Any] = []
     where = audit_log._where(audit_log.AuditFilter(quiet=True), NOW, params)
-    assert where.endswith("NOT (outcome = 'allowed' AND actor_kind = ANY($2::text[]) AND action = ANY($3::text[]))")
-    assert params[1:] == [list(audit_log.ROUTINE_ACTOR_KINDS), list(audit_log.ROUTINE_READS)]
-    # AA, support, emergency and AI reads always show; so do reveals and downloads
-    own = {*audit_log.ACTOR_GROUPS["user"], *audit_log.ACTOR_GROUPS["system"]}
-    assert set(audit_log.ROUTINE_ACTOR_KINDS) == own
-    assert not {"reveal", "audit_export", "sign_in"} & set(audit_log.ROUTINE_READS)
+    assert where.endswith(
+        "NOT (outcome = 'allowed' AND actor_kind = ANY($2::text[]) AND action = ANY($3::text[])"
+        " AND NOT (action = 'view' AND fields && $4::text[]))"
+    )
+    # literal on purpose: another code here hides more of the owner's log, which is a decision, not a refactor
+    assert params[1:] == [
+        ["user", "traveler", "system"],
+        ["view", "list_view", "self_view", "audit_view", "sales_partner_list"],
+        ["visa_no", "voucher", "document"],
+    ]
     for f in (audit_log.AuditFilter(), audit_log.AuditFilter(quiet=True, action="view")):
         assert "NOT (" not in audit_log._where(f, NOW, [])
 

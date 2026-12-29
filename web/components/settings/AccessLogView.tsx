@@ -5,7 +5,7 @@
 // Download fetches the same filtered rows as CSV / JSON lines through the BFF and saves them as a file.
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { Badge, Button, DateField, EmptyState, K, ChipButton } from "@/app/_kit";
+import { Badge, Button, DateField, EmptyState, K, ChipButton, SPACE, TEXT } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import { bffDownload, bffFetch } from "@/lib/bffClient";
 import {
@@ -23,6 +23,7 @@ import {
   exportFilename,
   exportPath,
   filterQuery,
+  hasRoutine,
   isQuiet,
   memberDirectory,
   objectHref,
@@ -119,8 +120,8 @@ export function AccessLogView({
               {codeLabel(lang, "log.actor", g)}
             </ChipButton>
           ))}
-          {/* AA-1336: a chosen action already decides what is listed, so the switch has nothing to do then */}
-          {!filter.action && (
+          {/* AA-1336: no switch where the filter lists no routine view (an action, refusals, AA or AI) */}
+          {hasRoutine(filter) && (
             <ChipButton
               selected={!isQuiet(filter)}
               onClick={() => go({ ...filter, routine: isQuiet(filter) ? "show" : undefined })}
@@ -192,7 +193,7 @@ export function AccessLogView({
 
       <Panel testId="access-log-list">
         {isQuiet(filter) && (
-          <p data-testid="log-routine-note" style={{ margin: "0 0 10px", fontSize: 12, color: K.muted }}>
+          <p data-testid="log-routine-note" style={{ margin: 0, paddingBottom: SPACE.sm, ...TEXT.caption, color: K.muted }}>
             {t(lang, "log.routineNote")}
           </p>
         )}

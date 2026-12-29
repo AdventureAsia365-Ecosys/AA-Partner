@@ -56,7 +56,7 @@ describe("access log filters", () => {
 
   it("builds the BFF paths the allow-list accepts", () => {
     const list = eventsPath({ actor: "aa_ops", from: "2026-10-01" }, "abc");
-    expect(list).toBe("audit/events?actor=aa_ops&from=2026-10-01&quiet=true&cursor=abc&limit=50");
+    expect(list).toBe("audit/events?actor=aa_ops&from=2026-10-01&cursor=abc&limit=50");
     expect(exportPath({ outcome: "denied" }, "csv")).toBe("audit/events/export?outcome=denied&format=csv");
     expect(matchBff("GET", list.split("?")[0])?.card).toBe("AA-940");
     expect(matchBff("GET", "audit/events/export")?.tenant).toBe(true);
@@ -74,6 +74,9 @@ describe("routine views (AA-1336)", () => {
     expect(eventsPath({})).toBe("audit/events?quiet=true&limit=50");
     expect(eventsPath({ routine: "show" })).toBe("audit/events?limit=50");
     expect(eventsPath({ action: "view" })).toBe("audit/events?action=view&limit=50");
+    // refusals and reads by AA or AI are never routine, so there is nothing to leave out
+    for (const f of [{ outcome: "denied" }, { actor: "ai" }, { actor: "aa_support" }] as const) expect(eventsPath(f)).not.toContain("quiet");
+    expect(eventsPath({ actor: "user" })).toBe("audit/events?actor=user&quiet=true&limit=50");
     expect(exportPath({}, "csv")).toBe("audit/events/export?format=csv");
     expect(exportPath({ routine: "show" }, "csv")).toBe("audit/events/export?format=csv");
   });

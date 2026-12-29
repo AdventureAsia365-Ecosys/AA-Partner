@@ -135,9 +135,15 @@ export function cleanFilter(raw: Record<string, string | string[] | undefined>):
   return out;
 }
 
-/** True when the list leaves the routine views out: not asked for, and no action chosen. */
+/** True when the filter can list routine views at all: allowed reads by the agency's people, its clients or the
+ *  system, with no action chosen (a chosen action already decides what is listed). */
+export function hasRoutine(f: LogFilter): boolean {
+  return !f.action && f.outcome !== "denied" && (!f.actor || f.actor === "user" || f.actor === "system");
+}
+
+/** True when the list leaves the routine views out: there may be some, and they were not asked for. */
 export function isQuiet(f: LogFilter): boolean {
-  return f.routine !== "show" && !f.action;
+  return f.routine !== "show" && hasRoutine(f);
 }
 
 /** The list's query for the API: `routine` is the page's own word for the API's `quiet`. */
