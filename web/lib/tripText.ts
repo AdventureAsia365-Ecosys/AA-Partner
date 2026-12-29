@@ -17,10 +17,10 @@ import type { TripPageData } from "./tripPage";
 
 const FETCH_TIMEOUT_MS = 5_000; // technical-constant: request timeout, as the CIS read of the page (lib/tripPage.ts)
 
-// technical-constant (security invariant): different agency tours one viewer opens in a minute. The same tour again is
-// not counted.
+// technical-constant: security invariant, the different agency tours one viewer opens in a minute (the same tour again
+// is not counted).
 export const AGENCY_TOURS_PER_MINUTE = 20;
-const TOURS_WINDOW_MS = 60_000;
+const TOURS_WINDOW_MS = 60_000; // technical-constant: the "minute" of the line above, as lib/intakeForms.ts
 const TOURS_MAX_VIEWERS = 10_000; // technical-constant: memory bound
 const toursSeen = new Map<string, Set<string>>();
 let toursWindowStart = 0;
