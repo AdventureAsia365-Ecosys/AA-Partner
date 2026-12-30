@@ -30,11 +30,19 @@ ahead: the deploy gate and the DB Migrate idle check count a queued row as busy)
    ``trash_restored_conversation_linked`` or ``trash_restored_channel_not_supported`` (a DRY RUN only counts it).
 4. **Auto-archive**: a client with no trip activity for ``auto_archive_months`` and no open trip is archived with
    reason ``auto_inactive``; the owner then decides on Settings > Data and privacy whether to delete it.
-5. One ``crm.lifecycle_run`` row and one ``lifecycle_run`` audit event per agency (counts only).
+5. **Old unmatched mail** (AA-1336): an e-mail conversation that belongs to nobody (no client, trip, supplier or sales
+   partner) and saw no change for ``crm.retention.unmatched_message_days`` days moves to the trash, oldest first, with
+   the agency's ``trash_days`` window; the owner can restore it (a restore starts a full new period). Never a direct
+   erase, and never an SMS / WhatsApp conversation (the sender's STOP lives only on that row). A move is no deletion,
+   so it is no candidate of the growth stop: counted ``unmatched_trashed``, with every conversation past the setting
+   under ``unmatched_waiting`` (uncapped). What one run moves comes due for deletion together after ``trash_days``, so
+   a run moves at most half of ``crm.retention.lifecycle_growth_floor`` (:func:`sweep_cap`): a backlog leaves over
+   several days and never trips the growth stop by itself.
+6. One ``crm.lifecycle_run`` row and one ``lifecycle_run`` audit event per agency (counts only).
 
 **The pilot agency: only its own deletions run** (AA-969, root ADR 0019 d16): for an agency whose
-``crm.tenant.is_pilot`` is set (the CIS pilot marker, crm-044), the AA-initiated clean-up is skipped (steps 1, 2 and
-4: redaction, the LLM call / inbox purge, auto-archive) and the agency is counted ``pilot_skipped``; step 3 still runs,
+``crm.tenant.is_pilot`` is set (the CIS pilot marker, crm-044), the AA-initiated clean-up is skipped (steps 1, 2, 4
+and 5: redaction, the LLM call / inbox purge, auto-archive, the unmatched mail) and the agency is counted ``pilot_skipped``; step 3 still runs,
 because the trash purge carries out the agency's own deletions on the agency's own window (``trash_days``, 1 to 30
 days, shorter than the pilot). Its ``lifecycle_run`` row and audit event are written as for any agency. The skipped
 windows (90 / 180 days, months of inactivity) are longer than the pilot (at most 8 weeks), so the skip changes nothing
@@ -78,6 +86,7 @@ from app.jobs.queue import Job
 from app.jobs.worker import Handler
 from app.lifecycle import erase, growth
 from app.lifecycle.pilot import is_pilot
+from app.lifecycle.window import trash_days, unmatched_message_days
 from app.observability import ops_alerts
 from app.platform_settings import flag
 from app.tenancy import LifecycleContext, lifecycle_tx
@@ -179,6 +188,27 @@ AUTO_ARCHIVE_SQL = """
 UPDATE crm.traveler SET archived_at = now(), archive_reason = 'auto_inactive', archived_by = $2
  WHERE traveler_id = ANY($1::uuid[]) AND archived_at IS NULL AND deleted_at IS NULL
 """
+# AA-1336: unmatched mail nobody touched for $1 days. ``updated_at`` counts too: a restore or late mail starts a new
+# period. Both columns are compared on their own so conversation_unmatched_idx serves the read.
+UNMATCHED_OLD = """
+  FROM crm.conversation c
+ WHERE c.traveler_id IS NULL AND c.trip_id IS NULL AND c.agency_supplier_id IS NULL AND c.sales_partner_id IS NULL
+   AND c.channel = 'email' AND c.deleted_at IS NULL
+   AND c.last_message_at < now() - make_interval(days => $1) AND c.updated_at < now() - make_interval(days => $1)
+   AND NOT crm.legal_hold_blocks('conversation', c.conversation_id)
+"""
+UNMATCHED_WAITING_SQL = f"SELECT count(*) {UNMATCHED_OLD}"  # noqa: S608 — fixed text
+# SKIP LOCKED: a conversation that a mail or a member is writing to at this moment is not old; the next run looks again.
+UNMATCHED_DUE_SQL = f"""
+SELECT c.conversation_id {UNMATCHED_OLD}
+ ORDER BY c.last_message_at, c.conversation_id
+ LIMIT $2
+   FOR UPDATE OF c SKIP LOCKED
+"""  # noqa: S608 — fixed text
+UNMATCHED_TRASH_SQL = """
+UPDATE crm.conversation SET deleted_at = now(), deleted_by = $2, purge_after = now() + make_interval(days => $3)
+ WHERE conversation_id = ANY($1::uuid[]) AND deleted_at IS NULL
+"""
 # AA-1396: the candidates of the growth stop, uncapped (BATCH limits the deletion only): the form submissions due for
 # redaction and the trash past purge_after of every kind, counted in the agency's own context (RLS).
 DUE_TRASH_SQL = ",\n       ".join(
@@ -253,6 +283,27 @@ async def _purge_one(
     return f"trash_{kind}_purged"
 
 
+def sweep_cap(growth_floor: int) -> int:
+    """AA-1336: how many unmatched conversations one run moves to the trash. They come due for deletion on one day, so
+    the batch stays at half of the count that always passes the growth stop (the other half is the agency's own
+    deletions). A floor of 0 or 1 therefore moves nothing: ``unmatched_waiting`` shows the backlog."""
+    return min(BATCH, growth_floor // 2)
+
+
+async def _sweep_unmatched(ctx: LifecycleContext, *, dry_run: bool, cap: int) -> dict[str, int]:
+    """Step 5: old unmatched mail to the trash (a DRY RUN counts what this run would move)."""
+    days = unmatched_message_days()
+    waiting = int(await ctx.conn.fetchval(UNMATCHED_WAITING_SQL, days) or 0)
+    if dry_run:
+        return {"unmatched_waiting": waiting, "unmatched_trashed": min(waiting, cap)}
+    ids = [r["conversation_id"] for r in await ctx.conn.fetch(UNMATCHED_DUE_SQL, days, cap)]
+    if ids:
+        await ctx.conn.execute(UNMATCHED_TRASH_SQL, ids, ACTOR, await trash_days(ctx))
+        for conversation_id in ids:
+            ctx.audit("delete", "allowed", "conversation", str(conversation_id), reason="to_trash")
+    return {"unmatched_waiting": waiting, "unmatched_trashed": len(ids)}
+
+
 async def _steps(
     ctx: LifecycleContext,
     *,
@@ -260,8 +311,9 @@ async def _steps(
     keys: KeyProvider | None,
     store: DocumentStore | None,
     pilot: bool,
+    cap: int,
 ) -> dict[str, int]:
-    """Steps 1 to 4 for one agency; nothing is recorded. Returns the counts."""
+    """Steps 1 to 5 for one agency; nothing is recorded. Returns the counts."""
     counts: Counter[str] = Counter()
 
     if not pilot:
@@ -300,6 +352,8 @@ async def _steps(
             await ctx.conn.execute(AUTO_ARCHIVE_SQL, inactive, ACTOR)
         counts["traveler_auto_archived"] = len(inactive)
 
+        counts.update(await _sweep_unmatched(ctx, dry_run=dry_run, cap=cap))
+
     return {k: int(v) for k, v in sorted(counts.items())}
 
 
@@ -337,24 +391,26 @@ async def run_agency(
     pilot: bool = False,
     rule: growth.GrowthRule | None = None,
 ) -> dict[str, Any]:
-    """The five steps for one agency (inside its :func:`app.tenancy.lifecycle_tx`). Returns the counts. ``pilot``
-    (AA-969 d16): only the agency's own deletions (the trash purge, step 3) and the run record (step 5) run.
+    """The six steps for one agency (inside its :func:`app.tenancy.lifecycle_tx`). Returns the counts. ``pilot``
+    (AA-969 d16): only the agency's own deletions (the trash purge, step 3) and the run record (step 6) run.
 
     Every run first counts its candidates (:func:`due`, recorded with the run's counts); a live run stops on the growth
     rule (``rule``, default the settings in force; AA-1396): then it returns ``{"growth_stop": <the decision for the job
     result>}`` only, having changed nothing but the stopped run's record and audit event."""
+    rule = rule if rule is not None else growth.GrowthRule.lifecycle()
     candidates = await due(ctx, pilot=pilot)
     if not dry_run:
         decision = growth.decide(
             growth.candidates(candidates),
             await previous_run(ctx),
-            rule if rule is not None else growth.GrowthRule.lifecycle(),
+            rule,
         )
         if decision.stop:
             await ctx.conn.execute(RUN_SQL, growth.STOPPED_KIND, True, json.dumps(candidates))
             ctx.audit("lifecycle_run", "allowed", "tenant", str(ctx.tenant_id), reason=growth.STOP_REASON)
             return {"growth_stop": decision.result()}
-    result = {**await _steps(ctx, dry_run=dry_run, keys=keys, store=store, pilot=pilot), **candidates}
+    steps = await _steps(ctx, dry_run=dry_run, keys=keys, store=store, pilot=pilot, cap=sweep_cap(rule.floor))
+    result = {**steps, **candidates}
     await ctx.conn.execute(RUN_SQL, LIFECYCLE, dry_run, json.dumps(result))
     ctx.audit("lifecycle_run", "allowed", "tenant", str(ctx.tenant_id), reason="dry_run" if dry_run else "applied")
     return result
