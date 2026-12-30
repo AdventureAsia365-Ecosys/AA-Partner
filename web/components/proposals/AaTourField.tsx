@@ -5,9 +5,11 @@
 // the keys are the kit's. An option holds no price, and agencies only ever see the tour title, never a supplier name.
 import { useState } from "react";
 import { Field, TourPicker, type TourOption } from "@/app/_kit";
+import { DrawerError } from "@/components/proposals/BuilderAaPreview";
 import { simulatedSuffix, useAaSimulatedLabels } from "@/components/useAaSimulatedLabels";
 import type { CatalogTour } from "@/lib/aa";
 import { bffSend } from "@/lib/bffClient";
+import { builderErrorKey } from "@/lib/builder";
 import { plural, t, type Lang } from "@/lib/i18n";
 
 /** A catalogue tour with AA-1332's flag: true = AA has an agency price now, false = not yet, null = AA not reached. */
@@ -42,15 +44,14 @@ export function aaTourOption(tour: PickerTour, lang: Lang): AaTourOption {
   };
 }
 
-export function AaTourField({ lang, value, disabled, onChange, onSearched }: {
+export function AaTourField({ lang, value, disabled, onChange }: {
   lang: Lang;
   value: PickerTour | null;
   disabled: boolean;
   /** The picked tour, or null once the text no longer names it. */
   onChange: (tour: PickerTour | null) => void;
-  /** After each search: the API's refusal code (the drawer words it), or null when it answered. */
-  onSearched: (refusal: string | null) => void;
 }) {
+  const [refusal, setRefusal] = useState<string | null>(null); // of the last search, until one answers
   const [listed, setListed] = useState<string[]>([]);
   const simulated = useAaSimulatedLabels(listed); // AA-1471
 
@@ -58,26 +59,29 @@ export function AaTourField({ lang, value, disabled, onChange, onSearched }: {
     const res = await bffSend<{ tours: PickerTour[] }>("GET", pickerSearchPath(term));
     if (signal.aborted) return [];
     if (!res.ok) {
-      if (!res.redirecting) onSearched(res.detail);
+      if (!res.redirecting) setRefusal(t(lang, builderErrorKey(res.detail)));
       throw new Error(res.detail);
     }
-    onSearched(null);
+    setRefusal(null);
     setListed(res.data.tours.map((x) => x.source_id));
     return res.data.tours.map((x) => aaTourOption(x, lang));
   }
 
   return (
-    <Field label={t(lang, "builder.picker.label")} hint={t(lang, "builder.picker.hint")}>
-      <TourPicker<AaTourOption>
-        value={value && aaTourOption(value, lang)}
-        onChange={(option) => onChange(option?.tour ?? null)}
-        search={search}
-        describe={(option) => ({ ...option, title: option.title + simulatedSuffix(simulated, option.id) })}
-        maxLength={QUERY_MAX}
-        placeholder={t(lang, "builder.picker.placeholder")}
-        disabled={disabled}
-        testIds={TEST_IDS}
-      />
-    </Field>
+    <>
+      <Field label={t(lang, "builder.picker.label")} hint={t(lang, "builder.picker.hint")}>
+        <TourPicker<AaTourOption>
+          value={value && aaTourOption(value, lang)}
+          onChange={(option) => onChange(option?.tour ?? null)}
+          search={search}
+          describe={(option) => ({ ...option, title: option.title + simulatedSuffix(simulated, option.id) })}
+          maxLength={QUERY_MAX}
+          placeholder={t(lang, "builder.picker.placeholder")}
+          disabled={disabled}
+          testIds={TEST_IDS}
+        />
+      </Field>
+      <DrawerError error={refusal} />
+    </>
   );
 }

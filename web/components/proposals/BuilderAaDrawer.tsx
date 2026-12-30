@@ -134,7 +134,6 @@ export function BuilderAaDrawer({
   const [busy, setBusy] = useState(false);
   const [offline, setOffline] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [searchError, setSearchError] = useState<string | null>(null);
   const picks = useRef(0); // the latest pick: the answer about a tour that is no longer picked is dropped
   const part = product?.components.find((c) => c.component_id === componentId) ?? null;
   const isHotel = part?.kind === "hotel_room";
@@ -257,9 +256,8 @@ export function BuilderAaDrawer({
             value={tour}
             disabled={!hydrated}
             onChange={(next) => void pick(next)}
-            onSearched={(refusal) => setSearchError(refusal && tr(builderErrorKey(refusal)))}
           />
-          <DrawerError error={searchError ?? error} />
+          <DrawerError error={error} />
           {canTariff && (
             <p style={{ margin: 0, fontSize: 12.5 }}>
               <Link href={AA_TARIFF_PATH} target="_blank" rel="noopener" data-testid="builder-aa-tariff-link">
