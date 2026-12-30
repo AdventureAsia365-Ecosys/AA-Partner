@@ -1256,6 +1256,7 @@ CASCADE_ERASED = {
     "campaign_suppression": {"tenant_settings"},
     "aa_extra_night_request": {"trip"},  # AA-1144 (crm-080): a request to AA for extra nights leaves with its trip
     "calendar_connection": {"integration_credential", "member"},  # AA-1011 crm-089: with its credential or member
+    "blocked_sender": {"tenant_settings"},  # AA-1336: a blocked e-mail address leaves with the settings row
 }
 
 
