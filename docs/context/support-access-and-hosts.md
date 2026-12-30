@@ -18,8 +18,10 @@ Design v3 §4.8 (L2, L3), §2.3 "Support banner", S-04, WF-12; root ADR 0006b de
 - **Staff side** (`app/support/sessions.py`, `app/routers/staff.py`): `crm-support` lists the agencies that allow
   support now and starts a session with a ticket (`SUP-1042` pattern; one staff member at a time per agency; the
   session ends with the grant or after 8 hours); `crm-ops` opens **break-glass (L3)** without a grant: a reason code
-  (`security_incident`, `data_corruption`, `legal_request`, `owner_unreachable`, `service_outage`), a ticket, 15 to 60
-  minutes, an active or locked agency, identity **never** shown (crm-033 CHECK: the in-app path has no MFA step-up and
+  (`security_incident`, `data_corruption`, `legal_request`, `owner_unreachable`, `service_outage`), a ticket, 15
+  minutes to the setting `crm.staff_console.breakglass_max_minutes` (60 at most, the crm-033 CHECK; a longer request is
+  422 `breakglass_minutes_over_max`, an open session keeps its end time), an active or locked agency, identity **never**
+  shown (crm-033 CHECK: the in-app path has no MFA step-up and
   skips the owner's consent, so F1 names wait for the AWS-level role below). After the commit: the structlog warning
   `crm_breakglass_opened` (ids and codes) with the ops check `breakglass_opened` (one AA ops e-mail per session, S263;
   `breakglass_owner_not_mailed` when no owner could be mailed) and the AA

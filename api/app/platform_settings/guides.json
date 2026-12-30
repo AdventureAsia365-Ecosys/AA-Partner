@@ -1427,18 +1427,34 @@
   },
   "crm.staff_console.breakglass_default_minutes": {
    "en": {
-    "what": "The length the staff console's emergency access (break-glass) form fills in, in minutes. The person can still pick any length from 15 to 60 minutes, the bounds the database enforces.",
+    "what": "The length the staff console's emergency access (break-glass) form fills in, in minutes. The person can still pick any length from 15 minutes to the longest time allowed (its own setting). A default above that maximum is shown as the maximum.",
     "raise": "A longer default keeps emergency sessions open longer unless someone shortens them.",
     "lower": "A shorter default keeps emergency sessions short unless someone asks for more; 15 is the shortest.",
     "when": "Lower it toward 15 when emergency sessions usually end early; the agency owners are e-mailed for every session either way.",
     "example": "With the default of 60, the form starts at 60 minutes."
    },
    "vi": {
-    "what": "Độ dài mà form truy cập khẩn cấp (break-glass) của staff console điền sẵn, tính bằng phút. Người dùng vẫn chọn được bất kỳ độ dài nào từ 15 đến 60 phút, giới hạn mà cơ sở dữ liệu bắt buộc.",
+    "what": "Độ dài mà form truy cập khẩn cấp (break-glass) của staff console điền sẵn, tính bằng phút. Người dùng vẫn chọn được bất kỳ độ dài nào từ 15 phút đến thời gian dài nhất được phép (một cài đặt riêng). Mặc định cao hơn mức tối đa đó thì form điền mức tối đa.",
     "raise": "Mặc định dài hơn giữ phiên khẩn cấp mở lâu hơn trừ khi ai đó rút ngắn.",
     "lower": "Mặc định ngắn hơn giữ phiên khẩn cấp ngắn trừ khi ai đó xin thêm; 15 là ngắn nhất.",
     "when": "Giảm về gần 15 khi phiên khẩn cấp thường kết thúc sớm; dù thế nào chủ đại lý vẫn được e-mail cho mọi phiên.",
     "example": "Với mặc định 60, form bắt đầu ở 60 phút."
+   }
+  },
+  "crm.staff_console.breakglass_max_minutes": {
+   "en": {
+    "what": "The longest an emergency access (break-glass) session may last, in minutes. The staff console offers lengths up to this number and the CRM refuses a longer one. The database never allows more than 60, so this can only make sessions shorter. A session that is already open keeps its end time.",
+    "raise": "Staff may keep an emergency session open longer without starting a new one; 60 is the highest.",
+    "lower": "Emergency sessions end sooner and longer work needs a new session, which e-mails the agency owners again; 15 is the lowest. The minutes filled in follow when they are above it.",
+    "when": "Lower it when emergency sessions finish well before the limit. Raise it back when staff have to start a second session for the same incident.",
+    "example": "With 30, the form offers 15 to 30 minutes and a request for 45 is refused. A session opened for 60 minutes before the change still ends at its own time."
+   },
+   "vi": {
+    "what": "Thời gian dài nhất của một phiên truy cập khẩn cấp (break-glass), tính bằng phút. Staff console chỉ cho chọn tới số này và CRM từ chối phiên dài hơn. Cơ sở dữ liệu không bao giờ cho quá 60, nên cài đặt này chỉ có thể làm phiên ngắn hơn. Phiên đang mở giữ nguyên giờ kết thúc.",
+    "raise": "Nhân viên có thể giữ phiên khẩn cấp lâu hơn mà không phải mở phiên mới; cao nhất là 60.",
+    "lower": "Phiên khẩn cấp kết thúc sớm hơn, việc dài hơn cần mở phiên mới và chủ đại lý lại nhận e-mail; thấp nhất là 15. Số phút điền sẵn tự giảm theo nếu đang cao hơn.",
+    "when": "Giảm khi các phiên khẩn cấp thường xong sớm hơn nhiều so với giới hạn. Tăng lại khi nhân viên phải mở phiên thứ hai cho cùng một sự cố.",
+    "example": "Với 30, form cho chọn từ 15 đến 30 phút và yêu cầu 45 phút bị từ chối. Phiên đã mở 60 phút trước khi đổi vẫn kết thúc đúng giờ của nó."
    }
   },
   "crm.ops.workqueue.serve_enabled": {

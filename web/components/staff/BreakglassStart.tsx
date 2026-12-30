@@ -1,7 +1,7 @@
 "use client";
 // web/components/staff/BreakglassStart.tsx — S-04 emergency access, L3 break-glass (AA-1019 on the AA-971 API), group
 // crm-ops: the agency picked by NAME (GET breakglass/agencies, never a typed id), a reason code, a ticket and the minutes
-// (AA-1341: the bounds and the length filled in come with the agencies: the database's CHECK and a setting), then a confirmation that says what happens (the owners are e-mailed, AA ops alerted, names stay hidden).
+// (AA-1341: the bounds and the length filled in come with the agencies: the database's CHECK and two settings), then a confirmation that says what happens (the owners are e-mailed, AA ops alerted, names stay hidden).
 // No owner permission is needed, so the confirmation is the speed bump. An agency where the caller already holds a
 // live session just opens; those are listed above the form (AA-1340: Today counts them).
 import Link from "next/link";
@@ -172,7 +172,7 @@ function LiveSessions({ agencies, lang, locale, zone }: { agencies: BreakglassAg
   );
 }
 
-// AA-1341: the minutes bounds (crm-033 CHECK) and the length filled in (a platform setting) come from the API; from an
+// AA-1341: the minutes bounds and the length filled in (crm-033 CHECK, platform settings) come from the API; from an
 // API before it the form shows no minutes field and sends none (the API's default applies).
 function initialMinutes(range: BreakglassMinutes | null): string {
   return range ? String(range.default) : "";

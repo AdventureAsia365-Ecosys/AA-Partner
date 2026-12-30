@@ -506,7 +506,7 @@ describe("page helpers", () => {
     expect(refusalKey("support_session_ended")).toBe("staff.refused.support_session_ended");
     expect(refusalKey("e2e_synthetic_only")).toBe("staff.refused.e2e_synthetic_only");
     expect(refusalKey("boom")).toBe("staff.error");
-    for (const code of ["release_not_found", "tenant_status", "tenant_not_found", "manifest_field_unknown", "invalid_cursor"]) {
+    for (const code of ["breakglass_minutes_over_max", "release_not_found", "tenant_status", "tenant_not_found", "manifest_field_unknown", "invalid_cursor"]) {
       expect(refusalKey(code)).toBe(`staff.refused.${code}`);
     }
     for (const code of REFUSALS) {

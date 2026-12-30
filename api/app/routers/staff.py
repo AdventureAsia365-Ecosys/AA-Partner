@@ -11,7 +11,7 @@ Route                                       What                                
 ``POST /support/sessions/end``              end one's own support session                                  any
 ``GET  /breakglass/agencies``               AA-1019: the agencies break-glass may open (picker: id, name,  crm-ops
                                             status, the caller's live session)
-``POST /breakglass/sessions``               break-glass: reason code, ticket, 15-60 minutes; owners mailed  crm-ops
+``POST /breakglass/sessions``               break-glass: reason code, ticket, minutes; owners mailed       crm-ops
                                             and AA ops alerted
 ``POST /breakglass/sessions/end``           end one's own break-glass session                              any
 ``GET  /agencies/{id}/session``             one's own sessions in that agency                              any
@@ -72,7 +72,8 @@ class BreakglassStartIn(_In):
     tenant_id: uuid.UUID
     ticket_ref: str = Field(pattern=TICKET_PATTERN)
     reason_code: BreakglassReason
-    # None = the platform setting crm.staff_console.breakglass_default_minutes (AA-1341).
+    # None = the platform setting crm.staff_console.breakglass_default_minutes (AA-1341). The bound here is the crm-033
+    # CHECK; a length above the setting crm.staff_console.breakglass_max_minutes is 422 breakglass_minutes_over_max.
     minutes: int | None = Field(default=None, ge=sessions.BREAKGLASS_MINUTES_MIN, le=sessions.BREAKGLASS_MINUTES_MAX)
 
 
@@ -120,7 +121,7 @@ class BreakglassAgency(_Out):
 
 class BreakglassAgenciesOut(_Out):
     items: list[BreakglassAgency]
-    # AA-1341: the bounds (crm-033 CHECK) and the length the form fills in (setting), for the console's copy.
+    # AA-1341: the shortest length (crm-033 CHECK), the longest and the one the form fills in (settings).
     minutes_min: int
     minutes_max: int
     minutes_default: int
