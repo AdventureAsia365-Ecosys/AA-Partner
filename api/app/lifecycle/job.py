@@ -42,11 +42,12 @@ ahead: the deploy gate and the DB Migrate idle check count a queued row as busy)
 
 **The pilot agency: only its own deletions run** (AA-969, root ADR 0019 d16): for an agency whose
 ``crm.tenant.is_pilot`` is set (the CIS pilot marker, crm-044), the AA-initiated clean-up is skipped (steps 1, 2, 4
-and 5: redaction, the LLM call / inbox purge, auto-archive, the unmatched mail) and the agency is counted ``pilot_skipped``; step 3 still runs,
-because the trash purge carries out the agency's own deletions on the agency's own window (``trash_days``, 1 to 30
-days, shorter than the pilot). Its ``lifecycle_run`` row and audit event are written as for any agency. The skipped
-windows (90 / 180 days, months of inactivity) are longer than the pilot (at most 8 weeks), so the skip changes nothing
-for data written during the pilot; once CIS clears the marker the next daily run treats the agency like any other
+and 5: redaction, the LLM call / inbox purge, auto-archive, the unmatched mail) and the agency is counted
+``pilot_skipped``; step 3 still runs, because the trash purge carries out the agency's own deletions on the agency's
+own window (``trash_days``, 1 to 30 days, shorter than the pilot). Its ``lifecycle_run`` row and audit event are
+written as for any agency. The skipped windows (90 / 180 days, months of inactivity) are longer than the pilot (at
+most 8 weeks), so the skip changes nothing for data written during the pilot; only unmatched mail under a setting
+below 8 weeks waits longer. Once CIS clears the marker the next daily run treats the agency like any other
 (:mod:`app.lifecycle.pilot`).
 
 **DRY RUN** while ``LIFECYCLE_DRY_RUN`` is on (the default): every step counts and nothing changes. Logs carry counts
