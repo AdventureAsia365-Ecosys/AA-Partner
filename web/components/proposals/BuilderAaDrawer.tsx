@@ -9,20 +9,20 @@
 // AA-1086: a whole AA tour fills the empty day titles and places from the tour's days (the hint says so; editable).
 // AA-965 (R40): a fourth source, "AI ideas": AA options for the block's day from the trip's notes (closed list only).
 // AA-1152: a fifth, "AA add-on": the optional activities AA sells on the block's day (BuilderAddonTab).
-// AA-1332 (S300 UI audit T5/T6): one searchable TourPicker (country, length, "Agency price" badge) in place of the search
+// AA-1332 (S300 UI audit T5/T6), AA-1243: one searchable tour field, the kit TourPicker (country, length, "Agency price" badge) in place of the search
 // box and the bare <select>, and a live quote preview (agency net, AA's RRP, suggested selling price, margin) before
 // the selling price is asked; a tour or part AA cannot price says so with the next step, never the generic line.
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Badge, Button, K, useHydrated } from "@/app/_kit";
 import { AaFromPriceLine } from "@/components/AaFromPriceLine";
 import { AaSimulatedPill } from "@/components/AaSimulatedPill";
 import { BuilderCatalogueTab } from "@/components/catalogue/BuilderCatalogueTab";
+import { AaTourField, type PickerTour } from "@/components/proposals/AaTourField";
 import { AgencyBlockNote } from "@/components/proposals/AgencyBlockNote";
 import { BuilderAddonTab } from "@/components/proposals/BuilderAddonTab";
 import { BuilderAiIdeasTab } from "@/components/proposals/BuilderAiIdeasTab";
 import { AaSellField, BuilderAaPreview, DrawerError, aaSoldOut, useAaQuotePreview } from "@/components/proposals/BuilderAaPreview";
-import { TourPicker, type PickerTour } from "@/components/proposals/TourPicker";
 import { useDrawerUnsaved, type DrawerClose } from "@/components/proposals/useDrawerUnsaved";
 import { type AaProduct } from "@/lib/aa";
 import { AGENCY_ITEM_CATEGORIES, bundledValue, canBundle, drawerTabs, type AgencyItemCategory } from "@/lib/agencyItems";
@@ -134,6 +134,8 @@ export function BuilderAaDrawer({
   const [busy, setBusy] = useState(false);
   const [offline, setOffline] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const picks = useRef(0); // the latest pick: the answer about a tour that is no longer picked is dropped
   const part = product?.components.find((c) => c.component_id === componentId) ?? null;
   const isHotel = part?.kind === "hotel_room";
 
@@ -155,12 +157,17 @@ export function BuilderAaDrawer({
     },
   });
 
-  async function pick(next: PickerTour) {
+  async function pick(next: PickerTour | null) {
+    const mine = ++picks.current;
     setTour(next);
     setProduct(null);
-    setBusy(true);
+    setComponentId("");
+    setDepartureId("");
     setError(null);
+    setBusy(next !== null);
+    if (!next) return;
     const res = await bffSend<AaProduct>("GET", `aa/products/${encodeURIComponent(next.source_id)}?currency=${view.currency}`);
+    if (mine !== picks.current) return;
     setBusy(false);
     if (!res.ok) {
       fail(res.detail);
@@ -245,14 +252,14 @@ export function BuilderAaDrawer({
               <Badge tone="warning">{tr("builder.aa.offline")}</Badge>
             </p>
           )}
-          <TourPicker
+          <AaTourField
             lang={lang}
-            selected={tour}
+            value={tour}
             disabled={!hydrated}
-            onPick={(next) => void pick(next)}
-            onError={fail}
+            onChange={(next) => void pick(next)}
+            onSearched={(refusal) => setSearchError(refusal && tr(builderErrorKey(refusal)))}
           />
-          <DrawerError error={error} />
+          <DrawerError error={searchError ?? error} />
           {canTariff && (
             <p style={{ margin: 0, fontSize: 12.5 }}>
               <Link href={AA_TARIFF_PATH} target="_blank" rel="noopener" data-testid="builder-aa-tariff-link">
