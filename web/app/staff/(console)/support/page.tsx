@@ -1,6 +1,7 @@
 // web/app/staff/(console)/support/page.tsx — S-04 start page (AA-1019 on the AA-971 API): crm-support sees the agencies
 // whose owner allows AA support now and starts a session with a ticket; crm-ops opens emergency access (break-glass)
-// with a reason, a ticket and 15 to 60 minutes. Each block shows only for its group (the API checks again).
+// with a reason, a ticket and a length inside the bounds the API sends. Each block shows only for its group (the API
+// checks again).
 import { ErrorState, K } from "@/app/_kit";
 import { Panel, PageTitle } from "@/components/PageTitle";
 import { BreakglassStart } from "@/components/staff/BreakglassStart";

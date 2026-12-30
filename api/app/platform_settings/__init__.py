@@ -208,6 +208,7 @@ STAFF_BOARD_WINDOW_DEFAULT = "crm.staff_console.board_window_default_days"
 STAFF_BOARD_PAST_DAYS = "crm.staff_console.board_past_days"
 STAFF_PURGE_WARNING_DAYS = "crm.staff_console.purge_warning_days"
 STAFF_BREAKGLASS_DEFAULT_MINUTES = "crm.staff_console.breakglass_default_minutes"
+STAFF_BREAKGLASS_MAX_MINUTES = "crm.staff_console.breakglass_max_minutes"  # AA-1340 (crm-117)
 # AA-1389 (crm-098, root ADR 0025 6.7): the serve switch and limits of the cross-app open-item counts route
 # GET /crm/workqueue/v1/counts; read by app/auth/workqueue_guard.py.
 WORKQUEUE_SERVE_ENABLED = "crm.ops.workqueue.serve_enabled"

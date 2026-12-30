@@ -271,8 +271,8 @@ export const BREAKGLASS_REASONS = [
   "service_outage",
 ] as const;
 export type BreakglassReason = (typeof BREAKGLASS_REASONS)[number];
-/** AA-1341: the break-glass length bounds (the database's CHECK) and the length the form fills in (a platform
- *  setting), as GET breakglass/agencies sends them. */
+/** AA-1341: the shortest break-glass length (the database's CHECK), the longest and the one the form fills in (platform
+ *  settings), as GET breakglass/agencies sends them. */
 export interface BreakglassAgencies {
   items: BreakglassAgency[];
   minutes_min?: number;
@@ -446,6 +446,7 @@ export const REFUSALS = [
   "no_support_grant",
   "support_session_in_use",
   "breakglass_in_use",
+  "breakglass_minutes_over_max",
   "e2e_synthetic_only",
   "missing_group",
   "release_not_found",

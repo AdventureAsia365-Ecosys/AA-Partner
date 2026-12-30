@@ -10,10 +10,10 @@ agency is :mod:`app.support.reads`.
   :data:`SUPPORT_SESSION_HOURS`, whichever is first, and shows identity only if the owner ticked it. Starting again
   while one's own session is live returns it.
 - :func:`start_breakglass` (group ``crm-ops``): no grant; a reason code from :data:`BREAKGLASS_REASONS` and a ticket;
-  15 to 60 minutes; identity never shown (no MFA step-up here; crm-033 CHECK); an active or locked agency. Then,
-  after the commit: the ``crm_breakglass_opened`` warning (and the in-app ops check ``breakglass_opened``, S263)
-  and the AA system mail to every active owner (best effort; ``owner_notified_at`` is recorded when at least one went
-  out).
+  15 minutes to the platform setting's maximum (60 at most); identity never shown (no MFA step-up here; crm-033 CHECK);
+  an active or locked agency. Then, after the commit: the ``crm_breakglass_opened`` warning (and the in-app ops check
+  ``breakglass_opened``, S263) and the AA system mail to every active owner (best effort; ``owner_notified_at`` is
+  recorded when at least one went out).
 - :func:`end_session`: the caller ends their own live session of one kind.
 - :func:`my_sessions` / :func:`granted_agencies`: what the staff UI needs to start, and why a session is over (no
   agency data).
@@ -36,7 +36,7 @@ import structlog
 from app import platform_settings as ps
 from app.audit_export import registry
 from app.auth.route_guard import Caller
-from app.errors import Conflict, Forbidden, NotFound
+from app.errors import Conflict, Forbidden, Invalid, NotFound
 from app.members.directory import PartnerDirectory
 from app.members.mail import BREAKGLASS_REASONS, Mailer, breakglass_message
 from app.members.recovery import OWNERS_SQL, TENANT_LABEL_SQL, mail_owners
@@ -48,15 +48,22 @@ log = logging.getLogger(__name__)
 alerts = structlog.get_logger("crm.support")
 
 SUPPORT_SESSION_HOURS = 8  # a working day; the staff member starts again inside the same grant if needed
-# The crm-033 CHECK (a security bound, not a setting); the length the form fills in is the platform setting
-# crm.staff_console.breakglass_default_minutes (AA-1341, crm-097).
+# The crm-033 CHECK (a security bound, not a setting). Inside it the platform settings pick the longest length a session
+# may have (crm.staff_console.breakglass_max_minutes, AA-1340, crm-117) and the length the form fills in
+# (crm.staff_console.breakglass_default_minutes, AA-1341, crm-097).
 BREAKGLASS_MINUTES_MIN, BREAKGLASS_MINUTES_MAX = 15, 60  # technical-constant: the crm-033 CHECK on the session length
 
 
-def breakglass_default_minutes() -> int:
-    """AA-1341: the break-glass length the console fills in, clamped into the crm-033 bounds."""
-    value = int(ps.get(ps.STAFF_BREAKGLASS_DEFAULT_MINUTES))
+def breakglass_max_minutes() -> int:
+    """AA-1340: the longest break-glass session that may start now, clamped into the crm-033 bounds (never longer)."""
+    value = int(ps.get(ps.STAFF_BREAKGLASS_MAX_MINUTES))
     return min(max(value, BREAKGLASS_MINUTES_MIN), BREAKGLASS_MINUTES_MAX)
+
+
+def breakglass_default_minutes() -> int:
+    """AA-1341: the break-glass length the console fills in, never above :func:`breakglass_max_minutes`."""
+    value = int(ps.get(ps.STAFF_BREAKGLASS_DEFAULT_MINUTES))
+    return min(max(value, BREAKGLASS_MINUTES_MIN), breakglass_max_minutes())
 
 
 MY_SESSIONS_LIMIT = 10  # the console's "Your sessions in this agency": the live one and the last few that ended
@@ -242,6 +249,14 @@ async def start_breakglass(
             if (current["staff_iss"], current["staff_sub"]) == (caller.iss, caller.sub):
                 return {**_view(tenant_id, current), "owners_notified": 0}
             raise Conflict("breakglass_in_use", "another AA staff member holds break-glass access to this agency")
+        # Only a new session meets the maximum: one already open (returned above) keeps its end time.
+        longest = breakglass_max_minutes()
+        if minutes > longest:
+            raise Invalid(
+                "breakglass_minutes_over_max",
+                f"emergency access can last {longest} minutes at most",
+                minutes_max=longest,
+            )
         try:
             row = await ctx.conn.fetchrow(
                 START_BREAKGLASS_SQL, caller.iss, caller.sub, ticket_ref, reason_code, minutes
@@ -427,6 +442,6 @@ async def breakglass_agencies(pool: asyncpg.Pool, caller: Caller) -> dict[str, A
     return {
         "items": items,
         "minutes_min": BREAKGLASS_MINUTES_MIN,
-        "minutes_max": BREAKGLASS_MINUTES_MAX,
+        "minutes_max": breakglass_max_minutes(),
         "minutes_default": breakglass_default_minutes(),
     }

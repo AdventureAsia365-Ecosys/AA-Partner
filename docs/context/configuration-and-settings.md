@@ -135,7 +135,8 @@ or an env var alone. The CRM keeps its own registry in `crm` (root ADR 0008a: no
   `minutes_min` / `minutes_max` / `minutes_default`); the web keeps no copy and its copy uses placeholders. Kept as
   code on purpose (inventory in `docs/implementation-notes/AA-1341.md`): the Stage 2 gate (crm-012 trigger), the AI
   budget alert levels (crm-032 CHECK), the ops release deletion after return and T-21 (data standard DM-7 / crm-034),
-  the break-glass bounds (crm-033 CHECK) and the request / page bounds.
+  the hard break-glass bounds (crm-033 CHECK; the longest time inside them is
+  `crm.staff_console.breakglass_max_minutes`, crm-117, AA-1340) and the request / page bounds.
 - **Guard**: `tests/unit/test_aa1096_settings_lint.py` (no new policy-looking constant in the governed modules, a
   baseline that only shrinks, every enforced key read by code).
 - **Every key ships its guide** (the CIS 416 rule): `app/platform_settings/guides.json` holds the operator's guide of
