@@ -1,8 +1,8 @@
--- Migration crm-NEXT_crm: AA-1340 — the longest emergency access (break-glass) session, as a CRM setting the tech lead
+-- Migration crm-117: AA-1340 — the longest emergency access (break-glass) session, as a CRM setting the tech lead
 -- edits on the CIS Platform > Settings page (CRM tab) (tech lead S279: a limit is an admin-editable setting, never a
 -- code literal).
 --
--- Owner: AA-Partner (api/migrations/NEXT_crm_breakglass_max_setting.sql). AA-CIS-Infra db/migrations/crm/ holds the
+-- Owner: AA-Partner (api/migrations/117_breakglass_max_setting.sql). AA-CIS-Infra db/migrations/crm/ holds the
 -- byte copy Migration Apply runs. The number is assigned at ship (tools/github/mig_number.py).
 --
 -- What:
@@ -11,7 +11,7 @@
 --      app/platform_settings/guides.json; reader shipped in this PR, app/support/sessions.py):
 --        crm.staff_console.breakglass_max_minutes  integer, minutes, platform: default 60, 15 to 60.
 --   2. The description of crm.staff_console.breakglass_default_minutes (crm-097) names that maximum (settings-edit block).
---   3. Register crm-NEXT_crm.
+--   3. Register crm-117.
 --
 -- The CHECK of crm-033 on crm.support_session (15 to 60 minutes) is not touched: it stays the hard ceiling, and the
 -- setting can only make a session shorter. No row of crm.support_session is read or written.
@@ -38,17 +38,17 @@ SET LOCAL statement_timeout = '1min';
 DO $$
 BEGIN
     IF current_user <> 'crm_owner' THEN
-        RAISE EXCEPTION 'crm-NEXT_crm: must run as crm_owner (Migration Apply live-owner switch), runs as %', current_user;
+        RAISE EXCEPTION 'crm-117: must run as crm_owner (Migration Apply live-owner switch), runs as %', current_user;
     END IF;
     IF NOT EXISTS (SELECT 1 FROM shared.schema_versions WHERE version = 'crm-064') THEN
-        RAISE EXCEPTION 'crm-NEXT_crm: crm-064 (the settings registry) lands first';
+        RAISE EXCEPTION 'crm-117: crm-064 (the settings registry) lands first';
     END IF;
     IF NOT EXISTS (SELECT 1 FROM shared.schema_versions WHERE version = 'crm-097') THEN
-        RAISE EXCEPTION 'crm-NEXT_crm: crm-097 (the emergency access default) lands first';
+        RAISE EXCEPTION 'crm-117: crm-097 (the emergency access default) lands first';
     END IF;
     IF EXISTS (SELECT 1 FROM shared.schema_versions
-                WHERE version = 'crm-NEXT_crm' AND description NOT LIKE 'AA-1340 longest emergency access setting:%') THEN
-        RAISE EXCEPTION 'crm-NEXT_crm: the key crm-NEXT_crm is already held by another migration (not AA-1340): renumber one';
+                WHERE version = 'crm-117' AND description NOT LIKE 'AA-1340 longest emergency access setting:%') THEN
+        RAISE EXCEPTION 'crm-117: the key crm-117 is already held by another migration (not AA-1340): renumber one';
     END IF;
 END $$;
 
@@ -72,8 +72,8 @@ ON CONFLICT (key) DO NOTHING;
 
 -- ── 2. The description of the default names the new maximum ─────────────────────────────────────
 -- settings-edit:begin (api/scripts/gen_settings_defaults.py reads the JSON array of the dollar-quoted block)
-CREATE TEMP TABLE IF NOT EXISTS mNEXT_crm_edit (key text PRIMARY KEY, doc jsonb NOT NULL) ON COMMIT DROP;
-INSERT INTO mNEXT_crm_edit (key, doc)
+CREATE TEMP TABLE IF NOT EXISTS m117_edit (key text PRIMARY KEY, doc jsonb NOT NULL) ON COMMIT DROP;
+INSERT INTO m117_edit (key, doc)
 SELECT e.doc ->> 'key', e.doc
   FROM jsonb_array_elements($edit$[
 {"key": "crm.staff_console.breakglass_default_minutes", "description": "The length the staff console's emergency access (break-glass) form fills in, in minutes. The person can still pick any length from 15 minutes to the longest time allowed (crm.staff_console.breakglass_max_minutes); a default above that maximum is shown as the maximum. A shorter default keeps emergency sessions short unless someone asks for more. Read by app/support/sessions.py."}
@@ -83,7 +83,7 @@ ON CONFLICT (key) DO UPDATE SET doc = EXCLUDED.doc;
 
 UPDATE crm.setting_definition AS d
    SET description = e.doc ->> 'description'
-  FROM mNEXT_crm_edit AS e
+  FROM m117_edit AS e
  WHERE d.key = e.key
    AND d.description IS DISTINCT FROM e.doc ->> 'description';
 
@@ -91,12 +91,12 @@ UPDATE crm.setting_definition AS d
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM crm.setting_definition WHERE key = 'crm.staff_console.breakglass_max_minutes') THEN
-        RAISE EXCEPTION 'crm-NEXT_crm: the longest emergency access setting is not defined';
+        RAISE EXCEPTION 'crm-117: the longest emergency access setting is not defined';
     END IF;
 END $$;
 
 INSERT INTO shared.schema_versions (version, applied_at, description)
-VALUES ('crm-NEXT_crm', now(), 'AA-1340 longest emergency access setting: crm.staff_console.breakglass_max_minutes (inside the 15 to 60 of the crm-033 CHECK)')
+VALUES ('crm-117', now(), 'AA-1340 longest emergency access setting: crm.staff_console.breakglass_max_minutes (inside the 15 to 60 of the crm-033 CHECK)')
 ON CONFLICT (version) DO NOTHING;
 
 COMMIT;
