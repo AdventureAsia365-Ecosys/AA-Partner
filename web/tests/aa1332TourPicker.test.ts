@@ -1,12 +1,12 @@
 // AA-1332 (S300 UI audit T5/T6): the builder AA drawer's tour picker and quote preview. A tour AA has no agency price
 // for, a part AA cannot price, a tour outside the assortment and a full block each get a plain message with the next
 // step (never the generic "Something went wrong"); the preview shows agency net, AA's RRP, the suggested selling price
-// and the margin to owner / agent, AA's RRP only to the assistant; the picker searches the priced catalogue.
+// and the margin to owner / agent, AA's RRP only to the assistant; an AA tour becomes an option of the kit TourPicker (AA-1243).
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { BuilderAaPreview } from "@/components/proposals/BuilderAaPreview";
-import { TourPicker, keyAction, moveActive, pickerSearchPath, pickerStatus, tourMeta, SEARCH_DEBOUNCE_MS } from "@/components/proposals/TourPicker";
+import { aaTourOption, pickerSearchPath, type PickerTour } from "@/components/proposals/AaTourField";
 import { aaSoldOut } from "@/components/proposals/BuilderAaPreview";
 import {
   aaAddProblem,
@@ -123,33 +123,27 @@ describe("AA-1332 quote preview", () => {
   });
 });
 
-describe("AA-1332 tour picker", () => {
+describe("AA-1332 / AA-1243 an AA tour in the kit TourPicker", () => {
+  const tour = { source_id: "T-1", title: "Lantern Valley", country_code: "VN", duration_days: 5 };
+
   it("searches the priced catalogue with the term trimmed", () => {
     expect(pickerSearchPath("  river walk ")).toBe("aa/catalog?q=river+walk&priced=true");
-    expect(SEARCH_DEBOUNCE_MS).toBeGreaterThan(0);
   });
 
-  it("shows country and length, and moves the active option with wrap-around", () => {
-    expect(tourMeta({ source_id: "T-1", title: "Lantern Valley", country_code: "VN", duration_days: 5 }, "en")).toBe("VN · 5 days");
-    expect(tourMeta({ source_id: "T-1", title: "Lantern Valley", country_code: null, duration_days: null }, "en")).toBe("");
-    expect([moveActive(-1, "ArrowDown", 3), moveActive(2, "ArrowDown", 3), moveActive(0, "ArrowUp", 3), moveActive(1, "ArrowUp", 0)]).toEqual([0, 0, 2, -1]);
+  it("maps title, country, length and the agency price badge, EN and VI", () => {
+    expect(aaTourOption({ ...tour, aa_priced: true }, "en")).toMatchObject({
+      id: "T-1", title: "Lantern Valley", country: "VN", length: "5 days", badge: { tone: "success", label: "Agency price" },
+    });
+    expect(aaTourOption({ ...tour, aa_priced: false }, "vi")).toMatchObject({
+      length: "5 ngày", badge: { tone: "warning", label: "Chưa có giá đại lý" },
+    });
+    expect(aaTourOption({ ...tour, country_code: null, duration_days: null, aa_priced: null }, "en"))
+      .toMatchObject({ country: null, length: null, badge: null });
   });
 
-  it("maps keys to actions and words the status", () => {
-    expect(keyAction("ArrowDown", false, null, -1)).toBe("search");
-    expect(keyAction("ArrowUp", false, 3, 0)).toBe("open");
-    expect(keyAction("ArrowDown", true, 3, 0)).toBe("move");
-    expect([keyAction("Enter", true, 3, 1), keyAction("Enter", true, 0, -1), keyAction("Enter", false, 3, 1)]).toEqual(["choose", null, null]);
-    expect([keyAction("Escape", true, 3, 0), keyAction("Escape", false, 3, 0), keyAction("a", true, 3, 0)]).toEqual(["close", null, null]);
-    const tour = { source_id: "T-1", title: "Lantern Valley", country_code: "VN", duration_days: 5 };
-    expect([pickerStatus(true, null, "en"), pickerStatus(false, [tour], "en"), pickerStatus(false, [tour, tour], "en"), pickerStatus(false, null, "en")])
-      .toEqual(["Searching AA tours...", "1 tour", "2 tours", ""]);
-  });
-
-  it("renders an ARIA combobox", () => {
-    const html = renderToString(createElement(TourPicker, { lang: "en", selected: null, onPick: () => {}, onError: () => {} }));
-    expect(html).toContain('role="combobox"');
-    expect(html).toContain('aria-expanded="false"');
-    expect(html).toContain("Type a tour name, place or country");
+  it("puts no price and no supplier in an option", () => {
+    const option = aaTourOption({ ...tour, aa_priced: true, net_amount: "800.00", supplier_name: "SYNTHETIC" } as PickerTour, "en");
+    expect(option.fromPrice).toBeUndefined();
+    expect(option.note).toBeUndefined();
   });
 });
