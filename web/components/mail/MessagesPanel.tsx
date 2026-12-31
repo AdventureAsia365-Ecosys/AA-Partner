@@ -304,17 +304,45 @@ function useMailThread(target: ThreadTarget, lang: Lang, pane?: PaneThread) {
     onLeft?.(ok ? { ...message, state: "sending", until: Date.now() + UNDO_MS } : { ...message, state: "refused" });
   }
 
-  /** Saves a draft of the selected thread, which waits for it before it is read again. False when it did not get through. */
-  async function saveDraft({ id, ...words }: { id: string; subject: string; body: string }): Promise<boolean> {
+  /** How often each draft was written (saved, sent, discarded): only the newest write says what became of it. */
+  const writes = useRef(new Map<string, number>());
+  const wrote = (id: string) => {
+    const nth = (writes.current.get(id) ?? 0) + 1;
+    writes.current.set(id, nth);
+    return nth;
+  };
+  /** The last save of the draft on screen failed: it is tried again before the draft is left. */
+  const unsaved = useRef(false);
+
+  /** On screen the notice says it; once the thread is left the Inbox does. */
+  function sayLost(messageId: string) {
     const { selected: conversationId, onLeft } = latest.current;
+    if (!autosave.current && conversationId) onLeft?.({ conversationId, messageId, state: "notSaved" });
+  }
+
+  /** Saves a draft of the selected thread, which waits for it before it is read again. `queued`: the API has the message
+   *  on its way already. */
+  async function saveDraft({ id, ...words }: { id: string; subject: string; body: string }): Promise<"saved" | "queued" | "lost"> {
+    const conversationId = latest.current.selected;
+    const nth = wrote(id);
     const put = bffSend("PUT", `messages/drafts/${id}`, { ...address(), ...words });
     savingDraft(conversationId, put);
     const res = await put;
-    if (latest.current.draftId === id) setSaveState(res.ok ? "saved" : "idle"); // the draft on screen, not one left behind
-    if (!res.ok) setNotice(refusal(lang, res.detail));
-    const lost = !res.ok && (res.status === 0 || res.status >= 500);
-    if (lost && !autosave.current && conversationId) onLeft?.({ conversationId, messageId: id, state: "notSaved" });
-    return res.ok;
+    const newest = writes.current.get(id) === nth;
+    const onScreen = latest.current.draftId === id; // not one left behind
+    if (onScreen) setSaveState(res.ok ? "saved" : "idle");
+    if (onScreen && newest) unsaved.current = !res.ok;
+    if (res.ok) return "saved";
+    setNotice(refusal(lang, res.detail));
+    if (res.detail === "not_a_draft") return "queued";
+    if (newest) sayLost(id);
+    return "lost";
+  }
+
+  /** Before the draft is left: what is not saved yet is saved now (it reads the fields before anything changes). */
+  function saveBeforeLeaving() {
+    if (autosave.current?.pending || unsaved.current) void autosave.current?.flush();
+    unsaved.current = false;
   }
 
   // The draft autosave (debounced PUT), created after mount so its callback, which reads `latest`, is never part of a
@@ -328,7 +356,7 @@ function useMailThread(target: ThreadTarget, lang: Lang, pane?: PaneThread) {
     });
     autosave.current = saver;
     return () => {
-      if (saver.pending) void saver.flush(); // leaving the page keeps the last words
+      saveBeforeLeaving(); // leaving the page keeps the last words
       autosave.current = null;
       handOver();
     };
@@ -346,7 +374,7 @@ function useMailThread(target: ThreadTarget, lang: Lang, pane?: PaneThread) {
    *  the composer starts empty (the new thread's own draft comes with its messages). */
   function choose(conversationId: string) {
     if (conversationId === selected) return;
-    if (autosave.current?.pending) void autosave.current.flush(); // reads the fields and the thread before the switch
+    saveBeforeLeaving();
     emptyComposer();
     setThread(null);
     if (!undo) setNotice(null);
@@ -368,7 +396,7 @@ function useMailThread(target: ThreadTarget, lang: Lang, pane?: PaneThread) {
 
   /** The conversation's other unsent draft comes into the composer, and what is written now takes its place. */
   function switchDraft(other: MailMessage) {
-    if (autosave.current?.pending) void autosave.current.flush(); // reads the fields before the switch
+    saveBeforeLeaving();
     const now: MailMessage = { ...other, message_id: draftId, subject, text: body };
     setThread((old) => old && { ...old, messages: [...old.messages.filter((m) => m.message_id !== draftId), ...(written ? [now] : [])] });
     setDraftId(other.message_id);
@@ -383,8 +411,15 @@ function useMailThread(target: ThreadTarget, lang: Lang, pane?: PaneThread) {
     return sent;
   }
 
-  async function sendWritten() {
+  /** The words go or are given up: no earlier save has anything to say about them any more. */
+  function endDraft() {
     autosave.current?.cancel();
+    wrote(draftId);
+    unsaved.current = false;
+  }
+
+  async function sendWritten() {
+    endDraft();
     setNotice(null);
     setSending(true);
     pane?.onSending();
@@ -400,9 +435,9 @@ function useMailThread(target: ThreadTarget, lang: Lang, pane?: PaneThread) {
       // way, else by the autosave Send had cancelled, so leaving the thread later still keeps it.
       const here = !!autosave.current && latest.current.draftId === draftId;
       if (here) autosave.current?.schedule();
-      const kept = here || (await saveDraft({ id: draftId, subject, body }));
+      const draft = here ? "saved" : await saveDraft({ id: draftId, subject, body });
       setNotice(refusal(lang, res.detail));
-      if (kept) answeredLate(false); // else the save has said that it was lost
+      if (draft !== "lost") answeredLate(draft === "queued"); // else the save has said so
       return;
     }
     answeredLate(true);
@@ -419,7 +454,7 @@ function useMailThread(target: ThreadTarget, lang: Lang, pane?: PaneThread) {
   }
 
   async function discard() {
-    autosave.current?.cancel();
+    endDraft();
     emptyComposer(); // before the call: a switch while it runs must not empty the next thread's text
     await bffSend("DELETE", `messages/drafts/${draftId}`);
   }

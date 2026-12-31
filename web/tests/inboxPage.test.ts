@@ -429,6 +429,46 @@ describe("leaving a conversation", () => {
     expect(left()!.textContent).toContain("was not saved or sent");
     expect(left()!.textContent).toContain(EN["inbox.left.open"]);
   });
+  it("a save that failed while the conversation was open is tried again when it is left", async () => {
+    vi.useFakeTimers();
+    let down = true;
+    answer = (x) => (down && x.method === "PUT" ? json(503, { detail: "unavailable" }) : undefined);
+    await show();
+    await open(A);
+    await type("Second try");
+    await act(async () => vi.advanceTimersByTimeAsync(3_000));
+    down = false;
+    await open(B);
+    expect(calls.filter((x) => x.method === "PUT").map((x) => x.body?.body)).toEqual(["Second try", "Second try"]);
+    expect(left()).toBeNull();
+  });
+  it("a late failure of an older save says nothing about a message that has gone", async () => {
+    vi.useFakeTimers();
+    let saved: (r: Response) => void = () => {};
+    answer = (x) => (x.method === "PUT" ? new Promise((r) => (saved = r)) : undefined);
+    await show();
+    await open(A);
+    await type("Gone already");
+    await act(async () => vi.advanceTimersByTimeAsync(3_000));
+    await press(button(EN["messages.send"]));
+    await open(B);
+    await act(async () => saved(json(504, { detail: "timeout" })));
+    expect(left()!.textContent).toContain("is on its way");
+  });
+  it("a Send whose answer was lost says that the message is on its way when the API has it", async () => {
+    let reply: (r: Response) => void = () => {};
+    answer = (x) => {
+      if (x.method === "PUT") return json(409, { detail: "not_a_draft" });
+      return x.method === "POST" && x.url === "/bff/messages" ? new Promise((r) => (reply = r)) : undefined;
+    };
+    await show();
+    await open(A);
+    await type("It went");
+    await press(button(EN["messages.send"]));
+    await open(B);
+    await act(async () => reply(json(504, { detail: "timeout" })));
+    expect(left()!.textContent).toContain("is on its way");
+  });
   it("a text whose Send is pressed twice goes once", async () => {
     thread(A, { channel: "sms" });
     answer = (x) => (x.url.endsWith("messaging/messages") ? new Promise(() => {}) : undefined);
