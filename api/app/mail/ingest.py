@@ -166,9 +166,8 @@ async def store_message(
                 sender_bidx=sender_bidx,
             )
             # Asked after the threading: a block made while this mail waited for the conversation is seen.
-            may_block = found.match_method == "unmatched" and not (imported or outbound) and sender_bidx is not None
-            if may_block and await ctx.conn.fetchval(blocked.IS_BLOCKED_SQL, sender_bidx):
-                raise _Blocked
+            if await _is_blocked(ctx, found, sender_bidx, ignore=imported or outbound):
+                raise _NotStored("blocked")
             kept, notes, files = (
                 await _attachments(ctx, vault, documents, mail, found) if mail.attachments else ([], [], [])
             )
@@ -176,11 +175,9 @@ async def store_message(
                 ctx, message_id, found, outbound, own_mailbox, seal, mail, sender_bidx, occurred, imported, kept, notes
             )
             if stored is None:
-                raise _Duplicate
-    except _Duplicate:
-        return "duplicate", None
-    except _Blocked:
-        return "blocked", None
+                raise _NotStored("duplicate")
+    except _NotStored as stop:
+        return stop.outcome, None
     if documents is not None:
         for key, sealed in files:  # only once the message row is in
             await documents.put(key, sealed)
@@ -189,13 +186,21 @@ async def store_message(
     return "stored", found
 
 
-class _Duplicate(Exception):
-    """The ``ON CONFLICT`` found the Message-ID stored by another worker: roll the savepoint back."""
-
-
-class _Blocked(Exception):
-    """AA-1336: unmatched mail of a blocked sender: roll the savepoint back (the threading may have opened a
+class _NotStored(Exception):
+    """Roll the savepoint back and keep nothing. ``duplicate``: the ``ON CONFLICT`` found the Message-ID stored by
+    another worker; ``blocked`` (AA-1336): unmatched mail of a blocked sender (the threading may have opened a
     conversation)."""
+
+    def __init__(self, outcome: str) -> None:
+        super().__init__(outcome)
+        self.outcome = outcome
+
+
+async def _is_blocked(ctx: SystemContext, found: threads.Thread, sender_bidx: bytes | None, *, ignore: bool) -> bool:
+    """AA-1336: mail that matched nothing, from a sender the agency blocked (``ignore``: an import or the own copy)."""
+    if ignore or sender_bidx is None or found.match_method != "unmatched":
+        return False
+    return bool(await ctx.conn.fetchval(blocked.IS_BLOCKED_SQL, sender_bidx))
 
 
 async def _insert_message(
