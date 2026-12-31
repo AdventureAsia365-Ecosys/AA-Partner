@@ -15,13 +15,40 @@ export function threadColumn(pane: boolean): CSSProperties {
 
 export function ThreadScroll({ pane, label, count, children }: { pane: boolean; label: string; count: number; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
+  const atEnd = useRef(true);
+  const last = useRef(0);
   useEffect(() => {
     if (box.current) box.current.scrollTop = box.current.scrollHeight;
   }, [count]);
+  // The composer under the messages grows (its channel's fields arrive, search results, a notice): the newest message
+  // stays in view for a reader who was at the end.
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const sizes = new ResizeObserver(() => {
+      if (atEnd.current) el.scrollTop = el.scrollHeight;
+    });
+    sizes.observe(el);
+    return () => sizes.disconnect();
+  }, []);
   if (!pane) return <>{children}</>;
   return (
     // Focusable, so a long thread scrolls with the keyboard too.
-    <div ref={box} role="region" aria-label={label} tabIndex={0} data-testid="inbox-thread-scroll" style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: SPACE["2xs"] }}>
+    <div
+      ref={box}
+      onScroll={(e) => {
+        // Only a move up leaves the end: the box may have shrunk between a scroll and its event.
+        const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
+        if (scrollTop < last.current) atEnd.current = false;
+        if (scrollHeight - scrollTop - clientHeight < 8) atEnd.current = true;
+        last.current = scrollTop;
+      }}
+      role="region"
+      aria-label={label}
+      tabIndex={0}
+      data-testid="inbox-thread-scroll"
+      style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: SPACE["2xs"] }}
+    >
       {children}
     </div>
   );

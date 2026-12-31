@@ -4,7 +4,7 @@
 
 export const inboxEn = {
   "inbox.title": "Inbox",
-  "inbox.subtitle": "Every e-mail, WhatsApp and SMS conversation of your agency. Open one to read it and answer here.",
+  "inbox.subtitle": "Every e-mail, WhatsApp and SMS conversation. Open one to read it and answer here.",
   "inbox.views": "Conversations to show",
   "inbox.view.needs_reply": "Needs reply",
   "inbox.view.all": "All",
@@ -25,7 +25,7 @@ export const inboxEn = {
   "inbox.empty.unmatched": "Everything is matched",
   "inbox.empty.unmatched.body": "A message from an address or a number that fits no client, or more than one, shows here.",
   "inbox.empty.filtered": "No conversation fits these filters",
-  "inbox.unmatchedNote": "These messages fit no client yet, so the list shows the sender and the first words. For a client's conversation it shows only names.",
+  "inbox.unmatchedNote": "A message that fits no client yet shows its sender and first words, so you can tell whose it is. A client's conversation shows names only.",
   "inbox.supplier": "Supplier: {name}",
   "inbox.supplierUnnamed": "Supplier",
   "inbox.clientUnnamed": "Client",
@@ -65,7 +65,7 @@ export const inboxEn = {
 
 export const inboxVi: Record<keyof typeof inboxEn, string> = {
   "inbox.title": "Hộp thư đến",
-  "inbox.subtitle": "Mọi cuộc trò chuyện qua e-mail, WhatsApp và SMS của đại lý. Mở một cuộc để đọc và trả lời ngay tại đây.",
+  "inbox.subtitle": "Mọi cuộc trò chuyện qua e-mail, WhatsApp và SMS. Mở một cuộc để đọc và trả lời tại đây.",
   "inbox.views": "Cuộc trò chuyện cần hiện",
   "inbox.view.needs_reply": "Cần trả lời",
   "inbox.view.all": "Tất cả",
@@ -86,7 +86,7 @@ export const inboxVi: Record<keyof typeof inboxEn, string> = {
   "inbox.empty.unmatched": "Mọi tin đều đã ghép",
   "inbox.empty.unmatched.body": "Tin từ một địa chỉ hoặc số điện thoại không khớp khách nào, hoặc khớp nhiều khách, sẽ hiện ở đây.",
   "inbox.empty.filtered": "Không có cuộc trò chuyện nào khớp bộ lọc",
-  "inbox.unmatchedNote": "Các tin này chưa khớp khách nào nên danh sách hiện người gửi và những chữ đầu. Với cuộc trò chuyện của khách, danh sách chỉ hiện tên.",
+  "inbox.unmatchedNote": "Tin chưa khớp khách nào hiện người gửi và những chữ đầu để bạn nhận ra là của ai. Cuộc trò chuyện của khách chỉ hiện tên.",
   "inbox.supplier": "Nhà cung cấp: {name}",
   "inbox.supplierUnnamed": "Nhà cung cấp",
   "inbox.clientUnnamed": "Khách",

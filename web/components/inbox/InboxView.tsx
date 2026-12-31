@@ -22,11 +22,13 @@ function useOpenConversation() {
   const search = useSearchParams();
   const openId = openConversation(search.get("c"));
   const list = useRef<HTMLDivElement>(null);
-  const last = useRef<string | null>(null);
-  // Back in the list, the keyboard and the scroll return to the row that was open.
+  const pane = useRef<HTMLDivElement>(null);
+  const last = useRef(openId);
+  // The keyboard and a screen reader follow into the conversation that was opened, and back to its row in the list.
   useEffect(() => {
     const before = last.current;
     last.current = openId;
+    if (openId && openId !== before) pane.current?.focus({ preventScroll: true });
     if (before && !openId) list.current?.querySelector<HTMLElement>(`[data-conversation="${before}"]`)?.focus();
   }, [openId]);
   const show = (conversationId: string | null) => {
@@ -34,7 +36,7 @@ function useOpenConversation() {
     window.history.pushState(null, "", openHref(search.toString(), conversationId));
     if (conversationId) document.documentElement.scrollTop = 0;
   };
-  return { openId, list, show };
+  return { openId, list, pane, show };
 }
 
 /** The messages still on their way after their conversation was left, and `rev`: the open conversation is read again
@@ -78,7 +80,7 @@ export function InboxView({ query, page, savedReplies, role, lang, locale }: {
   locale: DateLocale;
 }) {
   const router = useRouter();
-  const { openId, list, show } = useOpenConversation();
+  const { openId, list, pane, show } = useOpenConversation();
   const { items, rev, drop, left, gone, undone } = useLeftMessages(openId);
   const row = page?.conversations.find((c) => c.conversation_id === openId);
   const openLeft = (item: string) => {
@@ -102,12 +104,12 @@ export function InboxView({ query, page, savedReplies, role, lang, locale }: {
         </div>
         <div
           data-inbox="pane"
-          style={{ display: "flex", flexDirection: "column", gap: SPACE.sm, background: K.card, border: `1px solid ${K.line}`, borderRadius: RADIUS.lg, padding: SPACE.lg, boxSizing: "border-box" }}
+          style={{ gap: SPACE.sm, background: K.card, border: `1px solid ${K.line}`, borderRadius: RADIUS.lg, padding: SPACE.lg, boxSizing: "border-box" }}
         >
           {openId ? (
             <>
               <BackToList onBack={() => show(null)} lang={lang} />
-              <div style={{ flex: 1, minHeight: 0 }}>
+              <div ref={pane} tabIndex={-1} style={{ flex: 1, minHeight: 0, outline: "none" }}>
                 <ReadingPane
                   key={`${openId}:${rev}`}
                   conversationId={openId}

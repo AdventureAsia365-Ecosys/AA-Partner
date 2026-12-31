@@ -78,11 +78,13 @@ a { color: inherit; }
    composer is at the foot of the conversation, so it is in view without scrolling the page. */
 [data-inbox="page"] { min-width: 0; }
 [data-inbox="list"], [data-inbox="pane"] { min-width: 0; }
+[data-inbox="pane"] { display: flex; flex-direction: column; } /* not inline: the rules below hide it */
 @media (max-width: 1023px) {
   [data-inbox="page"][data-open] [data-inbox="head"],
   [data-inbox="page"][data-open] [data-inbox="list"],
   [data-inbox="page"]:not([data-open]) [data-inbox="pane"] { display: none; }
-  [data-inbox="pane"] { height: calc(100dvh - 88px); min-height: 420px; }
+  [data-inbox="page"][data-open] { display: flex; flex-direction: column; height: calc(100dvh - 88px); min-height: 420px; }
+  [data-inbox="panes"], [data-inbox="pane"] { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 }
 @media (min-width: 1024px) {
   [data-inbox="page"] { display: flex; flex-direction: column; height: calc(100dvh - 156px); min-height: 480px; }

@@ -4,7 +4,7 @@
 // components/messaging/TextMessagesPanel.tsx). The pane reads the thread once and hands it to the composer, because each
 // read is written to the access log. A member who cannot reply gets a sentence instead of the composer; an unmatched
 // thread gets the client search.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Badge, Button, EmptyState, K, KitLink, LoadError, SPACE, TYPE } from "@/app/_kit";
 import { LinkTrip, MatchClient } from "@/components/inbox/LinkConversation";
 import { MailThread } from "@/components/mail/MessagesPanel";
@@ -97,7 +97,6 @@ export function ReadingPane({ conversationId, supplierName, onLeft, onLinked, ro
   const [answer, setAnswer] = useState<BffResult<Thread> | null>(null);
   const [tick, setTick] = useState(0);
   const [linked, setLinked] = useState<"client" | "trip" | null>(null);
-  const box = useRef<HTMLElement>(null);
 
   useEffect(() => {
     let stopped = false;
@@ -109,9 +108,6 @@ export function ReadingPane({ conversationId, supplierName, onLeft, onLinked, ro
     };
   }, [conversationId, tick]);
 
-  // The keyboard and a screen reader follow into the conversation that was opened.
-  useEffect(() => box.current?.focus({ preventScroll: true }), []);
-
   const again = useCallback(() => setTick((n) => n + 1), []);
   const thread = answer?.ok ? answer.data : null;
   const name = thread ? threadName(thread, supplierName, lang) : "";
@@ -121,7 +117,7 @@ export function ReadingPane({ conversationId, supplierName, onLeft, onLinked, ro
     onLinked();
   };
   return (
-    <section ref={box} tabIndex={-1} aria-label={name || t(lang, "inbox.what.thread")} data-testid="inbox-pane" style={{ display: "flex", flexDirection: "column", gap: SPACE.md, height: "100%", minHeight: 0 }}>
+    <section aria-label={name || t(lang, "inbox.what.thread")} data-testid="inbox-pane" style={{ display: "flex", flexDirection: "column", gap: SPACE.md, height: "100%", minHeight: 0 }}>
       {!thread && <NoThread answer={answer} onRetry={again} lang={lang} />}
       {thread && (
         <>

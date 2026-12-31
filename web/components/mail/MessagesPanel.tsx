@@ -416,7 +416,7 @@ function MailComposer({ mail, savedReplies, lang, pane }: { mail: MailThreadStat
   const { subject, body, saveState, undo, sending, write } = mail;
   return (
     <div style={{ display: "grid", gap: 8 }} data-testid="messages-composer">
-      <strong style={{ fontSize: 13 }}>{tr("messages.compose")}</strong>
+      {!pane && <strong style={{ fontSize: 13 }}>{tr("messages.compose")}</strong>}
       {savedReplies.length > 0 && (
         <select
           aria-label={tr("messages.savedReply")}

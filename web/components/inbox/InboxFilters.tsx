@@ -17,7 +17,7 @@ export function InboxFilters({ query, lang }: { query: InboxQuery; lang: Lang })
     ...(query.channel ? [{ id: "channel", label: tr("inbox.channel"), value: channelName(query.channel) }] : []),
   ];
   return (
-    <div style={{ display: "grid", gap: SPACE.md, minWidth: 0 }} data-testid="inbox-filters">
+    <div style={{ display: "flex", flexWrap: "wrap", gap: SPACE.md, alignItems: "center", justifyContent: "space-between", minWidth: 0 }} data-testid="inbox-filters">
       <Tabs
         variant="links"
         ariaLabel={tr("inbox.views")}
