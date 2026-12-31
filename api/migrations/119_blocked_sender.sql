@@ -18,7 +18,7 @@
 -- Class: expand (root ADR 0017 d3): one new table with its constraints, trigger, policy and comments; the foreign keys
 -- are from the new table only; no change to an existing object, no DO block, no CREATE OR REPLACE. Not re-runnable by
 -- itself (plain CREATE POLICY / TRIGGER); Migration Apply never applies a registered key again and the test conftest
--- skips it. Ships as a migration-only PR, applied before the code PR that reads it and raises readiness (MIG-4).
+-- skips it. Ships in one PR with the code that reads it and raises readiness (root ADR 0017: an expand file).
 --
 -- Rollback (a forward crm- file, after the code that reads it is reverted): DROP TABLE crm.blocked_sender.
 --
