@@ -72,7 +72,7 @@ secret `crm/<env>/mail-oauth`.
 - **Web**: Settings > Mailbox (`components/mail/MailboxSettings.tsx`: connect, SMTP (saved by the page's one Save, AA-1238), Test, Disconnect, who pays, the
   forward-in address and Gmail code, the Microsoft 365 BCC help, the sender table), `/connect/mail/callback` (no side
   effect: hands code + state to Settings > Mailbox, which completes through the BFF), the trip's Messages tab
-  (`MessagesPanel.tsx`: HTML only in `<iframe sandbox="" srcdoc>` behind a CSP `<meta>` that blocks every remote
+  (`MessagesPanel.tsx`; its `MailThread` also takes one conversation, AA-1333, like `TextThread` for texts: HTML only in `<iframe sandbox="" srcdoc>` behind a CSP `<meta>` that blocks every remote
   load, autosave every 3 s, Undo, the held chip), `/inbox`
   (Unmatched, link to a client), Settings > Saved replies, the red banner when a mailbox is disconnected.
 

@@ -3,6 +3,7 @@
 // conversations, one thread at a time (subject, text; the formatted HTML only inside an empty-sandbox iframe), the
 // composer with saved replies, a draft saved 3 s after typing stops (PUT messages/drafts/{id}, idempotent), Send with
 // a 10-second Undo, and a held message's "On hold: reconnect the mailbox" chip with "Edit and send again".
+// MailThread (AA-1333) is the same thread and composer for a trip or for one conversation; MessagesPanel is its trip card.
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button, K, useHydrated, LinkButton } from "@/app/_kit";
@@ -21,6 +22,7 @@ import {
   type MailMessage,
   type SavedReply,
   type Thread,
+  type ThreadTarget,
 } from "@/lib/mail";
 
 const field: React.CSSProperties = {
@@ -182,29 +184,16 @@ function ComposerActions({
   );
 }
 
-export function MessagesPanel({
-  tripId,
-  conversations,
-  savedReplies,
-  lang,
-  locale,
-  closed: closedProp = false,
-}: {
-  tripId: string;
-  conversations: Conversation[];
-  savedReplies: SavedReply[];
-  lang: Lang;
-  locale: DateLocale;
-  /** AA-957 S262 round 3 (C12 §2.7): the trip is cancelled or being cancelled. The composer stays (the agency still
-   * owes the client the refund and the wrap-up; §2.7 stops the automated messages, not the agency's own), with a note
-   * that says so. */
-  closed?: boolean;
-}) {
+/** The thread the composer writes in first: the one it was opened for, or the trip's latest (none: a new one). */
+function firstConversation(target: ThreadTarget): string | null {
+  return "conversationId" in target ? target.conversationId : (target.conversations[0]?.conversation_id ?? null);
+}
+
+/** One composer: the thread on screen, its draft and autosave, Send with Undo. */
+function useMailThread(target: ThreadTarget, lang: Lang) {
   const router = useRouter();
-  const closed = useTripClosed(closedProp);
-  const hydrated = useHydrated();
   const tr = (key: string) => t(lang, key as MessageKey);
-  const [selected, setSelected] = useState<string | null>(conversations[0]?.conversation_id ?? null);
+  const [selected, setSelected] = useState<string | null>(() => firstConversation(target));
   const [thread, setThread] = useState<Thread | null>(null);
   const [draftId, setDraftId] = useState<string>(() => newDraftId());
   const [subject, setSubject] = useState("");
@@ -253,9 +242,9 @@ export function MessagesPanel({
     };
   }, [selected]);
 
-  const target = () => {
+  const address = () => {
     const now = latest.current;
-    return now.selected ? { conversation_id: now.selected } : { trip_id: tripId };
+    return now.selected ? { conversation_id: now.selected } : { trip_id: "tripId" in target ? target.tripId : null };
   };
 
   // The draft autosave (debounced PUT), created after mount so its callback, which reads `latest`, is never part of a
@@ -266,7 +255,7 @@ export function MessagesPanel({
       const now = latest.current;
       if (!now.subject && !now.body) return;
       setSaveState("saving");
-      const res = await bffSend("PUT", `messages/drafts/${now.draftId}`, { ...target(), subject: now.subject, body: now.body });
+      const res = await bffSend("PUT", `messages/drafts/${now.draftId}`, { ...address(), subject: now.subject, body: now.body });
       // The answer of a draft left behind says nothing about the one on screen.
       if (latest.current.draftId === now.draftId) setSaveState(res.ok ? "saved" : "idle");
       if (!res.ok) setNotice({ ok: false, text: tr(mailErrorKey(res.detail)) });
@@ -315,12 +304,14 @@ export function MessagesPanel({
     setSending(true);
     const res = await bffSend<{ conversation_id: string }>("POST", "messages", {
       message_id: draftId,
-      ...target(),
+      ...address(),
       subject,
       body,
     });
     setSending(false);
     if (!res.ok) {
+      // The thread was left while the message was on its way: what was refused is kept as that thread's draft.
+      if (!autosave.current) void bffSend("PUT", `messages/drafts/${draftId}`, { ...address(), subject, body });
       setNotice({ ok: false, text: tr(mailErrorKey(res.detail)) });
       return;
     }
@@ -355,91 +346,145 @@ export function MessagesPanel({
     if (selected) void load(selected);
   }
 
+  const write = (field: "subject" | "body", value: string) => {
+    (field === "subject" ? setSubject : setBody)(value);
+    autosave.current?.schedule();
+  };
   const visible = (thread?.messages ?? []).filter((m) => m.status !== "draft_autosaved");
+  return { selected, visible, draftId, subject, body, saveState, notice, undo, sending, write, choose, send, undoSend, discard, edit };
+}
+
+type MailThreadState = ReturnType<typeof useMailThread>;
+
+function MailComposer({ mail, savedReplies, lang }: { mail: MailThreadState; savedReplies: SavedReply[]; lang: Lang }) {
+  const hydrated = useHydrated();
+  const tr = (key: string) => t(lang, key as MessageKey);
+  const { subject, body, saveState, undo, sending, write } = mail;
   return (
-    <Panel title={tr("messages.title")} testId="trip-messages">
-      <div style={{ display: "grid", gap: 12 }}>
-        {closed && (
-          <p data-testid="messages-closed" style={{ margin: 0, padding: "8px 10px", borderRadius: 8, background: K.bg, fontSize: 12.5, color: K.muted }}>
-            {tr("messages.closed")}
-          </p>
-        )}
-        <ThreadPicker conversations={conversations} selected={selected} disabled={sending} lang={lang} locale={locale} onChoose={choose} />
-        {notice && (
-          <p role="status" style={{ margin: 0, fontSize: 13, color: notice.ok ? K.ink : K.danger }} data-testid="messages-notice">
-            {notice.text}
-          </p>
-        )}
-        {visible.length === 0 ? (
-          <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{tr("messages.empty")}</p>
-        ) : (
-          <ul style={{ margin: 0, padding: 0, display: "grid", gap: 8 }}>
-            {visible.map((m) => (
-              <MessageItem key={m.message_id} m={m} lang={lang} locale={locale} onEdit={edit} />
-            ))}
-          </ul>
-        )}
-        <div style={{ display: "grid", gap: 8 }} data-testid="messages-composer">
-          <strong style={{ fontSize: 13 }}>{tr("messages.compose")}</strong>
-          {savedReplies.length > 0 && (
-            <select
-              aria-label={tr("messages.savedReply")}
-              style={field}
-              value=""
-              onChange={(e) => {
-                const reply = savedReplies.find((r) => r.saved_reply_id === e.target.value);
-                if (reply) {
-                  setBody((b) => (b ? `${b}\n\n${reply.body}` : reply.body));
-                  autosave.current?.schedule();
-                }
-              }}
-            >
-              <option value="">{tr("messages.savedReply")}</option>
-              {savedReplies.map((r) => (
-                <option key={r.saved_reply_id} value={r.saved_reply_id}>
-                  {r.title}
-                </option>
-              ))}
-            </select>
-          )}
-          <input
-            aria-label={tr("messages.subject")}
-            placeholder={tr("messages.subject")}
-            style={field}
-            value={subject}
-            maxLength={300}
-            onChange={(e) => {
-              setSubject(e.target.value);
-              autosave.current?.schedule();
-            }}
-          />
-          <textarea
-            aria-label={tr("messages.body")}
-            placeholder={tr("messages.body")}
-            style={{ ...field, minHeight: 120, resize: "vertical" }}
-            value={body}
-            onChange={(e) => {
-              setBody(e.target.value);
-              autosave.current?.schedule();
-            }}
-          />
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
-            <ComposerActions
-              lang={lang}
-              undoable={!!undo}
-              sent={undo?.messageId === draftId}
-              canSend={hydrated && !sending && !!body.trim()}
-              written={!!(subject || body)}
-              onUndo={undoSend}
-              onSend={send}
-              onDiscard={discard}
-            />
-            <span style={{ fontSize: 12, color: K.muted }} data-testid="messages-save-state">
-              {saveState === "saving" ? tr("messages.saving") : saveState === "saved" ? tr("messages.saved") : ""}
-            </span>
-          </div>
-        </div>
+    <div style={{ display: "grid", gap: 8 }} data-testid="messages-composer">
+      <strong style={{ fontSize: 13 }}>{tr("messages.compose")}</strong>
+      {savedReplies.length > 0 && (
+        <select
+          aria-label={tr("messages.savedReply")}
+          style={field}
+          value=""
+          onChange={(e) => {
+            const reply = savedReplies.find((r) => r.saved_reply_id === e.target.value);
+            if (reply) write("body", body ? `${body}\n\n${reply.body}` : reply.body);
+          }}
+        >
+          <option value="">{tr("messages.savedReply")}</option>
+          {savedReplies.map((r) => (
+            <option key={r.saved_reply_id} value={r.saved_reply_id}>
+              {r.title}
+            </option>
+          ))}
+        </select>
+      )}
+      <input
+        aria-label={tr("messages.subject")}
+        placeholder={tr("messages.subject")}
+        style={field}
+        value={subject}
+        maxLength={300}
+        onChange={(e) => write("subject", e.target.value)}
+      />
+      <textarea
+        aria-label={tr("messages.body")}
+        placeholder={tr("messages.body")}
+        style={{ ...field, minHeight: 120, resize: "vertical" }}
+        value={body}
+        onChange={(e) => write("body", e.target.value)}
+      />
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+        <ComposerActions
+          lang={lang}
+          undoable={!!undo}
+          sent={undo?.messageId === mail.draftId}
+          canSend={hydrated && !sending && !!body.trim()}
+          written={!!(subject || body)}
+          onUndo={mail.undoSend}
+          onSend={mail.send}
+          onDiscard={mail.discard}
+        />
+        <span style={{ fontSize: 12, color: K.muted }} data-testid="messages-save-state">
+          {saveState === "saving" ? tr("messages.saving") : saveState === "saved" ? tr("messages.saved") : ""}
+        </span>
       </div>
+    </div>
+  );
+}
+
+type MailThreadProps = {
+  target: ThreadTarget;
+  savedReplies: SavedReply[];
+  lang: Lang;
+  locale: DateLocale;
+  /** The trip is cancelled or being cancelled: the composer stays, with a note that says so. */
+  closed?: boolean;
+};
+
+function MailThreadView({ target, savedReplies, lang, locale, closed = false }: MailThreadProps) {
+  const tr = (key: string) => t(lang, key as MessageKey);
+  const mail = useMailThread(target, lang);
+  const { visible, notice } = mail;
+  return (
+    <div style={{ display: "grid", gap: 12 }}>
+      {closed && (
+        <p data-testid="messages-closed" style={{ margin: 0, padding: "8px 10px", borderRadius: 8, background: K.bg, fontSize: 12.5, color: K.muted }}>
+          {tr("messages.closed")}
+        </p>
+      )}
+      <ThreadPicker conversations={"tripId" in target ? target.conversations : []} selected={mail.selected} disabled={mail.sending} lang={lang} locale={locale} onChoose={mail.choose} />
+      {notice && (
+        <p role="status" style={{ margin: 0, fontSize: 13, color: notice.ok ? K.ink : K.danger }} data-testid="messages-notice">
+          {notice.text}
+        </p>
+      )}
+      {visible.length === 0 ? (
+        <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{tr("messages.empty")}</p>
+      ) : (
+        <ul style={{ margin: 0, padding: 0, display: "grid", gap: 8 }}>
+          {visible.map((m) => (
+            <MessageItem key={m.message_id} m={m} lang={lang} locale={locale} onEdit={mail.edit} />
+          ))}
+        </ul>
+      )}
+      <MailComposer mail={mail} savedReplies={savedReplies} lang={lang} />
+    </div>
+  );
+}
+
+/** An e-mail thread with its composer, for the trip page (its threads, the picker) or for one conversation (AA-1333).
+ *  Each target has its own composer: another conversation is another person, so no text, draft id or answer of the one
+ *  left behind reaches it. What was typed there is saved in its own thread on the way out. */
+export function MailThread(props: MailThreadProps) {
+  const { target } = props;
+  return <MailThreadView key={"tripId" in target ? target.tripId : target.conversationId} {...props} />;
+}
+
+export function MessagesPanel({
+  tripId,
+  conversations,
+  savedReplies,
+  lang,
+  locale,
+  closed: closedProp = false,
+}: {
+  tripId: string;
+  conversations: Conversation[];
+  savedReplies: SavedReply[];
+  lang: Lang;
+  locale: DateLocale;
+  /** AA-957 S262 round 3 (C12 §2.7): the trip is cancelled or being cancelled. The composer stays (the agency still
+   * owes the client the refund and the wrap-up; §2.7 stops the automated messages, not the agency's own), with a note
+   * that says so. */
+  closed?: boolean;
+}) {
+  const closed = useTripClosed(closedProp);
+  return (
+    <Panel title={t(lang, "messages.title")} testId="trip-messages">
+      <MailThread target={{ tripId, conversations }} savedReplies={savedReplies} lang={lang} locale={locale} closed={closed} />
     </Panel>
   );
 }
