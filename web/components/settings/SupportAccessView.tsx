@@ -102,7 +102,7 @@ export function SupportAccessView({ view, lang, locale }: { view: SupportAccess;
 
   return (
     <Panel title={tr("support.title")} testId="support-access">
-      <div style={{ display: "grid", gap: 12 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }}>
         <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{tr("support.help")}</p>
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }} data-testid="support-state">
           {view.grant ? (
@@ -113,7 +113,8 @@ export function SupportAccessView({ view, lang, locale }: { view: SupportAccess;
               </span>
             </>
           ) : (
-            <Badge tone="neutral">{tr("support.off")}</Badge>
+            // a sentence: it wraps on a phone, so the page is never wider than the screen and no word is cut
+            <Badge tone="neutral" style={{ whiteSpace: "normal" }}>{tr("support.off")}</Badge>
           )}
         </div>
 
