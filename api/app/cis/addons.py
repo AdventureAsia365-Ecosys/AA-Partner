@@ -31,7 +31,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Any
 
-from app.cis.http import HttpError
+from app.cis.http import HttpError, HttpResponse
 from app.cis.m2m import TokenError
 
 SCOPE_TENANT_ADDONS = "cis.tenant/addons"
@@ -39,6 +39,9 @@ LIST_PATH = "/tenant/v1/tenants/{tenant_id}/add-ons"
 REQUEST_PATH = "/tenant/v1/tenants/{tenant_id}/add-on-requests"
 # A page load and a click: shorter than the M2M default so the web's 15 s BFF timeout is never reached.
 TIMEOUT_S = 5.0
+# technical-constant: a read that got no answer at all is asked once more; two waits stay under the BFF timeout.
+READ_ATTEMPTS = 2
+NO_ANSWER = frozenset({"timeout", "unreachable"})
 
 PRODUCTS = ("crm", "tripplanner")
 STATES = frozenset({"active", "requested", "available"})
@@ -180,6 +183,18 @@ def _retry_after(headers: Any) -> int | None:
     return int(value) if isinstance(value, str) and value.isdigit() else None
 
 
+async def _send(config: Any, method: str, url: str, headers: dict[str, str], body: bytes | None) -> HttpResponse:
+    """The call; a read that got no answer is asked once more. A request (POST) may have arrived: never sent twice."""
+    left = READ_ATTEMPTS if method == "GET" else 1
+    while True:
+        left -= 1
+        try:
+            return await config.transport(method, url, headers, body, TIMEOUT_S)
+        except HttpError as exc:
+            if not left or exc.error_class not in NO_ANSWER:
+                raise AddOnsUnavailable(f"cis_{exc.error_class}") from None
+
+
 async def _call(config: Any, method: str, path: str, body: bytes | None) -> tuple[int, Any]:
     """One call with the add-ons token; returns the decoded 200 / 201 body, raises the outcomes above."""
     if config is None:
@@ -191,10 +206,7 @@ async def _call(config: Any, method: str, path: str, body: bytes | None) -> tupl
     headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
     if body is not None:
         headers["Content-Type"] = "application/json"
-    try:
-        resp = await config.transport(method, f"{config.base_url}{path}", headers, body, TIMEOUT_S)
-    except HttpError as exc:
-        raise AddOnsUnavailable(f"cis_{exc.error_class}") from None
+    resp = await _send(config, method, f"{config.base_url}{path}", headers, body)
     if resp.status in (200, 201):
         try:
             return resp.status, json.loads(resp.body)

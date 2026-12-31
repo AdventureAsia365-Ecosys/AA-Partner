@@ -58,3 +58,10 @@ although root ADR 0019 d7 says add-ons switch on by entitlement or request.
   `api/tests/integration/test_aa1036_crm_addons.py` (live app on PostgreSQL, fake CIS, audit rows),
   `web/tests/addOns.test.ts`, `web/tests/crmNavGroups.test.ts` (CRM-only owner keeps the entry; agent without studio
   has no group), `web/tests/studio/merge.test.ts` (`crmApps` / `plannerHref`).
+
+## Reading the add-ons asks once more (31/12/2026)
+
+- Eleven times in December the read waited five seconds and the page got 503. In the case read on 31/12 the call was not
+  in the CIS log at all, while CIS answered its neighbours in 8 ms: the call was lost on the way.
+- A read that gets no answer (`timeout`, `unreachable`) is asked once more. Two waits of 5 s stay under the web's 15 s.
+- A request for an add-on (POST) is never sent twice: it may have arrived. An answer from CIS, also a 5xx, is not retried.
