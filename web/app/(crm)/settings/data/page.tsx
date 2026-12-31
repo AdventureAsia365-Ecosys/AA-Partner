@@ -32,7 +32,7 @@ export default async function DataSettingsPage({ searchParams }: { searchParams:
   const [view, bin, support] = session
     ? await Promise.all([
         crmCall<LifecycleView>(ctx.cfg, session, "GET", "lifecycle"),
-        crmCall<TrashPage>(ctx.cfg, session, "GET", from ? `trash?offset=${from}` : "trash"),
+        crmCall<TrashPage>(ctx.cfg, session, "GET", "trash", from ? { query: new URLSearchParams({ offset: String(from) }) } : {}),
         crmCall<SupportAccess>(ctx.cfg, session, "GET", "support-access"),
       ])
     : [null, null, null];
