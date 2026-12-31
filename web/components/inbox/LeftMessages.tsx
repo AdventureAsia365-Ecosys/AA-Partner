@@ -26,19 +26,19 @@ interface Handlers {
   onOpen: (conversationId: string) => void;
 }
 
-function Item({ item, lang, onGone, onDismiss, onUndo, onOpen }: { item: LeftItem } & Handlers) {
-  const { message, name, end } = item;
-  const { messageId, conversationId } = message;
-  const settled = isSettled(item);
-  const until = message.state === "sending" ? message.until : null;
+/** Takes the line away when the message went, and runs its Undo. */
+function useUndo(item: LeftItem, { lang, onGone, onUndo }: Pick<Handlers, "lang" | "onGone" | "onUndo">) {
+  const { messageId, conversationId } = item.message;
+  const until = item.message.state === "sending" ? item.message.until : null;
+  const text = item.message.state === "sending" ? item.message.text : undefined;
   const [undoing, setUndoing] = useState(false);
-  const error = end && !end.undone ? end.error : null;
+  const waiting = !undoing && !isSettled(item);
 
   useEffect(() => {
-    if (undoing || settled || until === null) return;
+    if (!waiting || until === null) return;
     const timer = setTimeout(() => onGone(messageId), Math.max(0, until - Date.now()));
     return () => clearTimeout(timer);
-  }, [undoing, settled, until, messageId, onGone]);
+  }, [waiting, until, messageId, onGone]);
 
   async function undo() {
     setUndoing(true);
@@ -47,10 +47,17 @@ function Item({ item, lang, onGone, onDismiss, onUndo, onOpen }: { item: LeftIte
       onUndo(item, { undone: false, error: t(lang, mailErrorKey(res.detail) as MessageKey) });
       return;
     }
-    if (message.state === "sending" && message.text) restoreTextDraft(conversationId, message.text);
+    if (text) restoreTextDraft(conversationId, text);
     onUndo(item, { undone: true });
   }
+  return { waiting, undo };
+}
 
+function Item({ item, lang, onGone, onDismiss, onUndo, onOpen }: { item: LeftItem } & Handlers) {
+  const { message, name, end } = item;
+  const { messageId, conversationId } = message;
+  const { waiting, undo } = useUndo(item, { lang, onGone, onUndo });
+  const error = end && !end.undone ? end.error : null;
   const words = end?.undone ? "undone" : message.state;
   return (
     <li
@@ -60,12 +67,12 @@ function Item({ item, lang, onGone, onDismiss, onUndo, onOpen }: { item: LeftIte
       <span style={{ flex: "1 1 200px", minWidth: 0, overflowWrap: "anywhere", color: error ? K.danger : K.ink }}>
         {error ?? fmt(t(lang, `inbox.left.${words}`), { name })}
       </span>
-      {!settled && !undoing && (
+      {waiting && (
         <Button size="sm" variant="danger" onClick={() => void undo()} testId={`inbox-left-${messageId}-undo`}>
           {t(lang, "messages.undo")}
         </Button>
       )}
-      {settled && (
+      {isSettled(item) && (
         <>
           <Button size="sm" onClick={() => onOpen(conversationId)}>{t(lang, "inbox.left.open")}</Button>
           <Button size="sm" variant="ghost" onClick={() => onDismiss(messageId)}>{t(lang, "inbox.left.dismiss")}</Button>
