@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.errors import Forbidden
-from app.mail import blocked, conversations, health, history_import, mailbox, oauth
+from app.mail import blocked, conversations, health, history_import, inbox, mailbox, oauth
 from app.mail.providers import AuthRevoked
 from app.mail.state import MailRuntime
 from app.mail.store import MemoryIngestStore
@@ -73,6 +73,7 @@ ROUTES = [
     ("delete", "/crm/v1/mailbox?scope=own", None, (mailbox, "disconnect")),
     ("get", "/crm/v1/mailbox/ingest-address", None, (mailbox, "ingest_address")),
     ("get", f"/crm/v1/conversations?trip_id={ID}", None, (conversations, "list_conversations")),
+    ("get", "/crm/v1/conversations?view=needs_reply&mine=true&channel=sms", None, (inbox, "list_inbox")),
     ("get", f"/crm/v1/conversations/{ID}/messages", None, (conversations, "conversation_messages")),
     ("post", f"/crm/v1/conversations/{ID}/link", {"traveler_id": ID}, (conversations, "link")),
     ("post", f"/crm/v1/conversations/{ID}/block-sender", None, (blocked, "block")),
@@ -104,6 +105,47 @@ def test_each_route_reaches_its_helper(
         response = client.request(method.upper(), path, json=body, headers=headers)
     assert response.status_code in (200, 201, 202), response.text
     assert name in [c[0] for c in calls]
+
+
+@pytest.mark.parametrize("role", ["owner", "agent", "assistant"])
+def test_the_inbox_view_reaches_every_role_with_its_filters(
+    pools: LocalPools, monkeypatch: pytest.MonkeyPatch, role: str
+) -> None:
+    app, headers = _client(pools, monkeypatch, role=role)
+    calls: list[tuple[str, Any]] = []
+    monkeypatch.setattr(inbox, "list_inbox", _stub(calls, "list_inbox"))
+    with TestClient(app) as client:
+        path = "/crm/v1/conversations?view=unmatched&channel=email&cursor=abc&limit=20"
+        assert client.get(path, headers=headers).status_code == 200
+    [(_, given)] = calls
+    assert given == {"view": "unmatched", "mine": False, "channel": "email", "cursor": "abc", "limit": 20}
+
+
+@pytest.mark.parametrize(
+    ("query", "code"),
+    [
+        (f"view=all&trip_id={ID}", "view_conflict"),
+        (f"view=all&traveler_id={ID}", "view_conflict"),
+        ("view=needs_reply&unmatched=true", "view_conflict"),
+        ("view=all&no_trip=true", "view_conflict"),
+        ("mine=true", "view_required"),
+        ("channel=sms", "view_required"),
+        ("cursor=abc", "view_required"),
+        ("view=all&cursor=not-a-cursor", "invalid_cursor"),
+        ("view=late", None),
+        ("view=all&channel=fax", None),
+        ("view=all&limit=101", None),
+    ],
+)
+def test_mixed_or_unknown_inbox_filters_are_422(
+    pools: LocalPools, monkeypatch: pytest.MonkeyPatch, query: str, code: str | None
+) -> None:
+    app, headers = _client(pools, monkeypatch)
+    with TestClient(app) as client:
+        response = client.get(f"/crm/v1/conversations?{query}", headers=headers)
+    assert response.status_code == 422
+    if code:
+        assert code in response.text
 
 
 def test_senders_table_and_agency_scope_is_owner_only(pools: LocalPools, monkeypatch: pytest.MonkeyPatch) -> None:

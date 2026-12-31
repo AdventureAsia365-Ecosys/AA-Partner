@@ -26,6 +26,12 @@ secret `crm/<env>/mail-oauth`.
   message; a From that is only claimed is stored inbound. The recipient comes from SES's own topmost `Received ... for`
   line when it has one. A parser error deletes the object; a store error keeps it for the next run until it is 1 hour
   old, then it is dropped (`failed_permanent`); the job pages past failing objects so they never starve new mail.
+- **Inbox list** (AA-1333, `app/mail/inbox.py`): `GET /crm/v1/conversations?view=all|needs_reply|unmatched` with `mine`,
+  `channel` and a keyset `cursor` lists every thread (clients, suppliers, unmatched; no sales partners; nothing whose
+  trip or client is in the trash). "Needs reply" is computed on read (`WAITING_SINCE`), never stored: the first message
+  after the newest reply; campaign, workflow and portal mails are no reply, imported history and a STOP never wait.
+  Linked rows show the client's name and the trip, no text or address. `GET /conversations/{id}/messages` adds `facts`
+  (client name, trip, `closed`) and `can_reply`, and returns the newest 500 messages.
 - **Blocked senders** (AA-1336, `app/mail/blocked.py`, `crm.blocked_sender`): `POST /crm/v1/conversations/{id}/block-sender`
   (owner, agent) blocks the From of the latest inbound message of an unmatched e-mail conversation and moves the
   conversation to the trash in one transaction (409 `conversation_linked`, `channel_not_supported`, `sender_unknown`,

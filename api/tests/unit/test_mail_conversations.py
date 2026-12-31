@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import datetime as dt
 import json
 import time
 import uuid
@@ -36,6 +37,51 @@ def _conv(**over: Any) -> dict[str, Any]:
         "channel": "email",
         "last_message_at": NOW,
     } | over
+
+
+def _facts(**over: Any) -> dict[str, Any]:
+    return {
+        "client_name_enc": enc("traveler", "display_name_enc", "Lan Example"),
+        "trip_id": TRIP,
+        "title": "Harbour walk",
+        "stage": "booked",
+        "start_date": dt.date(2027, 3, 1),
+        "end_date": None,
+        "owner_member_id": OTHER_MEMBER,
+        "closed": False,
+    } | over
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("role", "conv", "facts", "expected"),
+    [
+        ("owner", {}, {}, True),
+        ("agent", {}, {}, True),
+        ("assistant", {}, {}, False),
+        ("assistant", {}, {"owner_member_id": MEMBER}, True),
+        ("assistant", {"trip_id": None}, {"trip_id": None, "owner_member_id": None}, False),
+        ("agent", {"trip_id": None}, {"trip_id": None, "owner_member_id": None}, True),
+        # nobody to write to; a client or a trip in the trash
+        ("owner", {"trip_id": None, "traveler_id": None}, {"trip_id": None, "client_name_enc": None}, False),
+        ("owner", {}, {"client_name_enc": None}, False),
+        ("owner", {}, {"trip_id": None, "owner_member_id": None}, False),
+        # a supplier's thread has no client
+        ("agent", {"traveler_id": None, "agency_supplier_id": CLIENT}, {"client_name_enc": None}, True),
+        ("assistant", {"traveler_id": None, "agency_supplier_id": CLIENT}, {"client_name_enc": None}, False),
+    ],
+)
+async def test_can_reply_says_what_the_send_route_would(
+    role: str, conv: dict[str, Any], facts: dict[str, Any], expected: bool
+) -> None:
+    conn = (
+        ScriptedConn()
+        .on("FROM crm.conversation WHERE conversation_id", _conv(**conv))
+        .on("FROM crm.conversation c LEFT JOIN crm.traveler", _facts(**facts))
+    )
+    out = await conversations.conversation_messages(tenant_ctx(conn, role=role), MailVault(), CONV)
+    assert out["can_reply"] is expected
+    assert (out["facts"]["trip"] is None) == (_facts(**facts)["trip_id"] is None)
 
 
 @pytest.mark.asyncio
@@ -75,6 +121,7 @@ async def test_a_thread_is_decrypted_and_viewed_once() -> None:
         ScriptedConn()
         .on("FROM crm.conversation WHERE conversation_id", _conv())
         .on("FROM crm.message WHERE", [message])
+        .on("FROM crm.conversation c LEFT JOIN crm.traveler", _facts())
     )
     ctx = tenant_ctx(conn)
     out = await conversations.conversation_messages(ctx, MailVault(), CONV)
@@ -86,7 +133,19 @@ async def test_a_thread_is_decrypted_and_viewed_once() -> None:
         ["a@b.test"],
         None,
     )
-    assert [e.action for e in ctx.audit_events] == ["view"]
+    [event] = ctx.audit_events
+    assert event.action == "view" and event.fields == ("subject", "body", "from", "to", "display_name")
+    assert out["facts"] == {
+        "client_name": "Lan Example",
+        "trip": {
+            "title": "Harbour walk",
+            "stage": "booked",
+            "start_date": "2027-03-01",
+            "end_date": None,
+            "closed": False,
+        },
+    }
+    assert out["can_reply"] is True
     with pytest.raises(NotFound):
         await conversations.conversation_messages(tenant_ctx(), MailVault(), CONV)
 
