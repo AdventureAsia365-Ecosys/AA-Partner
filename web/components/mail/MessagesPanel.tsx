@@ -105,6 +105,83 @@ function MessageItem({
   );
 }
 
+/** The trip's e-mail threads, when there are several. */
+function ThreadPicker({
+  conversations,
+  selected,
+  disabled,
+  lang,
+  locale,
+  onChoose,
+}: {
+  conversations: Conversation[];
+  selected: string | null;
+  disabled: boolean;
+  lang: Lang;
+  locale: DateLocale;
+  onChoose: (conversationId: string) => void;
+}) {
+  if (conversations.length < 2) return null;
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+      {conversations.map((c) => (
+        <Button
+          key={c.conversation_id}
+          size="sm"
+          variant={c.conversation_id === selected ? "primary" : "secondary"}
+          disabled={disabled}
+          onClick={() => onChoose(c.conversation_id)}
+        >
+          {c.supplier_name ? `${fmt(t(lang, "mail.thread.supplier"), { supplier: c.supplier_name })} · ` : ""}
+          {formatDate(c.last_message_at.slice(0, 10), locale)} · {c.message_count}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+/** Undo while the last message can still be stopped; Send and Discard for the text on screen. `sent`: the text on screen
+ *  is that last message (after a switch it is another thread's text, which can be sent beside Undo). */
+function ComposerActions({
+  lang,
+  undoable,
+  sent,
+  canSend,
+  written,
+  onUndo,
+  onSend,
+  onDiscard,
+}: {
+  lang: Lang;
+  undoable: boolean;
+  sent: boolean;
+  canSend: boolean;
+  written: boolean;
+  onUndo: () => void;
+  onSend: () => void;
+  onDiscard: () => void;
+}) {
+  return (
+    <>
+      {undoable && (
+        <Button size="sm" variant="danger" onClick={onUndo}>
+          {t(lang, "messages.undo")}
+        </Button>
+      )}
+      {!sent && (
+        <Button size="sm" variant="primary" disabled={!canSend} onClick={onSend}>
+          {t(lang, "messages.send")}
+        </Button>
+      )}
+      {!sent && written && (
+        <Button size="sm" variant="ghost" onClick={onDiscard}>
+          {t(lang, "messages.discard")}
+        </Button>
+      )}
+    </>
+  );
+}
+
 export function MessagesPanel({
   tripId,
   conversations,
@@ -135,6 +212,7 @@ export function MessagesPanel({
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [undo, setUndo] = useState<{ messageId: string; until: number } | null>(null);
+  const [sending, setSending] = useState(false); // no switch meanwhile: a refused message keeps its text on screen
   // The latest draft fields for the autosave timer and the undo timer: written after each commit (react-hooks/refs:
   // never during render), read only by timers and event handlers.
   const latest = useRef({ subject, body, draftId, selected });
@@ -159,7 +237,8 @@ export function MessagesPanel({
   }
 
   async function load(conversationId: string) {
-    applyThread(await fetchThread(conversationId));
+    const res = await fetchThread(conversationId);
+    if (latest.current.selected === conversationId) applyThread(res);
   }
 
   // The selected conversation's thread; the answer of a conversation no longer selected is dropped.
@@ -188,24 +267,42 @@ export function MessagesPanel({
       if (!now.subject && !now.body) return;
       setSaveState("saving");
       const res = await bffSend("PUT", `messages/drafts/${now.draftId}`, { ...target(), subject: now.subject, body: now.body });
-      setSaveState(res.ok ? "saved" : "idle");
+      // The answer of a draft left behind says nothing about the one on screen.
+      if (latest.current.draftId === now.draftId) setSaveState(res.ok ? "saved" : "idle");
       if (!res.ok) setNotice({ ok: false, text: tr(mailErrorKey(res.detail)) });
     });
     autosave.current = saver;
     return () => {
-      saver.cancel();
+      if (saver.pending) void saver.flush(); // leaving the page keeps the last words
       autosave.current = null;
     };
   }, []);
+
+  function emptyComposer() {
+    setDraftId(newDraftId());
+    setSubject("");
+    setBody("");
+    setSaveState("idle");
+  }
+
+  /** Another thread is another person: what is written stays with the thread it was written in, saved as its draft, and
+   *  the composer starts empty (the new thread's own draft comes with its messages). */
+  function choose(conversationId: string) {
+    if (conversationId === selected) return;
+    if (autosave.current?.pending) void autosave.current.flush(); // reads the fields and the thread before the switch
+    emptyComposer();
+    setThread(null);
+    if (!undo) setNotice(null);
+    setSelected(conversationId);
+  }
 
   useEffect(() => {
     if (!undo) return;
     const left = undo.until - Date.now();
     const timer = setTimeout(() => {
       setUndo(null);
-      setDraftId(newDraftId());
-      setSubject("");
-      setBody("");
+      // After a switch the composer holds another thread's text: it stays.
+      if (latest.current.draftId === undo.messageId) emptyComposer();
       if (latest.current.selected) void load(latest.current.selected);
       router.refresh();
     }, Math.max(0, left));
@@ -215,12 +312,14 @@ export function MessagesPanel({
   async function send() {
     autosave.current?.cancel();
     setNotice(null);
+    setSending(true);
     const res = await bffSend<{ conversation_id: string }>("POST", "messages", {
       message_id: draftId,
       ...target(),
       subject,
       body,
     });
+    setSending(false);
     if (!res.ok) {
       setNotice({ ok: false, text: tr(mailErrorKey(res.detail)) });
       return;
@@ -239,15 +338,13 @@ export function MessagesPanel({
 
   async function discard() {
     autosave.current?.cancel();
+    emptyComposer(); // before the call: a switch while it runs must not empty the next thread's text
     await bffSend("DELETE", `messages/drafts/${draftId}`);
-    setDraftId(newDraftId());
-    setSubject("");
-    setBody("");
-    setSaveState("idle");
   }
 
   async function edit(m: MailMessage) {
     const res = await bffSend("POST", `messages/${m.message_id}/edit`);
+    if (latest.current.selected !== selected) return; // another thread is open: the draft waits in its own
     if (!res.ok) {
       setNotice({ ok: false, text: tr(mailErrorKey(res.detail)) });
       return;
@@ -267,16 +364,7 @@ export function MessagesPanel({
             {tr("messages.closed")}
           </p>
         )}
-        {conversations.length > 1 && (
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-            {conversations.map((c) => (
-              <Button key={c.conversation_id} size="sm" variant={c.conversation_id === selected ? "primary" : "secondary"} onClick={() => setSelected(c.conversation_id)}>
-                {c.supplier_name ? `${fmt(tr("mail.thread.supplier"), { supplier: c.supplier_name })} · ` : ""}
-                {formatDate(c.last_message_at.slice(0, 10), locale)} · {c.message_count}
-              </Button>
-            ))}
-          </div>
-        )}
+        <ThreadPicker conversations={conversations} selected={selected} disabled={sending} lang={lang} locale={locale} onChoose={choose} />
         {notice && (
           <p role="status" style={{ margin: 0, fontSize: 13, color: notice.ok ? K.ink : K.danger }} data-testid="messages-notice">
             {notice.text}
@@ -336,20 +424,16 @@ export function MessagesPanel({
             }}
           />
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
-            {undo ? (
-              <Button size="sm" variant="danger" onClick={undoSend}>
-                {tr("messages.undo")}
-              </Button>
-            ) : (
-              <Button size="sm" variant="primary" disabled={!hydrated || !body.trim()} onClick={send}>
-                {tr("messages.send")}
-              </Button>
-            )}
-            {(subject || body) && !undo && (
-              <Button size="sm" variant="ghost" onClick={discard}>
-                {tr("messages.discard")}
-              </Button>
-            )}
+            <ComposerActions
+              lang={lang}
+              undoable={!!undo}
+              sent={undo?.messageId === draftId}
+              canSend={hydrated && !sending && !!body.trim()}
+              written={!!(subject || body)}
+              onUndo={undoSend}
+              onSend={send}
+              onDiscard={discard}
+            />
             <span style={{ fontSize: 12, color: K.muted }} data-testid="messages-save-state">
               {saveState === "saving" ? tr("messages.saving") : saveState === "saved" ? tr("messages.saved") : ""}
             </span>
