@@ -8,7 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { K, RADIUS, SPACE } from "@/app/_kit";
 import { InboxFilters } from "@/components/inbox/InboxFilters";
 import { InboxList } from "@/components/inbox/InboxList";
-import { LeftMessages, type LeftItem } from "@/components/inbox/LeftMessages";
+import { isSettled, LeftMessages, type LeftItem } from "@/components/inbox/LeftMessages";
 import { BackToList, NothingOpen, ReadingPane } from "@/components/inbox/ReadingPane";
 import { LoadErrorRefresh } from "@/components/LoadErrorRefresh";
 import { PageTitle } from "@/components/PageTitle";
@@ -40,11 +40,20 @@ function useOpenConversation() {
 }
 
 /** The messages still on their way after their conversation was left, and `rev`: the open conversation is read again
- *  when one of them comes back to it. */
+ *  when one of them comes back to it. A line about the past goes when its conversation is opened, by whatever way, or
+ *  sent from: the same message may be on its way again. */
 function useLeftMessages(openId: string | null) {
   const router = useRouter();
   const [items, setItems] = useState<LeftItem[]>([]);
   const [rev, setRev] = useState(0);
+  const seq = useRef(0);
+  const dropSettled = (conversationId: string | null) =>
+    setItems((old) => old.filter((i) => i.message.conversationId !== conversationId || !isSettled(i)));
+  const [seen, setSeen] = useState(openId);
+  if (seen !== openId) {
+    setSeen(openId);
+    dropSettled(openId);
+  }
   const now = useRef(openId);
   useLayoutEffect(() => {
     now.current = openId;
@@ -58,7 +67,8 @@ function useLeftMessages(openId: string | null) {
     rev,
     drop,
     left: (message: LeftMessage, name: string) => {
-      setItems((old) => [...old.filter((i) => i.message.messageId !== message.messageId), { message, name }]);
+      const item = { seq: ++seq.current, message, name };
+      setItems((old) => [...old.filter((i) => i.message.messageId !== message.messageId), item]);
       // Its composer may be open again with the words that have just gone.
       if (message.state === "sending" && message.text) again(message.conversationId);
     },
@@ -66,7 +76,11 @@ function useLeftMessages(openId: string | null) {
       drop(messageId);
       router.refresh();
     }, [drop, router]),
-    undone: (conversationId: string) => again(conversationId),
+    dropSettled,
+    undo: (item: LeftItem, end: NonNullable<LeftItem["end"]>) => {
+      setItems((old) => old.map((i) => (i.seq === item.seq ? { ...i, end } : i)));
+      if (end.undone) again(item.message.conversationId);
+    },
   };
 }
 
@@ -81,11 +95,11 @@ export function InboxView({ query, page, savedReplies, role, lang, locale }: {
 }) {
   const router = useRouter();
   const { openId, list, pane, show } = useOpenConversation();
-  const { items, rev, drop, left, gone, undone } = useLeftMessages(openId);
+  const { items, rev, drop, dropSettled, left, gone, undo } = useLeftMessages(openId);
   const row = page?.conversations.find((c) => c.conversation_id === openId);
-  const openLeft = (item: string) => {
-    for (const i of items) if (i.message.conversationId === item && i.message.state === "refused") drop(i.message.messageId);
-    show(item);
+  const openLeft = (conversationId: string) => {
+    dropSettled(conversationId); // also when it is the open one already
+    show(conversationId);
   };
   return (
     <div data-inbox="page" data-open={openId ? "" : undefined} data-testid="crm-inbox">
@@ -93,7 +107,7 @@ export function InboxView({ query, page, savedReplies, role, lang, locale }: {
         <PageTitle title={t(lang, "inbox.title")} subtitle={t(lang, "inbox.subtitle")} />
         <InboxFilters query={query} lang={lang} />
       </div>
-      <LeftMessages items={items} lang={lang} onGone={gone} onDismiss={drop} onUndone={undone} onOpen={openLeft} />
+      <LeftMessages items={items} lang={lang} onGone={gone} onDismiss={drop} onUndo={undo} onOpen={openLeft} />
       <div data-inbox="panes">
         <div data-inbox="list" ref={list}>
           {page ? (
@@ -115,6 +129,7 @@ export function InboxView({ query, page, savedReplies, role, lang, locale }: {
                   conversationId={openId}
                   supplierName={row?.supplier_name ?? null}
                   onLeft={left}
+                  onSending={() => dropSettled(openId)}
                   onLinked={() => router.refresh()}
                   role={role}
                   savedReplies={savedReplies}

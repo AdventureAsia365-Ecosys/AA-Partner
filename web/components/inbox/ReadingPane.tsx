@@ -87,11 +87,12 @@ function NoThread({ answer, onRetry, lang }: { answer: BffResult<Thread> | null;
   return <LoadError what={t(lang, "inbox.what.thread")} onRetry={onRetry} testId="inbox-thread-error" />;
 }
 
-export function ReadingPane({ conversationId, supplierName, onLeft, onLinked, role, savedReplies, lang, locale }: Reader & {
+export function ReadingPane({ conversationId, supplierName, onLeft, onSending, onLinked, role, savedReplies, lang, locale }: Reader & {
   conversationId: string;
   /** From the list, when it shows the conversation. */
   supplierName: string | null;
   onLeft: (message: LeftMessage, name: string) => void;
+  onSending: () => void;
   onLinked: () => void;
 }) {
   const [answer, setAnswer] = useState<BffResult<Thread> | null>(null);
@@ -129,7 +130,7 @@ export function ReadingPane({ conversationId, supplierName, onLeft, onLinked, ro
           )}
           <Composer
             thread={thread}
-            pane={{ opened: thread, instead: insteadOfComposer(thread, role, lang, afterLink), onLeft: (m) => onLeft(m, name) }}
+            pane={{ opened: thread, instead: insteadOfComposer(thread, role, lang, afterLink), onLeft: (m) => onLeft(m, name), onSending }}
             savedReplies={savedReplies}
             lang={lang}
             locale={locale}

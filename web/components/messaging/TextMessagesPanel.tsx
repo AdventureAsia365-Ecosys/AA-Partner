@@ -209,6 +209,7 @@ function useTextThread(target: TextTarget, lang: Lang, pane?: PaneThread) {
   async function send(names: string[] | null) {
     const written = { draftId, body, templateSid, values };
     setNotice(null);
+    pane?.onSending();
     const payload = names
       ? { content_sid: templateSid, variables: Object.fromEntries(names.map((n) => [n, (values[n] ?? "").trim()])) }
       : { body };

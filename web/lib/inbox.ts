@@ -104,9 +104,10 @@ export type LeftMessage = { conversationId: string; messageId: string } & (
 );
 
 /** A composer inside the Inbox pane: the thread the pane has read already, what stands in the composer's place when this
- *  member cannot reply, and where a message goes whose thread is left. */
+ *  member cannot reply, where a message goes whose thread is left, and the word that Send was pressed. */
 export interface PaneThread {
   opened: Thread;
   instead?: ReactNode;
   onLeft: (message: LeftMessage) => void;
+  onSending: () => void;
 }

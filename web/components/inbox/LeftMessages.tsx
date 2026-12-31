@@ -10,43 +10,48 @@ import type { LeftMessage } from "@/lib/inbox";
 import { mailErrorKey } from "@/lib/mail";
 import { restoreTextDraft } from "@/lib/textDrafts";
 
-export type LeftItem = { message: LeftMessage; name: string };
+/** `seq` numbers the hand-overs: Undo and a refusal keep the message id, so the same id can be left again. `end`: what
+ *  Undo came to; `error` is the sentence of an Undo that was refused. */
+export type LeftItem = { seq: number; message: LeftMessage; name: string; end?: { undone: true } | { undone: false; error: string } };
+
+/** Its line is about the past (undone, refused, Undo too late): it goes once its conversation is opened or sent from. */
+export const isSettled = (item: LeftItem) => item.message.state === "refused" || item.end !== undefined;
 
 interface Handlers {
   lang: Lang;
   /** The message went: nothing to undo any more. */
   onGone: (messageId: string) => void;
   onDismiss: (messageId: string) => void;
-  onUndone: (conversationId: string) => void;
+  onUndo: (item: LeftItem, end: NonNullable<LeftItem["end"]>) => void;
   onOpen: (conversationId: string) => void;
 }
 
-function Item({ item, lang, onGone, onDismiss, onUndone, onOpen }: { item: LeftItem } & Handlers) {
-  const { message, name } = item;
+function Item({ item, lang, onGone, onDismiss, onUndo, onOpen }: { item: LeftItem } & Handlers) {
+  const { message, name, end } = item;
   const { messageId, conversationId } = message;
+  const settled = isSettled(item);
   const until = message.state === "sending" ? message.until : null;
-  const [state, setState] = useState<"sending" | "undoing" | "undone" | "refused">(message.state);
-  const [error, setError] = useState<string | null>(null);
+  const [undoing, setUndoing] = useState(false);
+  const error = end && !end.undone ? end.error : null;
 
   useEffect(() => {
-    if (state !== "sending" || until === null) return;
+    if (undoing || settled || until === null) return;
     const timer = setTimeout(() => onGone(messageId), Math.max(0, until - Date.now()));
     return () => clearTimeout(timer);
-  }, [state, until, messageId, onGone]);
+  }, [undoing, settled, until, messageId, onGone]);
 
   async function undo() {
-    setState("undoing");
+    setUndoing(true);
     const res = await bffSend("POST", `messages/${messageId}/undo`);
     if (!res.ok) {
-      setError(t(lang, mailErrorKey(res.detail) as MessageKey));
+      onUndo(item, { undone: false, error: t(lang, mailErrorKey(res.detail) as MessageKey) });
       return;
     }
     if (message.state === "sending" && message.text) restoreTextDraft(conversationId, message.text);
-    setState("undone");
-    onUndone(conversationId);
+    onUndo(item, { undone: true });
   }
 
-  const words = state === "undoing" ? "sending" : state;
+  const words = end?.undone ? "undone" : message.state;
   return (
     <li
       data-testid={`inbox-left-${messageId}`}
@@ -55,17 +60,16 @@ function Item({ item, lang, onGone, onDismiss, onUndone, onOpen }: { item: LeftI
       <span style={{ flex: "1 1 200px", minWidth: 0, overflowWrap: "anywhere", color: error ? K.danger : K.ink }}>
         {error ?? fmt(t(lang, `inbox.left.${words}`), { name })}
       </span>
-      {state === "sending" ? (
+      {!settled && !undoing && (
         <Button size="sm" variant="danger" onClick={() => void undo()} testId={`inbox-left-${messageId}-undo`}>
           {t(lang, "messages.undo")}
         </Button>
-      ) : (
-        (state !== "undoing" || error) && (
-          <>
-            <Button size="sm" onClick={() => onOpen(conversationId)}>{t(lang, "inbox.left.open")}</Button>
-            <Button size="sm" variant="ghost" onClick={() => onDismiss(messageId)}>{t(lang, "inbox.left.dismiss")}</Button>
-          </>
-        )
+      )}
+      {settled && (
+        <>
+          <Button size="sm" onClick={() => onOpen(conversationId)}>{t(lang, "inbox.left.open")}</Button>
+          <Button size="sm" variant="ghost" onClick={() => onDismiss(messageId)}>{t(lang, "inbox.left.dismiss")}</Button>
+        </>
       )}
     </li>
   );
@@ -78,7 +82,7 @@ export function LeftMessages({ items, ...handlers }: { items: LeftItem[] } & Han
       {items.length > 0 && (
         <ul aria-label={t(handlers.lang, "inbox.left")} style={{ margin: 0, padding: 0, display: "grid", gap: SPACE.sm, marginBottom: SPACE.md }}>
           {items.map((item) => (
-            <Item key={item.message.messageId} item={item} {...handlers} />
+            <Item key={item.seq} item={item} {...handlers} />
           ))}
         </ul>
       )}

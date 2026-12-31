@@ -351,6 +351,7 @@ function useMailThread(target: ThreadTarget, lang: Lang, pane?: PaneThread) {
     autosave.current?.cancel();
     setNotice(null);
     setSending(true);
+    pane?.onSending();
     const res = await bffSend<{ conversation_id: string }>("POST", "messages", {
       message_id: draftId,
       ...address(),
