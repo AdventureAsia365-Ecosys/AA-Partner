@@ -1,8 +1,8 @@
--- Migration crm-NEXT_crm: AA-1336 — how long unmatched e-mail waits before the daily data lifecycle run moves it to the
+-- Migration crm-118: AA-1336 — how long unmatched e-mail waits before the daily data lifecycle run moves it to the
 -- agency's trash, as a CRM setting the tech lead edits on the CIS Platform > Settings page (CRM tab), maker-checker
 -- (tech lead S279: a retention window is an admin-editable setting, never a code literal).
 --
--- Owner: AA-Partner (api/migrations/NEXT_crm_unmatched_mail_retention_setting.sql). AA-CIS-Infra db/migrations/crm/
+-- Owner: AA-Partner (api/migrations/118_unmatched_mail_retention_setting.sql). AA-CIS-Infra db/migrations/crm/
 -- holds the byte copy Migration Apply runs. The number is assigned at ship (tools/github/mig_number.py).
 --
 -- What:
@@ -10,7 +10,7 @@
 --      api/scripts/gen_settings_defaults.py into app/platform_settings/compiled_defaults.json; guide in
 --      app/platform_settings/guides.json; reader shipped in this PR, app/lifecycle/window.py):
 --        crm.retention.unmatched_message_days  integer, days, platform: default 90, 30 to 90; impact high, maker_checker.
---   2. Register crm-NEXT_crm.
+--   2. Register crm-118.
 --
 -- Behaviour on apply: none for running code (the reader serves the compiled default, the same value, until a value is
 -- approved). The move itself acts only while both delete keys are off (Terraform floor and the admin dry-run switch).
@@ -34,14 +34,14 @@ SET LOCAL statement_timeout = '1min';
 DO $$
 BEGIN
     IF current_user <> 'crm_owner' THEN
-        RAISE EXCEPTION 'crm-NEXT_crm: must run as crm_owner (Migration Apply live-owner switch), runs as %', current_user;
+        RAISE EXCEPTION 'crm-118: must run as crm_owner (Migration Apply live-owner switch), runs as %', current_user;
     END IF;
     IF NOT EXISTS (SELECT 1 FROM shared.schema_versions WHERE version = 'crm-064') THEN
-        RAISE EXCEPTION 'crm-NEXT_crm: crm-064 (the settings registry) lands first';
+        RAISE EXCEPTION 'crm-118: crm-064 (the settings registry) lands first';
     END IF;
     IF EXISTS (SELECT 1 FROM shared.schema_versions
-                WHERE version = 'crm-NEXT_crm' AND description NOT LIKE 'AA-1336 unmatched mail retention setting:%') THEN
-        RAISE EXCEPTION 'crm-NEXT_crm: the key crm-NEXT_crm is already held by another migration (not AA-1336): renumber one';
+                WHERE version = 'crm-118' AND description NOT LIKE 'AA-1336 unmatched mail retention setting:%') THEN
+        RAISE EXCEPTION 'crm-118: the key crm-118 is already held by another migration (not AA-1336): renumber one';
     END IF;
 END $$;
 
@@ -67,12 +67,12 @@ ON CONFLICT (key) DO NOTHING;
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM crm.setting_definition WHERE key = 'crm.retention.unmatched_message_days') THEN
-        RAISE EXCEPTION 'crm-NEXT_crm: the unmatched mail retention setting is not defined';
+        RAISE EXCEPTION 'crm-118: the unmatched mail retention setting is not defined';
     END IF;
 END $$;
 
 INSERT INTO shared.schema_versions (version, applied_at, description)
-VALUES ('crm-NEXT_crm', now(), 'AA-1336 unmatched mail retention setting: crm.retention.unmatched_message_days (default 90, 30 to 90)')
+VALUES ('crm-118', now(), 'AA-1336 unmatched mail retention setting: crm.retention.unmatched_message_days (default 90, 30 to 90)')
 ON CONFLICT (version) DO NOTHING;
 
 COMMIT;
