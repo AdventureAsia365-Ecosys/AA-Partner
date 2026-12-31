@@ -11,6 +11,7 @@ import { MailThread } from "@/components/mail/MessagesPanel";
 import { TextThread } from "@/components/messaging/TextMessagesPanel";
 import { bffSend, type BffResult } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
+import { draftSaved } from "@/lib/draftSaves";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { isUnmatched, noReplyReason, type LeftMessage, type PaneThread } from "@/lib/inbox";
 import type { SavedReply, Thread, ThreadFacts } from "@/lib/mail";
@@ -101,9 +102,12 @@ export function ReadingPane({ conversationId, supplierName, onLeft, onSending, o
 
   useEffect(() => {
     let stopped = false;
-    void bffSend<Thread>("GET", `conversations/${conversationId}/messages`).then((res) => {
+    void (async () => {
+      await draftSaved(conversationId);
+      if (stopped) return;
+      const res = await bffSend<Thread>("GET", `conversations/${conversationId}/messages`);
       if (!stopped) setAnswer(res);
-    });
+    })();
     return () => {
       stopped = true;
     };

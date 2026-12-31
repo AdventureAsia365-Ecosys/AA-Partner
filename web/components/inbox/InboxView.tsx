@@ -70,7 +70,7 @@ function useLeftMessages(openId: string | null) {
       const item = { seq: ++seq.current, message, name };
       setItems((old) => [...old.filter((i) => i.message.messageId !== message.messageId), item]);
       // Its composer may be open again with the words that have just gone.
-      if (message.state === "sending" && message.text) again(message.conversationId);
+      if (message.state === "sending") again(message.conversationId);
     },
     gone: useCallback((messageId: string) => {
       drop(messageId);

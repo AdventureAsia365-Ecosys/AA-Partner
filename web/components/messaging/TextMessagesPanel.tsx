@@ -11,7 +11,7 @@
 // one conversation stays in this tab's memory (lib/textDrafts.ts).
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Badge, Button, Field, Input, K, Select, Tabs, Textarea, useHydrated } from "@/app/_kit";
+import { Badge, Button, Field, Input, K, LoadError, Select, Tabs, Textarea, useHydrated } from "@/app/_kit";
 import { ThreadScroll, threadColumn } from "@/components/inbox/ThreadScroll";
 import { useTripClosed } from "@/components/pipeline/TripClosed";
 import { Panel } from "@/components/PageTitle";
@@ -140,6 +140,7 @@ function useTextThread(target: TextTarget, lang: Lang, pane?: PaneThread) {
   const tr = (key: string) => t(lang, key as MessageKey);
   const [channel, setChannel] = useState<TextChannel>(() => firstChannel(target));
   const [state, setState] = useState<ComposeState | null>(null);
+  const [stateFailed, setStateFailed] = useState(false);
   const [thread, setThread] = useState<TextThread | null>((pane?.opened as TextThread | undefined) ?? null);
   const kept = "conversationId" in target ? target.conversationId : null;
   const [opening] = useState(() => readTextDraft(kept) ?? emptyDraft());
@@ -162,7 +163,9 @@ function useTextThread(target: TextTarget, lang: Lang, pane?: PaneThread) {
     let stopped = false;
     void (async () => {
       const res = await bffSend<ComposeState>("GET", `messaging/compose?${about}`);
-      if (!stopped && res.ok) setState(res.data);
+      if (stopped) return;
+      setStateFailed(!res.ok);
+      if (res.ok) setState(res.data);
     })();
     return () => {
       stopped = true;
@@ -238,7 +241,7 @@ function useTextThread(target: TextTarget, lang: Lang, pane?: PaneThread) {
 
   const shown = conversationId && thread?.conversation_id === conversationId ? thread : null;
   return {
-    channel, chooseChannel, state, shown, body, setBody, templateSid, setTemplateSid, values, setValue, undo, notice, send, undoSend,
+    channel, chooseChannel, state, stateFailed, readState: () => setStateTick((n) => n + 1), shown, body, setBody, templateSid, setTemplateSid, values, setValue, undo, notice, send, undoSend,
   }; // prettier-ignore
 }
 
@@ -392,6 +395,7 @@ function Bubbles({ text, lang, locale }: { text: TextThreadState; lang: Lang; lo
 function Reply({ text, lang, pane }: { text: TextThreadState; lang: Lang; pane: boolean }) {
   const here = text.state?.channels[text.channel];
   if (here?.available) return <TextComposer text={text} lang={lang} pane={pane} />;
+  if (!text.state && text.stateFailed) return <LoadError what={t(lang, "inbox.what.compose")} onRetry={text.readState} testId="texts-compose-error" />;
   if (!here?.reason) return null;
   return (
     <p data-testid="texts-reason" style={{ margin: 0, fontSize: 13, color: K.muted }}>

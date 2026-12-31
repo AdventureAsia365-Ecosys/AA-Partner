@@ -13,6 +13,7 @@ import { useTripClosed } from "@/components/pipeline/TripClosed";
 import { Panel } from "@/components/PageTitle";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
+import { savingDraft } from "@/lib/draftSaves";
 import { fmt, plural, t, type Lang, type MessageKey } from "@/lib/i18n";
 import type { PaneThread } from "@/lib/inbox";
 import {
@@ -310,7 +311,7 @@ function useMailThread(target: ThreadTarget, lang: Lang, pane?: PaneThread) {
     });
     autosave.current = saver;
     return () => {
-      if (saver.pending) void saver.flush(); // leaving the page keeps the last words
+      if (saver.pending) savingDraft(latest.current.selected, saver.flush()); // leaving the page keeps the last words
       autosave.current = null;
       handOver();
     };
@@ -363,7 +364,7 @@ function useMailThread(target: ThreadTarget, lang: Lang, pane?: PaneThread) {
       // What was refused stays a draft of its own thread: saved now when that thread was left while the message was on its
       // way, else by the autosave Send had cancelled, so leaving the thread later still keeps it.
       if (autosave.current && latest.current.draftId === draftId) autosave.current.schedule();
-      else void bffSend("PUT", `messages/drafts/${draftId}`, { ...address(), subject, body });
+      else savingDraft(selected, bffSend("PUT", `messages/drafts/${draftId}`, { ...address(), subject, body }));
       setNotice(refusal(lang, res.detail));
       answeredLate(false);
       return;

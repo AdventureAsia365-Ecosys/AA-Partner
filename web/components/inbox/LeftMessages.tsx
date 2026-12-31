@@ -11,8 +11,8 @@ import { mailErrorKey } from "@/lib/mail";
 import { restoreTextDraft } from "@/lib/textDrafts";
 
 /** `seq` numbers the hand-overs: Undo and a refusal keep the message id, so the same id can be left again. `end`: what
- *  Undo came to; `error` is the sentence of an Undo that was refused. */
-export type LeftItem = { seq: number; message: LeftMessage; name: string; end?: { undone: true } | { undone: false; error: string } };
+ *  Undo came to: `mixed` when a template and a text met there and one gave way; `error` is the sentence of a refusal. */
+export type LeftItem = { seq: number; message: LeftMessage; name: string; end?: { undone: true; mixed: boolean } | { undone: false; error: string } };
 
 /** Its line is about the past (undone, refused, Undo too late): it goes once its conversation is opened or sent from. */
 export const isSettled = (item: LeftItem) => item.message.state === "refused" || item.end !== undefined;
@@ -47,8 +47,8 @@ function useUndo(item: LeftItem, { lang, onGone, onUndo }: Pick<Handlers, "lang"
       onUndo(item, { undone: false, error: t(lang, mailErrorKey(res.detail) as MessageKey) });
       return;
     }
-    if (text) restoreTextDraft(conversationId, text);
-    onUndo(item, { undone: true });
+    const whole = !text || restoreTextDraft(conversationId, text);
+    onUndo(item, { undone: true, mixed: !whole });
   }
   return { waiting, undo };
 }
@@ -58,7 +58,7 @@ function Item({ item, lang, onGone, onDismiss, onUndo, onOpen }: { item: LeftIte
   const { messageId, conversationId } = message;
   const { waiting, undo } = useUndo(item, { lang, onGone, onUndo });
   const error = end && !end.undone ? end.error : null;
-  const words = end?.undone ? "undone" : message.state;
+  const words = end?.undone ? (end.mixed ? "undoneMixed" : "undone") : message.state;
   return (
     <li
       data-testid={`inbox-left-${messageId}`}

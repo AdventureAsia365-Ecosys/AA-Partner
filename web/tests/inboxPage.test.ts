@@ -9,7 +9,7 @@ import { InboxView } from "@/components/inbox/InboxView";
 import { MESSAGES } from "@/lib/i18n";
 import { inboxApiQuery, inboxHref, openConversation, openHref, parseInboxQuery, type InboxQuery, type InboxRow } from "@/lib/inbox";
 import { replySubject, type MailMessage } from "@/lib/mail";
-import { clearTextDrafts } from "@/lib/textDrafts";
+import { clearTextDrafts, keepTextDraft, readTextDraft, restoreTextDraft } from "@/lib/textDrafts";
 
 const nav = vi.hoisted(() => ({ search: "", refresh: 0, pushed: [] as string[], render: () => {} }));
 vi.mock("next/navigation", () => ({
@@ -377,6 +377,58 @@ describe("leaving a conversation", () => {
     await press(button(EN["inbox.left.open"]));
     expect(area().value).toBe("Not accepted");
     expect(left()).toBeNull();
+  });
+  it("the last words of an e-mail are saved before its conversation is read again", async () => {
+    let saved: (r: Response) => void = () => {};
+    answer = (x) => (x.method === "PUT" ? new Promise((r) => (saved = r)) : undefined);
+    await show();
+    await open(A);
+    await type("The last words");
+    await open(B);
+    await open(A);
+    expect(reads().filter((u) => u.includes(A))).toHaveLength(1); // the save has not ended
+    thread(A, { messages: [message({}), message({ message_id: "d", status: "draft_autosaved", direction: "out", text: "The last words" })] });
+    await act(async () => saved(json(200, {})));
+    expect(area().value).toBe("The last words");
+  });
+  it("an e-mail whose answer comes after its conversation was opened again leaves the composer", async () => {
+    let reply: (r: Response) => void = () => {};
+    answer = (x) => (x.method === "POST" && x.url === "/bff/messages" ? new Promise((r) => (reply = r)) : undefined);
+    await show();
+    await open(A);
+    await type("On its way");
+    await press(button(EN["messages.send"]));
+    await open(B);
+    thread(A, { messages: [message({}), message({ message_id: "d", status: "draft_autosaved", direction: "out", text: "On its way" })] });
+    await open(A);
+    expect(area().value).toBe("On its way");
+    thread(A);
+    await act(async () => reply(json(202, { conversation_id: A })));
+    expect(area().value).toBe("");
+    expect(left()!.textContent).toContain("is on its way");
+  });
+  it("says so when an undone text and a template chosen since cannot both be kept", () => {
+    const text = { draftId: "1", body: "Words", templateSid: "", values: {} };
+    const template = { draftId: "2", body: "", templateSid: "HX1", values: { "1": "Mira" } };
+    keepTextDraft(A, template);
+    expect(restoreTextDraft(A, text)).toBe(false);
+    expect(readTextDraft(A)).toEqual(text); // a template can be picked again, words cannot
+    expect(restoreTextDraft(A, template)).toBe(false);
+    expect(readTextDraft(A)).toEqual(text);
+    expect(restoreTextDraft(A, { ...text, body: "Before" })).toBe(true);
+    expect(readTextDraft(A)!.body).toBe("Before\n\nWords");
+  });
+  it("a reply box that could not be read says so and is read again on Retry", async () => {
+    thread(A, { channel: "sms" });
+    let down = true;
+    answer = (x) => (down && x.url.includes("messaging/compose") ? json(503, { detail: "unavailable" }) : undefined);
+    await show();
+    await open(A);
+    expect(q("texts-compose-error")!.textContent).toContain("the reply box");
+    down = false;
+    await press(q("texts-compose-error")!.querySelector("button"));
+    expect(q("texts-compose-error")).toBeNull();
+    expect(area()).not.toBeNull();
   });
   it("a message sent again after Undo is on its way again, with its Undo, under the same id", async () => {
     await show();

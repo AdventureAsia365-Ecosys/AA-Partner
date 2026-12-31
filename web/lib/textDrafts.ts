@@ -32,11 +32,14 @@ export function sentTextDraft(conversationId: string, sent: TextDraft): void {
   else drafts.set(conversationId, { ...now, draftId: newDraftId() });
 }
 
-/** Undo from outside the thread: the text is a draft again, ahead of anything written there since. */
-export function restoreTextDraft(conversationId: string, undone: TextDraft): void {
+/** Undo from outside the thread: the text is a draft again, ahead of anything written there since. A template and a text
+ *  cannot stand together: the written words win, because a template can be picked again. False when something of the two
+ *  was left out, so the page can say so. */
+export function restoreTextDraft(conversationId: string, undone: TextDraft): boolean {
   const now = drafts.get(conversationId);
   if (!now) drafts.set(conversationId, undone);
-  else if (!undone.templateSid && !now.templateSid) drafts.set(conversationId, { ...undone, body: `${undone.body}\n\n${now.body}` });
+  else if (!undone.templateSid) drafts.set(conversationId, now.templateSid ? undone : { ...undone, body: `${undone.body}\n\n${now.body}` });
+  return !now || (!undone.templateSid && !now.templateSid);
 }
 
 export function clearTextDrafts(): void {
