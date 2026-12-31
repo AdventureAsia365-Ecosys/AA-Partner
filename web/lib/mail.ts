@@ -104,6 +104,9 @@ export interface Thread {
   messages: MailMessage[];
 }
 
+/** What a composer writes to (AA-1333): one conversation, or a trip (its latest thread first, a new one without any). */
+export type ThreadTarget = { conversationId: string } | { tripId: string; conversations: Conversation[] };
+
 export interface SavedReply {
   saved_reply_id: string;
   scope: "own" | "agency";

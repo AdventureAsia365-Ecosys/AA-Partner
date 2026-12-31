@@ -5,7 +5,8 @@
 // composer: free text while the window is open (SMS always), otherwise an approved template with its values and a
 // preview. Send queues the message with the 10-second Undo of the mail composer (POST messages/{id}/undo). Why a
 // channel cannot send (not connected, no mobile number, the client texted STOP) is said in words. Marketing templates
-// are offered only to a client who agreed to marketing messages.
+// are offered only to a client who agreed to marketing messages. TextThread (AA-1333) is the same thread and composer for
+// a trip or for one conversation; TextMessagesPanel is its trip card.
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Badge, Button, Field, Input, K, Select, Tabs, Textarea, useHydrated } from "@/app/_kit";
@@ -26,6 +27,7 @@ import {
   templateVariables,
   variableOk,
   windowHoursLeft,
+  type ChannelTemplate,
   type ComposeState,
   type Delivery,
   type TextChannel,
@@ -78,27 +80,32 @@ function Bubble({ m, lang, locale }: { m: TextMessage; lang: Lang; locale: DateL
   );
 }
 
-export function TextMessagesPanel({
-  tripId,
-  conversations,
-  lang,
-  locale,
-  closed: closedProp = false,
-}: {
-  tripId: string;
-  /** The trip's SMS / WhatsApp conversations (GET conversations?trip_id=, channel sms | whatsapp). */
-  conversations: Conversation[];
-  lang: Lang;
-  locale: DateLocale;
-  closed?: boolean;
-}) {
+/** What the texts panel writes to (AA-1333): one conversation on its channel, or a trip's client on either channel. */
+export type TextTarget = { conversationId: string; channel: TextChannel } | { tripId: string; conversations: Conversation[] };
+
+function firstChannel(target: TextTarget): TextChannel {
+  if ("conversationId" in target) return target.channel;
+  return (target.conversations.find((c) => c.channel === "whatsapp" || c.channel === "sms")?.channel as TextChannel) ?? "whatsapp";
+}
+
+/** The conversation shown for a channel: the target's own, or the trip's latest on it. */
+function conversationOn(target: TextTarget, channel: TextChannel): string | undefined {
+  if ("conversationId" in target) return target.conversationId;
+  return target.conversations
+    .filter((c) => c.channel === channel)
+    .sort((a, b) => b.last_message_at.localeCompare(a.last_message_at))[0]?.conversation_id;
+}
+
+function writeTo(target: TextTarget, channel: TextChannel, conversationId: string | undefined) {
+  if (conversationId) return { conversation_id: conversationId };
+  return "tripId" in target ? { trip_id: target.tripId, channel } : {};
+}
+
+/** One text composer: the thread on screen, what may be sent, the text or the template, Send with Undo. */
+function useTextThread(target: TextTarget, lang: Lang) {
   const router = useRouter();
-  const hydrated = useHydrated();
-  const closed = useTripClosed(closedProp);
   const tr = (key: string) => t(lang, key as MessageKey);
-  const [channel, setChannel] = useState<TextChannel>(
-    (conversations.find((c) => c.channel === "whatsapp" || c.channel === "sms")?.channel as TextChannel) ?? "whatsapp",
-  );
+  const [channel, setChannel] = useState<TextChannel>(() => firstChannel(target));
   const [state, setState] = useState<ComposeState | null>(null);
   const [thread, setThread] = useState<TextThread | null>(null);
   const [body, setBody] = useState("");
@@ -107,24 +114,21 @@ export function TextMessagesPanel({
   const [draftId, setDraftId] = useState(() => newDraftId());
   const [undo, setUndo] = useState<{ messageId: string; until: number } | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
-  const conversation = conversations
-    .filter((c) => c.channel === channel)
-    .sort((a, b) => b.last_message_at.localeCompare(a.last_message_at))[0];
-
-  const conversationId = conversation?.conversation_id;
+  const conversationId = conversationOn(target, channel);
+  const about = "tripId" in target ? `trip_id=${target.tripId}` : `conversation_id=${target.conversationId}`;
   const [stateTick, setStateTick] = useState(0);
   const [threadTick, setThreadTick] = useState(0);
 
   useEffect(() => {
     let stopped = false;
     void (async () => {
-      const res = await bffSend<ComposeState>("GET", `messaging/compose?trip_id=${tripId}`);
+      const res = await bffSend<ComposeState>("GET", `messaging/compose?${about}`);
       if (!stopped && res.ok) setState(res.data);
     })();
     return () => {
       stopped = true;
     };
-  }, [tripId, stateTick]);
+  }, [about, stateTick]);
 
   useEffect(() => {
     if (!conversationId) return;
@@ -155,30 +159,22 @@ export function TextMessagesPanel({
     return () => clearTimeout(timer);
   }, [undo, router]);
 
-  const shown = conversationId && thread?.conversation_id === conversationId ? thread : null;
-  const here = state?.channels[channel];
-  const hours = channel === "whatsapp" ? windowHoursLeft(shown?.window_until ?? here?.window_until) : 0;
-  const needsTemplate = channel === "whatsapp" && hours === 0;
-  const useTemplate = needsTemplate || templateSid !== "";
-  // Marketing templates need the client's marketing yes (the API refuses them too, and the dispatcher checks again).
-  const templates = sendableTemplates(state?.templates ?? []);
-  const hiddenMarketing = (state?.templates.length ?? 0) > templates.length;
-  const template = templates.find((x) => x.content_sid === templateSid);
-  const names = template ? templateVariables(template) : [];
-  const ready = useTemplate
-    ? !!template && names.every((n) => variableOk(values[n] ?? ""))
-    : body.trim().length > 0 && body.length <= MAX_TEXT[channel];
-  const canSend = hydrated && !!here?.available && ready && !undo;
+  const chooseChannel = (k: TextChannel) => {
+    setChannel(k);
+    setTemplateSid("");
+    setValues({});
+  };
+  const setValue = (name: string, value: string) => setValues((old) => ({ ...old, [name]: value }));
 
-  async function send() {
+  /** ``names``: the values of the chosen template, or null for free text. */
+  async function send(names: string[] | null) {
     setNotice(null);
-    const target = conversation ? { conversation_id: conversation.conversation_id } : { trip_id: tripId, channel };
-    const payload = useTemplate
+    const payload = names
       ? { content_sid: templateSid, variables: Object.fromEntries(names.map((n) => [n, (values[n] ?? "").trim()])) }
       : { body };
     const res = await bffSend<{ message_id: string; conversation_id: string }>("POST", "messaging/messages", {
       message_id: draftId,
-      ...target,
+      ...writeTo(target, channel, conversationId),
       ...payload,
     });
     if (!res.ok) {
@@ -187,7 +183,7 @@ export function TextMessagesPanel({
     }
     setNotice({ ok: true, text: tr("msg.queued") });
     setUndo({ messageId: draftId, until: undoUntil() });
-    if (!conversation) router.refresh();
+    if (!conversationId) router.refresh();
   }
 
   async function undoSend() {
@@ -197,116 +193,233 @@ export function TextMessagesPanel({
     setNotice(res.ok ? { ok: true, text: tr("msg.undone") } : { ok: false, text: tr(messagingErrorKey(res.detail)) });
   }
 
-  const visible = (shown?.messages ?? []).filter((m) => m.status !== "draft_autosaved");
+  const shown = conversationId && thread?.conversation_id === conversationId ? thread : null;
+  return {
+    channel, chooseChannel, state, shown, body, setBody, templateSid, setTemplateSid, values, setValue, undo, notice, send, undoSend,
+  }; // prettier-ignore
+}
+
+type TextThreadState = ReturnType<typeof useTextThread>;
+
+/** Hours left in the WhatsApp window (0: closed, or a text message). */
+function hoursLeft({ channel, state, shown }: TextThreadState): number {
+  return channel === "whatsapp" ? windowHoursLeft(shown?.window_until ?? state?.channels[channel].window_until) : 0;
+}
+
+/** The WhatsApp window left, and the templates this client may get. */
+function templateChoice(text: TextThreadState) {
+  const { channel, state, templateSid } = text;
+  const hours = hoursLeft(text);
+  const needsTemplate = channel === "whatsapp" && hours === 0;
+  // Marketing templates need the client's marketing yes (the API refuses them too, and the dispatcher checks again).
+  const all = state?.templates ?? [];
+  const templates = sendableTemplates(all);
+  const template = templates.find((x) => x.content_sid === templateSid);
+  return {
+    hours,
+    needsTemplate,
+    useTemplate: needsTemplate || templateSid !== "",
+    templates,
+    hiddenMarketing: all.length > templates.length,
+    template,
+    names: template ? templateVariables(template) : [],
+  };
+}
+
+type TemplateChoice = ReturnType<typeof templateChoice>;
+
+/** Whether what is written can go: a template with every value, or a text within the channel's length. */
+function isReady({ values, body, channel }: TextThreadState, { useTemplate, template, names }: TemplateChoice): boolean {
+  if (useTemplate) return !!template && names.every((n) => variableOk(values[n] ?? ""));
+  return body.trim().length > 0 && body.length <= MAX_TEXT[channel];
+}
+
+/** WhatsApp only: the window, and the approved templates to pick from. */
+function WhatsAppChoice({ text, choice, lang }: { text: TextThreadState; choice: TemplateChoice; lang: Lang }) {
+  const tr = (key: string) => t(lang, key as MessageKey);
+  const { hours, needsTemplate, templates, hiddenMarketing } = choice;
   return (
-    <Panel title={tr("msg.panel")} testId="trip-texts">
-      <div style={{ display: "grid", gap: 12 }}>
+    <>
+      <span data-testid="texts-window" style={{ fontSize: 12.5, color: hours > 0 ? K.ink : K.muted }}>
+        {hours > 0 ? fmt(tr("msg.window"), { hours }) : tr("msg.windowClosed")}
+      </span>
+      {templates.length > 0 && (
+        <Field label={tr("msg.template")}>
+          <Select
+            value={text.templateSid}
+            onChange={(e) => text.setTemplateSid(e.currentTarget.value)}
+            placeholder={needsTemplate ? tr("msg.templatePick") : tr("msg.templateNone")}
+            options={templates.map((x) => ({ value: x.content_sid, label: `${x.name} (${x.language})` }))}
+            data-testid="texts-template"
+          />
+        </Field>
+      )}
+      {hiddenMarketing && (
+        <span data-testid="texts-marketing-hidden" style={{ fontSize: 12.5, color: K.muted }}>
+          {tr("msg.marketingHidden")}
+        </span>
+      )}
+    </>
+  );
+}
+
+function TemplateFields({ text, template, names, lang }: { text: TextThreadState; template: ChannelTemplate; names: string[]; lang: Lang }) {
+  const tr = (key: string) => t(lang, key as MessageKey);
+  const { values, setValue } = text;
+  return (
+    <>
+      {names.map((n) => (
+        <Field key={n} label={fmt(tr("msg.variable"), { name: n })}>
+          <Input
+            value={values[n] ?? ""}
+            maxLength={1024}
+            onChange={(e) => setValue(n, e.currentTarget.value)}
+          />
+        </Field>
+      ))}
+      <Field label={tr("msg.preview")}>
+        <div data-testid="texts-preview" style={{ whiteSpace: "pre-wrap", fontSize: 13, color: K.ink, overflowWrap: "anywhere" }}>
+          {renderTemplate(template.body, values)}
+        </div>
+      </Field>
+    </>
+  );
+}
+
+function TextBody({ text, lang }: { text: TextThreadState; lang: Lang }) {
+  const tr = (key: string) => t(lang, key as MessageKey);
+  const { body, setBody, channel } = text;
+  return (
+    <Field label={tr("msg.text")} hint={fmt(tr("msg.chars"), { n: body.length, max: MAX_TEXT[channel] })}>
+      <Textarea
+        rows={4}
+        value={body}
+        maxLength={MAX_TEXT[channel]}
+        onChange={(e) => setBody(e.currentTarget.value)}
+        data-testid="texts-body"
+      />
+    </Field>
+  );
+}
+
+function TextComposer({ text, lang }: { text: TextThreadState; lang: Lang }) {
+  const hydrated = useHydrated();
+  const tr = (key: string) => t(lang, key as MessageKey);
+  const choice = templateChoice(text);
+  const { useTemplate, template, names } = choice;
+  return (
+    <div style={{ display: "grid", gap: 8 }} data-testid="texts-composer">
+      {text.channel === "whatsapp" && <WhatsAppChoice text={text} choice={choice} lang={lang} />}
+      {useTemplate && template && <TemplateFields text={text} template={template} names={names} lang={lang} />}
+      {!useTemplate && <TextBody text={text} lang={lang} />}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        {text.undo ? (
+          <Button size="sm" variant="danger" onClick={text.undoSend} testId="texts-undo">
+            {tr("msg.undo")}
+          </Button>
+        ) : (
+          <Button size="sm" variant="primary" disabled={!hydrated || !isReady(text, choice)} onClick={() => text.send(useTemplate ? names : null)} testId="texts-send">
+            {tr("msg.send")}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Bubbles({ text, lang, locale }: { text: TextThreadState; lang: Lang; locale: DateLocale }) {
+  const visible = (text.shown?.messages ?? []).filter((m) => m.status !== "draft_autosaved");
+  if (visible.length === 0) {
+    return (
+      <p style={{ margin: 0, fontSize: 13, color: K.muted }} data-testid="texts-empty">
+        {t(lang, "msg.panelEmpty")}
+      </p>
+    );
+  }
+  return (
+    <ul style={{ margin: 0, padding: 0, display: "grid", gap: 6 }} data-testid="texts-thread">
+      {visible.map((m) => (
+        <Bubble key={m.message_id} m={m} lang={lang} locale={locale} />
+      ))}
+    </ul>
+  );
+}
+
+/** The composer, or why this channel cannot send. */
+function Reply({ text, lang }: { text: TextThreadState; lang: Lang }) {
+  const here = text.state?.channels[text.channel];
+  if (here?.available) return <TextComposer text={text} lang={lang} />;
+  if (!here?.reason) return null;
+  return (
+    <p data-testid="texts-reason" style={{ margin: 0, fontSize: 13, color: K.muted }}>
+      {t(lang, `msg.reason.${here.reason}` as MessageKey)}
+    </p>
+  );
+}
+
+type TextThreadProps = {
+  target: TextTarget;
+  lang: Lang;
+  locale: DateLocale;
+  closed?: boolean;
+};
+
+function TextThreadView({ target, lang, locale, closed = false }: TextThreadProps) {
+  const tr = (key: string) => t(lang, key as MessageKey);
+  const text = useTextThread(target, lang);
+  const { channel, notice } = text;
+  return (
+    <div style={{ display: "grid", gap: 12 }}>
+      {"tripId" in target && (
         <Tabs
           tabs={TEXT_CHANNELS.map((c) => ({ key: c, label: tr(`msg.channel.${c}`) }))}
           active={channel}
-          onChange={(k) => {
-            setChannel(k as TextChannel);
-            setTemplateSid("");
-            setValues({});
-          }}
+          onChange={(k) => text.chooseChannel(k as TextChannel)}
           testId="texts-channel"
         />
-        {closed && (
-          <p style={{ margin: 0, padding: "8px 10px", borderRadius: 8, background: K.bg, fontSize: 12.5, color: K.muted }}>
-            {tr("messages.closed")}
-          </p>
-        )}
-        {visible.length === 0 ? (
-          <p style={{ margin: 0, fontSize: 13, color: K.muted }} data-testid="texts-empty">
-            {tr("msg.panelEmpty")}
-          </p>
-        ) : (
-          <ul style={{ margin: 0, padding: 0, display: "grid", gap: 6 }} data-testid="texts-thread">
-            {visible.map((m) => (
-              <Bubble key={m.message_id} m={m} lang={lang} locale={locale} />
-            ))}
-          </ul>
-        )}
-        {notice && (
-          <p role="status" data-testid="texts-notice" style={{ margin: 0, fontSize: 13, color: notice.ok ? K.ink : K.danger }}>
-            {notice.text}
-          </p>
-        )}
-        {here && !here.available && here.reason && (
-          <p data-testid="texts-reason" style={{ margin: 0, fontSize: 13, color: K.muted }}>
-            {tr(`msg.reason.${here.reason}`)}
-          </p>
-        )}
-        {here?.available && (
-          <div style={{ display: "grid", gap: 8 }} data-testid="texts-composer">
-            {channel === "whatsapp" && (
-              <span data-testid="texts-window" style={{ fontSize: 12.5, color: hours > 0 ? K.ink : K.muted }}>
-                {hours > 0 ? fmt(tr("msg.window"), { hours }) : tr("msg.windowClosed")}
-              </span>
-            )}
-            {channel === "whatsapp" && templates.length > 0 && (
-              <Field label={tr("msg.template")}>
-                <Select
-                  value={templateSid}
-                  onChange={(e) => setTemplateSid(e.currentTarget.value)}
-                  placeholder={needsTemplate ? tr("msg.templatePick") : tr("msg.templateNone")}
-                  options={templates.map((x) => ({ value: x.content_sid, label: `${x.name} (${x.language})` }))}
-                  data-testid="texts-template"
-                />
-              </Field>
-            )}
-            {channel === "whatsapp" && hiddenMarketing && (
-              <span data-testid="texts-marketing-hidden" style={{ fontSize: 12.5, color: K.muted }}>
-                {tr("msg.marketingHidden")}
-              </span>
-            )}
-            {useTemplate ? (
-              template && (
-                <>
-                  {names.map((n) => (
-                    <Field key={n} label={fmt(tr("msg.variable"), { name: n })}>
-                      <Input
-                        value={values[n] ?? ""}
-                        maxLength={1024}
-                        onChange={(e) => {
-                          const v = e.currentTarget.value;
-                          setValues((old) => ({ ...old, [n]: v }));
-                        }}
-                      />
-                    </Field>
-                  ))}
-                  <Field label={tr("msg.preview")}>
-                    <div data-testid="texts-preview" style={{ whiteSpace: "pre-wrap", fontSize: 13, color: K.ink, overflowWrap: "anywhere" }}>
-                      {renderTemplate(template.body, values)}
-                    </div>
-                  </Field>
-                </>
-              )
-            ) : (
-              <Field label={tr("msg.text")} hint={fmt(tr("msg.chars"), { n: body.length, max: MAX_TEXT[channel] })}>
-                <Textarea
-                  rows={4}
-                  value={body}
-                  maxLength={MAX_TEXT[channel]}
-                  onChange={(e) => setBody(e.currentTarget.value)}
-                  data-testid="texts-body"
-                />
-              </Field>
-            )}
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              {undo ? (
-                <Button size="sm" variant="danger" onClick={undoSend} testId="texts-undo">
-                  {tr("msg.undo")}
-                </Button>
-              ) : (
-                <Button size="sm" variant="primary" disabled={!canSend} onClick={send} testId="texts-send">
-                  {tr("msg.send")}
-                </Button>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
+      )}
+      {closed && (
+        <p style={{ margin: 0, padding: "8px 10px", borderRadius: 8, background: K.bg, fontSize: 12.5, color: K.muted }}>
+          {tr("messages.closed")}
+        </p>
+      )}
+      <Bubbles text={text} lang={lang} locale={locale} />
+      {notice && (
+        <p role="status" data-testid="texts-notice" style={{ margin: 0, fontSize: 13, color: notice.ok ? K.ink : K.danger }}>
+          {notice.text}
+        </p>
+      )}
+      <Reply text={text} lang={lang} />
+    </div>
+  );
+}
+
+/** A WhatsApp / SMS thread with its composer, for the trip page (both channels) or for one conversation (AA-1333).
+ *  Each target has its own composer: another conversation is another person, so no text of the one left behind
+ *  reaches it. An unsent text is not kept (texts have no saved drafts). */
+export function TextThread(props: TextThreadProps) {
+  const { target } = props;
+  return <TextThreadView key={"tripId" in target ? target.tripId : target.conversationId} {...props} />;
+}
+
+export function TextMessagesPanel({
+  tripId,
+  conversations,
+  lang,
+  locale,
+  closed: closedProp = false,
+}: {
+  tripId: string;
+  /** The trip's SMS / WhatsApp conversations (GET conversations?trip_id=, channel sms | whatsapp). */
+  conversations: Conversation[];
+  lang: Lang;
+  locale: DateLocale;
+  closed?: boolean;
+}) {
+  const closed = useTripClosed(closedProp);
+  return (
+    <Panel title={t(lang, "msg.panel")} testId="trip-texts">
+      <TextThread target={{ tripId, conversations }} lang={lang} locale={locale} closed={closed} />
     </Panel>
   );
 }
