@@ -28,3 +28,8 @@
   covers the same risk for conversation targets.
 - WhatsApp and SMS have no saved drafts, so an unsent text is lost when its conversation is left, as when the trip page
   is left today.
+
+## Added after review
+
+- A message the server refuses while its thread is still open is saved by the autosave again (Send had cancelled it), so
+  leaving the thread afterwards keeps the last words. Test: `threadTarget.test.ts`, "still saved when the thread is left".

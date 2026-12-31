@@ -310,8 +310,10 @@ function useMailThread(target: ThreadTarget, lang: Lang) {
     });
     setSending(false);
     if (!res.ok) {
-      // The thread was left while the message was on its way: what was refused is kept as that thread's draft.
-      if (!autosave.current) void bffSend("PUT", `messages/drafts/${draftId}`, { ...address(), subject, body });
+      // What was refused stays a draft of its own thread: saved now when that thread was left while the message was on its
+      // way, else by the autosave Send had cancelled, so leaving the thread later still keeps it.
+      if (autosave.current && latest.current.draftId === draftId) autosave.current.schedule();
+      else void bffSend("PUT", `messages/drafts/${draftId}`, { ...address(), subject, body });
       setNotice({ ok: false, text: tr(mailErrorKey(res.detail)) });
       return;
     }

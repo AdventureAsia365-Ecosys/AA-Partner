@@ -101,6 +101,19 @@ describe("the e-mail composer of one conversation", () => {
     expect(text().value).toBe("");
     expect(c.querySelector('[data-testid="messages-notice"]')).toBeNull();
   });
+
+  it("a message refused while its thread is open is still saved when the thread is left", async () => {
+    sendAnswer = () => json(409, { detail: "mailbox_not_connected" });
+    await show(mail(A));
+    await type("For the first client only");
+    await click(button(EN["messages.send"]));
+    expect(text().value).toBe("For the first client only");
+    expect(saves()).toHaveLength(0);
+    await show(mail(B));
+    expect(saves()).toHaveLength(1);
+    expect(saves()[0].body).toMatchObject({ conversation_id: A, body: "For the first client only" });
+    expect(text().value).toBe("");
+  });
 });
 
 describe("the text composer of one conversation", () => {
