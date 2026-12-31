@@ -27,6 +27,10 @@ Design v3 §3.5 "Trash, delete block, archive" (R21, R23, Fix B7), §3.6 retenti
   An unmatched conversation (AA-1336, owner / agent): e-mail only and linked to nothing, else 409 `conversation_linked`
   / `channel_not_supported` (the STOP of an SMS / WhatsApp sender lives only on that row); the purge deletes its
   messages with it, and the trash list shows the channel, never the sender or the subject.
+  Settings > Data and privacy pages the trash (kit DataTable) and words each removal date by `deletion_dry_run`
+  ("Would have been removed on …" while deletion is a dry run, `web/lib/lifecycle.ts` `trashPurgeLine`); the exports,
+  the data requests (first rows, then "Show all n", `web/lib/fold.ts`) and Settings > Agreements (the New version
+  form first, retired versions folded) stay short (AA-1129 S285, S283 audit rows 13 and 14).
 - **Old unmatched mail** (AA-1336): the daily run moves an e-mail conversation linked to nothing to the trash after
   `crm.retention.unmatched_message_days` (platform setting, 30 to 90, default 90, maker-checker) without new mail or a
   change, unless a legal hold reaches it; `deleted_by` is the job, so the owner restores it, and a restore starts a new
@@ -34,10 +38,6 @@ Design v3 §3.5 "Trash, delete block, archive" (R21, R23, Fix B7), §3.6 retenti
   stop (`unmatched_trashed`, and the whole backlog as `unmatched_waiting`); one run moves at most half of
   `crm.retention.lifecycle_growth_floor` per agency (`job.sweep_cap`), so the batch that comes due after the trash
   window passes the growth stop. Skipped for the pilot agency.
-  Settings > Data and privacy pages the trash (kit DataTable) and words each removal date by `deletion_dry_run`
-  ("Would have been removed on …" while deletion is a dry run, `web/lib/lifecycle.ts` `trashPurgeLine`); the exports,
-  the data requests (first rows, then "Show all n", `web/lib/fold.ts`) and Settings > Agreements (the New version
-  form first, retired versions folded) stay short (AA-1129 S285, S283 audit rows 13 and 14).
 - **Delete block**: `crm.trip_commitment` is the ledger the money, signature, commission and AA-line cards write
   (CRM-16/19/23/25/27): `has_money` (paid / claimed invoice, succeeded or refunded payment), `has_signature`,
   `has_commission` (claimed / received), `has_aa_line` (held / confirmed) -> 409 with the first code, every blocker and
