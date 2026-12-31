@@ -13,7 +13,7 @@ import { useTripClosed } from "@/components/pipeline/TripClosed";
 import { Panel } from "@/components/PageTitle";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
-import { forgetUnsaved, keepUnsaved, readUnsaved, savingDraft, type EmailDraft } from "@/lib/draftSaves";
+import { savingDraft } from "@/lib/draftSaves";
 import { fmt, plural, t, type Lang, type MessageKey } from "@/lib/i18n";
 import type { PaneThread } from "@/lib/inbox";
 import {
@@ -202,13 +202,17 @@ function firstConversation(target: ThreadTarget): string | null {
   return "conversationId" in target ? target.conversationId : (target.conversations[0]?.conversation_id ?? null);
 }
 
-/** What the composer holds when it opens: words whose save failed, the thread's own saved draft, else the reply's subject and no text. */
+/** What the composer holds when it opens: the thread's own saved draft, else the reply's subject and no text. */
 function openingDraft(opened: Thread | undefined) {
-  const unsaved = opened && readUnsaved(opened.conversation_id);
-  if (unsaved) return unsaved;
   const draft = opened?.messages.find((m) => m.status === "draft_autosaved");
   if (draft) return { draftId: draft.message_id, subject: draft.subject ?? "", body: draft.text ?? "" };
   return { draftId: newDraftId(), subject: replySubject(opened?.messages ?? []), body: "" };
+}
+
+/** The thread's other unsent draft, while the composer is free for it: not with a message in its Undo time in it. */
+function draftBeside(thread: Thread | null, draftId: string, undoable: string | undefined): MailMessage | undefined {
+  if (undoable === draftId) return undefined;
+  return thread?.messages.find((m) => m.status === "draft_autosaved" && m.message_id !== draftId);
 }
 
 type Notice = { ok: boolean; text: string; connect?: boolean };
@@ -300,18 +304,17 @@ function useMailThread(target: ThreadTarget, lang: Lang, pane?: PaneThread) {
     onLeft?.(ok ? { ...message, state: "sending", until: Date.now() + UNDO_MS } : { ...message, state: "refused" });
   }
 
-  /** Saves a draft of the selected thread. The thread waits for it before it is read again; words that did not get
-   *  through are kept in this tab. */
-  function saveDraft(draft: EmailDraft) {
-    const conversationId = latest.current.selected;
-    const { draftId: id, ...words } = draft;
+  /** Saves a draft of the selected thread, which waits for it before it is read again. False when it did not get through. */
+  async function saveDraft({ id, ...words }: { id: string; subject: string; body: string }): Promise<boolean> {
+    const { selected: conversationId, onLeft } = latest.current;
     const put = bffSend("PUT", `messages/drafts/${id}`, { ...address(), ...words });
-    const kept = put.then((res) => {
-      if (res.ok) forgetUnsaved(conversationId, id);
-      else if (conversationId && (res.status === 0 || res.status >= 500)) keepUnsaved(conversationId, draft);
-    });
-    savingDraft(conversationId, kept);
-    return put;
+    savingDraft(conversationId, put);
+    const res = await put;
+    if (latest.current.draftId === id) setSaveState(res.ok ? "saved" : "idle"); // the draft on screen, not one left behind
+    if (!res.ok) setNotice(refusal(lang, res.detail));
+    const lost = !res.ok && (res.status === 0 || res.status >= 500);
+    if (lost && !autosave.current && conversationId) onLeft?.({ conversationId, messageId: id, state: "notSaved" });
+    return res.ok;
   }
 
   // The draft autosave (debounced PUT), created after mount so its callback, which reads `latest`, is never part of a
@@ -321,13 +324,9 @@ function useMailThread(target: ThreadTarget, lang: Lang, pane?: PaneThread) {
       const now = latest.current;
       if (!now.subject && !now.body) return;
       setSaveState("saving");
-      const res = await saveDraft({ draftId: now.draftId, subject: now.subject, body: now.body });
-      // The answer of a draft left behind says nothing about the one on screen.
-      if (latest.current.draftId === now.draftId) setSaveState(res.ok ? "saved" : "idle");
-      if (!res.ok) setNotice(refusal(lang, res.detail));
+      await saveDraft({ id: now.draftId, subject: now.subject, body: now.body });
     });
     autosave.current = saver;
-    if (selected && readUnsaved(selected)) saver.schedule(); // the words that did not get through are tried again
     return () => {
       if (saver.pending) void saver.flush(); // leaving the page keeps the last words
       autosave.current = null;
@@ -336,7 +335,6 @@ function useMailThread(target: ThreadTarget, lang: Lang, pane?: PaneThread) {
   }, []);
 
   function emptyComposer() {
-    forgetUnsaved(selected, draftId);
     setThread((old) => old && { ...old, messages: old.messages.filter((m) => m.message_id !== draftId || m.status !== "draft_autosaved") });
     setDraftId(newDraftId());
     setSubject(emptySubject());
@@ -400,13 +398,13 @@ function useMailThread(target: ThreadTarget, lang: Lang, pane?: PaneThread) {
     if (!res.ok) {
       // What was refused stays a draft of its own thread: saved now when that thread was left while the message was on its
       // way, else by the autosave Send had cancelled, so leaving the thread later still keeps it.
-      if (autosave.current && latest.current.draftId === draftId) autosave.current.schedule();
-      else await saveDraft({ draftId, subject, body });
+      const here = !!autosave.current && latest.current.draftId === draftId;
+      if (here) autosave.current?.schedule();
+      const kept = here || (await saveDraft({ id: draftId, subject, body }));
       setNotice(refusal(lang, res.detail));
-      answeredLate(false);
+      if (kept) answeredLate(false); // else the save has said that it was lost
       return;
     }
-    forgetUnsaved(selected, draftId);
     answeredLate(true);
     if (!selected) setSelected(res.data.conversation_id);
     setNotice({ ok: true, text: tr("messages.queued") });
@@ -445,8 +443,7 @@ function useMailThread(target: ThreadTarget, lang: Lang, pane?: PaneThread) {
   };
   const visible = (thread?.messages ?? []).filter((m) => m.status !== "draft_autosaved");
   const written = !!body || subject !== emptySubject();
-  const free = !sending && undo?.messageId !== draftId;
-  const otherDraft = free ? thread?.messages.find((m) => m.status === "draft_autosaved" && m.message_id !== draftId) : undefined;
+  const otherDraft = sending ? undefined : draftBeside(thread, draftId, undo?.messageId);
   return { otherDraft, switchDraft, selected, visible, draftId, subject, body, written, saveState, notice, undo, sending, write, choose, send, undoSend, discard, edit };
 }
 

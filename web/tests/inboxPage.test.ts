@@ -420,20 +420,28 @@ describe("leaving a conversation", () => {
     expect(q("inbox-thread-error")).not.toBeNull();
     expect(reads().filter((u) => u.includes(A))).toHaveLength(1);
   });
-  it("words whose last save did not get through are still there, and are saved again", async () => {
-    vi.useFakeTimers();
-    let down = true;
-    answer = (x) => (down && x.method === "PUT" ? json(503, { detail: "unavailable" }) : undefined);
+  it("says so when the last words did not get through after their conversation was left", async () => {
+    answer = (x) => (x.method === "PUT" ? json(503, { detail: "unavailable" }) : undefined);
     await show();
     await open(A);
     await type("Written in a tunnel");
     await open(B);
+    expect(left()!.textContent).toContain("was not saved or sent");
+    expect(left()!.textContent).toContain(EN["inbox.left.open"]);
+  });
+  it("a text whose Send is pressed twice goes once", async () => {
+    thread(A, { channel: "sms" });
+    answer = (x) => (x.url.endsWith("messaging/messages") ? new Promise(() => {}) : undefined);
+    await show();
     await open(A);
-    expect(area().value).toBe("Written in a tunnel");
-    down = false;
-    const before = calls.length;
-    await act(async () => vi.advanceTimersByTimeAsync(3_000));
-    expect(calls.slice(before).find((x) => x.method === "PUT")!.body).toMatchObject({ body: "Written in a tunnel", conversation_id: A });
+    await type("Once");
+    await act(async () => {
+      const send = q("texts-send") as HTMLButtonElement;
+      send.click();
+      send.click();
+    });
+    expect(posts("messaging/messages")).toHaveLength(1);
+    expect((q("texts-send") as HTMLButtonElement).disabled).toBe(true);
   });
   it("an e-mail on its way when its conversation is opened again is not a draft there", async () => {
     let reply: (r: Response) => void = () => {};

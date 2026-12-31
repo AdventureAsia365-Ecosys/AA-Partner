@@ -15,7 +15,7 @@ import { restoreTextDraft } from "@/lib/textDrafts";
 export type LeftItem = { seq: number; message: LeftMessage; name: string; end?: { undone: true; mixed: boolean } | { undone: false; error: string } };
 
 /** Its line is about the past (undone, refused, Undo too late): it goes once its conversation is opened or sent from. */
-export const isSettled = (item: LeftItem) => item.message.state === "refused" || item.end !== undefined;
+export const isSettled = (item: LeftItem) => item.message.state !== "sending" || item.end !== undefined;
 
 interface Handlers {
   lang: Lang;
@@ -59,19 +59,25 @@ function useUndo(item: LeftItem, { lang, onGone, onUndo }: Pick<Handlers, "lang"
   return { waiting, undo, failed: failed && waiting };
 }
 
+/** What the line says, and whether it is about something that went wrong. */
+function lineOf({ message, name, end }: LeftItem, failed: boolean, lang: Lang): { text: string; wrong: boolean } {
+  if (end && !end.undone) return { text: end.error, wrong: true };
+  if (failed) return { text: fmt(t(lang, "inbox.left.undoFailed"), { name }), wrong: true };
+  const words = end ? (end.mixed ? "undoneMixed" : "undone") : message.state;
+  return { text: fmt(t(lang, `inbox.left.${words}`), { name }), wrong: message.state === "notSaved" };
+}
+
 function Item({ item, lang, onGone, onDismiss, onUndo, onOpen }: { item: LeftItem } & Handlers) {
-  const { message, name, end } = item;
-  const { messageId, conversationId } = message;
+  const { messageId, conversationId } = item.message;
   const { waiting, undo, failed } = useUndo(item, { lang, onGone, onUndo });
-  const error = end && !end.undone ? end.error : failed ? fmt(t(lang, "inbox.left.undoFailed"), { name }) : null;
-  const words = end?.undone ? (end.mixed ? "undoneMixed" : "undone") : message.state;
+  const { text, wrong } = lineOf(item, failed, lang);
   return (
     <li
       data-testid={`inbox-left-${messageId}`}
       style={{ listStyle: "none", display: "flex", flexWrap: "wrap", gap: SPACE.sm, alignItems: "center", fontSize: TYPE.small, padding: `${SPACE.sm} ${SPACE.md}`, borderRadius: RADIUS.md, border: `1px solid ${K.line2}`, background: K.card, color: K.ink }}
     >
-      <span style={{ flex: "1 1 200px", minWidth: 0, overflowWrap: "anywhere", color: error ? K.danger : K.ink }}>
-        {error ?? fmt(t(lang, `inbox.left.${words}`), { name })}
+      <span style={{ flex: "1 1 200px", minWidth: 0, overflowWrap: "anywhere", color: wrong ? K.danger : K.ink }}>
+        {text}
       </span>
       {waiting && (
         <Button size="sm" variant="danger" onClick={() => void undo()} testId={`inbox-left-${messageId}-undo`}>

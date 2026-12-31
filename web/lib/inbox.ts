@@ -101,6 +101,7 @@ export function noReplyReason(thread: Thread, role: string): "unmatched" | "assi
 export type LeftMessage = { conversationId: string; messageId: string } & (
   | { state: "sending"; until: number; text?: TextDraft }
   | { state: "refused" }
+  | { state: "notSaved" } // the last words written there did not reach the API
 );
 
 /** A composer inside the Inbox pane: the thread the pane has read already, what stands in the composer's place when this

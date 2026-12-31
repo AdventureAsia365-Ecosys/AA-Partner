@@ -151,6 +151,8 @@ function useTextThread(target: TextTarget, lang: Lang, pane?: PaneThread) {
   const [draftId, setDraftId] = useState(opening.draftId);
   const [undo, setUndo] = useState<{ messageId: string; until: number } | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const inFlight = useRef(false);
+  const [sending, setSending] = useState(false);
   const conversationId = conversationOn(target, channel);
   const about = "tripId" in target ? `trip_id=${target.tripId}` : `conversation_id=${target.conversationId}`;
   const [stateTick, setStateTick] = useState(0);
@@ -211,11 +213,16 @@ function useTextThread(target: TextTarget, lang: Lang, pane?: PaneThread) {
 
   /** ``names``: the values of the chosen template, or null for free text. */
   function send(names: string[] | null) {
+    if (inFlight.current) return; // pressed twice: the second answer would be about a message that has gone
+    inFlight.current = true;
+    setSending(true);
     const written = { draftId, body, templateSid, values };
     if (kept) sendingTextDraft(kept, written);
-    const sent = sendWritten(names, written);
+    const sent = sendWritten(names, written).finally(() => {
+      inFlight.current = false;
+      setSending(false);
+    });
     savingDraft(kept, sent); // left now, the thread is read again only when it is known what became of the text
-    return sent;
   }
 
   async function sendWritten(names: string[] | null, written: TextDraft) {
@@ -250,7 +257,7 @@ function useTextThread(target: TextTarget, lang: Lang, pane?: PaneThread) {
 
   const shown = conversationId && thread?.conversation_id === conversationId ? thread : null;
   return {
-    channel, chooseChannel, state, stateFailed, readState: () => setStateTick((n) => n + 1), shown, body, setBody, templateSid, setTemplateSid, values, setValue, undo, notice, send, undoSend,
+    channel, chooseChannel, state, stateFailed, readState: () => setStateTick((n) => n + 1), shown, body, setBody, templateSid, setTemplateSid, values, setValue, undo, notice, sending, send, undoSend,
   }; // prettier-ignore
 }
 
@@ -373,7 +380,7 @@ function TextComposer({ text, lang, pane }: { text: TextThreadState; lang: Lang;
             {tr("msg.undo")}
           </Button>
         ) : (
-          <Button size="sm" variant="primary" disabled={!hydrated || !isReady(text, choice)} onClick={() => text.send(useTemplate ? names : null)} testId="texts-send">
+          <Button size="sm" variant="primary" disabled={!hydrated || text.sending || !isReady(text, choice)} onClick={() => text.send(useTemplate ? names : null)} testId="texts-send">
             {tr("msg.send")}
           </Button>
         )}

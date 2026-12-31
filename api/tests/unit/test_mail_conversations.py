@@ -277,6 +277,9 @@ async def test_undo_and_back_to_draft() -> None:
     conn.on("SELECT dispatch_id FROM crm.dispatch_queue WHERE message_id", uuid.uuid4())
     conn.on("UPDATE crm.dispatch_queue SET status = 'cancelled'", uuid.uuid4())
     assert (await conversations.undo(tenant_ctx(conn), DRAFT))["status"] == "draft_autosaved"
+    # the answer to that Undo was lost: pressed again, it is still a yes
+    again = await conversations.undo(tenant_ctx(_draft_conn(_draft_row(status="draft_autosaved"))), DRAFT)
+    assert again["status"] == "draft_autosaved"
     with pytest.raises(Conflict):
         await conversations.undo(tenant_ctx(_draft_conn(_draft_row(status="sent"))), DRAFT)
     with pytest.raises(Forbidden):
