@@ -18,6 +18,7 @@ from app.jobs.queue import Job
 from app.lifecycle import policy, trash
 from app.lifecycle.job import build_handler as build_lifecycle
 from app.tenancy import tenant_tx
+from app.vault import Vault
 from tests.integration.test_aa1336_unmatched_trash import _conversation, _left
 from tests.integration.test_crm005_intake import _keys
 from tests.integration.test_crm010_lifecycle import _events, _inquiry, _sql
@@ -140,3 +141,29 @@ async def test_a_conversation_someone_is_writing_to_waits_for_the_next_run(
         counts = await _run(app_pool, a["tenant"], dry_run=False)
     assert (counts["unmatched_waiting"], counts["unmatched_trashed"]) == (1, 0)
     assert await _trashed(app_pool, a["tenant"]) == {}
+
+
+async def test_a_full_sweep_hides_nothing_in_the_trash(
+    app_pool: asyncpg.Pool, admin: asyncpg.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """More swept conversations than one page of the trash: the trip the owner deleted before still opens the list and
+    comes back, and the pages together hold every item once."""
+    monkeypatch.setattr(trash, "MAX_LIST", 3)
+    a = await _inquiry(app_pool, _keys())
+    async with tenant_tx(app_pool, a["owner"], a["tenant"]) as ctx:
+        await trash.move_to_trash(ctx, "trip", a["trip"])
+    cids = [await _conversation(app_pool, a["tenant"]) for _ in range(7)]
+    for cid in cids:
+        await _age(admin, a["tenant"], cid, 91)
+    counts = await _run(app_pool, a["tenant"], dry_run=False)
+    assert counts["unmatched_trashed"] == 7
+    async with tenant_tx(app_pool, a["owner"], a["tenant"]) as ctx:
+        pages = [await trash.list_trash(ctx, Vault(_keys(), ctx), offset) for offset in (0, 3, 6)]
+        listed = [i["id"] for page in pages for i in page["items"]]
+        assert listed[0] == str(a["trip"])
+        assert len(listed) == 8 and set(listed) == {str(a["trip"]), *map(str, cids)}
+        assert {page["total"] for page in pages} == {8}
+        past = await trash.list_trash(ctx, Vault(_keys(), ctx), 9)
+        assert (past["offset"], past["items"]) == (0, pages[0]["items"])
+        assert (await trash.restore(ctx, "trip", a["trip"], None))["restored"] is True
+        assert (await trash.restore(ctx, "conversation", uuid.UUID(listed[-1]), None))["restored"] is True

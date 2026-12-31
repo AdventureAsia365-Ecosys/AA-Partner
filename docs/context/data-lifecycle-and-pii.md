@@ -27,6 +27,8 @@ Design v3 §3.5 "Trash, delete block, archive" (R21, R23, Fix B7), §3.6 retenti
   An unmatched conversation (AA-1336, owner / agent): e-mail only and linked to nothing, else 409 `conversation_linked`
   / `channel_not_supported` (the STOP of an SMS / WhatsApp sender lives only on that row); the purge deletes its
   messages with it, and the trash list shows the channel, never the sender or the subject.
+  `GET /trash` answers 200 items from `offset`, with `total`: what a person deleted first, then what the daily run moved
+  (`deleted_by` `job:…`), so a sweep never hides an own deletion; the page links to the rest (`?trash_from=`).
   Settings > Data and privacy pages the trash (kit DataTable) and words each removal date by `deletion_dry_run`
   ("Would have been removed on …" while deletion is a dry run, `web/lib/lifecycle.ts` `trashPurgeLine`); the exports,
   the data requests (first rows, then "Show all n", `web/lib/fold.ts`) and Settings > Agreements (the New version

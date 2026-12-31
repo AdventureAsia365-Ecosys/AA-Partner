@@ -17,21 +17,22 @@ import { crmCall } from "@/lib/crmApi";
 import { crmContext } from "@/lib/crmContext";
 import { t } from "@/lib/i18n";
 import { DATA_PATH, SUBPROCESSORS_PATH } from "@/lib/studio/legal";
-import type { LifecycleView, TrashItem } from "@/lib/lifecycle";
+import { trashFrom, type LifecycleView, type TrashPage } from "@/lib/lifecycle";
 import type { ExportsView, RequestsView } from "@/lib/portability";
 import { serverContext } from "@/lib/serverContext";
 import type { SupportAccess } from "@/lib/supportAccess";
 
 export const dynamic = "force-dynamic";
 
-export default async function DataSettingsPage() {
+export default async function DataSettingsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const ctx = await crmContext();
   if (ctx.apiDown) return null;
   const { session } = await serverContext();
+  const from = trashFrom((await searchParams).trash_from); // AA-1336: a trash longer than one page
   const [view, bin, support] = session
     ? await Promise.all([
         crmCall<LifecycleView>(ctx.cfg, session, "GET", "lifecycle"),
-        crmCall<{ items: TrashItem[]; trash_days: number }>(ctx.cfg, session, "GET", "trash"),
+        crmCall<TrashPage>(ctx.cfg, session, "GET", from ? `trash?offset=${from}` : "trash"),
         crmCall<SupportAccess>(ctx.cfg, session, "GET", "support-access"),
       ])
     : [null, null, null];
@@ -57,7 +58,7 @@ export default async function DataSettingsPage() {
       ) : (
         <DataLifecycleView
           view={view.data}
-          trash={bin && bin.ok ? bin.data.items : null}
+          trash={bin && bin.ok ? bin.data : null}
           tenantId={ctx.me.tenant_id}
           now={new Date().toISOString()}
           lang={ctx.lang}
