@@ -7,9 +7,10 @@ card that enforces it, so the page never promises something no code does.
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 
 from app import platform_settings as ps
+from app.lifecycle.window import unmatched_message_days
 from app.pipeline import LOST_REASONS
 
 # The hard bounds of the two agency windows (the crm-010 column CHECKs; engineering, not policy). The platform range an
@@ -58,6 +59,7 @@ class Rule:
         return asdict(self)
 
 
+UNMATCHED = "unmatched_messages"
 RULES: tuple[Rule, ...] = (
     Rule("traveler_pii", "until_deleted", None, "owner_delete_or_offboarding", "crm_lifecycle"),
     Rule("traveler_inactive", "setting", None, "auto_archive", "crm_lifecycle", "auto_archive_months"),
@@ -66,6 +68,7 @@ RULES: tuple[Rule, ...] = (
     Rule("documents", "with_parent", None, "erased_with_trip_or_client", "crm_lifecycle"),
     Rule("consent", "with_parent", None, "erased_with_client", "crm_lifecycle"),
     Rule("trash", "setting", None, "trash_purge", "crm_lifecycle", "trash_days"),
+    Rule(UNMATCHED, "days", None, "moved_to_trash", "crm_lifecycle"),  # AA-1336: the amount is a platform setting
     Rule("form_submissions", "days", SUBMISSION_REDACT_DAYS, "payload_redacted", "crm_lifecycle"),
     Rule("llm_calls", "days", LLM_CALL_DAYS, "purge_keep_daily_rollup", "crm_lifecycle"),
     Rule("membership_events", "days", MEMBERSHIP_INBOX_DAYS, "purge", "crm_lifecycle"),
@@ -82,7 +85,8 @@ RULES: tuple[Rule, ...] = (
 
 
 def rules_view() -> list[dict[str, object]]:
-    return [r.view() for r in RULES]
+    """Every rule with the value in force (the unmatched mail setting is read now, never at import)."""
+    return [(replace(r, amount=unmatched_message_days()) if r.code == UNMATCHED else r).view() for r in RULES]
 
 
 # ── Lost reasons (R23) ────────────────────────────────────────────────────────────────────────────

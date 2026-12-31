@@ -138,6 +138,29 @@ export interface TrashItem {
   purge_after: string;
 }
 
+/** AA-1336: one page of GET /crm/v1/trash. The three page fields are absent from an API older than them. */
+export interface TrashPage {
+  items: TrashItem[];
+  total?: number;
+  offset?: number;
+  limit?: number;
+}
+
+/** AA-1336: the start of a trash page from its URL value (`?trash_from=200`); anything else is the first page. */
+export function trashFrom(raw: string | string[] | undefined): number {
+  return typeof raw === "string" && /^\d{1,9}$/.test(raw) ? Number(raw) : 0;
+}
+
+/** AA-1336: the line and the neighbour pages under a trash longer than one page; null when everything is shown. */
+export function trashPager(page: TrashPage): { from: number; to: number; total: number; prev: number | null; next: number | null } | null {
+  const offset = page.offset ?? 0;
+  const limit = page.limit ?? page.items.length;
+  const to = offset + page.items.length;
+  const total = page.total ?? to;
+  if (page.items.length === 0 || total <= page.items.length) return null;
+  return { from: offset + 1, to, total, prev: offset > 0 ? Math.max(0, offset - limit) : null, next: to < total ? to : null };
+}
+
 export const OPEN_OFFBOARDING = ["requested", "export_ready", "erasing", "failed"] as const;
 
 /** "How long" for one rule, in the page's language; the agency's own value for a setting rule. */

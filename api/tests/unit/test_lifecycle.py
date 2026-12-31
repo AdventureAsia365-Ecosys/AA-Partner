@@ -330,7 +330,7 @@ async def test_list_trash_decrypts_names_and_logs_one_list_view() -> None:
             "purge_after": LATER,
         },
     ]
-    conn = ScriptedConn().on("UNION ALL", rows)
+    conn = ScriptedConn().on("UNION ALL", [r | {"total": 3} for r in rows])
     ctx = tenant_ctx(conn, role="agent")
     got = await trash.list_trash(ctx, FakeVault())  # type: ignore[arg-type]
     assert [i["label"] for i in got["items"]] == ["Vietnam 10 nights", "Hoa", "a.pdf"] and got["trash_days"] == 30

@@ -5,7 +5,8 @@ row can read it.
 
 It also holds the accounting period (AA-1398): the years an agency keeps its accounting records, the CRM setting
 ``crm.retention.accounting_years`` (floor 10, Accounting Law 88/2015 Art. 41(5)), which the trash refusals, the trip
-view, the lifecycle answers and the offboarding receipt name; it never makes the CRM delete a record earlier."""
+view, the lifecycle answers and the offboarding receipt name; it never makes the CRM delete a record earlier; and
+the days unmatched mail waits before the daily run moves it to the trash (AA-1336)."""
 
 from __future__ import annotations
 
@@ -27,3 +28,9 @@ async def trash_days(ctx: TenantContext | LifecycleContext) -> int:
 def accounting_years() -> int:
     """AA-1398: the years the agency is told to keep its accounting records (``crm.retention.accounting_years``)."""
     return int(ps.get(ps.ACCOUNTING_RETENTION_YEARS))
+
+
+def unmatched_message_days() -> int:
+    """AA-1336: the days without a change after which unmatched mail moves to the trash
+    (``crm.retention.unmatched_message_days``)."""
+    return int(ps.get(ps.RETENTION_UNMATCHED_MESSAGE_DAYS))
