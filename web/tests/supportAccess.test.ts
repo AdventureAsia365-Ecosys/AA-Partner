@@ -156,3 +156,13 @@ describe("support access UI", () => {
     expect(red).not.toContain("End now");
   });
 });
+
+describe("the settings card on a phone", () => {
+  // Vietnamese, 390 px: the "off" sentence did not wrap and made the whole page 55 px wider than the screen
+  it("wraps the off sentence instead of cutting it or widening the page", () => {
+    const html = renderToString(createElement(SupportAccessView, { view: OFF, lang: "vi", locale: "vi-VN" }));
+    const state = html.slice(html.indexOf('data-testid="support-state"'));
+    expect(state.slice(0, state.indexOf("</div>"))).toContain("white-space:normal");
+    expect(html).toContain("grid-template-columns:minmax(0, 1fr)");
+  });
+});
