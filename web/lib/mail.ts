@@ -9,6 +9,7 @@
 // style, font or frame loads, so opening a mail sends the sender no read receipt and no IP address.
 
 import { MESSAGES, t, type Lang, type MessageKey } from "./i18n";
+import type { Stage } from "./pipeline";
 
 export type MailboxKind = "gmail" | "microsoft" | "smtp";
 export type MailboxStatus = "connected" | "needs_attention" | "disconnected";
@@ -101,7 +102,25 @@ export interface Thread {
   conversation_id: string;
   trip_id: string | null;
   traveler_id: string | null;
+  channel?: string;
+  agency_supplier_id?: string | null;
   messages: MailMessage[];
+  /** AA-1333: whether the API takes this member's reply, and what the Inbox pane shows beside the thread. */
+  can_reply?: boolean;
+  facts?: ThreadFacts;
+}
+
+export interface ThreadFacts {
+  client_name: string | null;
+  trip: { title: string; stage: Stage; start_date: string | null; end_date: string | null; closed: boolean } | null;
+}
+
+/** "Re: <what they wrote last>" for an e-mail reply (AA-1333): one Re:, without the trip tag the API adds itself; empty
+ *  when no e-mail that came in has a subject. */
+export function replySubject(messages: readonly MailMessage[]): string {
+  const asked = messages.findLast((m) => m.direction === "in" && m.subject?.trim())?.subject ?? "";
+  const bare = asked.replace(/\[ref:[a-z0-9]{8,16}\]/gi, "").replace(/^(\s*re\s*:)+/i, "").replace(/\s+/g, " ").trim();
+  return bare ? `Re: ${bare}`.slice(0, MAX_SUBJECT) : "";
 }
 
 /** What a composer writes to (AA-1333): one conversation, or a trip (its latest thread first, a new one without any). */
@@ -116,6 +135,8 @@ export interface SavedReply {
   updated_at: string;
 }
 
+/** The longest subject the composer takes. */
+export const MAX_SUBJECT = 300; // technical-constant: the API field (api/app/routers/mail.py, max_length)
 /** Undo window the API gives a sent message (dispatch delay, Fix B8). */
 export const UNDO_MS = 10_000;
 /** The composer saves the draft at most this often while typing. */

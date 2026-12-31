@@ -78,11 +78,6 @@
       "count": 11
     }
   },
-  "app/(crm)/inbox/page.tsx": {
-    "aa-kit/no-raw-spacing": {
-      "count": 1
-    }
-  },
   "app/(crm)/layout.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 1
@@ -1382,7 +1377,7 @@
       "count": 3
     },
     "aa-kit/no-raw-spacing": {
-      "count": 10
+      "count": 9
     }
   },
   "components/mail/SavedReplies.tsx": {
@@ -1396,17 +1391,6 @@
       "count": 11
     }
   },
-  "components/mail/UnmatchedInbox.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 7
-    },
-    "aa-kit/no-raw-form-control": {
-      "count": 1
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 9
-    }
-  },
   "components/messaging/ChannelsSettings.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 12
@@ -1415,20 +1399,12 @@
       "count": 13
     }
   },
-  "components/messaging/NoTripInbox.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 7
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 7
-    }
-  },
   "components/messaging/TextMessagesPanel.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 11
     },
     "aa-kit/no-raw-spacing": {
-      "count": 8
+      "count": 7
     }
   },
   "components/onboarding/ConnectionsView.tsx": {

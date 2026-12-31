@@ -60,6 +60,7 @@ import { authenticatorEn, authenticatorVi } from "./i18nAuthenticator";
 import { settingsPanesEn, settingsPanesVi } from "./i18nSettingsPanes";
 import { settingsUxEn, settingsUxVi } from "./i18nSettingsUx";
 import { helpEn, helpVi } from "./i18nHelp";
+import { inboxEn, inboxVi } from "./i18nInbox";
 import { auditLogEn } from "./i18nAuditLog";
 import { auditLogVi } from "./i18nAuditLogVi";
 import { loadErrorEn, loadErrorVi } from "./i18nLoadError";
@@ -131,6 +132,7 @@ const en = {
   ...confirmEn, // AA-1218: confirm steps and Undo toasts on money, legal, publish and delete actions (lib/i18nConfirm.ts)
   ...tagsEn, // AA-960: tags, system tags, bulk tagging, Settings > Tags, coverage, ready to travel again (lib/i18nTags.ts)
   ...agencyUiEn, // AA-1129: Home "Needs you", member names, the Unmatched inbox rows (lib/i18nAgencyUi.ts)
+  ...inboxEn, // AA-1333: the Inbox, its reading pane and composer (lib/i18nInbox.ts)
   ...campaignsEn, // AA-968: Marketing > Campaigns (lib/i18nCampaigns.ts)
   ...passwordEn, // AA-1276: Settings > Your password (lib/i18nPassword.ts)
   ...authenticatorEn, // AA-1397: authenticator reset, Settings and Team (lib/i18nAuthenticator.ts)
@@ -1976,6 +1978,8 @@ const en = {
   "messages.saved": "Draft saved",
   "messages.saving": "Saving…",
   "messages.discard": "Discard draft",
+  "messages.otherDraft": "There is another unsent draft in this conversation.",
+  "messages.otherDraft.open": "Switch to it",
   "messages.edit": "Edit and send again",
   "messages.status.received": "Received",
   "messages.status.draft_autosaved": "Draft",
@@ -1994,13 +1998,6 @@ const en = {
   "messages.note.not_configured": "Attachments are not kept on this server.",
   "messages.note.too_many": "Only the first 20 attachments are kept.",
   "messages.noLead": "The trip needs a lead traveller to write to.",
-  "inbox.title": "Inbox",
-  "inbox.subtitle": "Mail that could not be matched to a client or a trip. Link it, and the thread moves to that client.",
-  "inbox.empty": "Nothing unmatched. Forwarded client mail lands on its trip.",
-  "inbox.link": "Link to client",
-  "inbox.search": "Search clients by name or e-mail",
-  "inbox.linked": "Linked.",
-  "inbox.open": "Open",
   "replies.title": "Saved replies",
   "replies.subtitle": "Texts you reuse in messages. Agency replies are shared by everyone; yours are only yours.",
   "replies.link": "Saved replies",
@@ -3102,6 +3099,7 @@ const vi: Record<MessageKey, string> = {
   ...confirmVi,
   ...tagsVi,
   ...agencyUiVi,
+  ...inboxVi,
   ...campaignsVi, // AA-968
   ...passwordVi,
   ...authenticatorVi,
@@ -4943,6 +4941,8 @@ const vi: Record<MessageKey, string> = {
   "messages.saved": "Đã lưu nháp",
   "messages.saving": "Đang lưu…",
   "messages.discard": "Bỏ thư nháp",
+  "messages.otherDraft": "Cuộc trò chuyện này còn một thư nháp khác chưa gửi.",
+  "messages.otherDraft.open": "Chuyển sang thư đó",
   "messages.edit": "Sửa và gửi lại",
   "messages.status.received": "Đã nhận",
   "messages.status.draft_autosaved": "Nháp",
@@ -4961,13 +4961,6 @@ const vi: Record<MessageKey, string> = {
   "messages.note.not_configured": "Máy chủ này không lưu tệp đính kèm.",
   "messages.note.too_many": "Chỉ lưu 20 tệp đính kèm đầu tiên.",
   "messages.noLead": "Chuyến đi cần có khách chính để gửi thư.",
-  "inbox.title": "Hộp thư đến",
-  "inbox.subtitle": "Thư chưa ghép được với khách hay chuyến đi. Gắn thư với khách, cả chuỗi thư sẽ chuyển sang khách đó.",
-  "inbox.empty": "Không có thư chưa ghép. Thư khách chuyển tiếp tới sẽ nằm trên chuyến đi.",
-  "inbox.link": "Gắn với khách",
-  "inbox.search": "Tìm khách theo tên hoặc e-mail",
-  "inbox.linked": "Đã gắn.",
-  "inbox.open": "Mở",
   "replies.title": "Câu trả lời mẫu",
   "replies.subtitle": "Đoạn văn bạn dùng lại khi viết thư. Mẫu của đại lý dùng chung; mẫu của bạn chỉ mình bạn thấy.",
   "replies.link": "Câu trả lời mẫu",

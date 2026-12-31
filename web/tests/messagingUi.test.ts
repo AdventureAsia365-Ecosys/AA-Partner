@@ -3,12 +3,11 @@
 // template is offered and sent with its values; free text inside the window; a 409 is said in words; a channel that
 // cannot send says why; Undo) and Settings > SMS and WhatsApp (the owner connects with what they typed; an agent sees
 // the status only; the WhatsApp test sends an approved template and the webhook check waits for a reply), marketing
-// templates hidden without the client's marketing yes, and the Inbox list of known clients with no open trip.
+// templates hidden without the client's marketing yes.
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChannelsSettings } from "@/components/messaging/ChannelsSettings";
-import { NoTripInbox } from "@/components/messaging/NoTripInbox";
 import { TextMessagesPanel } from "@/components/messaging/TextMessagesPanel";
 import { MESSAGES } from "@/lib/i18n";
 import type { Conversation } from "@/lib/mail";
@@ -21,6 +20,7 @@ const EN = MESSAGES.en;
 const TRIP = "0f0e0d0c-0b0a-4908-8706-050403020100";
 const CONV = "1f0e0d0c-0b0a-4908-8706-050403020100";
 const SID = "HX" + "a1".repeat(16);
+vi.setSystemTime(new Date("2026-11-01T10:00:00Z")); // the fixtures are of that day
 const LATER = new Date(Date.now() + 5 * 3_600_000).toISOString();
 
 const roots: Root[] = [];
@@ -370,59 +370,5 @@ describe("Settings > WhatsApp test", () => {
     await typeInto(q(c, "msg-test")!.querySelector("input") as HTMLInputElement, "+61491570110");
     await act(async () => (q(c, "msg-test-button")!.closest("button") as HTMLButtonElement).click());
     expect(q(c, "msg-notice")?.textContent).toBe(EN["msg.testNoTemplate"]);
-  });
-});
-
-describe("Inbox: clients with no open trip", () => {
-  const NO_TRIP: Conversation = { ...CONVERSATION, trip_id: null, traveler_id: "2f0e0d0c-0b0a-4908-8706-050403020100" };
-
-  async function mountInbox(list: Conversation[]): Promise<HTMLElement> {
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    await act(async () => {
-      const root = createRoot(container);
-      roots.push(root);
-      root.render(createElement(NoTripInbox, { conversations: list, lang: "en", locale: "en-AU" }));
-    });
-    return container;
-  }
-
-  it("shows nothing when there is none", async () => {
-    const c = await mountInbox([]);
-    expect(q(c, "inbox-no-trip")).toBeNull();
-  });
-
-  it("opens the message and links it to one of the client's trips", async () => {
-    const calls = stubFetch((call) => {
-      if (call.url.includes("/messages")) return json(200, { ...thread(null), trip_id: null });
-      if (call.url.includes("travelers/")) {
-        return json(200, {
-          traveler: { traveler_id: NO_TRIP.traveler_id, display_name: "Mai Tran" },
-          trips: [{ trip_id: TRIP, title: "Lake walks", stage: "lost", role: "lead" }],
-        });
-      }
-      return json(200, { conversation_id: CONV, traveler_id: NO_TRIP.traveler_id, trip_id: TRIP });
-    });
-    const c = await mountInbox([NO_TRIP]);
-    expect(q(c, "inbox-no-trip")?.textContent).toContain(EN["msg.noTrip.title"]);
-    await act(async () => (q(c, `no-trip-${CONV}-open`)!.closest("button") as HTMLButtonElement).click());
-    expect(q(c, `no-trip-${CONV}-text`)?.textContent).toBe("Is the kayak OK for kids?");
-    expect(c.textContent).toContain("Mai Tran");
-    await act(async () => (q(c, `no-trip-link-${TRIP}`)!.closest("button") as HTMLButtonElement).click());
-    const post = calls.find((x) => x.method === "POST")!;
-    expect(post.url).toBe(`/bff/conversations/${CONV}/link`);
-    expect(post.body).toEqual({ traveler_id: NO_TRIP.traveler_id, trip_id: TRIP });
-    expect(c.textContent).toContain(EN["msg.noTrip.linked"]);
-  });
-
-  it("a client without any trip is told to start one", async () => {
-    stubFetch((call) =>
-      call.url.includes("/messages")
-        ? json(200, thread(null))
-        : json(200, { traveler: { traveler_id: NO_TRIP.traveler_id, display_name: "Mai Tran" }, trips: [] }),
-    );
-    const c = await mountInbox([NO_TRIP]);
-    await act(async () => (q(c, `no-trip-${CONV}-open`)!.closest("button") as HTMLButtonElement).click());
-    expect(q(c, `no-trip-${CONV}-none`)?.textContent).toBe(EN["msg.noTrip.noTrips"]);
   });
 });

@@ -530,6 +530,8 @@ async def undo(ctx: TenantContext, message_id: uuid.UUID) -> dict[str, Any]:
         raise NotFound("message_not_found")
     if row["author_member_id"] != ctx.member_id:
         raise Forbidden("not_the_author", "only the member who sent it can undo it")
+    if row["status"] == "draft_autosaved":  # undone already: the answer to the first Undo was lost on the way
+        return {"message_id": str(message_id), "status": "draft_autosaved"}
     dispatch_id = await ctx.conn.fetchval(DISPATCH_OF_SQL, message_id)
     if dispatch_id is None or row["status"] != "queued":
         raise Conflict("already_dispatched", "the message has left the queue")
