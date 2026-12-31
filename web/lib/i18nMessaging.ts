@@ -165,13 +165,6 @@ export const messagingEn = {
   "msg.inboundCheck": "Incoming messages",
   "msg.inboundCheck.ok": "Working: a message arrived after the last test.",
   "msg.inboundCheck.pending": "Not checked yet: reply to the test message to check that incoming messages arrive.",
-  "msg.noTrip.title": "Clients with no open trip",
-  "msg.noTrip.help":
-    "These clients wrote on SMS or WhatsApp while no open trip holds them. Link the message to one of their trips to reply from the trip.",
-  "msg.noTrip.openClient": "Open client",
-  "msg.noTrip.link": "Link to this trip",
-  "msg.noTrip.linked": "Linked. The conversation is on the trip now.",
-  "msg.noTrip.noTrips": "This client has no trip yet. Open the client to start one, then link the message.",
   "bell.event.received": "{trip}: the client wrote on WhatsApp or SMS ({count})",
 } as const;
 
@@ -336,12 +329,5 @@ export const messagingVi: Record<keyof typeof messagingEn, string> = {
   "msg.inboundCheck": "Tin nhắn đến",
   "msg.inboundCheck.ok": "Hoạt động: đã có tin nhắn đến sau lần thử gần nhất.",
   "msg.inboundCheck.pending": "Chưa kiểm tra: hãy trả lời tin thử để kiểm tra tin nhắn đến.",
-  "msg.noTrip.title": "Khách chưa có chuyến đi đang mở",
-  "msg.noTrip.help":
-    "Những khách này đã nhắn SMS hoặc WhatsApp khi chưa có chuyến đi nào đang mở. Gắn tin nhắn với một chuyến đi của khách để trả lời từ chuyến đi.",
-  "msg.noTrip.openClient": "Mở hồ sơ khách",
-  "msg.noTrip.link": "Gắn với chuyến này",
-  "msg.noTrip.linked": "Đã gắn. Cuộc trò chuyện giờ nằm trên chuyến đi.",
-  "msg.noTrip.noTrips": "Khách này chưa có chuyến đi. Mở hồ sơ khách để tạo chuyến, rồi gắn tin nhắn.",
   "bell.event.received": "{trip}: khách đã nhắn WhatsApp hoặc SMS ({count})",
 };

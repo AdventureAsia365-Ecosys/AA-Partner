@@ -39,6 +39,8 @@ export { LoadError, type LoadErrorProps } from "./core/LoadError";
 export { RowMenu, type RowMenuItem } from "./core/RowMenu";
 // AA-1334: the money worklists: a list's filters kept in the URL (Bookings) and the billing note (My account with AA).
 export { FilterBar } from "./core/FilterBar";
+// AA-1333: the Inbox keeps its own filters (its page cursor is not the kit's `page`), with the kit's chips.
+export { FilterChips } from "./core/FilterChips";
 export { Callout } from "./core/Callout";
 // AA-952: the kit form controls (Field, Input, Select, Textarea, Checkbox, Radio) for new forms (lint no-raw-form-control).
 export * from "./core/FormControls";

@@ -4,19 +4,24 @@
 // composer with saved replies, a draft saved 3 s after typing stops (PUT messages/drafts/{id}, idempotent), Send with
 // a 10-second Undo, and a held message's "On hold: reconnect the mailbox" chip with "Edit and send again".
 // MailThread (AA-1333) is the same thread and composer for a trip or for one conversation; MessagesPanel is its trip card.
+// `pane` is that thread inside the Inbox: already read, scrolling over a composer that stays in view.
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Button, K, useHydrated, LinkButton } from "@/app/_kit";
+import { Button, K, KitLink, useHydrated, LinkButton } from "@/app/_kit";
+import { ThreadScroll, threadColumn } from "@/components/inbox/ThreadScroll";
 import { useTripClosed } from "@/components/pipeline/TripClosed";
 import { Panel } from "@/components/PageTitle";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, plural, t, type Lang, type MessageKey } from "@/lib/i18n";
+import type { PaneThread } from "@/lib/inbox";
 import {
   createAutosave,
   htmlFrame,
   mailErrorKey,
+  MAX_SUBJECT,
   newDraftId,
+  replySubject,
   UNDO_MS,
   type Conversation,
   type MailMessage,
@@ -46,7 +51,8 @@ function MessageItem({
   m: MailMessage;
   lang: Lang;
   locale: DateLocale;
-  onEdit: (m: MailMessage) => void;
+  /** None when this member cannot write in the thread. */
+  onEdit?: (m: MailMessage) => void;
 }) {
   const tr = (key: string) => t(lang, key as MessageKey);
   const [formatted, setFormatted] = useState(false);
@@ -96,7 +102,7 @@ function MessageItem({
           {tr(`messages.note.${code}`)}
         </span>
       ))}
-      {held && m.author_member_id && (
+      {held && m.author_member_id && onEdit && (
         <div>
           <Button size="sm" onClick={() => onEdit(m)}>
             {tr("messages.edit")}
@@ -189,31 +195,51 @@ function firstConversation(target: ThreadTarget): string | null {
   return "conversationId" in target ? target.conversationId : (target.conversations[0]?.conversation_id ?? null);
 }
 
-/** One composer: the thread on screen, its draft and autosave, Send with Undo. */
-function useMailThread(target: ThreadTarget, lang: Lang) {
+/** What the composer holds when it opens: the thread's own saved draft, else the reply's subject and no text. */
+function openingDraft(opened: Thread | undefined) {
+  const draft = opened?.messages.find((m) => m.status === "draft_autosaved");
+  if (draft) return { draftId: draft.message_id, subject: draft.subject ?? "", body: draft.text ?? "" };
+  return { draftId: newDraftId(), subject: replySubject(opened?.messages ?? []), body: "" };
+}
+
+type Notice = { ok: boolean; text: string; connect?: boolean };
+
+/** Why the API refused, in words; `connect`: what helps is connecting a mailbox. */
+const refusal = (lang: Lang, detail: string): Notice => ({
+  ok: false,
+  text: t(lang, mailErrorKey(detail) as MessageKey),
+  connect: detail === "mailbox_not_connected",
+});
+
+/** One composer: the thread on screen, its draft and autosave, Send with Undo. `pane`: the Inbox has read the thread. */
+function useMailThread(target: ThreadTarget, lang: Lang, pane?: PaneThread) {
   const router = useRouter();
   const tr = (key: string) => t(lang, key as MessageKey);
   const [selected, setSelected] = useState<string | null>(() => firstConversation(target));
-  const [thread, setThread] = useState<Thread | null>(null);
-  const [draftId, setDraftId] = useState<string>(() => newDraftId());
-  const [subject, setSubject] = useState("");
-  const [body, setBody] = useState("");
+  const [thread, setThread] = useState<Thread | null>(pane?.opened ?? null);
+  const [opening] = useState(() => openingDraft(pane?.opened));
+  const [draftId, setDraftId] = useState<string>(opening.draftId);
+  const [subject, setSubject] = useState(opening.subject);
+  const [body, setBody] = useState(opening.body);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
-  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
   const [undo, setUndo] = useState<{ messageId: string; until: number } | null>(null);
   const [sending, setSending] = useState(false); // no switch meanwhile: a refused message keeps its text on screen
   // The latest draft fields for the autosave timer and the undo timer: written after each commit (react-hooks/refs:
   // never during render), read only by timers and event handlers.
-  const latest = useRef({ subject, body, draftId, selected });
+  const latest = useRef({ subject, body, draftId, selected, undo, onLeft: pane?.onLeft });
   useLayoutEffect(() => {
-    latest.current = { subject, body, draftId, selected };
+    latest.current = { subject, body, draftId, selected, undo, onLeft: pane?.onLeft };
   });
+  const readByPane = pane !== undefined;
+  /** In the pane a reply starts with the subject of the thread; elsewhere the composer starts empty. */
+  const emptySubject = () => (readByPane ? replySubject(thread?.messages ?? []) : "");
 
   const fetchThread = (conversationId: string) => bffSend<Thread>("GET", `conversations/${conversationId}/messages`);
 
   function applyThread(res: Awaited<ReturnType<typeof fetchThread>>) {
     if (!res.ok) {
-      setNotice({ ok: false, text: tr(mailErrorKey(res.detail)) });
+      setNotice(refusal(lang, res.detail));
       return;
     }
     setThread(res.data);
@@ -232,7 +258,7 @@ function useMailThread(target: ThreadTarget, lang: Lang) {
 
   // The selected conversation's thread; the answer of a conversation no longer selected is dropped.
   useEffect(() => {
-    if (!selected) return;
+    if (!selected || readByPane) return;
     let live = true;
     void fetchThread(selected).then((res) => {
       if (live) applyThread(res);
@@ -240,7 +266,7 @@ function useMailThread(target: ThreadTarget, lang: Lang) {
     return () => {
       live = false;
     };
-  }, [selected]);
+  }, [selected, readByPane]);
 
   const address = () => {
     const now = latest.current;
@@ -258,18 +284,33 @@ function useMailThread(target: ThreadTarget, lang: Lang) {
       const res = await bffSend("PUT", `messages/drafts/${now.draftId}`, { ...address(), subject: now.subject, body: now.body });
       // The answer of a draft left behind says nothing about the one on screen.
       if (latest.current.draftId === now.draftId) setSaveState(res.ok ? "saved" : "idle");
-      if (!res.ok) setNotice({ ok: false, text: tr(mailErrorKey(res.detail)) });
+      if (!res.ok) setNotice(refusal(lang, res.detail));
     });
     autosave.current = saver;
     return () => {
       if (saver.pending) void saver.flush(); // leaving the page keeps the last words
       autosave.current = null;
+      handOver();
     };
   }, []);
 
+  /** A message still in its Undo time when the thread is left: the Inbox keeps its Undo on screen. */
+  function handOver() {
+    const { undo: waiting, selected: conversationId, onLeft } = latest.current;
+    if (waiting && conversationId) onLeft?.({ conversationId, messageId: waiting.messageId, state: "sending", until: waiting.until });
+  }
+
+  /** The answer to Send came after the thread was left: the Inbox says what became of the message. */
+  function answeredLate(ok: boolean) {
+    const { selected: conversationId, onLeft } = latest.current;
+    if (autosave.current || !conversationId) return;
+    const message = { conversationId, messageId: draftId };
+    onLeft?.(ok ? { ...message, state: "sending", until: Date.now() + UNDO_MS } : { ...message, state: "refused" });
+  }
+
   function emptyComposer() {
     setDraftId(newDraftId());
-    setSubject("");
+    setSubject(emptySubject());
     setBody("");
     setSaveState("idle");
   }
@@ -314,9 +355,11 @@ function useMailThread(target: ThreadTarget, lang: Lang) {
       // way, else by the autosave Send had cancelled, so leaving the thread later still keeps it.
       if (autosave.current && latest.current.draftId === draftId) autosave.current.schedule();
       else void bffSend("PUT", `messages/drafts/${draftId}`, { ...address(), subject, body });
-      setNotice({ ok: false, text: tr(mailErrorKey(res.detail)) });
+      setNotice(refusal(lang, res.detail));
+      answeredLate(false);
       return;
     }
+    answeredLate(true);
     if (!selected) setSelected(res.data.conversation_id);
     setNotice({ ok: true, text: tr("messages.queued") });
     setUndo({ messageId: draftId, until: Date.now() + UNDO_MS });
@@ -326,7 +369,7 @@ function useMailThread(target: ThreadTarget, lang: Lang) {
     if (!undo) return;
     const res = await bffSend("POST", `messages/${undo.messageId}/undo`);
     setUndo(null);
-    setNotice(res.ok ? { ok: true, text: tr("messages.undone") } : { ok: false, text: tr(mailErrorKey(res.detail)) });
+    setNotice(res.ok ? { ok: true, text: tr("messages.undone") } : refusal(lang, res.detail));
   }
 
   async function discard() {
@@ -339,7 +382,7 @@ function useMailThread(target: ThreadTarget, lang: Lang) {
     const res = await bffSend("POST", `messages/${m.message_id}/edit`);
     if (latest.current.selected !== selected) return; // another thread is open: the draft waits in its own
     if (!res.ok) {
-      setNotice({ ok: false, text: tr(mailErrorKey(res.detail)) });
+      setNotice(refusal(lang, res.detail));
       return;
     }
     setDraftId(m.message_id);
@@ -353,12 +396,13 @@ function useMailThread(target: ThreadTarget, lang: Lang) {
     autosave.current?.schedule();
   };
   const visible = (thread?.messages ?? []).filter((m) => m.status !== "draft_autosaved");
-  return { selected, visible, draftId, subject, body, saveState, notice, undo, sending, write, choose, send, undoSend, discard, edit };
+  const written = !!body || subject !== emptySubject();
+  return { selected, visible, draftId, subject, body, written, saveState, notice, undo, sending, write, choose, send, undoSend, discard, edit };
 }
 
 type MailThreadState = ReturnType<typeof useMailThread>;
 
-function MailComposer({ mail, savedReplies, lang }: { mail: MailThreadState; savedReplies: SavedReply[]; lang: Lang }) {
+function MailComposer({ mail, savedReplies, lang, pane }: { mail: MailThreadState; savedReplies: SavedReply[]; lang: Lang; pane: boolean }) {
   const hydrated = useHydrated();
   const tr = (key: string) => t(lang, key as MessageKey);
   const { subject, body, saveState, undo, sending, write } = mail;
@@ -388,13 +432,13 @@ function MailComposer({ mail, savedReplies, lang }: { mail: MailThreadState; sav
         placeholder={tr("messages.subject")}
         style={field}
         value={subject}
-        maxLength={300}
+        maxLength={MAX_SUBJECT}
         onChange={(e) => write("subject", e.target.value)}
       />
       <textarea
         aria-label={tr("messages.body")}
         placeholder={tr("messages.body")}
-        style={{ ...field, minHeight: 120, resize: "vertical" }}
+        style={{ ...field, minHeight: pane ? 84 : 120, resize: "vertical" }}
         value={body}
         onChange={(e) => write("body", e.target.value)}
       />
@@ -404,7 +448,7 @@ function MailComposer({ mail, savedReplies, lang }: { mail: MailThreadState; sav
           undoable={!!undo}
           sent={undo?.messageId === mail.draftId}
           canSend={hydrated && !sending && !!body.trim()}
-          written={!!(subject || body)}
+          written={mail.written}
           onUndo={mail.undoSend}
           onSend={mail.send}
           onDiscard={mail.discard}
@@ -424,35 +468,50 @@ type MailThreadProps = {
   locale: DateLocale;
   /** The trip is cancelled or being cancelled: the composer stays, with a note that says so. */
   closed?: boolean;
+  pane?: PaneThread;
 };
 
-function MailThreadView({ target, savedReplies, lang, locale, closed = false }: MailThreadProps) {
-  const tr = (key: string) => t(lang, key as MessageKey);
-  const mail = useMailThread(target, lang);
-  const { visible, notice } = mail;
+function MailNotice({ notice, lang }: { notice: Notice | null; lang: Lang }) {
+  if (!notice) return null;
   return (
-    <div style={{ display: "grid", gap: 12 }}>
+    <p role="status" style={{ margin: 0, fontSize: 13, color: notice.ok ? K.ink : K.danger }} data-testid="messages-notice">
+      {notice.text}{" "}
+      {notice.connect && (
+        <KitLink look="inline" href="/settings/mailbox" data-testid="messages-connect-mailbox">
+          {t(lang, "inbox.connectMailbox")}
+        </KitLink>
+      )}
+    </p>
+  );
+}
+
+function MailThreadView({ target, savedReplies, lang, locale, closed = false, pane }: MailThreadProps) {
+  const tr = (key: string) => t(lang, key as MessageKey);
+  const mail = useMailThread(target, lang, pane);
+  const { visible } = mail;
+  const notice = <MailNotice notice={mail.notice} lang={lang} />;
+  return (
+    <div style={threadColumn(!!pane)}>
       {closed && (
         <p data-testid="messages-closed" style={{ margin: 0, padding: "8px 10px", borderRadius: 8, background: K.bg, fontSize: 12.5, color: K.muted }}>
           {tr("messages.closed")}
         </p>
       )}
       <ThreadPicker conversations={"tripId" in target ? target.conversations : []} selected={mail.selected} disabled={mail.sending} lang={lang} locale={locale} onChoose={mail.choose} />
-      {notice && (
-        <p role="status" style={{ margin: 0, fontSize: 13, color: notice.ok ? K.ink : K.danger }} data-testid="messages-notice">
-          {notice.text}
-        </p>
-      )}
-      {visible.length === 0 ? (
-        <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{tr("messages.empty")}</p>
-      ) : (
-        <ul style={{ margin: 0, padding: 0, display: "grid", gap: 8 }}>
-          {visible.map((m) => (
-            <MessageItem key={m.message_id} m={m} lang={lang} locale={locale} onEdit={mail.edit} />
-          ))}
-        </ul>
-      )}
-      <MailComposer mail={mail} savedReplies={savedReplies} lang={lang} />
+      {!pane && notice}
+      <ThreadScroll pane={!!pane} label={tr("messages.title")} count={visible.length}>
+        {visible.length === 0 ? (
+          <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{tr("messages.empty")}</p>
+        ) : (
+          <ul style={{ margin: 0, padding: 0, display: "grid", gap: 8 }}>
+            {visible.map((m) => (
+              <MessageItem key={m.message_id} m={m} lang={lang} locale={locale} onEdit={pane?.instead ? undefined : mail.edit} />
+            ))}
+          </ul>
+        )}
+      </ThreadScroll>
+      {pane && notice}
+      {pane?.instead ?? <MailComposer mail={mail} savedReplies={savedReplies} lang={lang} pane={!!pane} />}
     </div>
   );
 }

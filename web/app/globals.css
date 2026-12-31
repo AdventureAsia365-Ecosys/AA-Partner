@@ -72,6 +72,26 @@ a { color: inherit; }
   [data-settings="nav-toggle"] { display: none; }
 }
 
+/* ── The Inbox (AA-1333: components/inbox/InboxView.tsx) ─────────────────────────────────────────────────────────────
+   From 1024 px the list and the open conversation stand side by side, each scrolling on its own in what the window
+   leaves under the top bar. Below that one of them shows: the list, or the conversation over the whole width. The
+   composer is at the foot of the conversation, so it is in view without scrolling the page. */
+[data-inbox="page"] { min-width: 0; }
+[data-inbox="list"], [data-inbox="pane"] { min-width: 0; }
+@media (max-width: 1023px) {
+  [data-inbox="page"][data-open] [data-inbox="head"],
+  [data-inbox="page"][data-open] [data-inbox="list"],
+  [data-inbox="page"]:not([data-open]) [data-inbox="pane"] { display: none; }
+  [data-inbox="pane"] { height: calc(100dvh - 88px); min-height: 420px; }
+}
+@media (min-width: 1024px) {
+  [data-inbox="page"] { display: flex; flex-direction: column; height: calc(100dvh - 156px); min-height: 480px; }
+  [data-inbox="panes"] { display: grid; grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); gap: var(--aa-space-4); flex: 1; min-height: 0; }
+  [data-inbox="list"] { overflow-y: auto; }
+  [data-inbox="pane"] { min-height: 0; }
+  [data-inbox="back"] { display: none; }
+}
+
 /* ── The one agency sidebar and top bar (AA-1450: app/_kit/local/AgencySidebar.tsx, AgencyTopbar.tsx) ─────────────
    Rendered by both the CRM shell and the Content studio shell, so their rules live here (this file loads on both
    route groups; studio.css only on the studio's). Hooks are data-agency attributes (no className: the kit ESLint

@@ -8,12 +8,10 @@ import { needsYou, type AgendaView } from "@/lib/finance";
 import { MESSAGES } from "@/lib/i18n";
 import { memberLabel, type Member } from "@/lib/pipeline";
 import { memberLabel as teamLabel, roleSeq, type TeamMember } from "@/lib/team";
-import type { Conversation } from "@/lib/mail";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }), usePathname: () => "/inbox" }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }), usePathname: () => "/home" }));
 const { NeedsYou } = await import("@/components/home/NeedsYou");
 const { AgendaTiles } = await import("@/components/finance/AgendaTiles");
-const { UnmatchedInbox } = await import("@/components/mail/UnmatchedInbox");
 
 const WEB = path.resolve(__dirname, "..");
 const read = (rel: string) => readFileSync(path.join(WEB, rel), "utf8");
@@ -118,32 +116,5 @@ describe("P1: a CRM-only owner is not stuck on 'No Content studio access'", () =
     expect(page).toContain("redirect(CRM_HOME_PATH)");
     expect(page).toContain("fetchMemberships(base.cfg, base.session)");
     expect(page).toContain('m.tenant_status === "active"');
-  });
-});
-
-describe("P2: the Unmatched inbox says who wrote and about what", () => {
-  const c: Conversation = {
-    conversation_id: "c0000000-0000-4000-8000-000000000001",
-    trip_id: null,
-    traveler_id: null,
-    channel: "email",
-    last_message_at: "2031-10-26T08:00:00Z",
-    message_count: 2,
-    held_count: 0,
-    last_direction: "in",
-    unmatched: true,
-    sender: "Minh Tran <minh@guest.example>",
-    subject: "Family trip in May",
-    preview: "Hello, we would like a 5-day trip…",
-  };
-  it("renders sender, subject, preview and a labelled count", () => {
-    const html = renderToStaticMarkup(createElement(UnmatchedInbox, { conversations: [c], lang: "en", locale: "en-AU" }));
-    expect(html).toContain("Minh Tran &lt;minh@guest.example&gt;");
-    expect(html).toContain("Family trip in May");
-    expect(html).toContain("Hello, we would like a 5-day trip…");
-    expect(html).toContain("2 messages");
-    const one = renderToStaticMarkup(createElement(UnmatchedInbox, { conversations: [{ ...c, message_count: 1, subject: null }], lang: "en", locale: "en-AU" }));
-    expect(one).toContain("1 message<");
-    expect(one).toContain("(no subject)");
   });
 });

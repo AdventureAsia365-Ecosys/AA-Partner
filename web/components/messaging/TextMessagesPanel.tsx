@@ -7,14 +7,18 @@
 // channel cannot send (not connected, no mobile number, the client texted STOP) is said in words. Marketing templates
 // are offered only to a client who agreed to marketing messages. TextThread (AA-1333) is the same thread and composer for
 // a trip or for one conversation; TextMessagesPanel is its trip card.
+// `pane` is that thread inside the Inbox: already read, scrolling over a composer that stays in view. An unsent text of
+// one conversation stays in this tab's memory (lib/textDrafts.ts).
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Badge, Button, Field, Input, K, Select, Tabs, Textarea, useHydrated } from "@/app/_kit";
+import { ThreadScroll, threadColumn } from "@/components/inbox/ThreadScroll";
 import { useTripClosed } from "@/components/pipeline/TripClosed";
 import { Panel } from "@/components/PageTitle";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
+import type { PaneThread } from "@/lib/inbox";
 import { newDraftId, UNDO_MS, type Conversation, type MailMessage, type Thread } from "@/lib/mail";
 import {
   deliveryTone,
@@ -32,6 +36,7 @@ import {
   type Delivery,
   type TextChannel,
 } from "@/lib/messaging";
+import { keepTextDraft, readTextDraft, sentTextDraft, type TextDraft } from "@/lib/textDrafts";
 
 /** The end of the Undo delay, and the time left to it (outside render: the clock is read in handlers / effects). */
 const undoUntil = () => Date.now() + UNDO_MS;
@@ -101,25 +106,59 @@ function writeTo(target: TextTarget, channel: TextChannel, conversationId: strin
   return "tripId" in target ? { trip_id: target.tripId, channel } : {};
 }
 
-/** One text composer: the thread on screen, what may be sent, the text or the template, Send with Undo. */
-function useTextThread(target: TextTarget, lang: Lang) {
+const emptyDraft = (): TextDraft => ({ draftId: newDraftId(), body: "", templateSid: "", values: {} });
+
+/** What is written to one conversation outlives the composer: kept while it is unsent, and handed to the Inbox when the
+ *  thread is left with the message on its way (`undo`), or before the answer to Send came (`answeredLate`). */
+function useKeptText(kept: string | null, draft: TextDraft, undo: { messageId: string; until: number } | null, pane?: PaneThread) {
+  const latest = useRef({ draft, undo, onLeft: pane?.onLeft });
+  const onScreen = useRef(false);
+  useLayoutEffect(() => {
+    latest.current = { draft, undo, onLeft: pane?.onLeft };
+    if (kept) keepTextDraft(kept, undo ? null : draft);
+  });
+  useEffect(() => {
+    onScreen.current = true;
+    return () => {
+      onScreen.current = false;
+      const { draft: text, undo: waiting, onLeft } = latest.current;
+      if (kept && waiting) onLeft?.({ conversationId: kept, messageId: waiting.messageId, state: "sending", until: waiting.until, text });
+    };
+  }, [kept]);
+  return function answeredLate(ok: boolean, text: TextDraft) {
+    if (onScreen.current || !kept) return;
+    if (ok) sentTextDraft(kept, text);
+    const message = { conversationId: kept, messageId: text.draftId };
+    latest.current.onLeft?.(ok ? { ...message, state: "sending", until: undoUntil(), text } : { ...message, state: "refused" });
+  };
+}
+
+/** One text composer: the thread on screen, what may be sent, the text or the template, Send with Undo. `pane`: the
+ *  Inbox has read the thread. */
+function useTextThread(target: TextTarget, lang: Lang, pane?: PaneThread) {
   const router = useRouter();
   const tr = (key: string) => t(lang, key as MessageKey);
   const [channel, setChannel] = useState<TextChannel>(() => firstChannel(target));
   const [state, setState] = useState<ComposeState | null>(null);
-  const [thread, setThread] = useState<TextThread | null>(null);
-  const [body, setBody] = useState("");
-  const [templateSid, setTemplateSid] = useState("");
-  const [values, setValues] = useState<Record<string, string>>({});
-  const [draftId, setDraftId] = useState(() => newDraftId());
+  const [thread, setThread] = useState<TextThread | null>((pane?.opened as TextThread | undefined) ?? null);
+  const kept = "conversationId" in target ? target.conversationId : null;
+  const [opening] = useState(() => readTextDraft(kept) ?? emptyDraft());
+  const [body, setBody] = useState(opening.body);
+  const [templateSid, setTemplateSid] = useState(opening.templateSid);
+  const [values, setValues] = useState(opening.values);
+  const [draftId, setDraftId] = useState(opening.draftId);
   const [undo, setUndo] = useState<{ messageId: string; until: number } | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const conversationId = conversationOn(target, channel);
   const about = "tripId" in target ? `trip_id=${target.tripId}` : `conversation_id=${target.conversationId}`;
   const [stateTick, setStateTick] = useState(0);
   const [threadTick, setThreadTick] = useState(0);
+  const readByPane = pane !== undefined;
+  const readOnly = !!pane?.instead;
+  const answeredLate = useKeptText(kept, { draftId, body, templateSid, values }, undo, pane);
 
   useEffect(() => {
+    if (readOnly) return;
     let stopped = false;
     void (async () => {
       const res = await bffSend<ComposeState>("GET", `messaging/compose?${about}`);
@@ -128,10 +167,10 @@ function useTextThread(target: TextTarget, lang: Lang) {
     return () => {
       stopped = true;
     };
-  }, [about, stateTick]);
+  }, [about, stateTick, readOnly]);
 
   useEffect(() => {
-    if (!conversationId) return;
+    if (!conversationId || (readByPane && threadTick === 0)) return;
     let stopped = false;
     void (async () => {
       const res = await bffSend<TextThread>("GET", `conversations/${conversationId}/messages`);
@@ -142,7 +181,7 @@ function useTextThread(target: TextTarget, lang: Lang) {
     return () => {
       stopped = true;
     };
-  }, [conversationId, threadTick, lang]);
+  }, [conversationId, threadTick, lang, readByPane]);
 
   useEffect(() => {
     if (!undo) return;
@@ -168,6 +207,7 @@ function useTextThread(target: TextTarget, lang: Lang) {
 
   /** ``names``: the values of the chosen template, or null for free text. */
   async function send(names: string[] | null) {
+    const written = { draftId, body, templateSid, values };
     setNotice(null);
     const payload = names
       ? { content_sid: templateSid, variables: Object.fromEntries(names.map((n) => [n, (values[n] ?? "").trim()])) }
@@ -179,8 +219,10 @@ function useTextThread(target: TextTarget, lang: Lang) {
     });
     if (!res.ok) {
       setNotice({ ok: false, text: tr(messagingErrorKey(res.detail)) });
+      answeredLate(false, written);
       return;
     }
+    answeredLate(true, written);
     setNotice({ ok: true, text: tr("msg.queued") });
     setUndo({ messageId: draftId, until: undoUntil() });
     if (!conversationId) router.refresh();
@@ -286,13 +328,13 @@ function TemplateFields({ text, template, names, lang }: { text: TextThreadState
   );
 }
 
-function TextBody({ text, lang }: { text: TextThreadState; lang: Lang }) {
+function TextBody({ text, lang, rows }: { text: TextThreadState; lang: Lang; rows: number }) {
   const tr = (key: string) => t(lang, key as MessageKey);
   const { body, setBody, channel } = text;
   return (
     <Field label={tr("msg.text")} hint={fmt(tr("msg.chars"), { n: body.length, max: MAX_TEXT[channel] })}>
       <Textarea
-        rows={4}
+        rows={rows}
         value={body}
         maxLength={MAX_TEXT[channel]}
         onChange={(e) => setBody(e.currentTarget.value)}
@@ -302,7 +344,7 @@ function TextBody({ text, lang }: { text: TextThreadState; lang: Lang }) {
   );
 }
 
-function TextComposer({ text, lang }: { text: TextThreadState; lang: Lang }) {
+function TextComposer({ text, lang, pane }: { text: TextThreadState; lang: Lang; pane: boolean }) {
   const hydrated = useHydrated();
   const tr = (key: string) => t(lang, key as MessageKey);
   const choice = templateChoice(text);
@@ -311,7 +353,7 @@ function TextComposer({ text, lang }: { text: TextThreadState; lang: Lang }) {
     <div style={{ display: "grid", gap: 8 }} data-testid="texts-composer">
       {text.channel === "whatsapp" && <WhatsAppChoice text={text} choice={choice} lang={lang} />}
       {useTemplate && template && <TemplateFields text={text} template={template} names={names} lang={lang} />}
-      {!useTemplate && <TextBody text={text} lang={lang} />}
+      {!useTemplate && <TextBody text={text} lang={lang} rows={pane ? 3 : 4} />}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         {text.undo ? (
           <Button size="sm" variant="danger" onClick={text.undoSend} testId="texts-undo">
@@ -346,9 +388,9 @@ function Bubbles({ text, lang, locale }: { text: TextThreadState; lang: Lang; lo
 }
 
 /** The composer, or why this channel cannot send. */
-function Reply({ text, lang }: { text: TextThreadState; lang: Lang }) {
+function Reply({ text, lang, pane }: { text: TextThreadState; lang: Lang; pane: boolean }) {
   const here = text.state?.channels[text.channel];
-  if (here?.available) return <TextComposer text={text} lang={lang} />;
+  if (here?.available) return <TextComposer text={text} lang={lang} pane={pane} />;
   if (!here?.reason) return null;
   return (
     <p data-testid="texts-reason" style={{ margin: 0, fontSize: 13, color: K.muted }}>
@@ -362,14 +404,15 @@ type TextThreadProps = {
   lang: Lang;
   locale: DateLocale;
   closed?: boolean;
+  pane?: PaneThread;
 };
 
-function TextThreadView({ target, lang, locale, closed = false }: TextThreadProps) {
+function TextThreadView({ target, lang, locale, closed = false, pane }: TextThreadProps) {
   const tr = (key: string) => t(lang, key as MessageKey);
-  const text = useTextThread(target, lang);
+  const text = useTextThread(target, lang, pane);
   const { channel, notice } = text;
   return (
-    <div style={{ display: "grid", gap: 12 }}>
+    <div style={threadColumn(!!pane)}>
       {"tripId" in target && (
         <Tabs
           tabs={TEXT_CHANNELS.map((c) => ({ key: c, label: tr(`msg.channel.${c}`) }))}
@@ -383,20 +426,22 @@ function TextThreadView({ target, lang, locale, closed = false }: TextThreadProp
           {tr("messages.closed")}
         </p>
       )}
-      <Bubbles text={text} lang={lang} locale={locale} />
+      <ThreadScroll pane={!!pane} label={tr("messages.title")} count={text.shown?.messages.length ?? 0}>
+        <Bubbles text={text} lang={lang} locale={locale} />
+      </ThreadScroll>
       {notice && (
         <p role="status" data-testid="texts-notice" style={{ margin: 0, fontSize: 13, color: notice.ok ? K.ink : K.danger }}>
           {notice.text}
         </p>
       )}
-      <Reply text={text} lang={lang} />
+      {pane?.instead ?? <Reply text={text} lang={lang} pane={!!pane} />}
     </div>
   );
 }
 
 /** A WhatsApp / SMS thread with its composer, for the trip page (both channels) or for one conversation (AA-1333).
  *  Each target has its own composer: another conversation is another person, so no text of the one left behind
- *  reaches it. An unsent text is not kept (texts have no saved drafts). */
+ *  reaches it; it is there again when that conversation is opened (lib/textDrafts.ts: texts have no saved drafts). */
 export function TextThread(props: TextThreadProps) {
   const { target } = props;
   return <TextThreadView key={"tripId" in target ? target.tripId : target.conversationId} {...props} />;

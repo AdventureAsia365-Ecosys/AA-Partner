@@ -20,7 +20,11 @@ type Answer = { ok: true; status: number; data: unknown } | { ok: false; status:
 const state: { answers: Record<string, Answer>; role: "owner" | "agent" | "assistant" } = { answers: {}, role: "owner" };
 const DOWN: Answer = { ok: false, status: 503, detail: "down" };
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }), redirect: () => {} }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: () => {}, push: () => {} }),
+  useSearchParams: () => new URLSearchParams(),
+  redirect: () => {},
+}));
 // AA-1433: the tab list pages read their context through tabContext (the same answer here).
 vi.mock("@/lib/crmContext", () => {
   const crmContext = async () => ({
@@ -30,9 +34,8 @@ vi.mock("@/lib/crmContext", () => {
 });
 vi.mock("@/lib/serverContext", () => ({ serverContext: async () => ({ session: { at: "x", tid: "t" } }) }));
 vi.mock("@/lib/crmApi", () => ({
-  crmCall: async (_cfg: unknown, _s: unknown, _m: string, p: string, opts?: { query?: URLSearchParams }) => {
-    const key = opts?.query?.get("no_trip") ? `${p}?no_trip` : p;
-    return state.answers[key] ?? DOWN;
+  crmCall: async (_cfg: unknown, _s: unknown, _m: string, p: string) => {
+    return state.answers[p] ?? DOWN;
   },
 }));
 
@@ -222,10 +225,11 @@ describe("Money, inbox and the trip workspace", () => {
     }
   });
 
-  it("Inbox: a failed read of the messages with no trip says so", async () => {
-    state.answers.conversations = ok({ conversations: [] });
+  it("Inbox: a failed read of the conversations says so, never an empty list", async () => {
     const { default: Page } = await import("@/app/(crm)/inbox/page");
-    expect(errors(html(await Page()))).toContain("inbox-no-trip-error");
+    const page = html(await Page({ searchParams: Promise.resolve({}) }));
+    expect(errors(page)).toContain("inbox-error");
+    expect(page).not.toContain(EN["inbox.empty.needs_reply"]);
   });
 });
 
