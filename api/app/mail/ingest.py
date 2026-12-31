@@ -20,7 +20,10 @@ The job handles up to :data:`BATCH` objects, each on its own, paging past object
    the header hashes. ``ON CONFLICT`` on the Message-ID hash: a mail that arrives twice (BCC + forward) is stored
    once. A copy of the agency's own outgoing mail (From = one of its mailboxes **and** SES authenticated the From
    domain, ``ParsedMail.sender_authenticated``) is stored as a sent outbound message; a mail that only claims such a
-   From is stored as an ordinary inbound mail (no one can plant "sent" mail in a client's timeline);
+   From is stored as an ordinary inbound mail (no one can plant "sent" mail in a client's timeline).
+   Mail that would be unmatched and comes from a sender the agency blocked (AA-1336, :mod:`app.mail.blocked`) is not
+   stored: ``blocked``, counted only. A reply to a stored message, a trip token and a client's address win over a block,
+   the agency's own copies and a history import ignore it;
 5. attachments are kept as ``crm.document`` rows (docs DEK, ``uploaded_by_kind = mail``) when the conversation has a
    client or a trip and the file is an allowed type of at most 7 MiB; otherwise a code in ``attachment_notes``
    (``no_subject``, ``too_large``, ``type_not_allowed``) the UI shows. The rows go in with the message in one
@@ -55,7 +58,7 @@ from app.jobs import queue
 from app.jobs.kinds import MAIL_INGEST
 from app.jobs.queue import Job
 from app.jobs.worker import Handler
-from app.mail import threads
+from app.mail import blocked, threads
 from app.mail.metrics import DROPPED
 from app.mail.parse import ParsedMail, UnparsableMail, parse
 from app.mail.store import RAW_PREFIX, SES_SETUP_KEY_SUFFIX, IngestStore, StoredObject
@@ -123,7 +126,8 @@ async def store_message(
     *,
     imported: bool = False,
 ) -> tuple[str, threads.Thread | None]:
-    """Thread and store one parsed mail in the open context. Returns (outcome, thread): ``stored`` or ``duplicate``.
+    """Thread and store one parsed mail in the open context. Returns (outcome, thread): ``stored``, ``duplicate`` or
+    ``blocked`` (AA-1336: unmatched mail of a blocked sender, nothing kept; never for an import).
     Shared by the forward-in ingest and the history import (:mod:`app.mail.history_import`).
 
     A stored message is sealed (crm-015 ``crm.guard_message``, CRM29), so its attachments are kept first and written
@@ -161,6 +165,10 @@ async def store_message(
                 client_bidxs=recipients if own_mailbox else ([sender_bidx] if sender_bidx else []),
                 sender_bidx=sender_bidx,
             )
+            # Asked after the threading: a block made while this mail waited for the conversation is seen.
+            may_block = found.match_method == "unmatched" and not (imported or outbound) and sender_bidx is not None
+            if may_block and await ctx.conn.fetchval(blocked.IS_BLOCKED_SQL, sender_bidx):
+                raise _Blocked
             kept, notes, files = (
                 await _attachments(ctx, vault, documents, mail, found) if mail.attachments else ([], [], [])
             )
@@ -171,6 +179,8 @@ async def store_message(
                 raise _Duplicate
     except _Duplicate:
         return "duplicate", None
+    except _Blocked:
+        return "blocked", None
     if documents is not None:
         for key, sealed in files:  # only once the message row is in
             await documents.put(key, sealed)
@@ -181,6 +191,11 @@ async def store_message(
 
 class _Duplicate(Exception):
     """The ``ON CONFLICT`` found the Message-ID stored by another worker: roll the savepoint back."""
+
+
+class _Blocked(Exception):
+    """AA-1336: unmatched mail of a blocked sender: roll the savepoint back (the threading may have opened a
+    conversation)."""
 
 
 async def _insert_message(
