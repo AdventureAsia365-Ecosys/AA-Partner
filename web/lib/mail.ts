@@ -136,7 +136,7 @@ export interface SavedReply {
 }
 
 /** The longest subject the composer takes. */
-export const MAX_SUBJECT = 300;
+export const MAX_SUBJECT = 300; // technical-constant: the API field (api/app/routers/mail.py, max_length)
 /** Undo window the API gives a sent message (dispatch delay, Fix B8). */
 export const UNDO_MS = 10_000;
 /** The composer saves the draft at most this often while typing. */

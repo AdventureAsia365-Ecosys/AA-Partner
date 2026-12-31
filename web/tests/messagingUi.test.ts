@@ -20,6 +20,7 @@ const EN = MESSAGES.en;
 const TRIP = "0f0e0d0c-0b0a-4908-8706-050403020100";
 const CONV = "1f0e0d0c-0b0a-4908-8706-050403020100";
 const SID = "HX" + "a1".repeat(16);
+vi.setSystemTime(new Date("2026-11-01T10:00:00Z")); // the fixtures are of that day
 const LATER = new Date(Date.now() + 5 * 3_600_000).toISOString();
 
 const roots: Root[] = [];
