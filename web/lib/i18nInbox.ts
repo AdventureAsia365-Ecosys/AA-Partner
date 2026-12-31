@@ -61,6 +61,7 @@ export const inboxEn = {
   "inbox.left.undone": "Your message to {name} was not sent. It is back in its conversation.",
   "inbox.left.undoneMixed": "Your message to {name} was not sent. Something else was written in its conversation and only one could be kept: check it before you send.",
   "inbox.left.refused": "Your message to {name} could not be sent. It is kept in its conversation.",
+  "inbox.left.undoFailed": "Undo did not get through for your message to {name}. Try again now.",
   "inbox.left.open": "Open the conversation",
   "inbox.left.dismiss": "Dismiss",
 } as const;
@@ -124,6 +125,7 @@ export const inboxVi: Record<keyof typeof inboxEn, string> = {
   "inbox.left.undone": "Tin của bạn gửi {name} chưa được gửi. Nội dung đã trở lại cuộc trò chuyện.",
   "inbox.left.undoneMixed": "Tin của bạn gửi {name} chưa được gửi. Cuộc trò chuyện đã có nội dung khác nên chỉ giữ được một: hãy kiểm tra trước khi gửi.",
   "inbox.left.refused": "Không gửi được tin của bạn cho {name}. Nội dung được giữ trong cuộc trò chuyện.",
+  "inbox.left.undoFailed": "Chưa hoàn tác được tin gửi {name}. Hãy thử lại ngay.",
   "inbox.left.open": "Mở cuộc trò chuyện",
   "inbox.left.dismiss": "Đóng",
 };

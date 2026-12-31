@@ -36,7 +36,8 @@ import {
   type Delivery,
   type TextChannel,
 } from "@/lib/messaging";
-import { keepTextDraft, readTextDraft, sentTextDraft, type TextDraft } from "@/lib/textDrafts";
+import { savingDraft } from "@/lib/draftSaves";
+import { answeredTextDraft, keepTextDraft, readTextDraft, sendingTextDraft, sentTextDraft, type TextDraft } from "@/lib/textDrafts";
 
 /** The end of the Undo delay, and the time left to it (outside render: the clock is read in handlers / effects). */
 const undoUntil = () => Date.now() + UNDO_MS;
@@ -209,8 +210,15 @@ function useTextThread(target: TextTarget, lang: Lang, pane?: PaneThread) {
   const setValue = (name: string, value: string) => setValues((old) => ({ ...old, [name]: value }));
 
   /** ``names``: the values of the chosen template, or null for free text. */
-  async function send(names: string[] | null) {
+  function send(names: string[] | null) {
     const written = { draftId, body, templateSid, values };
+    if (kept) sendingTextDraft(kept, written);
+    const sent = sendWritten(names, written);
+    savingDraft(kept, sent); // left now, the thread is read again only when it is known what became of the text
+    return sent;
+  }
+
+  async function sendWritten(names: string[] | null, written: TextDraft) {
     setNotice(null);
     pane?.onSending();
     const payload = names
@@ -221,6 +229,7 @@ function useTextThread(target: TextTarget, lang: Lang, pane?: PaneThread) {
       ...writeTo(target, channel, conversationId),
       ...payload,
     });
+    if (kept) answeredTextDraft(kept, written, res.ok);
     if (!res.ok) {
       setNotice({ ok: false, text: tr(messagingErrorKey(res.detail)) });
       answeredLate(false, written);

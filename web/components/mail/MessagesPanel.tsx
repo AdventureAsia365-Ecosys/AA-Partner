@@ -7,13 +7,13 @@
 // `pane` is that thread inside the Inbox: already read, scrolling over a composer that stays in view.
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Button, K, KitLink, useHydrated, LinkButton } from "@/app/_kit";
+import { Button, K, KitLink, useHydrated, LinkButton, SPACE, TYPE } from "@/app/_kit";
 import { ThreadScroll, threadColumn } from "@/components/inbox/ThreadScroll";
 import { useTripClosed } from "@/components/pipeline/TripClosed";
 import { Panel } from "@/components/PageTitle";
 import { bffSend } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
-import { savingDraft } from "@/lib/draftSaves";
+import { forgetUnsaved, keepUnsaved, readUnsaved, savingDraft, type EmailDraft } from "@/lib/draftSaves";
 import { fmt, plural, t, type Lang, type MessageKey } from "@/lib/i18n";
 import type { PaneThread } from "@/lib/inbox";
 import {
@@ -202,8 +202,10 @@ function firstConversation(target: ThreadTarget): string | null {
   return "conversationId" in target ? target.conversationId : (target.conversations[0]?.conversation_id ?? null);
 }
 
-/** What the composer holds when it opens: the thread's own saved draft, else the reply's subject and no text. */
+/** What the composer holds when it opens: words whose save failed, the thread's own saved draft, else the reply's subject and no text. */
 function openingDraft(opened: Thread | undefined) {
+  const unsaved = opened && readUnsaved(opened.conversation_id);
+  if (unsaved) return unsaved;
   const draft = opened?.messages.find((m) => m.status === "draft_autosaved");
   if (draft) return { draftId: draft.message_id, subject: draft.subject ?? "", body: draft.text ?? "" };
   return { draftId: newDraftId(), subject: replySubject(opened?.messages ?? []), body: "" };
@@ -251,7 +253,8 @@ function useMailThread(target: ThreadTarget, lang: Lang, pane?: PaneThread) {
     }
     setThread(res.data);
     const draft = res.data.messages.find((m) => m.status === "draft_autosaved");
-    if (draft) {
+    // What is being written stays; the draft is offered beside it.
+    if (draft && !latest.current.body) {
       setDraftId(draft.message_id);
       setSubject(draft.subject ?? "");
       setBody(draft.text ?? "");
@@ -297,6 +300,20 @@ function useMailThread(target: ThreadTarget, lang: Lang, pane?: PaneThread) {
     onLeft?.(ok ? { ...message, state: "sending", until: Date.now() + UNDO_MS } : { ...message, state: "refused" });
   }
 
+  /** Saves a draft of the selected thread. The thread waits for it before it is read again; words that did not get
+   *  through are kept in this tab. */
+  function saveDraft(draft: EmailDraft) {
+    const conversationId = latest.current.selected;
+    const { draftId: id, ...words } = draft;
+    const put = bffSend("PUT", `messages/drafts/${id}`, { ...address(), ...words });
+    const kept = put.then((res) => {
+      if (res.ok) forgetUnsaved(conversationId, id);
+      else if (conversationId && (res.status === 0 || res.status >= 500)) keepUnsaved(conversationId, draft);
+    });
+    savingDraft(conversationId, kept);
+    return put;
+  }
+
   // The draft autosave (debounced PUT), created after mount so its callback, which reads `latest`, is never part of a
   // render (react-hooks/refs); the handlers reach it through the ref.
   useEffect(() => {
@@ -304,20 +321,23 @@ function useMailThread(target: ThreadTarget, lang: Lang, pane?: PaneThread) {
       const now = latest.current;
       if (!now.subject && !now.body) return;
       setSaveState("saving");
-      const res = await bffSend("PUT", `messages/drafts/${now.draftId}`, { ...address(), subject: now.subject, body: now.body });
+      const res = await saveDraft({ draftId: now.draftId, subject: now.subject, body: now.body });
       // The answer of a draft left behind says nothing about the one on screen.
       if (latest.current.draftId === now.draftId) setSaveState(res.ok ? "saved" : "idle");
       if (!res.ok) setNotice(refusal(lang, res.detail));
     });
     autosave.current = saver;
+    if (selected && readUnsaved(selected)) saver.schedule(); // the words that did not get through are tried again
     return () => {
-      if (saver.pending) savingDraft(latest.current.selected, saver.flush()); // leaving the page keeps the last words
+      if (saver.pending) void saver.flush(); // leaving the page keeps the last words
       autosave.current = null;
       handOver();
     };
   }, []);
 
   function emptyComposer() {
+    forgetUnsaved(selected, draftId);
+    setThread((old) => old && { ...old, messages: old.messages.filter((m) => m.message_id !== draftId || m.status !== "draft_autosaved") });
     setDraftId(newDraftId());
     setSubject(emptySubject());
     setBody("");
@@ -348,7 +368,24 @@ function useMailThread(target: ThreadTarget, lang: Lang, pane?: PaneThread) {
     return () => clearTimeout(timer);
   }, [undo]);
 
-  async function send() {
+  /** The conversation's other unsent draft comes into the composer, and what is written now takes its place. */
+  function switchDraft(other: MailMessage) {
+    if (autosave.current?.pending) void autosave.current.flush(); // reads the fields before the switch
+    const now: MailMessage = { ...other, message_id: draftId, subject, text: body };
+    setThread((old) => old && { ...old, messages: [...old.messages.filter((m) => m.message_id !== draftId), ...(written ? [now] : [])] });
+    setDraftId(other.message_id);
+    setSubject(other.subject ?? "");
+    setBody(other.text ?? "");
+    setSaveState("idle");
+  }
+
+  function send() {
+    const sent = sendWritten();
+    savingDraft(selected, sent); // left now, the thread is read again only when it is known what became of the message
+    return sent;
+  }
+
+  async function sendWritten() {
     autosave.current?.cancel();
     setNotice(null);
     setSending(true);
@@ -364,11 +401,12 @@ function useMailThread(target: ThreadTarget, lang: Lang, pane?: PaneThread) {
       // What was refused stays a draft of its own thread: saved now when that thread was left while the message was on its
       // way, else by the autosave Send had cancelled, so leaving the thread later still keeps it.
       if (autosave.current && latest.current.draftId === draftId) autosave.current.schedule();
-      else savingDraft(selected, bffSend("PUT", `messages/drafts/${draftId}`, { ...address(), subject, body }));
+      else await saveDraft({ draftId, subject, body });
       setNotice(refusal(lang, res.detail));
       answeredLate(false);
       return;
     }
+    forgetUnsaved(selected, draftId);
     answeredLate(true);
     if (!selected) setSelected(res.data.conversation_id);
     setNotice({ ok: true, text: tr("messages.queued") });
@@ -407,7 +445,9 @@ function useMailThread(target: ThreadTarget, lang: Lang, pane?: PaneThread) {
   };
   const visible = (thread?.messages ?? []).filter((m) => m.status !== "draft_autosaved");
   const written = !!body || subject !== emptySubject();
-  return { selected, visible, draftId, subject, body, written, saveState, notice, undo, sending, write, choose, send, undoSend, discard, edit };
+  const free = !sending && undo?.messageId !== draftId;
+  const otherDraft = free ? thread?.messages.find((m) => m.status === "draft_autosaved" && m.message_id !== draftId) : undefined;
+  return { otherDraft, switchDraft, selected, visible, draftId, subject, body, written, saveState, notice, undo, sending, write, choose, send, undoSend, discard, edit };
 }
 
 type MailThreadState = ReturnType<typeof useMailThread>;
@@ -419,6 +459,12 @@ function MailComposer({ mail, savedReplies, lang, pane }: { mail: MailThreadStat
   return (
     <div style={{ display: "grid", gap: 8 }} data-testid="messages-composer">
       {!pane && <strong style={{ fontSize: 13 }}>{tr("messages.compose")}</strong>}
+      {mail.otherDraft && (
+        <div role="status" data-testid="messages-other-draft" style={{ display: "flex", flexWrap: "wrap", gap: SPACE.sm, alignItems: "center", fontSize: TYPE.caption, color: K.muted }}>
+          <span>{tr("messages.otherDraft")}</span>
+          <Button size="sm" onClick={() => mail.switchDraft(mail.otherDraft!)}>{tr("messages.otherDraft.open")}</Button>
+        </div>
+      )}
       {savedReplies.length > 0 && (
         <select
           aria-label={tr("messages.savedReply")}

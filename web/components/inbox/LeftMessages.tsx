@@ -32,6 +32,7 @@ function useUndo(item: LeftItem, { lang, onGone, onUndo }: Pick<Handlers, "lang"
   const until = item.message.state === "sending" ? item.message.until : null;
   const text = item.message.state === "sending" ? item.message.text : undefined;
   const [undoing, setUndoing] = useState(false);
+  const [failed, setFailed] = useState(false); // Undo did not get through: it can be pressed again while there is time
   const waiting = !undoing && !isSettled(item);
 
   useEffect(() => {
@@ -43,6 +44,11 @@ function useUndo(item: LeftItem, { lang, onGone, onUndo }: Pick<Handlers, "lang"
   async function undo() {
     setUndoing(true);
     const res = await bffSend("POST", `messages/${messageId}/undo`);
+    if (!res.ok && (res.status === 0 || res.status >= 500) && until !== null && Date.now() < until) {
+      setFailed(true);
+      setUndoing(false);
+      return;
+    }
     if (!res.ok) {
       onUndo(item, { undone: false, error: t(lang, mailErrorKey(res.detail) as MessageKey) });
       return;
@@ -50,14 +56,14 @@ function useUndo(item: LeftItem, { lang, onGone, onUndo }: Pick<Handlers, "lang"
     const whole = !text || restoreTextDraft(conversationId, text);
     onUndo(item, { undone: true, mixed: !whole });
   }
-  return { waiting, undo };
+  return { waiting, undo, failed: failed && waiting };
 }
 
 function Item({ item, lang, onGone, onDismiss, onUndo, onOpen }: { item: LeftItem } & Handlers) {
   const { message, name, end } = item;
   const { messageId, conversationId } = message;
-  const { waiting, undo } = useUndo(item, { lang, onGone, onUndo });
-  const error = end && !end.undone ? end.error : null;
+  const { waiting, undo, failed } = useUndo(item, { lang, onGone, onUndo });
+  const error = end && !end.undone ? end.error : failed ? fmt(t(lang, "inbox.left.undoFailed"), { name }) : null;
   const words = end?.undone ? (end.mixed ? "undoneMixed" : "undone") : message.state;
   return (
     <li

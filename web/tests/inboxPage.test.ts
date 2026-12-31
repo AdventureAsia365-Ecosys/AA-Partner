@@ -9,7 +9,8 @@ import { InboxView } from "@/components/inbox/InboxView";
 import { MESSAGES } from "@/lib/i18n";
 import { inboxApiQuery, inboxHref, openConversation, openHref, parseInboxQuery, type InboxQuery, type InboxRow } from "@/lib/inbox";
 import { replySubject, type MailMessage } from "@/lib/mail";
-import { clearTextDrafts, keepTextDraft, readTextDraft, restoreTextDraft } from "@/lib/textDrafts";
+import { clearDraftSaves, DRAFT_WAIT_MS } from "@/lib/draftSaves";
+import { answeredTextDraft, clearTextDrafts, keepTextDraft, readTextDraft, restoreTextDraft, sendingTextDraft } from "@/lib/textDrafts";
 
 const nav = vi.hoisted(() => ({ search: "", refresh: 0, pushed: [] as string[], render: () => {} }));
 vi.mock("next/navigation", () => ({
@@ -62,6 +63,7 @@ beforeEach(() => {
   nav.refresh = 0;
   nav.pushed = [];
   clearTextDrafts();
+  clearDraftSaves();
   for (const k of Object.keys(threads)) delete threads[k];
   thread(A);
   thread(B, { facts: { client_name: "Theo Larkspur", trip: null }, trip_id: null });
@@ -391,7 +393,49 @@ describe("leaving a conversation", () => {
     await act(async () => saved(json(200, {})));
     expect(area().value).toBe("The last words");
   });
-  it("an e-mail whose answer comes after its conversation was opened again leaves the composer", async () => {
+  it("a save that has begun already is waited for too", async () => {
+    vi.useFakeTimers();
+    let saved: (r: Response) => void = () => {};
+    answer = (x) => (x.method === "PUT" ? new Promise((r) => (saved = r)) : undefined);
+    await show();
+    await open(A);
+    await type("Typed, then a pause");
+    await act(async () => vi.advanceTimersByTimeAsync(3_000));
+    expect(calls.filter((x) => x.method === "PUT")).toHaveLength(1);
+    await open(B);
+    await open(A);
+    expect(reads().filter((u) => u.includes(A))).toHaveLength(1);
+    await act(async () => saved(json(200, {})));
+    expect(reads().filter((u) => u.includes(A))).toHaveLength(2);
+  });
+  it("a save that does not end offers Retry instead of the older words", async () => {
+    vi.useFakeTimers();
+    answer = (x) => (x.method === "PUT" ? new Promise(() => {}) : undefined);
+    await show();
+    await open(A);
+    await type("Slow line");
+    await open(B);
+    await open(A);
+    await act(async () => vi.advanceTimersByTimeAsync(DRAFT_WAIT_MS));
+    expect(q("inbox-thread-error")).not.toBeNull();
+    expect(reads().filter((u) => u.includes(A))).toHaveLength(1);
+  });
+  it("words whose last save did not get through are still there, and are saved again", async () => {
+    vi.useFakeTimers();
+    let down = true;
+    answer = (x) => (down && x.method === "PUT" ? json(503, { detail: "unavailable" }) : undefined);
+    await show();
+    await open(A);
+    await type("Written in a tunnel");
+    await open(B);
+    await open(A);
+    expect(area().value).toBe("Written in a tunnel");
+    down = false;
+    const before = calls.length;
+    await act(async () => vi.advanceTimersByTimeAsync(3_000));
+    expect(calls.slice(before).find((x) => x.method === "PUT")!.body).toMatchObject({ body: "Written in a tunnel", conversation_id: A });
+  });
+  it("an e-mail on its way when its conversation is opened again is not a draft there", async () => {
     let reply: (r: Response) => void = () => {};
     answer = (x) => (x.method === "POST" && x.url === "/bff/messages" ? new Promise((r) => (reply = r)) : undefined);
     await show();
@@ -399,13 +443,68 @@ describe("leaving a conversation", () => {
     await type("On its way");
     await press(button(EN["messages.send"]));
     await open(B);
-    thread(A, { messages: [message({}), message({ message_id: "d", status: "draft_autosaved", direction: "out", text: "On its way" })] });
     await open(A);
-    expect(area().value).toBe("On its way");
-    thread(A);
+    expect(area()).toBeNull(); // nothing to type in until it is known what became of the message
     await act(async () => reply(json(202, { conversation_id: A })));
     expect(area().value).toBe("");
     expect(left()!.textContent).toContain("is on its way");
+  });
+  it("an e-mail refused after its conversation was opened again is there with all its words", async () => {
+    let reply: (r: Response) => void = () => {};
+    answer = (x) => {
+      if (x.method === "PUT") thread(A, { messages: [message({}), message({ message_id: "d", status: "draft_autosaved", direction: "out", text: String(x.body?.body) })] });
+      return x.method === "POST" && x.url === "/bff/messages" ? new Promise((r) => (reply = r)) : undefined;
+    };
+    await show();
+    await open(A);
+    await type("Every last word");
+    await press(button(EN["messages.send"]));
+    await open(B);
+    await open(A);
+    await act(async () => reply(json(409, { detail: "mailbox_not_connected" })));
+    expect(area().value).toBe("Every last word");
+    expect(left()!.textContent).toContain("could not be sent");
+  });
+  it("a second draft of the conversation is offered, and switching keeps both", async () => {
+    const draft = (id: string, text: string) => message({ message_id: id, status: "draft_autosaved", direction: "out", text });
+    thread(A, { messages: [message({}), draft("d1", "First"), draft("d2", "Second")] });
+    await show();
+    await open(A);
+    expect(area().value).toBe("First");
+    await type("First, longer");
+    await press(q("messages-other-draft")!.querySelector("button"));
+    expect(area().value).toBe("Second");
+    expect(calls.find((x) => x.method === "PUT")).toMatchObject({ url: "/bff/messages/drafts/d1", body: { body: "First, longer" } });
+    await press(q("messages-other-draft")!.querySelector("button"));
+    expect(area().value).toBe("First, longer");
+    await press(button(EN["messages.discard"]));
+    await press(q("messages-other-draft")!.querySelector("button"));
+    expect(area().value).toBe("Second");
+    expect(q("messages-other-draft")).toBeNull(); // the discarded one is gone
+  });
+  it("Undo that did not get through can be pressed again", async () => {
+    let down = true;
+    answer = (x) => (down && x.url.endsWith("/undo") ? json(503, { detail: "unavailable" }) : undefined);
+    await show();
+    await open(A);
+    await type("Stop this one");
+    await press(button(EN["messages.send"]));
+    await open(B);
+    await undo();
+    expect(left()!.textContent).toContain("Try again now");
+    down = false;
+    await undo();
+    expect(left()!.textContent).toContain("was not sent");
+  });
+  it("a text whose Send has no answer is not offered a second time by the Undo of an earlier one", () => {
+    const first = { draftId: "1", body: "First", templateSid: "", values: {} };
+    const second = { draftId: "2", body: "Second", templateSid: "", values: {} };
+    keepTextDraft(A, second);
+    sendingTextDraft(A, second);
+    restoreTextDraft(A, first);
+    expect(readTextDraft(A)).toEqual(first);
+    answeredTextDraft(A, second, false); // refused: its words come back too
+    expect(readTextDraft(A)!.body).toBe("Second\n\nFirst");
   });
   it("says so when an undone text and a template chosen since cannot both be kept", () => {
     const text = { draftId: "1", body: "Words", templateSid: "", values: {} };

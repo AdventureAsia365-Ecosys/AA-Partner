@@ -103,9 +103,11 @@ export function ReadingPane({ conversationId, supplierName, onLeft, onSending, o
   useEffect(() => {
     let stopped = false;
     void (async () => {
-      await draftSaved(conversationId);
+      const saved = await draftSaved(conversationId);
       if (stopped) return;
-      const res = await bffSend<Thread>("GET", `conversations/${conversationId}/messages`);
+      const res: BffResult<Thread> = saved
+        ? await bffSend<Thread>("GET", `conversations/${conversationId}/messages`)
+        : { ok: false, status: 0, detail: "draft_not_saved" };
       if (!stopped) setAnswer(res);
     })();
     return () => {

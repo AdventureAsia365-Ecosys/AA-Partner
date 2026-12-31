@@ -13,6 +13,8 @@ export interface TextDraft {
 }
 
 const drafts = new Map<string, TextDraft>();
+/** The text of each conversation whose Send has no answer yet. */
+const onTheWay = new Map<string, TextDraft>();
 
 export function readTextDraft(conversationId: string | null): TextDraft | null {
   return (conversationId && drafts.get(conversationId)) || null;
@@ -24,24 +26,41 @@ export function keepTextDraft(conversationId: string, draft: TextDraft | null): 
   else drafts.delete(conversationId);
 }
 
+export function sendingTextDraft(conversationId: string, sent: TextDraft): void {
+  onTheWay.set(conversationId, sent);
+}
+
+/** The answer to Send is there. A refused text is a draft, also when an Undo put another one in its place meanwhile. */
+export function answeredTextDraft(conversationId: string, sent: TextDraft, ok: boolean): void {
+  onTheWay.delete(conversationId);
+  if (!ok && drafts.get(conversationId)?.draftId !== sent.draftId) restoreTextDraft(conversationId, sent);
+}
+
+const sameWords = (a: TextDraft | undefined, b: TextDraft | undefined) =>
+  !!a && !!b && a.draftId === b.draftId && a.body === b.body && a.templateSid === b.templateSid;
+
 /** The message was sent after its thread was left: it is no draft any more. Words written since stay, under a new id. */
 export function sentTextDraft(conversationId: string, sent: TextDraft): void {
   const now = drafts.get(conversationId);
   if (now?.draftId !== sent.draftId) return;
-  if (now.body === sent.body && now.templateSid === sent.templateSid) drafts.delete(conversationId);
+  if (sameWords(now, sent)) drafts.delete(conversationId);
   else drafts.set(conversationId, { ...now, draftId: newDraftId() });
 }
 
 /** Undo from outside the thread: the text is a draft again, ahead of anything written there since. A template and a text
  *  cannot stand together: the written words win, because a template can be picked again. False when something of the two
- *  was left out, so the page can say so. */
+ *  was left out, so the page can say so. A text whose Send has no answer yet is not joined: it may have gone. */
 export function restoreTextDraft(conversationId: string, undone: TextDraft): boolean {
   const now = drafts.get(conversationId);
-  if (!now) drafts.set(conversationId, undone);
-  else if (!undone.templateSid) drafts.set(conversationId, now.templateSid ? undone : { ...undone, body: `${undone.body}\n\n${now.body}` });
-  return !now || (!undone.templateSid && !now.templateSid);
+  if (!now || sameWords(now, onTheWay.get(conversationId))) {
+    drafts.set(conversationId, undone);
+    return true;
+  }
+  if (!undone.templateSid) drafts.set(conversationId, now.templateSid ? undone : { ...undone, body: `${undone.body}\n\n${now.body}` });
+  return !undone.templateSid && !now.templateSid;
 }
 
 export function clearTextDrafts(): void {
   drafts.clear();
+  onTheWay.clear();
 }
