@@ -13,7 +13,7 @@ The other slices of the issue: [AA-1336.md](AA-1336.md).
 
 ### Changed
 
-- Migration `NEXT_crm_blocked_sender.sql` (expand, migration-only PR). Nothing reads it before the block-sender API.
+- Migration `119_blocked_sender.sql` (expand, migration-only PR). Nothing reads it before the block-sender API.
 
 ### Should know
 

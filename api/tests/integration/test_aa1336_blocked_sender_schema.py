@@ -1,4 +1,4 @@
-"""crm-NEXT_crm (AA-1336, an expand file) on PostgreSQL with the RDS role shape: the agency's blocked e-mail senders.
+"""crm-119 (AA-1336, an expand file) on PostgreSQL with the RDS role shape: the agency's blocked e-mail senders.
 
 One row per agency and address (a 16-byte index and the sealed address); another agency sees nothing; no reader may
 read it; it leaves with the agency's settings row (its cascade: test_crm010_schema CASCADE_ERASED).

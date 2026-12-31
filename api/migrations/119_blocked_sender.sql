@@ -1,8 +1,8 @@
 -- migrate: expand
--- Migration crm-NEXT_crm: AA-1336 — the e-mail senders an agency has blocked, so mail from them that belongs to nobody
+-- Migration crm-119: AA-1336 — the e-mail senders an agency has blocked, so mail from them that belongs to nobody
 -- is not stored any more.
 --
--- Owner: AA-Partner (api/migrations/NEXT_crm_blocked_sender.sql). AA-CIS-Infra db/migrations/crm/ holds the byte copy
+-- Owner: AA-Partner (api/migrations/119_blocked_sender.sql). AA-CIS-Infra db/migrations/crm/ holds the byte copy
 -- Migration Apply runs. The number is assigned at ship (tools/github/mig_number.py).
 --
 -- What (DM-7.1: its row is in root data standards Part B §7, merged before the Infra copy):
@@ -60,12 +60,12 @@ CREATE POLICY tenant_isolation ON crm.blocked_sender
 CREATE TRIGGER blocked_sender_set_updated_at
     BEFORE UPDATE ON crm.blocked_sender
     FOR EACH ROW EXECUTE FUNCTION crm.set_updated_at();
-COMMENT ON TABLE crm.blocked_sender IS 'AA-1336 (crm-NEXT_crm): the e-mail addresses an agency blocked from its unmatched mail; the mail ingest stores nothing from them while they are no client and the mail answers no conversation or trip. One row per agency and address; an unblock deletes it. Cascades from the agency''s tenant_settings row. No reader grant.';
+COMMENT ON TABLE crm.blocked_sender IS 'AA-1336 (crm-119): the e-mail addresses an agency blocked from its unmatched mail; the mail ingest stores nothing from them while they are no client and the mail answers no conversation or trip. One row per agency and address; an unblock deletes it. Cascades from the agency''s tenant_settings row. No reader grant.';
 COMMENT ON COLUMN crm.blocked_sender.sender_bidx IS 'pii:contact; the blind index (HMAC) of the address, the traveller e-mail index of the agency (as crm.message.from_bidx)';
 COMMENT ON COLUMN crm.blocked_sender.sender_enc IS 'pii:contact; the address, AES-GCM under the agency vault DEK, shown in the list of blocked senders';
 
 INSERT INTO shared.schema_versions (version, applied_at, description)
-VALUES ('crm-NEXT_crm', now(), 'AA-1336 blocked e-mail senders: crm.blocked_sender (blind index + sealed address, one per agency and address); cascades from tenant_settings, no erase_subject change')
+VALUES ('crm-119', now(), 'AA-1336 blocked e-mail senders: crm.blocked_sender (blind index + sealed address, one per agency and address); cascades from tenant_settings, no erase_subject change')
 ON CONFLICT (version) DO NOTHING;
 
 COMMIT;
