@@ -32,6 +32,14 @@ secret `crm/<env>/mail-oauth`.
   after the newest reply; campaign, workflow and portal mails are no reply, imported history and a STOP never wait.
   Linked rows show the client's name and the trip, no text or address. `GET /conversations/{id}/messages` adds `facts`
   (client name, trip, `closed`) and `can_reply`, and returns the newest 500 messages.
+- **Inbox page** (AA-1333, `web/app/(crm)/inbox/page.tsx`, `web/components/inbox/`, URL rules in `web/lib/inbox.ts`): the
+  URL holds `view` (default `needs_reply`), `mine`, `channel`, `cursor` and the open conversation `c`. Nothing opens by
+  itself and the pane reads a thread once (each read is a `view` event), then hands it to the composer of its channel
+  (`MailThread` / `TextThread` with `pane`). Without `can_reply` a sentence stands in the composer's place; an unmatched
+  thread has the client search there; a client's thread on no trip can be linked to one of their trips. A message whose
+  thread is left keeps its Undo on screen (`LeftMessages.tsx`); an unsent text stays in the tab's memory
+  (`web/lib/textDrafts.ts`). List and pane stand side by side from 1024 px, one at a time below (`data-inbox` in
+  `globals.css`).
 - **Blocked senders** (AA-1336, `app/mail/blocked.py`, `crm.blocked_sender`): `POST /crm/v1/conversations/{id}/block-sender`
   (owner, agent) blocks the From of the latest inbound message of an unmatched e-mail conversation and moves the
   conversation to the trash in one transaction (409 `conversation_linked`, `channel_not_supported`, `sender_unknown`,
@@ -80,7 +88,7 @@ secret `crm/<env>/mail-oauth`.
   effect: hands code + state to Settings > Mailbox, which completes through the BFF), the trip's Messages tab
   (`MessagesPanel.tsx`; its `MailThread` also takes one conversation, AA-1333, like `TextThread` for texts: HTML only in `<iframe sandbox="" srcdoc>` behind a CSP `<meta>` that blocks every remote
   load, autosave every 3 s, Undo, the held chip), `/inbox`
-  (Unmatched, link to a client), Settings > Saved replies, the red banner when a mailbox is disconnected.
+  (below), Settings > Saved replies, the red banner when a mailbox is disconnected.
 
 ## CRM-28 Module 9 SMS and WhatsApp (AA-958)
 
@@ -126,8 +134,7 @@ already sends `/crm/public/*` to the API).
   printed (never the Host header) and the `AccountSid` must match, before anything is stored: **403
   `invalid_signature`**. Inbound: deduplicated by `MessageSid`; threaded by the sender's phone blind index (one client
   -> their latest conversation on the channel or their latest open trip, else a conversation of the client with no
-  trip, listed in the Inbox under "Clients with no open trip" (`GET /conversations?no_trip=true`, link to one of
-  the client's trips); none or two -> Unmatched); media not kept;
+  trip, linked to one of the client's trips from the Inbox; none or two -> Unmatched); media not kept;
   WhatsApp window = now + 24 h; `STOP` / `START` (and `OptOutType`) set / clear `opted_out_at` on the client's
   conversations of that channel. Status: applied only when its rank is higher (card E: out-of-order callbacks keep the
   latest state); error 21610 marks the conversation opted out. Answer: an empty TwiML `<Response>`.
@@ -137,9 +144,8 @@ already sends `/crm/public/*` to the API).
 - **Web**: Settings > SMS and WhatsApp (`web/app/(crm)/settings/channels`, `components/messaging/ChannelsSettings.tsx`:
   status, who pays, the two webhook URLs, connect / reconnect, Test, templates + Refresh, Disconnect), the trip's
   WhatsApp / SMS panel (`components/messaging/TextMessagesPanel.tsx`: the thread with delivery states, the window, free
-  text or an approved template with its values and preview, Undo, why a channel cannot send), the Unmatched inbox
-  shows the channel, and the Inbox lists known clients' text conversations with no open trip
-  (`components/messaging/NoTripInbox.tsx`).
+  text or an approved template with its values and preview, Undo, why a channel cannot send), and the Inbox for every
+  conversation (above).
 - **Dev live check**: `api/scripts/messaging_hook_probe.py` posts a signed Twilio-shaped inbound message or status
   callback to an agency's hook URL (`PROBE_AUTH_TOKEN` = the sandbox connection's token; `--bad-signature` expects 403).
 

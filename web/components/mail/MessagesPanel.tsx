@@ -42,6 +42,18 @@ const field: React.CSSProperties = {
   width: "100%",
 };
 
+/** "Edit and send again" on a held or failed message this agency wrote. `onEdit` is none when the member cannot write here. */
+function EditAgain({ m, lang, onEdit }: { m: MailMessage; lang: Lang; onEdit?: (m: MailMessage) => void }) {
+  if (!m.author_member_id || !onEdit) return null;
+  return (
+    <div>
+      <Button size="sm" onClick={() => onEdit(m)}>
+        {t(lang, "messages.edit")}
+      </Button>
+    </div>
+  );
+}
+
 function MessageItem({
   m,
   lang,
@@ -102,13 +114,7 @@ function MessageItem({
           {tr(`messages.note.${code}`)}
         </span>
       ))}
-      {held && m.author_member_id && onEdit && (
-        <div>
-          <Button size="sm" onClick={() => onEdit(m)}>
-            {tr("messages.edit")}
-          </Button>
-        </div>
-      )}
+      {held && <EditAgain m={m} lang={lang} onEdit={onEdit} />}
     </li>
   );
 }
@@ -273,9 +279,25 @@ function useMailThread(target: ThreadTarget, lang: Lang, pane?: PaneThread) {
     return now.selected ? { conversation_id: now.selected } : { trip_id: "tripId" in target ? target.tripId : null };
   };
 
+  /** The draft autosave; null once the composer has left the screen. */
+  const autosave = useRef<ReturnType<typeof createAutosave> | null>(null);
+
+  /** A message still in its Undo time when the thread is left: the Inbox keeps its Undo on screen. */
+  function handOver() {
+    const { undo: waiting, selected: conversationId, onLeft } = latest.current;
+    if (waiting && conversationId) onLeft?.({ conversationId, messageId: waiting.messageId, state: "sending", until: waiting.until });
+  }
+
+  /** The answer to Send came after the thread was left: the Inbox says what became of the message. */
+  function answeredLate(ok: boolean) {
+    const { selected: conversationId, onLeft } = latest.current;
+    if (autosave.current || !conversationId) return;
+    const message = { conversationId, messageId: draftId };
+    onLeft?.(ok ? { ...message, state: "sending", until: Date.now() + UNDO_MS } : { ...message, state: "refused" });
+  }
+
   // The draft autosave (debounced PUT), created after mount so its callback, which reads `latest`, is never part of a
   // render (react-hooks/refs); the handlers reach it through the ref.
-  const autosave = useRef<ReturnType<typeof createAutosave> | null>(null);
   useEffect(() => {
     const saver = createAutosave(async () => {
       const now = latest.current;
@@ -293,20 +315,6 @@ function useMailThread(target: ThreadTarget, lang: Lang, pane?: PaneThread) {
       handOver();
     };
   }, []);
-
-  /** A message still in its Undo time when the thread is left: the Inbox keeps its Undo on screen. */
-  function handOver() {
-    const { undo: waiting, selected: conversationId, onLeft } = latest.current;
-    if (waiting && conversationId) onLeft?.({ conversationId, messageId: waiting.messageId, state: "sending", until: waiting.until });
-  }
-
-  /** The answer to Send came after the thread was left: the Inbox says what became of the message. */
-  function answeredLate(ok: boolean) {
-    const { selected: conversationId, onLeft } = latest.current;
-    if (autosave.current || !conversationId) return;
-    const message = { conversationId, messageId: draftId };
-    onLeft?.(ok ? { ...message, state: "sending", until: Date.now() + UNDO_MS } : { ...message, state: "refused" });
-  }
 
   function emptyComposer() {
     setDraftId(newDraftId());

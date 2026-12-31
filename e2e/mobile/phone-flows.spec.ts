@@ -1,6 +1,6 @@
 // e2e/mobile/phone-flows.spec.ts — AA-1386 (CRM mobile Phase 0, advisory S305 §4.2 item 1): the three agency phone
 // flows at phone size, measured: (1) the bell, (2) replying to a client (the trip's messages, the AI draft and its
-// notice), (3) marking a task done; plus the managed login itself (the first screen of the installed app is always
+// notice; and from the Inbox), (3) marking a task done; plus the managed login itself (the first screen of the installed app is always
 // sign-in: it keeps its own cookie jar). Per step: taps from the flow's start, scroll depth to the target, the page's
 // timings (TTFB, FCP, LCP, the longest interaction as the INP proxy, CLS), the script's own tap-to-ready time and the
 // layout audit of metrics.ts. Config and options: playwright.mobile.config.ts. Opt-in (E2ECRMMOBILE=1), Dev only.
@@ -305,6 +305,24 @@ test("agency phone flows: measure taps, timings and layout", async ({ page, cont
       await rec.record("reply", "composer-focused", taps, { note: "then paste + Send = 2 more taps (not sent)" });
     } else {
       await rec.record("reply", "no-composer", taps, { note: "no e-mail composer on this trip (mailbox or client e-mail missing)" });
+    }
+
+    // 2b. The same reply from the Inbox (AA-1333): menu, Inbox, a conversation, the composer. The trip page is never
+    // opened and nothing is scrolled: the composer stands at the foot of the open conversation.
+    await page.goto(`${PARTNER}/home`, { timeout: READY_MS });
+    await expect(home).toBeVisible({ timeout: READY_MS });
+    taps = await openNavTo(page, rec, "reply", "/inbox", false);
+    await rec.tap(page.locator('a[href="/inbox"]:visible').first(), page.getByTestId("crm-inbox"));
+    taps += 1;
+    const waiting = page.getByTestId("inbox-list").locator("[data-conversation]").first();
+    if (await visible(waiting, 5_000)) {
+      r = await rec.tap(waiting, page.getByTestId("inbox-with"));
+      taps += 1;
+      const inComposer = '[data-testid="messages-composer"] textarea, [data-testid="texts-composer"] textarea';
+      const step = await rec.record("reply", "inbox-conversation", taps, { ...r, scrollTo: inComposer, note: "scroll = to the text field; null = no text field (unmatched, or a template is needed)" });
+      expect(step.scrollScreens ?? 0, "the Inbox composer is on the first screen").toBe(0);
+    } else {
+      await rec.record("reply", "inbox-nobody-waiting", taps, { note: "no conversation waits for a reply" });
     }
 
     // 3. Mark a task done: menu, Tasks, Done.
