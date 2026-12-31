@@ -199,7 +199,7 @@ async def test_an_unknown_product_never_leaves_the_crm() -> None:
 @pytest.mark.parametrize(
     ("response", "code"),
     [
-        (HttpError("timeout"), "cis_timeout"),
+        (HttpError("response_too_large"), "cis_response_too_large"),
         (_resp(500, {}), "cis_http_500"),
         (_resp(403, {"error": "forbidden", "message": "The token lacks the scope"}), "cis_http_403"),
         (_resp(404, {"detail": "Not Found"}), "cis_not_served"),
@@ -210,6 +210,26 @@ async def test_cis_not_answering_is_unavailable(response: Any, code: str) -> Non
     with pytest.raises(addons.AddOnsUnavailable) as info:
         await addons.list_add_ons(Cis(response), TENANT)
     assert info.value.code == code
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error", ["timeout", "unreachable"])
+async def test_a_read_without_any_answer_is_asked_once_more(error: str) -> None:
+    """A call can get lost and never reaches CIS; the page must not show an error for it."""
+    cis = Cis(HttpError(error), _resp(200, _sample("add-ons-valid.json")))
+    assert await addons.list_add_ons(cis, TENANT) == _sample("add-ons-valid.json")
+    assert [c[0] for c in cis.calls] == ["GET", "GET"]
+    cis = Cis(HttpError(error), HttpError(error))
+    with pytest.raises(addons.AddOnsUnavailable, match=f"cis_{error}"):
+        await addons.list_add_ons(cis, TENANT)
+
+
+@pytest.mark.asyncio
+async def test_a_request_without_an_answer_is_never_sent_twice() -> None:
+    cis = Cis(HttpError("timeout"), _resp(201, _sample("request-created-valid.json")))
+    with pytest.raises(addons.AddOnsUnavailable, match="cis_timeout"):
+        await addons.request_add_on(cis, TENANT, "crm", None, MEMBER)
+    assert len(cis.calls) == 1
 
 
 @pytest.mark.asyncio
@@ -353,7 +373,7 @@ def test_a_cis_refusal_is_answered_and_on_record(response: HttpResponse, status:
 @pytest.mark.parametrize("cis", [None, "down"])
 def test_cis_unavailable_is_503_and_nothing_is_recorded(cis: Any) -> None:
     conn = _conn()
-    client, headers = _client(conn, Cis(HttpError("unreachable")) if cis == "down" else None)
+    client, headers = _client(conn, Cis(HttpError("unreachable"), HttpError("unreachable")) if cis == "down" else None)
     with client:
         read = client.get("/crm/v1/add-ons", headers=headers)
     assert (read.status_code, read.json()["detail"]) == (503, "addons_unavailable")
