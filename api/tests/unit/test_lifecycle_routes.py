@@ -82,7 +82,9 @@ def test_every_route_reaches_its_helper(owner: Any, monkeypatch: pytest.MonkeyPa
     body = {"scope": "trip", "subject_id": ID, "reason_code": "dispute"}
     assert client.post("/crm/v1/lifecycle/holds", json=body, headers=headers).status_code == 201
     assert client.post(f"/crm/v1/lifecycle/holds/{ID}/release", headers=headers).status_code == 200
-    assert client.get("/crm/v1/trash", headers=headers).json() == {"ok": "list_trash"}
+    assert client.get("/crm/v1/trash", headers=headers).json() == {"ok": "list_trash"} and calls[-1][1][-1] == 0
+    assert client.get("/crm/v1/trash?offset=200", headers=headers).status_code == 200 and calls[-1][1][-1] == 200
+    assert client.get("/crm/v1/trash?offset=-1", headers=headers).status_code == 422
     assert client.post(f"/crm/v1/trash/trip/{ID}/restore", headers=headers).json() == {"ok": "restore"}
     assert client.post(f"/crm/v1/trash/audit_event/{ID}/restore", headers=headers).status_code == 422
     for path, kind in (("trips", "trip"), ("travelers", "traveler"), ("tasks", "task"), ("notes", "note")):

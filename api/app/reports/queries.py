@@ -36,19 +36,31 @@ SELECT (now() AT TIME ZONE coalesce(s.timezone, $1))::date AS today,
 
 # The cohort: trips created in the window. max_rank = the furthest forward stage the trip reached (its current stage,
 # or a history row not undone), so a trip lost after a proposal counts in inquiry, qualifying and proposal.
+# One pass over the history of the cohort's trips. Before, a subquery per trip re-ran the undo anti-join over the whole
+# history table, so the call grew with trips x history and came close to the 5 s command timeout. The undone moves are
+# a NOT IN (a hashed list, read once) and not _NOT_UNDONE: that join became a nested loop on a table without fresh
+# statistics (4 s on 1,300 trips). undo_of IS NOT NULL keeps the NOT IN safe.
+# The driver reuses the statement, so after a few calls PostgreSQL plans it without the values (a generic plan) and
+# expects one trip. ANY(ARRAY(...)) and the second MATERIALIZED keep that plan from building ``reached`` again for every
+# trip (850 ms instead of 15 ms on 937 trips).
 COHORT_SQL = f"""
-WITH cohort AS (
+WITH cohort AS MATERIALIZED (
     SELECT t.trip_id, t.stage, t.owner_member_id, coalesce(t.lead_source, '') AS lead_source,
            (t.budget_band IS NOT NULL AND t.budget_band <> 'not_sure') AS has_budget
       FROM crm.trip t
      WHERE t.deleted_at IS NULL AND {in_window("t.created_at")} AND {OWNER}
+), reached AS MATERIALIZED (
+    SELECT h.trip_id, max(array_position($5::text[], h.to_stage)) AS max_rank
+      FROM crm.trip_stage_history h
+     WHERE h.trip_id = ANY (ARRAY(SELECT k.trip_id FROM cohort k))
+       AND h.history_id NOT IN (SELECT u.undo_of FROM crm.trip_stage_history u WHERE u.undo_of IS NOT NULL)
+     GROUP BY h.trip_id
 )
 SELECT c.stage, c.owner_member_id, c.lead_source, c.has_budget,
-       greatest(coalesce(array_position($5::text[], c.stage), 0),
-                coalesce((SELECT max(array_position($5::text[], h.to_stage)) FROM crm.trip_stage_history h
-                           WHERE h.trip_id = c.trip_id AND {_NOT_UNDONE}), 0)) AS max_rank,
+       greatest(coalesce(array_position($5::text[], c.stage), 0), coalesce(r.max_rank, 0)) AS max_rank,
        count(*)::int AS n
   FROM cohort c
+  LEFT JOIN reached r ON r.trip_id = c.trip_id
  GROUP BY 1, 2, 3, 4, 5
 """
 

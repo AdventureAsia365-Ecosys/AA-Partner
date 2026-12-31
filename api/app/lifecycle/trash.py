@@ -126,7 +126,10 @@ SELECT commitment_id, source_ref, line_status FROM crm.trip_commitment
 SET_LINE_SQL = "UPDATE crm.trip_commitment SET line_status = $2, checked_at = now() WHERE commitment_id = $1"
 CHECKED_SQL = "UPDATE crm.trip_commitment SET checked_at = now() WHERE commitment_id = $1"
 
+# AA-1336: what a person deleted comes first, then what the daily run moved (``job:``), so a sweep never pushes an own
+# deletion off the first page; ``total`` lets the web page through the rest.
 LIST_SQL = """
+SELECT x.*, count(*) OVER () AS total FROM (
 SELECT 'trip' AS kind, trip_id AS id, title AS label, NULL::bytea AS label_enc, deleted_at, deleted_by, purge_after
   FROM crm.trip WHERE deleted_at IS NOT NULL AND ($1::text IS NULL OR deleted_by = $1)
 UNION ALL
@@ -150,10 +153,11 @@ SELECT 'agency_supplier', agency_supplier_id, name, NULL, deleted_at, deleted_by
 UNION ALL
 SELECT 'conversation', conversation_id, channel, NULL, deleted_at, deleted_by, purge_after
   FROM crm.conversation WHERE deleted_at IS NOT NULL AND ($1::text IS NULL OR deleted_by = $1)
-ORDER BY deleted_at DESC, id
-LIMIT $2
+) x
+ORDER BY coalesce(x.deleted_by LIKE 'job:%', false), x.deleted_at DESC, x.id
+LIMIT $2 OFFSET $3
 """
-MAX_LIST = 200
+MAX_LIST = 200  # one page; ``offset`` reaches the rest
 
 
 def _kind(kind: str) -> Kind:
@@ -312,11 +316,15 @@ async def recheck_booking(
     return {"checked_count": len(lines), "changed_count": changed}
 
 
-async def list_trash(ctx: TenantContext, vault: Vault) -> dict[str, Any]:
+async def list_trash(ctx: TenantContext, vault: Vault, offset: int = 0) -> dict[str, Any]:
     """The trash: the owner sees every item, other roles what they deleted. Names of clients and file names are
-    decrypted for display, one ``list_view`` event naming them (design §4.4)."""
+    decrypted for display, one ``list_view`` event naming them (design §4.4). One page of ``MAX_LIST`` from ``offset``;
+    an offset past the end (its last item was restored or purged) answers the first page, and ``offset`` says so."""
     mine = None if ctx.member_role == "owner" else _me(ctx)
-    rows = await ctx.conn.fetch(LIST_SQL, mine, MAX_LIST)
+    rows = await ctx.conn.fetch(LIST_SQL, mine, MAX_LIST, offset)
+    if not rows and offset:
+        offset = 0
+        rows = await ctx.conn.fetch(LIST_SQL, mine, MAX_LIST, offset)
     items: list[dict[str, Any]] = []
     shown: list[str] = []
     for r in rows:
@@ -347,4 +355,10 @@ async def list_trash(ctx: TenantContext, vault: Vault) -> dict[str, Any]:
             reason="trash_list",
             object_ids=tuple(shown),
         )
-    return {"items": items, "trash_days": await trash_days(ctx)}
+    return {
+        "items": items,
+        "total": rows[0]["total"] if rows else 0,
+        "offset": offset,
+        "limit": MAX_LIST,
+        "trash_days": await trash_days(ctx),
+    }
