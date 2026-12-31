@@ -8,6 +8,7 @@ reference), as ``crm_app`` through ``tenant_tx()``.
 from __future__ import annotations
 
 import datetime as dt
+import json
 import uuid
 from collections import Counter
 from typing import Any
@@ -129,3 +130,33 @@ async def test_the_furthest_stage_of_each_trip(app_pool: asyncpg.Pool, admin: as
         ("inquiry", agent, "", False, 1): 1,
         ("booked", agent, "", False, 4): 3,
     }
+
+
+def _nodes(plan: dict[str, Any]) -> list[dict[str, Any]]:
+    return [plan, *(n for child in plan.get("Plans", []) for n in _nodes(child))]
+
+
+async def test_a_generic_plan_builds_the_reached_stages_once(app_pool: asyncpg.Pool, admin: asyncpg.Connection) -> None:
+    """The driver reuses the statement, so PostgreSQL may plan it without the values and expect one trip. The grouping
+    of the history and the scan of the history must still run once, not once per trip of the window."""
+    f = await _fixture(app_pool, admin)
+    stages = "{" + ",".join(q.FORWARD_STAGES) + "}"
+    async with tenant_tx(app_pool, f["who"], f["tenant"]) as ctx:
+        await ctx.conn.execute("SET LOCAL plan_cache_mode = force_generic_plan")
+        await ctx.conn.execute(f"PREPARE cohort_generic (date, date, text, uuid, text[]) AS {q.COHORT_SQL}")
+        try:
+            raw = await ctx.conn.fetchval(
+                "EXPLAIN (ANALYZE, FORMAT JSON) EXECUTE cohort_generic "
+                f"('2026-01-01', '2027-01-01', '{TZ}', NULL, '{stages}')"
+            )
+        finally:
+            await ctx.conn.execute("DEALLOCATE cohort_generic")
+    nodes = _nodes(json.loads(raw)[0]["Plan"])
+    trips = max(n["Actual Rows"] for n in nodes if n.get("CTE Name") == "cohort")
+    assert trips > 5, "the window needs several trips for this test to mean something"
+    repeated = [
+        n["Node Type"]
+        for n in nodes
+        if n["Actual Loops"] > 1 and (n["Node Type"] == "Aggregate" or "history" in n.get("Relation Name", ""))
+    ]
+    assert repeated == []

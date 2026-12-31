@@ -40,16 +40,19 @@ SELECT (now() AT TIME ZONE coalesce(s.timezone, $1))::date AS today,
 # history table, so the call grew with trips x history and came close to the 5 s command timeout. The undone moves are
 # a NOT IN (a hashed list, read once) and not _NOT_UNDONE: that join became a nested loop on a table without fresh
 # statistics (4 s on 1,300 trips). undo_of IS NOT NULL keeps the NOT IN safe.
+# The driver reuses the statement, so after a few calls PostgreSQL plans it without the values (a generic plan) and
+# expects one trip. ANY(ARRAY(...)) and the second MATERIALIZED keep that plan from building ``reached`` again for every
+# trip (850 ms instead of 15 ms on 937 trips).
 COHORT_SQL = f"""
 WITH cohort AS MATERIALIZED (
     SELECT t.trip_id, t.stage, t.owner_member_id, coalesce(t.lead_source, '') AS lead_source,
            (t.budget_band IS NOT NULL AND t.budget_band <> 'not_sure') AS has_budget
       FROM crm.trip t
      WHERE t.deleted_at IS NULL AND {in_window("t.created_at")} AND {OWNER}
-), reached AS (
+), reached AS MATERIALIZED (
     SELECT h.trip_id, max(array_position($5::text[], h.to_stage)) AS max_rank
       FROM crm.trip_stage_history h
-     WHERE h.trip_id IN (SELECT k.trip_id FROM cohort k)
+     WHERE h.trip_id = ANY (ARRAY(SELECT k.trip_id FROM cohort k))
        AND h.history_id NOT IN (SELECT u.undo_of FROM crm.trip_stage_history u WHERE u.undo_of IS NOT NULL)
      GROUP BY h.trip_id
 )
