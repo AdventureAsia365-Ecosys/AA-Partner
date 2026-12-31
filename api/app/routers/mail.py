@@ -15,6 +15,7 @@ Route                                          What                             
 ``GET    /mailbox/ingest-address``             the forward-in address + Gmail forwarding code every role
 ``GET    /mail/senders``                       the sender table (R24)                         every role
 ``GET    /conversations``                      by trip / client / Unmatched / no trip (ids)   every role
+``GET    /conversations?view=``                the Inbox: all / needs_reply / unmatched       every role
 ``GET    /conversations/{id}/messages``        the thread, decrypted (one view event)         every role
 ``POST   /conversations/{id}/link``            Unmatched -> a client (and trip)               every role
 ``POST   /conversations/{id}/block-sender``    block the sender, conversation to the trash    owner / agent
@@ -49,7 +50,7 @@ from app.auth.identity_config import AGENCY
 from app.auth.route_guard import Caller, class_router, current_caller
 from app.db import request_pool
 from app.errors import Invalid, PayloadTooLarge, Unavailable
-from app.mail import blocked, conversations, health, history_import, mailbox, oauth, senders
+from app.mail import blocked, conversations, health, history_import, inbox, mailbox, oauth, senders
 from app.mail.providers import ProviderError
 from app.mail.state import MailRuntime
 from app.mail.store import require_ingest_store
@@ -239,9 +240,24 @@ async def get_conversations(
     traveler_id: uuid.UUID | None = None,
     unmatched: bool = False,
     no_trip: bool = False,
+    view: inbox.View | None = None,
+    mine: bool = False,
+    channel: inbox.Channel | None = None,
+    cursor: Annotated[str | None, Query(max_length=200)] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> dict[str, Any]:
+    """Without ``view``: the lists of a trip or a client, Unmatched and no trip. With ``view`` (AA-1333): the Inbox."""
     pool = await request_pool(request)
+    if view is not None:
+        if trip_id is not None or traveler_id is not None or unmatched or no_trip:
+            raise Invalid("view_conflict", "view is not combined with trip_id, traveler_id, unmatched or no_trip")
+        inbox_keys = require_keys(request.app.state.keys)
+        async with tenant_tx(pool, caller, tenant_id, action=Action.TRIP_VIEW) as ctx:
+            return await inbox.list_inbox(
+                ctx, Vault(inbox_keys, ctx), view=view, mine=mine, channel=channel, cursor=cursor, limit=limit
+            )
+    if mine or channel is not None or cursor is not None:
+        raise Invalid("view_required", "mine, channel and cursor need a view")
     keys = require_keys(request.app.state.keys) if unmatched else None
     async with tenant_tx(pool, caller, tenant_id, action=Action.TRIP_VIEW) as ctx:
         return await conversations.list_conversations(

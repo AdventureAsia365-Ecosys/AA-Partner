@@ -8,7 +8,8 @@ drafts"; Fix B8 Undo; R24 held_reconnect).
   ``no_trip`` (AA-958): an SMS / WhatsApp conversation of a known client that no
   trip holds (the client wrote with no open trip): the Inbox lists it with "Link to trip", so it is never lost.
 - **A conversation's messages** are decrypted for the agent (subject, text, HTML for the sandboxed iframe, From / To):
-  one ``view`` audit event with the fields. A member sees their own drafts only.
+  one ``view`` audit event with the fields. A member sees their own drafts only. With them the pane's ``facts`` (client
+  name, trip) and ``can_reply`` (AA-1333). The list of every conversation is ``app/mail/inbox.py``.
 - **Link** (the Unmatched inbox): a conversation without a client gets one (and optionally a trip); a link set from
   NULL is never refused by the hold rule, an existing link is not changed here (409 ``already_linked``).
 - **Drafts** (``draft_autosaved``): ``PUT /messages/drafts/{id}`` with an id the composer chose, so the 3-second
@@ -37,7 +38,7 @@ import asyncpg
 from app.dispatch import queue as dispatch
 from app.errors import Conflict, Forbidden, Invalid, NotFound
 from app.mail import threads
-from app.permissions import Action, require
+from app.permissions import Action, decide, require
 from app.tenancy import TenantContext
 from app.vault import Vault
 
@@ -86,13 +87,27 @@ SELECT message_id, content_sid, provider_status, error_code, status_at FROM crm.
  WHERE message_id = ANY($1::uuid[])
 """
 MESSAGES_SQL = """
-SELECT message_id, direction, status, sender_kind, author_member_id, subject_enc, body_enc, body_html_enc, from_enc,
-       to_enc, attachments, attachment_notes, failure_code, imported, match_method, occurred_at, sent_at, updated_at
-  FROM crm.message
- WHERE conversation_id = $1 AND deleted_at IS NULL
-   AND (status <> 'draft_autosaved' OR author_member_id = $2)
+SELECT * FROM (
+    SELECT message_id, direction, status, sender_kind, author_member_id, subject_enc, body_enc, body_html_enc,
+           from_enc, to_enc, attachments, attachment_notes, failure_code, imported, match_method, occurred_at, sent_at,
+           updated_at
+      FROM crm.message
+     WHERE conversation_id = $1 AND deleted_at IS NULL
+       AND (status <> 'draft_autosaved' OR author_member_id = $2)
+     ORDER BY occurred_at DESC, message_id DESC
+     LIMIT 500
+) newest
  ORDER BY occurred_at, message_id
- LIMIT 500
+"""
+# AA-1333: what the reading pane shows beside a thread. A trip or a client in the trash is not named.
+FACTS_SQL = """
+SELECT p.display_name_enc AS client_name_enc, t.trip_id, t.title, t.stage, t.start_date, t.end_date, t.owner_member_id,
+       (t.stage = 'cancelled'
+        OR EXISTS (SELECT 1 FROM crm.trip_cancellation x WHERE x.trip_id = t.trip_id)) AS closed
+  FROM crm.conversation c
+  LEFT JOIN crm.traveler p ON p.traveler_id = c.traveler_id AND p.deleted_at IS NULL
+  LEFT JOIN crm.trip t ON t.trip_id = c.trip_id AND t.deleted_at IS NULL
+ WHERE c.conversation_id = $1
 """
 LINK_SQL = """
 UPDATE crm.conversation SET traveler_id = coalesce(traveler_id, $2), trip_id = coalesce(trip_id, $3)
@@ -167,6 +182,24 @@ def _text(value: str | None, limit: int, code: str) -> str:
 # ── lists and reads ──────────────────────────────────────────────────────────────────────────────
 
 
+def list_item(r: Any) -> dict[str, Any]:
+    """One conversation of a list: ids, counts and dates (no text, no address)."""
+    return {
+        "conversation_id": str(r["conversation_id"]),
+        "trip_id": str(r["trip_id"]) if r["trip_id"] else None,
+        "traveler_id": str(r["traveler_id"]) if r["traveler_id"] else None,
+        "channel": r["channel"],
+        "last_message_at": _iso(r["last_message_at"]),
+        "message_count": r["message_count"],
+        "held_count": r["held_count"],
+        "last_direction": r["last_direction"],
+        "unmatched": r["trip_id"] is None and r["traveler_id"] is None,
+        # AA-1069: a supplier request thread of the trip (no client): the supplier it is with.
+        "agency_supplier_id": str(r["agency_supplier_id"]) if r.get("agency_supplier_id") else None,
+        "supplier_name": r.get("supplier_name"),
+    }
+
+
 async def list_conversations(
     ctx: TenantContext,
     *,
@@ -178,26 +211,10 @@ async def list_conversations(
     vault: Vault | None = None,
 ) -> dict[str, Any]:
     rows = await ctx.conn.fetch(LIST_SQL, trip_id, traveler_id, unmatched, max(1, min(limit, MAX_LIST)), no_trip)
-    items = [
-        {
-            "conversation_id": str(r["conversation_id"]),
-            "trip_id": str(r["trip_id"]) if r["trip_id"] else None,
-            "traveler_id": str(r["traveler_id"]) if r["traveler_id"] else None,
-            "channel": r["channel"],
-            "last_message_at": _iso(r["last_message_at"]),
-            "message_count": r["message_count"],
-            "held_count": r["held_count"],
-            "last_direction": r["last_direction"],
-            "unmatched": r["trip_id"] is None and r["traveler_id"] is None,
-            # AA-1069: a supplier request thread of the trip (no client): the supplier it is with.
-            "agency_supplier_id": str(r["agency_supplier_id"]) if r.get("agency_supplier_id") else None,
-            "supplier_name": r.get("supplier_name"),
-        }
-        for r in rows
-    ]
+    items = [list_item(r) for r in rows]
     ctx.audit("list_view", "allowed", "conversation", object_ids=tuple(i["conversation_id"] for i in items))
     if unmatched and vault is not None and items:
-        await _unmatched_previews(ctx, vault, items)
+        await add_previews(ctx, vault, items)
     return {"conversations": items}
 
 
@@ -208,7 +225,7 @@ def _clip(text: str | None, limit: int) -> str | None:
     return flat if len(flat) <= limit else flat[: limit - 1].rstrip() + "…"
 
 
-async def _unmatched_previews(ctx: TenantContext, vault: Vault, items: list[dict[str, Any]]) -> None:
+async def add_previews(ctx: TenantContext, vault: Vault, items: list[dict[str, Any]]) -> None:
     """The sender, subject and text start of each unmatched thread's latest inbound message (AA-1129). An unmatched
     thread has no client yet, so these lines are what the agency triages and links by; one ``list_view`` event names
     the messages opened. A thread with only outbound messages keeps nulls."""
@@ -249,6 +266,41 @@ async def _open(vault: Vault, message_id: uuid.UUID, column: str, blob: bytes | 
     return await vault.decrypt("message", column, message_id, blob, purpose=PURPOSE)
 
 
+def _can_reply(ctx: TenantContext, conv: Any, facts: Any) -> bool:
+    """Whether :func:`send` accepts this member's reply: somebody to write to, nothing in the trash, and for an
+    assistant a trip assigned to them. The send route checks again."""
+    if conv["traveler_id"] is None and not conv.get("agency_supplier_id"):
+        return False
+    if conv["traveler_id"] is not None and facts["client_name_enc"] is None:
+        return False
+    if conv["trip_id"] is not None and facts["trip_id"] is None:
+        return False
+    assigned = facts["owner_member_id"] is not None and facts["owner_member_id"] == ctx.member_id
+    return decide(ctx.member_role or "", Action.MESSAGE_SEND, assigned=assigned).allowed
+
+
+async def _facts(ctx: TenantContext, vault: Vault, conv: Any) -> dict[str, Any]:
+    """``facts`` (the client's name, the trip) and ``can_reply`` of an open thread (AA-1333)."""
+    row = await ctx.conn.fetchrow(FACTS_SQL, conv["conversation_id"])
+    if row is None:
+        raise NotFound("conversation_not_found")
+    name = None
+    if row["client_name_enc"] is not None:
+        name = await vault.decrypt(
+            "traveler", "display_name_enc", conv["traveler_id"], row["client_name_enc"], tenant_id=ctx.tenant_id
+        )
+    trip = None
+    if row["trip_id"] is not None:
+        trip = {
+            "title": row["title"],
+            "stage": row["stage"],
+            "start_date": row["start_date"].isoformat() if row["start_date"] else None,
+            "end_date": row["end_date"].isoformat() if row["end_date"] else None,
+            "closed": row["closed"],
+        }
+    return {"facts": {"client_name": name, "trip": trip}, "can_reply": _can_reply(ctx, conv, row)}
+
+
 async def conversation_messages(ctx: TenantContext, vault: Vault, conversation_id: uuid.UUID) -> dict[str, Any]:
     conv = await _conversation(ctx, conversation_id)
     out = []
@@ -277,12 +329,14 @@ async def conversation_messages(ctx: TenantContext, vault: Vault, conversation_i
                 "updated_at": _iso(r["updated_at"]),
             }
         )
+    pane = await _facts(ctx, vault, conv)
+    named = ("display_name",) if pane["facts"]["client_name"] is not None else ()
     ctx.audit(
         "view",
         "allowed",
         "conversation",
         str(conversation_id),
-        fields=("subject", "body", "from", "to"),
+        fields=("subject", "body", "from", "to", *named),
         object_ids=tuple(m["message_id"] for m in out),
     )
     result: dict[str, Any] = {
@@ -292,6 +346,7 @@ async def conversation_messages(ctx: TenantContext, vault: Vault, conversation_i
         "channel": conv["channel"],
         "agency_supplier_id": str(conv["agency_supplier_id"]) if conv.get("agency_supplier_id") else None,
         "messages": out,
+        **pane,
     }
     if conv["channel"] in ("sms", "whatsapp"):
         # AA-958: each text message's delivery state; the WhatsApp window and the client's opt-out.
