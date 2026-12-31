@@ -1521,16 +1521,32 @@
     "example": "Với mặc định 2, đại lý có lượt trước xoá 400 mục sẽ bị dừng khi lượt sau định xoá hơn 800 mục (và hơn mức sàn)."
    }
   },
+  "crm.retention.unmatched_message_days": {
+   "en": {
+    "what": "How many days an e-mail conversation that belongs to no client, trip, supplier or sales partner waits without a change before the daily data lifecycle run moves it to the agency's trash. It is not deleted then: the owner can restore it from the trash, and only the agency's trash window ends in a deletion. Settings > Data and privacy names this number.",
+    "raise": "It cannot go above 90 days: mail of people who are no clients is not kept longer than that. After a lower value, going back up gives agencies more time to link a late inquiry.",
+    "lower": "Unknown mail leaves the inbox sooner. The first run after a lower value may move many conversations, spread over several days; the owner can still restore each one during the trash window.",
+    "when": "Lower it when agencies ask for a shorter period or a privacy review does; keep the default while agencies still link old mail by hand.",
+    "example": "With the default of 90, a conversation whose last mail came on 1 January moves to the trash around 1 April; with a trash window of 30 days it is deleted around 1 May unless the owner restores it."
+   },
+   "vi": {
+    "what": "Số ngày một hội thoại e-mail không thuộc khách, chuyến đi, nhà cung cấp hay đối tác bán nào được chờ mà không có thay đổi, trước khi lượt vòng đời dữ liệu hằng ngày chuyển nó vào thùng rác của đại lý. Lúc đó thư chưa bị xoá: chủ đại lý khôi phục được từ thùng rác, và chỉ khi hết thời hạn thùng rác của đại lý thư mới bị xoá hẳn. Cài đặt > Dữ liệu và quyền riêng tư nêu con số này.",
+    "raise": "Không thể quá 90 ngày: thư của người không phải khách không được giữ lâu hơn. Nếu trước đó đã giảm, tăng lại cho đại lý thêm thời gian gắn một yêu cầu đến muộn.",
+    "lower": "Thư lạ rời hộp thư sớm hơn. Lượt đầu tiên sau khi giảm có thể chuyển nhiều hội thoại, chia ra vài ngày; chủ đại lý vẫn khôi phục được từng cái trong thời hạn thùng rác.",
+    "when": "Giảm khi đại lý hoặc một lần rà soát quyền riêng tư yêu cầu thời hạn ngắn hơn; giữ mặc định khi đại lý còn hay gắn thư cũ bằng tay.",
+    "example": "Với mặc định 90, hội thoại có thư cuối ngày 1/1 vào thùng rác khoảng 1/4; với thời hạn thùng rác 30 ngày, nó bị xoá khoảng 1/5 nếu chủ đại lý không khôi phục."
+   }
+  },
   "crm.retention.lifecycle_growth_floor": {
    "en": {
-    "what": "The number of items one agency's live daily data lifecycle run (form redaction, AI call log and inbox purge, trash purge) may have due for deletion without any growth check. The count is every item past its window, not only the batch one run deletes. Above it, the run of that agency stops when its due count is more than the multiplier times its previous run's.",
+    "what": "The number of items one agency's live daily data lifecycle run (form redaction, AI call log and inbox purge, trash purge) may have due for deletion without any growth check. The count is every item past its window, not only the batch one run deletes. Above it, the run of that agency stops when its due count is more than the multiplier times its previous run's. One run also moves at most half of this number of old unmatched e-mail conversations to the trash.",
     "raise": "Larger runs of a small agency pass without comparing with the previous run, so fewer false stops but a larger mistake can go through.",
     "lower": "Even small runs are compared with the previous run; at 0 an agency whose previous run deleted nothing stops on its first item.",
     "when": "Raise it if small agencies stop for normal day-to-day changes; lower it when every deletion should be compared with the run before.",
     "example": "With the default of 500, an agency run with 500 items due or fewer always passes, whatever the previous run had due."
    },
    "vi": {
-    "what": "Số mục đến hạn xoá mà lượt vòng đời dữ liệu chạy thật hằng ngày của một đại lý (che dữ liệu biểu mẫu, dọn nhật ký gọi AI và hộp thư đến, dọn thùng rác) được có mà không cần so mức tăng. Số đếm là mọi mục đã quá hạn lưu, không chỉ phần một lượt xoá. Vượt số này, lượt của đại lý đó dừng khi số mục đến hạn nhiều hơn bội số nhân với số của lượt trước.",
+    "what": "Số mục đến hạn xoá mà lượt vòng đời dữ liệu chạy thật hằng ngày của một đại lý (che dữ liệu biểu mẫu, dọn nhật ký gọi AI và hộp thư đến, dọn thùng rác) được có mà không cần so mức tăng. Số đếm là mọi mục đã quá hạn lưu, không chỉ phần một lượt xoá. Vượt số này, lượt của đại lý đó dừng khi số mục đến hạn nhiều hơn bội số nhân với số của lượt trước. Mỗi lượt cũng chỉ chuyển tối đa một nửa con số này các hội thoại e-mail cũ chưa gắn với ai vào thùng rác.",
     "raise": "Lượt lớn hơn của đại lý nhỏ chạy qua mà không so với lượt trước, nên ít dừng nhầm hơn nhưng một sai sót lớn hơn có thể lọt qua.",
     "lower": "Cả lượt nhỏ cũng được so với lượt trước; đặt 0 thì đại lý có lượt trước không xoá gì sẽ dừng ngay ở mục đầu tiên.",
     "when": "Tăng khi đại lý nhỏ hay bị dừng vì thay đổi thường ngày; giảm khi muốn mọi lần xoá đều được so với lượt trước.",

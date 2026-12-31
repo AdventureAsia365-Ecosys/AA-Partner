@@ -1,8 +1,10 @@
 """``crm_catalog_sync`` (AA-947): the hourly refresh of ``crm.aa_catalog_tour`` from CIS ``catalog.http.v1``.
 
 Queued **due now** once per UTC hour by :class:`HourlyCatalogSync` (never ahead: the deploy gate and the DB Migrate
-idle check count a queued row as busy). One run, bounded (:data:`MAX_PAGES` list pages, :data:`MAX_DETAILS` tour
-fetches, :data:`MAX_RECHECKS` re-checks); an unfinished pass keeps its cursor and continues in the next run:
+idle check count a queued row as busy). One run reads the WHOLE list, so a new or changed tour is here within the hour
+(AA-1488: with 10 pages a run, a catalogue of 1,070 tours took three hours and a new country arrived in parts). The
+bounds are only a stop for a runaway list (:data:`MAX_PAGES` list pages, :data:`MAX_DETAILS` tour fetches,
+:data:`MAX_RECHECKS` re-checks); a pass that meets one keeps its cursor, warns and continues in the next run:
 
 1. list the published tours (pages of 50); a tour whose ``content_hash`` matches the cache is only marked checked;
    a new or changed one is fetched (``If-None-Match`` the stored ETag) and stored with its served body;
@@ -40,8 +42,8 @@ from app.jobs.queue import Job
 log = logging.getLogger(__name__)
 
 SCHEDULER = "scheduler:crm-catalog-sync"
-MAX_PAGES = 10
-MAX_DETAILS = 100
+MAX_PAGES = 100  # 5,000 tours; a page takes about half a second (Dev, 31/12/2026)
+MAX_DETAILS = 400  # the largest country tab of an import has 344 tours
 MAX_RECHECKS = 50
 MAX_ATTEMPTS = 3
 HISTORY_DAYS = 2
@@ -104,6 +106,8 @@ class CatalogSync:
             if failures >= STUCK_FAILURES:
                 log.error("crm_catalog_sync_stuck error=%s failures=%d", exc.error_class, failures)
             return {"status": "error", "reason_code": exc.error_class, **_counts(counts)}
+        if not done:
+            log.warning("crm_catalog_sync_partial pages=%d fetched=%d", counts["pages"], counts["fetched"])
         await content.refresh_safely(pool, self._client, counts)
         return {"status": "pass_done" if done else "partial", **_counts(counts)}
 

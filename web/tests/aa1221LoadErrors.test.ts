@@ -149,7 +149,7 @@ describe("Settings", () => {
 
   it("Data and privacy: a failed support-access read says so instead of hiding the panel", async () => {
     const { default: Page } = await import("@/app/(crm)/settings/data/page");
-    expect(errors(html(await Page()))).toContain("data-support-error");
+    expect(errors(html(await Page({ searchParams: Promise.resolve({}) })))).toContain("data-support-error");
   });
 
   it("Import: a failed history read is not 'no import yet'", async () => {

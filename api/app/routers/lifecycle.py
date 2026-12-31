@@ -39,7 +39,7 @@ import json
 import uuid
 from typing import Annotated, Any, Literal
 
-from fastapi import Depends, Request
+from fastapi import Depends, Query, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -222,11 +222,13 @@ async def post_release(request: Request, caller: CallerDep, tenant_id: TenantDep
 
 
 @router.get("/trash")
-async def get_trash(request: Request, caller: CallerDep, tenant_id: TenantDep) -> dict[str, Any]:
+async def get_trash(
+    request: Request, caller: CallerDep, tenant_id: TenantDep, offset: Annotated[int, Query(ge=0, le=2**31 - 1)] = 0
+) -> dict[str, Any]:
     pool = await request_pool(request)
     keys = require_keys(request.app.state.keys)
     async with tenant_tx(pool, caller, tenant_id, action=Action.TRIP_VIEW) as ctx:
-        return await trash.list_trash(ctx, Vault(keys, ctx))
+        return await trash.list_trash(ctx, Vault(keys, ctx), offset)
 
 
 @router.post("/trash/{kind}/{object_id}/restore")

@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.errors import Forbidden
-from app.mail import conversations, health, history_import, mailbox, oauth
+from app.mail import blocked, conversations, health, history_import, mailbox, oauth
 from app.mail.providers import AuthRevoked
 from app.mail.state import MailRuntime
 from app.mail.store import MemoryIngestStore
@@ -75,6 +75,9 @@ ROUTES = [
     ("get", f"/crm/v1/conversations?trip_id={ID}", None, (conversations, "list_conversations")),
     ("get", f"/crm/v1/conversations/{ID}/messages", None, (conversations, "conversation_messages")),
     ("post", f"/crm/v1/conversations/{ID}/link", {"traveler_id": ID}, (conversations, "link")),
+    ("post", f"/crm/v1/conversations/{ID}/block-sender", None, (blocked, "block")),
+    ("get", "/crm/v1/blocked-senders", None, (blocked, "list_blocked")),
+    ("delete", f"/crm/v1/blocked-senders/{ID}", None, (blocked, "unblock")),
     ("put", f"/crm/v1/messages/drafts/{ID}", {"trip_id": ID, "body": "Hi"}, (conversations, "save_draft")),
     ("delete", f"/crm/v1/messages/drafts/{ID}", None, (conversations, "discard_draft")),
     ("post", "/crm/v1/messages", {"message_id": ID, "conversation_id": ID, "body": "Hi"}, (conversations, "send")),

@@ -132,6 +132,9 @@ RETENTION_AUDIT_GROWTH_FLOOR = "crm.retention.audit_growth_floor"
 # AA-1398 (crm-100): the years an agency is told to keep its accounting records (floor 10, Accounting Law Art. 41(5));
 # every retention sentence and the offboarding receipt use it; read by app/lifecycle/window.py.
 ACCOUNTING_RETENTION_YEARS = "crm.retention.accounting_years"
+# AA-1336 (crm-118): the days unmatched mail waits before the daily lifecycle run moves it to the trash; read by
+# app/lifecycle/window.py.
+RETENTION_UNMATCHED_MESSAGE_DAYS = "crm.retention.unmatched_message_days"
 TWO_PERSON_APPROVAL = "crm.settings.two_person_approval"
 # AA-970 (crm-072): the per-agency preview switch (R42): an agency on preview sees the preview features of
 # web/lib/preview.ts; never privacy or price logic (api/scripts/preview_flag_lint.py).

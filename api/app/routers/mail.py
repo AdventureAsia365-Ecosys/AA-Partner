@@ -17,6 +17,9 @@ Route                                          What                             
 ``GET    /conversations``                      by trip / client / Unmatched / no trip (ids)   every role
 ``GET    /conversations/{id}/messages``        the thread, decrypted (one view event)         every role
 ``POST   /conversations/{id}/link``            Unmatched -> a client (and trip)               every role
+``POST   /conversations/{id}/block-sender``    block the sender, conversation to the trash    owner / agent
+``GET    /blocked-senders``                    the blocked addresses (one list_view)          owner / agent
+``DELETE /blocked-senders/{id}``               unblock                                        owner / agent
 ``PUT    /messages/drafts/{id}``               autosave a draft (id chosen by the composer)   every role
 ``DELETE /messages/drafts/{id}``               discard my draft                               every role
 ``POST   /messages``                           send (10 s Undo; assistant: assigned trips)    MESSAGE_SEND
@@ -46,7 +49,7 @@ from app.auth.identity_config import AGENCY
 from app.auth.route_guard import Caller, class_router, current_caller
 from app.db import request_pool
 from app.errors import Invalid, PayloadTooLarge, Unavailable
-from app.mail import conversations, health, history_import, mailbox, oauth, senders
+from app.mail import blocked, conversations, health, history_import, mailbox, oauth, senders
 from app.mail.providers import ProviderError
 from app.mail.state import MailRuntime
 from app.mail.store import require_ingest_store
@@ -269,6 +272,41 @@ async def post_link(
     pool = await request_pool(request)
     async with tenant_tx(pool, caller, tenant_id, action=Action.CLIENT_EDIT) as ctx:
         return await conversations.link(ctx, conversation_id, body.traveler_id, body.trip_id)
+
+
+@router.post("/conversations/{conversation_id}/block-sender")
+async def post_block_sender(
+    request: Request, caller: CallerDep, tenant_id: TenantDep, conversation_id: uuid.UUID
+) -> dict[str, Any]:
+    """AA-1336: the sender of an unmatched e-mail conversation is blocked and the conversation goes to the trash. 409:
+    ``conversation_linked``, ``channel_not_supported``, ``sender_unknown``, ``sender_is_client``, ``legal_hold``."""
+    pool = await request_pool(request)
+    keys = require_keys(request.app.state.keys)
+    async with tenant_tx(pool, caller, tenant_id, action=Action.TRIP_EDIT) as ctx:  # an assistant is refused inside
+        return await blocked.block(ctx, Vault(keys, ctx), conversation_id)
+
+
+@router.get("/blocked-senders")
+async def get_blocked_senders(
+    request: Request,
+    caller: CallerDep,
+    tenant_id: TenantDep,
+    limit: Annotated[int, Query(ge=1, le=blocked.MAX_PAGE)] = blocked.MAX_PAGE,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> dict[str, Any]:
+    pool = await request_pool(request)
+    keys = require_keys(request.app.state.keys)
+    async with tenant_tx(pool, caller, tenant_id, action=Action.TRIP_EDIT) as ctx:
+        return await blocked.list_blocked(ctx, Vault(keys, ctx), limit=limit, offset=offset)
+
+
+@router.delete("/blocked-senders/{blocked_sender_id}")
+async def delete_blocked_sender(
+    request: Request, caller: CallerDep, tenant_id: TenantDep, blocked_sender_id: uuid.UUID
+) -> dict[str, Any]:
+    pool = await request_pool(request)
+    async with tenant_tx(pool, caller, tenant_id, action=Action.TRIP_EDIT) as ctx:
+        return await blocked.unblock(ctx, blocked_sender_id)
 
 
 @router.put("/messages/drafts/{message_id}")

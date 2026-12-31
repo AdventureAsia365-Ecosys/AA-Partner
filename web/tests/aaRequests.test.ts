@@ -55,7 +55,7 @@ function view(offboarding: Offboarding | null): LifecycleView {
 
 function render(offboarding: Offboarding | null, lang: "en" | "vi" = "en"): string {
   return renderToString(
-    createElement(ToastProvider, null, createElement(DataLifecycleView, { view: view(offboarding), trash: [], tenantId: TENANT, now: "2026-11-19T00:00:00Z", lang, locale: "en-AU" })),
+    createElement(ToastProvider, null, createElement(DataLifecycleView, { view: view(offboarding), trash: { items: [] }, tenantId: TENANT, now: "2026-11-19T00:00:00Z", lang, locale: "en-AU" })),
   );
 }
 

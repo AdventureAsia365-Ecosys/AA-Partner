@@ -12,7 +12,7 @@ import { type AuditEventView, type AuditPage, actorText, eventText, whenText } f
 import { tripWhen } from "@/lib/duty";
 import { FOLD_FIRST, fold, foldToggle } from "@/lib/fold";
 import { MESSAGES, plural } from "@/lib/i18n";
-import { type LifecycleView, type TrashItem, trashPurgeLine } from "@/lib/lifecycle";
+import { type LifecycleView, type TrashItem, trashFrom, trashPager, trashPurgeLine } from "@/lib/lifecycle";
 import { nameFromEmail, personLabel, type PersonRef } from "@/lib/people";
 import { memberLabel, type Member } from "@/lib/pipeline";
 import { type Agreement, splitVersions } from "@/lib/proposals";
@@ -212,12 +212,29 @@ describe("trash and folded settings lists (rows 13, 14)", () => {
   it("pages a long trash and never says 'Removed for good' on a past date under a dry run", () => {
     const trash = Array.from({ length: 23 }, (_, i) => trashItem(i + 1, "2026-11-08T00:00:00Z"));
     const html = renderToString(
-      createElement(ToastProvider, null, createElement(DataLifecycleView, { view: LIFECYCLE, trash, tenantId: "t-1", now: "2026-11-19T00:00:00Z", lang: "en", locale: "en-AU" })),
+      createElement(ToastProvider, null, createElement(DataLifecycleView, { view: LIFECYCLE, trash: { items: trash }, tenantId: "t-1", now: "2026-11-19T00:00:00Z", lang: "en", locale: "en-AU" })),
     );
     expect(html).toContain("data-trash-dry-run");
     expect(html).toContain("Would have been removed on 8 Nov 2026");
     expect(html).not.toContain("Removed for good on");
     expect(html.match(/data-testid="data-trash-item"/g)?.length).toBe(10); // the first page of the kit DataTable
+  });
+
+  it("AA-1336: a trash longer than one page links to the pages before and after", () => {
+    const items = Array.from({ length: 200 }, (_, i) => trashItem(i + 1, "2026-11-25T00:00:00Z"));
+    const draw = (trash: Parameters<typeof trashPager>[0]) =>
+      renderToString(createElement(ToastProvider, null, createElement(DataLifecycleView, { view: LIFECYCLE, trash, tenantId: "t-1", now: "2026-11-19T00:00:00Z", lang: "en", locale: "en-AU" })));
+    const first = draw({ items, total: 612, offset: 0, limit: 200 });
+    expect(first).toContain("Items 1 to 200 of 612.");
+    expect(first).toContain('href="/settings/data?trash_from=200"');
+    expect(first).not.toContain(">Previous</a>");
+    const second = draw({ items, total: 612, offset: 200, limit: 200 });
+    expect(second).toContain('href="/settings/data"');
+    expect(second).toContain('href="/settings/data?trash_from=400"');
+    expect(trashPager({ items: items.slice(0, 12), total: 612, offset: 600, limit: 200 })).toEqual({ from: 601, to: 612, total: 612, prev: 400, next: null });
+    expect(draw({ items, total: 200, offset: 0, limit: 200 })).not.toContain("data-trash-pages");
+    expect(trashPager({ items })).toBeNull(); // an API without the page fields
+    expect([trashFrom("200"), trashFrom("-1"), trashFrom("x"), trashFrom(["200"]), trashFrom(undefined)]).toEqual([200, 0, 0, 0, 0]);
   });
 
   it("AA-1221: a failed trash read is the kit LoadError, never 'Trash is empty'", () => {

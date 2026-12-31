@@ -7,7 +7,7 @@
 // trash window and archive setting (fields disabled, no Save) under the page's kit lock note (settings/data/page.tsx).
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, DataTable, K, LoadError, useToast } from "@/app/_kit";
+import { Badge, Button, DataTable, K, LoadError, SPACE, TYPE, useToast } from "@/app/_kit";
 import { Panel } from "@/components/PageTitle";
 import { SectionResult, type SectionMessage } from "@/components/settings/SettingsSection";
 import { OffboardingPanel } from "@/components/settings/OffboardingPanel";
@@ -22,11 +22,13 @@ import {
   ruleWindow,
   settingRanges,
   totalCount,
+  trashPager,
   trashPurgeLine,
   type Hold,
   type LifecycleView,
   type Rule,
   type TrashItem,
+  type TrashPage,
 } from "@/lib/lifecycle";
 
 const field: React.CSSProperties = {
@@ -50,7 +52,7 @@ export function DataLifecycleView({
 }: {
   view: LifecycleView;
   /** AA-1221: null when the trash read failed (never "Trash is empty"). */
-  trash: TrashItem[] | null;
+  trash: TrashPage | null;
   tenantId: string;
   /** AA-1129: the server render's clock (ISO), so the trash lines read the same on the server and in the browser. */
   now: string;
@@ -237,8 +239,9 @@ export function DataLifecycleView({
         {trash === null ? (
           <LoadError bare what={t(lang, "loadError.trash")} onRetry={() => router.refresh()} testId="data-trash-error" />
         ) : (
+        <>
         <TrashList
-          trash={trash}
+          trash={trash.items}
           dryRun={view.deletion_dry_run}
           now={now}
           lang={lang}
@@ -246,6 +249,8 @@ export function DataLifecycleView({
           busy={busy}
           onRestore={(i) => send("POST", `trash/${i.kind}/${i.id}/restore`)}
         />
+        <TrashPages page={trash} lang={lang} />
+        </>
         )}
       </Panel>
 
@@ -301,6 +306,21 @@ export function DataLifecycleView({
       )}
       {dialog}
     </div>
+  );
+}
+
+/** AA-1336: a trash longer than one page (the daily clean-up moves many old e-mails at once): what is shown, and links to
+ *  the pages before and after, so every item can be restored until it is removed. */
+function TrashPages({ page, lang }: { page: TrashPage; lang: Lang }) {
+  const p = trashPager(page);
+  if (!p) return null;
+  const href = (from: number) => `/settings/data${from ? `?trash_from=${from}` : ""}`;
+  return (
+    <nav aria-label={t(lang, "data.trash.pages")} data-testid="data-trash-pages" style={{ display: "flex", flexWrap: "wrap", gap: SPACE.md, marginTop: SPACE.sm, fontSize: TYPE.small, color: K.muted }}>
+      <span>{fmt(t(lang, "data.trash.range"), { from: String(p.from), to: String(p.to), total: String(p.total) })}</span>
+      {p.prev !== null && <a href={href(p.prev)}>{t(lang, "clients.prev")}</a>}
+      {p.next !== null && <a href={href(p.next)}>{t(lang, "clients.next")}</a>}
+    </nav>
   );
 }
 
