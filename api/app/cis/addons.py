@@ -39,8 +39,8 @@ LIST_PATH = "/tenant/v1/tenants/{tenant_id}/add-ons"
 REQUEST_PATH = "/tenant/v1/tenants/{tenant_id}/add-on-requests"
 # A page load and a click: shorter than the M2M default so the web's 15 s BFF timeout is never reached.
 TIMEOUT_S = 5.0
-# technical-constant: a read that got no answer at all is asked once more; two waits stay under the BFF timeout.
-READ_ATTEMPTS = 2
+# A read that got no answer at all is asked once more.
+READ_ATTEMPTS = 2  # technical-constant: transport retry; two waits stay under the BFF timeout
 NO_ANSWER = frozenset({"timeout", "unreachable"})
 
 PRODUCTS = ("crm", "tripplanner")
