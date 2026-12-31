@@ -310,7 +310,6 @@ async def test_list_trash_decrypts_names_and_logs_one_list_view() -> None:
             "deleted_at": NOW,
             "deleted_by": "member:x",
             "purge_after": LATER,
-            "total": 3,
         },
         {
             "kind": "traveler",
@@ -320,7 +319,6 @@ async def test_list_trash_decrypts_names_and_logs_one_list_view() -> None:
             "deleted_at": NOW,
             "deleted_by": "member:x",
             "purge_after": LATER,
-            "total": 3,
         },
         {
             "kind": "document",
@@ -330,25 +328,15 @@ async def test_list_trash_decrypts_names_and_logs_one_list_view() -> None:
             "deleted_at": NOW,
             "deleted_by": "member:x",
             "purge_after": LATER,
-            "total": 3,
         },
     ]
-    conn = ScriptedConn().on("UNION ALL", rows)
+    conn = ScriptedConn().on("UNION ALL", [r | {"total": 3} for r in rows])
     ctx = tenant_ctx(conn, role="agent")
     got = await trash.list_trash(ctx, FakeVault())  # type: ignore[arg-type]
     assert [i["label"] for i in got["items"]] == ["Vietnam 10 nights", "Hoa", "a.pdf"] and got["trash_days"] == 30
-    assert (got["total"], got["offset"], got["limit"]) == (3, 0, trash.MAX_LIST)
     assert conn.sql("UNION ALL")[0][0] == f"member:{MEMBER}"  # not the owner: own deletions only
     [event] = ctx.audit_events
     assert event.action == "list_view" and event.object_ids == (str(REQ), str(MEMBER))
-
-
-@pytest.mark.asyncio
-async def test_list_trash_past_the_end_answers_the_first_page() -> None:
-    conn = ScriptedConn()
-    got = await trash.list_trash(tenant_ctx(conn), FakeVault(), 400)  # type: ignore[arg-type]
-    assert [args[2] for args in conn.sql("UNION ALL")] == [400, 0]
-    assert (got["items"], got["total"], got["offset"]) == ([], 0, 0)
 
 
 # ── Policy ───────────────────────────────────────────────────────────────────────────────────────

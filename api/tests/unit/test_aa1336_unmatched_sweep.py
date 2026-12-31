@@ -14,10 +14,11 @@ import pytest
 
 from app import platform_settings as ps
 from app.errors import ServiceError
-from app.lifecycle import growth, job, rules
+from app.lifecycle import growth, job, rules, trash
 from app.platform_settings import service as registry
 from tests.unit.fakes import ScriptedConn
-from tests.unit.test_lifecycle import lifecycle_ctx
+from tests.unit.slice_fakes import FakeVault, tenant_ctx
+from tests.unit.test_lifecycle import ID, LATER, NOW, lifecycle_ctx
 
 pytestmark = pytest.mark.asyncio
 
@@ -78,3 +79,20 @@ async def test_a_backlog_is_no_candidate_of_the_growth_stop() -> None:
     counts = {"unmatched_waiting": 40_000, "unmatched_trashed": 250}
     assert growth.candidates(counts) == growth.deletions(counts) == 0
     assert "conversation_id" not in job.DUE_SQL and "unmatched" not in job.DUE_SQL
+
+
+async def test_the_trash_answers_a_page_and_the_total() -> None:
+    row = {"kind": "conversation", "id": ID, "label": "email", "label_enc": None, "deleted_at": NOW}
+    row |= {"deleted_by": job.ACTOR, "purge_after": LATER, "total": 612}
+    conn = ScriptedConn().on("UNION ALL", [row])
+    got = await trash.list_trash(tenant_ctx(conn), FakeVault(), 200)  # type: ignore[arg-type]
+    assert conn.sql("UNION ALL") == [(None, trash.MAX_LIST, 200)]
+    assert (len(got["items"]), got["total"], got["offset"], got["limit"]) == (1, 612, 200, trash.MAX_LIST)
+    assert job.ACTOR.startswith("job:") and "LIKE 'job:%'" in trash.LIST_SQL  # what the job moved comes last
+
+
+async def test_a_trash_page_past_the_end_answers_the_first_page() -> None:
+    conn = ScriptedConn()
+    got = await trash.list_trash(tenant_ctx(conn), FakeVault(), 400)  # type: ignore[arg-type]
+    assert [args[2] for args in conn.sql("UNION ALL")] == [400, 0]
+    assert (got["items"], got["total"], got["offset"]) == ([], 0, 0)
