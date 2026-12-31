@@ -26,6 +26,14 @@ secret `crm/<env>/mail-oauth`.
   message; a From that is only claimed is stored inbound. The recipient comes from SES's own topmost `Received ... for`
   line when it has one. A parser error deletes the object; a store error keeps it for the next run until it is 1 hour
   old, then it is dropped (`failed_permanent`); the job pages past failing objects so they never starve new mail.
+- **Blocked senders** (AA-1336, `app/mail/blocked.py`, `crm.blocked_sender`): `POST /crm/v1/conversations/{id}/block-sender`
+  (owner, agent) blocks the From of the latest inbound message of an unmatched e-mail conversation and moves the
+  conversation to the trash in one transaction (409 `conversation_linked`, `channel_not_supported`, `sender_unknown`,
+  `sender_is_client`, `legal_hold`); `GET /blocked-senders` (paged, addresses decrypted, one `list_view`),
+  `DELETE /blocked-senders/{id}` unblocks. The ingest then keeps nothing of mail from that address that would be
+  unmatched (job count `blocked`, no audit row). A reply to a stored message, a trip token and an address of a live
+  client (also one two clients share) win over a block; the agency's own copies and history imports ignore it. A client
+  erase deletes a block of the client's address.
 - **Send (send-as)**: `POST /crm/v1/messages` seals the draft and queues one dispatch row (`message_id`, 10 s Undo);
   the dispatcher's gate runs, then `app/mail/sender.py` (the crm-010 `Sender`) builds the MIME message (trip tag in the
   subject, In-Reply-To the client's latest mail, References ending with the CRM's own Message-ID: Gmail's API replaces

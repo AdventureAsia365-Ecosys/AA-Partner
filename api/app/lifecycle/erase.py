@@ -45,6 +45,10 @@ SCOPES = (
     "conversation",
     "tenant",
 )
+# AA-1336: a block of the client's own address (blocked before they became a client) would keep it readable.
+UNBLOCK_CLIENT_SQL = """
+DELETE FROM crm.blocked_sender WHERE sender_bidx = (SELECT email_bidx FROM crm.traveler WHERE traveler_id = $1)
+"""
 POINTER_SQL = "SELECT profile_token_enc FROM crm.traveler WHERE traveler_id = $1"
 DOC_KEYS_SQL: dict[str, str] = {
     "trip": "SELECT s3_key FROM crm.document WHERE trip_id = $1",
@@ -134,14 +138,15 @@ async def erase(
 async def _traveler_prepare(
     ctx: TenantContext | LifecycleContext, vault: Vault | None, subject: uuid.UUID, *, dry_run: bool
 ) -> uuid.UUID | None:
-    """A client erase: the decrypted F2 pointer, and (live, AA-1398 crm-101) the kept trips' numbered invoices sealed
-    with the name they were issued to (every client erase passes here: the erasure request, the trash purge, the
-    old-client purge)."""
+    """A client erase: the decrypted F2 pointer, and (live) the kept trips' numbered invoices sealed with the name
+    they were issued to (AA-1398 crm-101) and a block of the client's address deleted (AA-1336). Every client erase
+    passes here: the erasure request, the trash purge, the old-client purge."""
     if vault is None:
         raise ValueError("a traveller erase needs the vault (the F2 pointer)")
     token = await profile_token(ctx, vault, subject)
     if not dry_run:
         await seal_for_client_erase(ctx, vault, subject)
+        await ctx.conn.execute(UNBLOCK_CLIENT_SQL, subject)
     return token
 
 

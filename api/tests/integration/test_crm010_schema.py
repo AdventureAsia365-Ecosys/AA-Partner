@@ -1253,7 +1253,7 @@ CASCADE_ERASED = {
     "setting_value": {"tenant_settings"},  # AA-1096 L4 (crm-064): an agency's own values leave with its settings row
     "campaign": {"tenant_settings"},  # AA-968 crm-073: a campaign and the suppression list go with the settings row,
     "campaign_recipient": {"campaign", "traveler"},  # a recipient with its campaign or its client (erase, trash purge)
-    "campaign_suppression": {"tenant_settings"},
+    **dict.fromkeys(("campaign_suppression", "blocked_sender"), {"tenant_settings"}),  # blocked_sender: AA-1336
     "aa_extra_night_request": {"trip"},  # AA-1144 (crm-080): a request to AA for extra nights leaves with its trip
     "calendar_connection": {"integration_credential", "member"},  # AA-1011 crm-089: with its credential or member
 }
