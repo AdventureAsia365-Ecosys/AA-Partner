@@ -44,10 +44,12 @@ async def _age(
 
 
 async def _run(pool: asyncpg.Pool, tenant_id: uuid.UUID, *, dry_run: bool) -> dict[str, Any]:
+    """The counts of the row this run wrote (found by its id: a clock that steps back would mislead created_at)."""
+    before = [r["run_id"] for r in await _sql(pool, tenant_id, "SELECT run_id FROM crm.lifecycle_run")]
     done = await build_lifecycle(dry_run=dry_run, keys=_keys())(pool, Job("j", "crm_lifecycle", {}, 1, 3))
     assert done["failed_count"] == 0
     [row] = await _sql(
-        pool, tenant_id, "SELECT kind, counts FROM crm.lifecycle_run ORDER BY created_at DESC, run_id LIMIT 1"
+        pool, tenant_id, "SELECT kind, counts FROM crm.lifecycle_run WHERE run_id <> ALL($1::uuid[])", before
     )
     assert row["kind"] == "crm_lifecycle"
     return json.loads(row["counts"])
