@@ -36,10 +36,13 @@ secret `crm/<env>/mail-oauth`.
   URL holds `view` (default `needs_reply`), `mine`, `channel`, `cursor` and the open conversation `c`. Nothing opens by
   itself and the pane reads a thread once (each read is a `view` event), then hands it to the composer of its channel
   (`MailThread` / `TextThread` with `pane`). Without `can_reply` a sentence stands in the composer's place; an unmatched
-  thread has the client search there; a client's thread on no trip can be linked to one of their trips. A message whose
+  thread has its three results there (`MatchBox.tsx`): link an existing client, a new client and trip (the New trip drawer
+  with the sender filled in, then the link), or not a client: Delete / Block sender (e-mail only, owner and agent, both to
+  the trash with Undo). A client's thread on no trip can be linked to one of their trips. "Not matched" also lists the
+  blocked senders (read on a click) and says after how many days its e-mail goes to the trash. A message whose
   thread is left keeps its Undo on screen (`LeftMessages.tsx`); an unsent text stays in the tab's memory
   (`web/lib/textDrafts.ts`). List and pane stand side by side from 1024 px, one at a time below (`data-inbox` in
-  `globals.css`).
+  `globals.css`; the page takes the height the shell leaves under the layout's banners).
 - **Blocked senders** (AA-1336, `app/mail/blocked.py`, `crm.blocked_sender`): `POST /crm/v1/conversations/{id}/block-sender`
   (owner, agent) blocks the From of the latest inbound message of an unmatched e-mail conversation and moves the
   conversation to the trash in one transaction (409 `conversation_linked`, `channel_not_supported`, `sender_unknown`,

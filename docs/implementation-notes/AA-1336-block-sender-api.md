@@ -21,7 +21,7 @@ The other slices of the issue: [AA-1336.md](AA-1336.md).
 
 - API: `POST /crm/v1/conversations/{id}/block-sender`, `GET /crm/v1/blocked-senders`, `DELETE /crm/v1/blocked-senders/{id}`;
   `blocked_count` in the `crm_mail_ingest` result; readiness needs the `crm.blocked_sender` migration.
-- Web: only the access log words (`sender_block`, `sender_unblock`, two refusal reasons). The buttons come later.
+- Web: only the access log words (`sender_block`, `sender_unblock`, two refusal reasons). The buttons: [AA-1333.md](AA-1333.md), slice S3.
 
 ### Tradeoffs
 

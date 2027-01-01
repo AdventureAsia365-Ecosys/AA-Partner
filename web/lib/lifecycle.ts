@@ -127,6 +127,12 @@ export interface LifecycleView {
   accounting_retention_years?: number;
 }
 
+/** AA-1336: after how many days without a message unmatched e-mail goes to the trash; null while AA has deletion on a
+ *  dry run (nothing moves), or from an API without the rule. */
+export function unmatchedKeptDays(view: Pick<LifecycleView, "rules" | "deletion_dry_run">): number | null {
+  return view.deletion_dry_run ? null : (view.rules.find((r) => r.code === "unmatched_messages")?.amount ?? null);
+}
+
 export type TrashKind = "trip" | "traveler" | "task" | "note" | "document" | "conversation";
 
 export interface TrashItem {

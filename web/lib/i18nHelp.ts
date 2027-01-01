@@ -22,7 +22,7 @@ export const helpEn = {
     "Open a trip and its Proposal tab. Build a version with its lines, total, deposit and booking terms, then choose Send to the client; the client reads and accepts it on their own page. To change a proposal you have sent, make a New version: the old one is marked Replaced.",
   "help.u.inbox.t": "The inbox",
   "help.u.inbox.b":
-    "The Inbox lists every e-mail, WhatsApp and SMS conversation of your agency and opens on the ones that wait for a reply. Open one to read the whole thread, see its trip and answer there; you can take a message back for 10 seconds. A message that fits no client is under Not matched: link it to a client first, then answer. An assistant answers only on trips assigned to them.",
+    "The Inbox lists every e-mail, WhatsApp and SMS conversation of your agency and opens on the ones that wait for a reply. Open one to read the whole thread, see its trip and answer there; you can take a message back for 10 seconds. A message that fits no client is under Not matched: link it to a client, or make a new client and trip from it, then answer. An e-mail from nobody you know can be deleted, or its sender blocked (the owner and agents). An assistant answers only on trips assigned to them.",
   "help.u.tasks.t": "Tasks and automations",
   "help.u.tasks.b":
     "Tasks lists everything to do across your trips, by due date. A task due relative to departure waits until the trip has dates. Automations add tasks for you when a trip enters a stage, on a date of the trip, or on a client's special date.",
@@ -56,7 +56,7 @@ export const helpVi: Record<keyof typeof helpEn, string> = {
     "Mở một chuyến đi và thẻ Báo giá. Lập một phiên bản với các dòng dịch vụ, tổng tiền, tiền cọc và điều khoản đặt chỗ, rồi chọn Gửi cho khách; khách đọc và chấp nhận trên trang riêng của mình. Muốn đổi báo giá đã gửi, hãy tạo Phiên bản mới: bản cũ được đánh dấu Đã thay.",
   "help.u.inbox.t": "Hộp thư đến",
   "help.u.inbox.b":
-    "Hộp thư đến liệt kê mọi cuộc trò chuyện qua e-mail, WhatsApp và SMS của đại lý, và mở ở những cuộc đang chờ trả lời. Mở một cuộc để đọc cả chuỗi tin, xem chuyến đi của nó và trả lời ngay tại đó; bạn có 10 giây để rút lại tin vừa gửi. Tin không khớp khách nào nằm ở mục Chưa ghép: hãy gắn với một khách trước rồi trả lời. Trợ lý chỉ trả lời trên chuyến đi được giao cho mình.",
+    "Hộp thư đến liệt kê mọi cuộc trò chuyện qua e-mail, WhatsApp và SMS của đại lý, và mở ở những cuộc đang chờ trả lời. Mở một cuộc để đọc cả chuỗi tin, xem chuyến đi của nó và trả lời ngay tại đó; bạn có 10 giây để rút lại tin vừa gửi. Tin không khớp khách nào nằm ở mục Chưa ghép: hãy gắn với một khách, hoặc tạo khách mới và chuyến đi từ tin đó, rồi trả lời. E-mail của người lạ thì xoá được, hoặc chặn người gửi (chủ đại lý và nhân viên tư vấn). Trợ lý chỉ trả lời trên chuyến đi được giao cho mình.",
   "help.u.tasks.t": "Công việc và tự động hoá",
   "help.u.tasks.b":
     "Trang Công việc liệt kê mọi việc cần làm trên các chuyến đi, theo hạn. Việc có hạn tính theo ngày khởi hành sẽ chờ tới khi chuyến đi có ngày. Tự động hoá thêm công việc giúp bạn khi chuyến đi sang một giai đoạn, vào một ngày của chuyến đi, hoặc vào ngày đặc biệt của khách.",

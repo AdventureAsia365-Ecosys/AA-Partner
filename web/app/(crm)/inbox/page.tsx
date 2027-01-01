@@ -5,6 +5,7 @@ import { InboxView } from "@/components/inbox/InboxView";
 import { crmCall } from "@/lib/crmApi";
 import { tabContext } from "@/lib/crmContext";
 import { inboxApiQuery, parseInboxQuery, type InboxPage as InboxList } from "@/lib/inbox";
+import { unmatchedKeptDays, type LifecycleView } from "@/lib/lifecycle";
 import type { SavedReply } from "@/lib/mail";
 import { serverContext } from "@/lib/serverContext";
 
@@ -16,15 +17,18 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   const { session } = await serverContext();
   if (!session) return null;
   const query = parseInboxQuery(await searchParams);
-  const [list, replies] = await Promise.all([
+  const [list, replies, rules] = await Promise.all([
     crmCall<InboxList>(ctx.cfg, session, "GET", "conversations", { query: inboxApiQuery(query) }),
     crmCall<{ saved_replies: SavedReply[] }>(ctx.cfg, session, "GET", "saved-replies"),
+    // AA-1336: how long unmatched e-mail is kept, said on the list that holds it.
+    query.view === "unmatched" ? crmCall<LifecycleView>(ctx.cfg, session, "GET", "lifecycle") : null,
   ]);
   return (
     <InboxView
       query={query}
       page={list.ok ? list.data : null}
       savedReplies={replies.ok ? replies.data.saved_replies : []}
+      keptDays={rules?.ok ? unmatchedKeptDays(rules.data) : null}
       role={ctx.role}
       lang={ctx.lang}
       locale={ctx.locale}

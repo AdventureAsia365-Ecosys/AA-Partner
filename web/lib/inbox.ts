@@ -6,6 +6,8 @@
 import type { ReactNode } from "react";
 import type { Conversation, Thread } from "./mail";
 import { TEXT_CHANNELS } from "./messaging";
+import type { MessageKey } from "./i18n";
+import type { NewTripPrefill } from "./newTrip";
 import type { Stage } from "./pipeline";
 import type { TextDraft } from "./textDrafts";
 
@@ -87,6 +89,35 @@ export function openConversation(value: string | null): string | null {
 /** Nobody is linked to the thread: no client, no trip, no supplier. */
 export function isUnmatched(thread: Thread): boolean {
   return !thread.traveler_id && !thread.trip_id && !thread.agency_supplier_id;
+}
+
+/** Who wrote last from outside: the sender the API blocks and the unmatched list shows; null when the mail names none. */
+export function latestSender(thread: Thread): string | null {
+  return thread.messages.findLast((m) => m.direction === "in")?.from || null;
+}
+
+/** AA-1336: who deletes an unmatched conversation, blocks its sender and sees the blocked ones (api/app/mail/blocked.py). */
+export function managesSenders(role: string): boolean {
+  return role === "owner" || role === "agent";
+}
+
+/** What the New trip drawer starts with for an unmatched thread: the sender's address or number, never a name (the
+ *  Inbox stores none), and the channel as the way the client reached the agency. */
+export function tripPrefill(channel: string | undefined, sender: string | null): NewTripPrefill {
+  if (channel && channel !== "email") {
+    return { ...(sender && /^\+\d+$/.test(sender) && { phone: sender }), source: channel === "sms" ? "phone" : channel };
+  }
+  return { ...(sender && { email: sender }), source: "email" };
+}
+
+const REFUSALS = ["conversation_linked", "legal_hold", "sender_is_client", "sender_unknown"] as const;
+
+/** Why a Delete or a Block was refused, as a sentence. */
+export function removalRefusal(status: number, detail: string): MessageKey {
+  const known = REFUSALS.find((code) => code === detail);
+  if (known) return `inbox.refused.${known}`;
+  if (status === 404) return "inbox.notFound";
+  return status === 403 ? "inbox.refused.role" : "inbox.refused.other";
 }
 
 /** Why this member has no composer (`can_reply` false), as the end of a message key; null: they can reply. */

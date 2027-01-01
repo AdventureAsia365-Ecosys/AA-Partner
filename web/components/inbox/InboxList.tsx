@@ -77,9 +77,10 @@ function Empty({ query, lang }: { query: InboxQuery; lang: Lang }) {
   return <EmptyState title={t(lang, `inbox.empty.${query.view}`)} description={t(lang, `inbox.empty.${query.view}.body`)} />;
 }
 
-export function InboxList({ page, query, openId, onOpen, lang, locale }: {
+export function InboxList({ page, query, keptDays, openId, onOpen, lang, locale }: {
   page: InboxPage;
   query: InboxQuery;
+  keptDays: number | null;
   openId: string | null;
   onOpen: (id: string) => void;
   lang: Lang;
@@ -91,6 +92,7 @@ export function InboxList({ page, query, openId, onOpen, lang, locale }: {
       {rows.some((c) => c.unmatched) && (
         <p style={{ ...muted, margin: 0 }} data-testid="inbox-unmatched-note">
           {t(lang, "inbox.unmatchedNote")}
+          {keptDays !== null && ` ${fmt(t(lang, "inbox.keptDays"), { n: keptDays })}`}
         </p>
       )}
       {rows.length === 0 ? (
