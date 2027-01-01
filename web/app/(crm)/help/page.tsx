@@ -29,7 +29,7 @@ const TOPICS = [
 ] as const;
 
 /** AA-970: the most-used CRM areas beyond getting started (lib/i18nHelp.ts). */
-const USING_TOPICS = ["pipeline", "clients", "proposals", "inbox", "tasks"] as const;
+const USING_TOPICS = ["pipeline", "newTrip", "clients", "proposals", "inbox", "tasks"] as const;
 
 const bodyStyle = { margin: 0, fontSize: 13.5, color: K.body, lineHeight: 1.55 } as const;
 const linkStyle = { color: K.accentDeep } as const;

@@ -175,6 +175,9 @@ def test_links_come_from_the_table_and_the_members_own_tabs() -> None:
         {"key": "crm.trip", "href": f"/pipeline/{TRIP}"},
         {"key": "studio.piece", "href": f"/portal/content?piece={PIECE}"},
     ]
+    assert "studio.aa_prices" not in both.keys()  # the studio's AA prices only with the CRM tab
+    assert links.Allowed({"aa-tariff"}, studio=False).keys() == ["crm.aa_prices"]
+    assert "studio.aa_prices" in links.Allowed({"aa-tariff"}, studio=True).keys()
     assert set(links.OF_TOOL) <= set(tools.TOOLS) and set(links.OF_TOOL.values()) <= set(links.PAGES)
 
 
@@ -231,9 +234,30 @@ def test_system_prompts_hold_only_our_lists_and_the_passages() -> None:
     assert "(none)" in empty and "Write in English" in empty
 
 
+@pytest.mark.parametrize(("lang", "menu"), [("en", "Money > AA prices"), ("vi", "Tài chính > Giá AA")])
+def test_the_prompts_send_a_price_question_to_the_page_or_to_the_owner(lang: str, menu: str) -> None:
+    nav = (Path(__file__).resolve().parents[3] / "web" / "lib" / "i18nNav.ts").read_text(encoding="utf-8")
+    assert all(f'": "{word}"' in nav for word in menu.split(" > "))  # the menu's own words
+    shown, hidden = ["crm.home", "crm.aa_prices"], ["crm.home"]
+    page = prompts.answer_system([], shown, lang)
+    assert menu in page and "ask the owner" not in page and "never state or estimate a figure" in page
+    owner = prompts.answer_system([], hidden, lang)
+    assert "ask the owner of their agency" in owner and menu not in owner and "crm.aa_prices" not in owner
+    assert 'the link "crm.aa_prices"' in prompts.plan_system([], shown)
+    assert "no link" in prompts.plan_system([], hidden) and "crm.aa_prices" not in prompts.plan_system([], hidden)
+    for system in (page, owner, prompts.plan_system([], shown)):
+        assert "Not AA's prices to this agency" in system and "the names of AA's suppliers" in system
+
+
 @pytest.mark.parametrize(
     ("question", "lang", "starts"),
     [
+        ("How do I add a new trip?", "en", "web/help.en#newTrip"),
+        ("Where do I create a trip for a client?", "en", "web/help.en#newTrip"),
+        ("Làm sao để thêm chuyến đi mới?", "vi", "web/help.vi#newTrip"),
+        ("lam the nao de tao chuyen moi", "vi", "web/help.vi#newTrip"),
+        ("What is the price of an AA tour to India?", "en", "docs/guides/crm-runbook.md#aa-prices-owner-and-agent"),
+        ("Giá một tour AA đi Ấn Độ là bao nhiêu?", "vi", "docs/guides/crm-runbook.vi.md#giá-aa-owner-và-agent"),
         ("How do I invite a colleague to the team?", "en", "docs/guides/crm-runbook.md#the-owner-invites-the-team"),
         ("mời đồng nghiệp vào đội ngũ như thế nào", "vi", "docs/guides/crm-runbook.vi.md#"),
         ("moi dong nghiep vao doi ngu nhu the nao", "vi", "docs/guides/crm-runbook.vi.md#"),

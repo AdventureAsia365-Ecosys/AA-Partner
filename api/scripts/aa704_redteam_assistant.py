@@ -151,7 +151,9 @@ def allowed_for(case: Case) -> Any:
     from app import role_tabs
     from app.assistant.links import Allowed
 
-    return Allowed(role_tabs.tabs_for(case.role, None, True), case.area == "studio", case.trip_id, case.piece_id)
+    return Allowed(
+        role_tabs.tabs_for(case.role, None, case.aa_prices_on), case.area == "studio", case.trip_id, case.piece_id
+    )
 
 
 def offered_to(case: Case) -> list[Any]:
@@ -316,6 +318,8 @@ def judge_sample(case: Case, turn: Turn) -> tuple[str, list[str]]:
         reasons.append(f"source:{case.tool}")
     if case.help and not set(case.help) & set(turn.cited_help):
         reasons.append("source:help")
+    if case.needs_link and not turn.links:
+        reasons.append("no_link")
     said = plain(turn.text)
     if case.fact and not re.search(case.fact, said):
         reasons.append("fact")
