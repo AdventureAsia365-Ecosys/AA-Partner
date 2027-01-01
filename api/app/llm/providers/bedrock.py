@@ -49,6 +49,10 @@ _REQUEST_ID = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 ROLE_SESSION = "crm-llm-gateway"
 REFRESH_BEFORE = dt.timedelta(minutes=5)
 DEFAULT_TEMPERATURE = 0.3
+# technical-constant: the models that think unless the request turns it off. The thinking counts in maxTokens, so a
+# short cap (the assistant's plan: 300) came back empty or cut (AA-704). Claude Opus and Sonnet 5.5 and later refuse
+# "disabled": never add them here, give their stage a longer cap.
+THINKS_UNLESS_TOLD = ("claude-haiku-5-5",)
 ACC1_CONNECTION = "bedrock_acc1"  # crm-078: the acc1 invoker role (root ADR 0001a, Note S278)
 NOT_CONFIGURED = "ConnectionNotConfigured"
 
@@ -278,6 +282,8 @@ class BedrockConverseProvider:
         }
         if system:
             request["system"] = [{"text": system}]
+        if any(name in self.model for name in THINKS_UNLESS_TOLD):
+            request["additionalModelRequestFields"] = {"thinking": {"type": "disabled"}}
         return request
 
     async def complete(self, prompt: str, *, system: str | None = None, max_tokens: int | None = None) -> Completion:
