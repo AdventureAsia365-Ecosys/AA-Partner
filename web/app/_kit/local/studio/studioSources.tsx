@@ -13,6 +13,7 @@ import { ROUTES, allEntries } from "./portalNav";
 import { STUDIO_MESSAGES } from "./studio.messages";
 
 /** From how many letters the sources are asked. */
+// technical-constant: typing behaviour of the search box, the value the studio has always used; no business limit
 export const SEARCH_MIN_CHARS = 2;
 /** How long the typing pauses before they are asked. */
 export const SEARCH_DEBOUNCE_MS = 200;
