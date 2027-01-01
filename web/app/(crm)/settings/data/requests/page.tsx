@@ -7,6 +7,7 @@ import { DryRunLine } from "@/components/settings/DataSend";
 import { DataSubPage } from "@/components/settings/DataSubPage";
 import { crmCall } from "@/lib/crmApi";
 import { crmContext } from "@/lib/crmContext";
+import { DATA_PAGES } from "@/lib/dataHub";
 import { t } from "@/lib/i18n";
 import type { RequestsView } from "@/lib/portability";
 import { serverContext } from "@/lib/serverContext";
@@ -27,7 +28,7 @@ export default async function DataRequestsPage() {
     <DataSubPage page="requests" lang={ctx.lang}>
       <DryRunLine on={leaving.ok && !!leaving.data.deletion_dry_run} lang={ctx.lang} />
       {requests.ok ? (
-        <DataRequestsView view={requests.data} lang={ctx.lang} locale={ctx.locale} />
+        <DataRequestsView view={requests.data} lang={ctx.lang} locale={ctx.locale} exportsHref={DATA_PAGES.exports} />
       ) : (
         <LoadErrorRefresh what={t(ctx.lang, "loadError.dataRequests")} testId="data-requests-error" />
       )}

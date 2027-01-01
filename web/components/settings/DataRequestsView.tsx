@@ -2,7 +2,9 @@
 // web/components/settings/DataRequestsView.tsx — Settings > Data and privacy > Requests, owner only (AA-967, card CRM-35,
 // Module 18; its own page since AA-1336, before: DataPortabilityView.tsx): the agency's log of data requests from its
 // clients: log a request, export one client's data, check then erase a client with the receipt, extend, close with an
-// outcome. The API decides who may. The "plan ended" page shows the same panel.
+// outcome. The API decides who may. The "plan ended" page shows the same panel, without `exportsHref`: the exports are on
+// that page itself.
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Badge, Button, DateField, Field, Input, K, Select, SPACE, TYPE } from "@/app/_kit";
@@ -28,7 +30,7 @@ const row: React.CSSProperties = { display: "flex", gap: SPACE.sm, alignItems: "
 const muted: React.CSSProperties = { color: K.muted, fontSize: TYPE.small };
 const item: React.CSSProperties = { display: "grid", gap: SPACE.sm, padding: `${SPACE.sm} 0`, borderTop: `1px solid ${K.line}` };
 
-export function DataRequestsView({ view, lang, locale }: { view: RequestsView; lang: Lang; locale: DateLocale }) {
+export function DataRequestsView({ view, lang, locale, exportsHref }: { view: RequestsView; lang: Lang; locale: DateLocale; exportsHref?: string }) {
   const router = useRouter();
   const { send, busy, error } = usePortabilitySend(lang);
   const onDone = () => router.refresh();
@@ -51,7 +53,7 @@ export function DataRequestsView({ view, lang, locale }: { view: RequestsView; l
         <div style={{ margin: `0 0 ${SPACE.sm}` }}>
           <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
             {fold(view.requests, all).shown.map((r) => (
-              <RequestItem key={r.data_request_id} r={r} view={view} lang={lang} locale={locale} busy={busy} send={send} onDone={onDone} />
+              <RequestItem key={r.data_request_id} r={r} view={view} lang={lang} locale={locale} busy={busy} send={send} onDone={onDone} exportsHref={exportsHref} />
             ))}
           </ul>
           <FoldToggle total={view.requests.length} open={all} onToggle={() => setAll(!all)} lang={lang} testId="data-requests-fold" />
@@ -109,6 +111,19 @@ export function DataRequestsView({ view, lang, locale }: { view: RequestsView; l
   );
 }
 
+/** The state of the request's last export (the API lists the newest first) and where its file is. */
+function RequestExport({ r, lang, href }: { r: DataRequest; lang: Lang; href?: string }) {
+  const last = r.exports[0];
+  if (!last) return null;
+  return (
+    <div data-testid="data-request-export" role="status" style={row}>
+      <span style={muted}>{t(lang, "dataHub.requests.export")}</span>
+      <Badge tone={statusTone(last.status)}>{t(lang, `data.exp.status.${last.status}` as MessageKey)}</Badge>
+      {href && <Link href={href}>{t(lang, "dataHub.requests.exportLink")}</Link>}
+    </div>
+  );
+}
+
 function RequestItem({
   r,
   view,
@@ -117,6 +132,7 @@ function RequestItem({
   busy,
   send,
   onDone,
+  exportsHref,
 }: {
   r: DataRequest;
   view: RequestsView;
@@ -125,6 +141,7 @@ function RequestItem({
   busy: boolean;
   send: PortabilitySend;
   onDone: () => void;
+  exportsHref?: string;
 }) {
   const tr = (key: string) => t(lang, key as MessageKey);
   const closing = (["done", "refused", "withdrawn"] as const).flatMap((s) => outcomesFor(view, s).map((o) => ({ value: `${s}:${o}`, label: `${tr(`data.req.status.${s}`)} · ${tr(`data.req.outcome.${o}`)}` })));
@@ -152,6 +169,7 @@ function RequestItem({
         )}
         {r.outcome && <span style={muted}>{tr(`data.req.outcome.${r.outcome}`)}</span>}
       </div>
+      <RequestExport r={r} lang={lang} href={exportsHref} />
       {open && (
         <div style={row}>
           {canExport && (
