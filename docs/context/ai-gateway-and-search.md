@@ -185,7 +185,9 @@ Design v3 §2.3 A-00 (search, Ctrl/Cmd+K), §4.2 (blind indexes: "search (R35, e
   schema has no plaintext index of personal data (pg_depend over every index of `crm`, with a probe schema).
 - **Entitlements** (`app.search.kinds`): each kind names the role-matrix action of the page it opens and, where one
   applies, a feature key (`whatsapp_sms` for the WhatsApp templates); a kind the member may not see is not queried.
-- **Web**: the shell's box (and a phone icon) opens `components/search/SearchPalette.tsx` (kit Modal, ⌘K / Ctrl K);
+- **Web**: the shell's box (and a phone icon) opens the kit command palette (⌘K / Ctrl K, AA-1293) with what
+  `components/search/CrmPalette.tsx` gives it: the action "New trip" (a member with the Pipeline tab), the member's
+  tabs, and, with search on, the records of this search (`lib/crmPalette.ts`). With search off it has pages and actions.
   Content pieces (CIS) are searched in the browser from the studio BFF the person already uses
   (`lib/searchContent.ts`), only when CIS lists the agency among their studios and the studio token is this agency's.
   `/library` (R9) is the picker of the live libraries (message templates, automations, proposal lines) plus the
