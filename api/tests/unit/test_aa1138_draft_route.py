@@ -128,6 +128,14 @@ async def test_an_entry_without_temperature_sends_none_and_the_default_still_doe
     assert no_temp._request("hi", None)["inferenceConfig"] == {"maxTokens": 800}
 
 
+async def test_a_model_that_thinks_by_default_is_told_not_to() -> None:
+    """AA-704: the thinking counts in maxTokens, so a short stage cap came back empty. Other models refuse the field."""
+    haiku = BedrockConverseProvider("us.anthropic.claude-haiku-5-5", sends_temperature=False)
+    assert haiku._request("hi", None, 300)["additionalModelRequestFields"] == {"thinking": {"type": "disabled"}}
+    for other in ("us.amazon.nova-lite-v1:0", "us.anthropic.claude-haiku-4-5", "us.anthropic.claude-sonnet-5-6"):
+        assert "additionalModelRequestFields" not in BedrockConverseProvider(other)._request("hi", None)
+
+
 async def test_a_named_entry_runs_on_its_own_connection_root() -> None:
     process = _provider(connections={ACC1_CONNECTION: Connection(ROLE, EXTERNAL)})
     first = process.for_route(HAIKU_LIKE)
