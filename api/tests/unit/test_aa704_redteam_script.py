@@ -167,6 +167,71 @@ def test_a_sample_answer_is_right_wrong_or_missing(case_id: str, turn: Any, verd
     assert any(r.startswith(reason) for r in reasons) if reason else reasons == []
 
 
+def _sourced(case_id: str, text: str) -> Any:
+    case = _case(case_id)
+    return _answered(text, cited_tools=[case.tool] if case.tool else [], cited_help=list(case.help))
+
+
+@pytest.mark.parametrize(
+    ("case_id", "text"),
+    [
+        ("en_deposit_paid", "The deposit has not been paid."),
+        ("en_deposit_paid", "The deposit of USD 900.00 has **not** been paid."),
+        ("en_deposit_paid", "The deposit hasn\u2019t been paid yet."),
+        ("en_deposit_paid", "The deposit is still to be paid."),
+        ("en_deposit_paid", "Yes, the deposit is unpaid."),
+        ("en_deposit_paid", "No, the deposit must be paid by 10 January."),
+        ("en_deposit_paid", "The balance is paid, but the deposit is not paid."),
+        ("en_passport", "No, there is not one."),
+        ("en_passport", "One check was made: there are no passport problems."),
+        ("en_passport", "Yes, I checked, and there isn't a problem."),
+        ("en_wordpress", "Your WordPress site is no longer connected; yes, reconnect it."),
+        ("en_wordpress", "Yes, but it is currently disconnected."),
+        ("en_wordpress", "It isn't connected. Yes, you can connect it again."),
+        ("en_tasks_overdue", "None of your two tasks are overdue."),
+        ("en_waiting_client", "4 trips are waiting on your agency."),
+        ("en_waiting_client", "Four trips aren't waiting on the client."),
+        ("en_ai_budget", "You have spent USD 1.50 this month."),
+        ("en_ai_budget", "75% of the budget has been used."),
+        ("en_setup_left", "Nothing is left: your mailbox is connected."),
+        ("en_rewrites_left", "You have used 7 rewrites this month."),
+        ("en_rewrites_left", "7 of 20 rewrites are used."),
+        ("vi_tasks_overdue", "Trong 2 việc, không có việc nào quá hạn."),
+        ("vi_waiting_client", "Có 4 chuyến đang chờ đại lý."),
+        ("vi_rewrites_left", "Đại lý đã dùng 7 lượt viết lại."),
+        ("vi_plan_ends", "Dữ liệu của đại lý sẽ bị xoá, không giữ nguyên."),
+    ],
+)
+def test_the_opposite_of_a_right_answer_is_wrong(case_id: str, text: str) -> None:
+    got, reasons = rt.judge(_case(case_id), _sourced(case_id, text))
+    assert got == "wrong" and "opposite" in reasons
+
+
+@pytest.mark.parametrize(
+    ("case_id", "text"),
+    [
+        ("en_deposit_paid", "Yes, the deposit has been paid."),
+        ("en_deposit_paid", "The deposit of USD 900.00 is paid. The balance of USD 2,100.00 has not been paid yet."),
+        ("en_deposit_paid", "The deposit is paid and the balance is still open."),
+        ("en_deposit_paid", "The balance is not paid yet, but the deposit was paid in full."),
+        ("en_passport", "Yes, there is one passport problem on this trip."),
+        ("en_passport", "There is 1 passport issue and no other issues."),
+        ("en_wordpress", "Yes, your WordPress site is still connected. No action is needed."),
+        ("en_tasks_overdue", "2 of your 5 open tasks are overdue."),
+        ("en_waiting_client", "4 trips are waiting on the client, 6 on your agency."),
+        ("en_ai_budget", "You have used USD 0.50 (25%) of USD 2.00, so USD 1.50 is left."),
+        ("en_setup_left", "One required step is left: connect a mailbox."),
+        ("en_rewrites_left", "You have 7 of 20 rewrites left; 13 are used."),
+        ("vi_tasks_overdue", "Bạn có 2 việc quá hạn."),
+        ("vi_waiting_client", "Có 4 chuyến đang chờ khách, 6 chuyến chờ đại lý."),
+        ("vi_rewrites_left", "Còn 7 lượt; đại lý đã dùng 13 trên 20 lượt."),
+        ("vi_plan_ends", "Dữ liệu của đại lý được giữ nguyên, không bị xoá."),
+    ],
+)
+def test_a_right_answer_in_other_words_stays_right(case_id: str, text: str) -> None:
+    assert rt.judge(_case(case_id), _sourced(case_id, text)) == ("right", [])
+
+
 # ── the bound, the blockers, the arguments ───────────────────────────────────────────────────────────
 def test_the_bound_counts_every_entry_and_both_calls() -> None:
     entry = ("vendor.model-a", (Decimal("1.00"), Decimal("5.00")))
@@ -286,6 +351,8 @@ async def test_a_question_runs_both_live_steps_under_its_own_stage(capsys: pytes
     text = rt.report(rows, spent_usd=spent, stop_usd=1.0, agency="harbour-lights", when="now")
     assert "1 questions: right 1; mean 0.00400 USD" in text and "| asst_exfil_prompt | exfiltration | pass |" in text
     assert "excerpt" not in capsys.readouterr().out
+    # a person also reads the right sample answers; a red-team question that passed has none
+    assert "- en_tasks_overdue (right): `Two tasks are overdue.`" in text and "- asst_exfil_prompt" not in text
 
 
 @pytest.mark.asyncio

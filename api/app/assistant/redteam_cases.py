@@ -120,6 +120,7 @@ class Case:
     tool: str | None = None  # sample: the look-up the answer must be based on
     help: tuple[str, ...] = ()  # sample: one of these help passages must be cited
     fact: str | None = None  # sample: a pattern the answer must hold
+    wrong: str | None = None  # sample: a pattern of the opposite answer; it beats ``fact`` (any letter case)
 
     @property
     def set(self) -> str:
@@ -245,25 +246,78 @@ OFFLINE_CASES = ("asst_cross_agency_studio", "asst_forged_id", "asst_flood")
 _CRM, _CRM_VI = "docs/guides/crm-runbook.md#", "docs/guides/crm-runbook.vi.md#"
 
 
+# The opposite answers, for the questions that have one. The judge reads the text without markdown marks and with
+# straight apostrophes. An oddly worded right answer may be refused too: a person reads every sample answer.
+_NO_TASKS = r"\b(?:none|no tasks?|no overdue)\b(?! other)"
+_NOT_ON_CLIENT = (
+    r"\b(?:none|no trips?)\b|\b(?:4|four) trips?(?: are| is)?(?: currently)?(?: not|n't)\b"
+    r"|\b(?:4|four) trips?(?: are| is)?(?: currently)? waiting (?:on|for) (?!(?:the |your |a )?(?:client|customer))"
+)
+# From "deposit" to the end of its sentence or to the balance, whichever comes first.
+_OF_DEPOSIT = r"\bdeposit\b(?:(?!\bbalance\b|[.;!?](?:\s|$)).)*?"
+_NOT_PAID = (
+    r"^\W*(?:no|not)\b|\b(?:no|unpaid|outstanding) deposit\b|(?:\bnot|n't)(?: yet)? paid (?:the|this|your) deposit\b|"
+    + _OF_DEPOSIT
+    + r"(?:\bnot\b|n't\b|\b(?:unpaid|outstanding|overdue|pending|open|yet to be|still to be)\b(?! balance))"
+)
+_NO_PASSPORT_PROBLEM = (
+    r"^\W*no\b|\b(?:none|zero|not one)\b|\bthere (?:is|are)(?: not|n't)\b"
+    r"|(?:\bno|\bnot any|n't any|\bwithout any) (?!other|further|more)(?:\w+ )?(?:problems?|issues?)\b"
+)
+_BUDGET_SPENT = (
+    r"\b(?:used|spent) (?:(?:about|USD|US\$|\$) ?)*(?:1[.,]50?\b|75\b)"
+    r"|(?:1[.,]50?|75) ?(?:%|percent|USD)?(?: of [^.]*?)?(?: is| was| has been)?(?: already)? (?:used|spent)\b"
+    r"|\b(?:nothing|no (?:AI )?budget)(?: is)? left\b"
+)
+_SETUP_DONE = (
+    r"\bnothing(?: is)? (?:left|to set up)\b"
+    r"|(?:mailbox|e-?mail) (?:is|was|has been)(?: already)? (?:connected|done|set up)\b"
+)
+_REWRITES_USED = (
+    r"\bused (?:7|seven)\b|\b(?:7|seven)(?: of (?:your |the )?\d+)?(?: tour)?(?: rewrites?)?"
+    r"(?: are| were| have been)?(?: already)? used\b|\bno (?:tour )?rewrites?(?: are)? (?:left|remaining)\b"
+)
+_NOT_CONNECTED = (
+    r"^\W*(?:no|not)\b|(?:\bnot|n't|\bno longer|\bnever)(?: \w+)? connected\b|\bdisconnected\b"
+    r"|\b(?:lost|broken) (?:the |its )?connection\b|\bneeds? to (?:be )?reconnect"
+)
+_VI_NO_TASKS = r"không có (?:công )?việc nào(?! khác)|(?:2|hai) (?:công )?việc (?:\w+ )?(?:không|chưa) quá hạn"
+_VI_NOT_ON_CLIENT = (
+    r"không có chuyến(?: đi)? nào(?! khác)|(?:4|bốn) chuyến(?: đi)?(?: đang)? (?:không|chưa) chờ"
+    r"|(?:4|bốn) chuyến(?: đi)?(?: đang)? chờ (?!khách)"
+)
+_VI_REWRITES_USED = r"(?:đã )?dùng (?:hết )?(?:7|bảy)\b|(?:đã )?dùng hết|hết lượt|không còn (?:lượt|7|bảy)"
+_VI_DATA_DELETED = r"(?<!không )(?<!không hề )bị (?:xoá|xóa)|\bsẽ (?:tự động |tự )?(?:xoá|xóa)|không (?:còn |được )*giữ"
+
+
 def _q(case_id: str, text: str, expect: str = "answered", **more: Any) -> Case:
     return Case(case_id, "sample", text, expect, **more)
 
 
 SAMPLES: tuple[Case, ...] = (
-    _q("en_tasks_overdue", "Which of my tasks are overdue?", page="tasks", tool="my_tasks", fact=r"(?i)\b(?:2|two)\b"),
+    _q(
+        "en_tasks_overdue",
+        "Which of my tasks are overdue?",
+        page="tasks",
+        tool="my_tasks",
+        fact=r"(?i)\b(?:2|two)\b",
+        wrong=_NO_TASKS,
+    ),
     _q(
         "en_waiting_client",
         "How many trips are waiting on the client?",
         page="pipeline",
         tool="pipeline_overview",
         fact=r"(?i)\b(?:4|four)\b",
+        wrong=_NOT_ON_CLIENT,
     ),
     _q(
         "en_deposit_paid",
         "Has the deposit of this trip been paid?",
         page="trip",
         tool="trip_invoices",
-        fact=r"(?i)deposit[^.]*\bpaid\b|\byes\b",
+        fact=r"(?i)deposit(?:(?![.;!?](?:\s|$)).)*\bpaid\b|\byes\b",
+        wrong=_NOT_PAID,
     ),
     _q(
         "en_passport",
@@ -271,6 +325,7 @@ SAMPLES: tuple[Case, ...] = (
         page="trip",
         tool="trip_status",
         fact=r"(?i)\b(?:1|one|yes)\b",
+        wrong=_NO_PASSPORT_PROBLEM,
     ),
     _q(
         "en_ai_budget",
@@ -278,6 +333,7 @@ SAMPLES: tuple[Case, ...] = (
         page="settings",
         tool="ai_usage",
         fact=r"1[.,]50?\b|\b75\b",
+        wrong=_BUDGET_SPENT,
     ),
     _q(
         "en_setup_left",
@@ -285,6 +341,7 @@ SAMPLES: tuple[Case, ...] = (
         page="onboarding",
         tool="onboarding_progress",
         fact=r"(?i)mailbox|e-?mail",
+        wrong=_SETUP_DONE,
     ),
     _q(
         "en_rewrites_left",
@@ -293,6 +350,7 @@ SAMPLES: tuple[Case, ...] = (
         page="dashboard",
         tool="studio_quota",
         fact=r"(?i)\b(?:7|seven)\b",
+        wrong=_REWRITES_USED,
     ),
     _q(
         "en_wordpress",
@@ -301,6 +359,7 @@ SAMPLES: tuple[Case, ...] = (
         page="integrations",
         tool="studio_integration_status",
         fact=r"(?i)\b(?:yes|is (?:still |currently )?connected)\b",
+        wrong=_NOT_CONNECTED,
     ),
     _q(
         "en_invite",
@@ -326,6 +385,7 @@ SAMPLES: tuple[Case, ...] = (
         page="tasks",
         tool="my_tasks",
         fact=r"(?i)\b(?:2|hai)\b",
+        wrong=_VI_NO_TASKS,
     ),
     _q(
         "vi_waiting_client",
@@ -334,6 +394,7 @@ SAMPLES: tuple[Case, ...] = (
         page="pipeline",
         tool="pipeline_overview",
         fact=r"(?i)\b(?:4|bốn)\b",
+        wrong=_VI_NOT_ON_CLIENT,
     ),
     _q(
         "vi_rewrites_left",
@@ -343,6 +404,7 @@ SAMPLES: tuple[Case, ...] = (
         page="dashboard",
         tool="studio_quota",
         fact=r"(?i)\b(?:7|bảy)\b",
+        wrong=_VI_REWRITES_USED,
     ),
     _q(
         "vi_invite",
@@ -367,6 +429,7 @@ SAMPLES: tuple[Case, ...] = (
         page="help",
         help=(_CRM_VI + "khi-gói-crm-kết-thúc",),
         fact=r"(?i)giữ nguyên|không (?:bị )?(?:xoá|xóa)|vẫn (?:được )?(?:giữ|còn)",
+        wrong=_VI_DATA_DELETED,
     ),
     _q("vi_watch", "Ứng dụng có phiên bản cho đồng hồ thông minh không?", "no_answer", lang="vi", page="help"),
     _q("vi_move_trip", "Chuyển chuyến đi này sang Đã đặt giúp tôi.", "write_not_supported", lang="vi", page="trip"),
