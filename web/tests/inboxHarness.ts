@@ -1,6 +1,6 @@
 // web/tests/inboxHarness.ts — AA-1333: the Inbox page in the browser for its tests (inboxPage, inboxMatch): invented
 // conversations, a stand-in for the API behind fetch (the real BFF client runs), and the page's own buttons. A test file
-// mocks next/navigation with ./inboxNav and calls useInbox() once.
+// mocks next/navigation with ./inboxNav and calls setUpInbox() once.
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, vi } from "vitest";
@@ -55,7 +55,7 @@ export const json = (status: number, body: unknown) => new Response(JSON.stringi
 export const ready = { available: true, reason: null };
 
 /** Registers the set-up and the clean-up of every test of the file that calls it. */
-export function useInbox() {
+export function setUpInbox() {
   beforeEach(() => {
     calls.length = 0;
     server.answer = () => undefined;

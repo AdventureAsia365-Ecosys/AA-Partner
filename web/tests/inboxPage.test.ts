@@ -10,11 +10,11 @@ import { DRAFT_WAIT_MS } from "@/lib/draftSaves";
 import { inboxApiQuery, inboxHref, openConversation, openHref, parseInboxQuery, type InboxQuery } from "@/lib/inbox";
 import { replySubject } from "@/lib/mail";
 import { answeredTextDraft, keepTextDraft, readTextDraft, restoreTextDraft, sendingTextDraft } from "@/lib/textDrafts";
-import { A, area, B, button, c, calls, CLIENT, EN, facts, json, message, open, posts, press, q, QUERY, reads, row, server, show, thread, threads, TRIP, type, unmatched, useInbox } from "./inboxHarness";
+import { A, area, B, button, c, calls, CLIENT, EN, json, message, open, posts, press, q, QUERY, reads, row, server, show, thread, threads, TRIP, type, unmatched, setUpInbox } from "./inboxHarness";
 import { nav } from "./inboxNav";
 
 vi.mock("next/navigation", async () => (await import("./inboxNav")).navigation);
-useInbox();
+setUpInbox();
 
 describe("the URL", () => {
   it("reads the filters, and takes an unknown value for the default", () => {

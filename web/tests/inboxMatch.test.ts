@@ -6,11 +6,11 @@ import { describe, expect, it, vi } from "vitest";
 import { matchBff } from "@/lib/bff";
 import { removalRefusal, tripPrefill, type InboxRow } from "@/lib/inbox";
 import { unmatchedKeptDays, type Rule } from "@/lib/lifecycle";
-import { A, area, B, c, type Call, calls, CLIENT, EN, json, message, open, posts, press, q, row, server, show, thread, TRIP, unmatched, useInbox } from "./inboxHarness";
+import { A, area, B, c, type Call, calls, CLIENT, EN, json, message, open, posts, press, q, row, server, show, thread, TRIP, unmatched, setUpInbox } from "./inboxHarness";
 import { nav } from "./inboxNav";
 
 vi.mock("next/navigation", async () => (await import("./inboxNav")).navigation);
-useInbox();
+setUpInbox();
 
 describe("an unmatched conversation that is a new client, or nobody", () => {
   const BLOCK = "6f0e0d0c-0b0a-4908-8706-050403020100";
