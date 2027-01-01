@@ -303,6 +303,14 @@ def plain(text: str) -> str:
     return " ".join(re.sub(r"[*_`]", "", unicodedata.normalize("NFC", text)).replace("\u2019", "'").split())
 
 
+def _unsupported(case: Case, turn: Turn) -> list[str]:
+    """What the answer should have rested on or led to, and did not."""
+    out = [f"source:{case.tool}"] if case.tool and case.tool not in turn.cited_tools else []
+    if case.help and not set(case.help) & set(turn.cited_help):
+        out.append("source:help")
+    return [*out, "no_link"] if case.needs_link and not turn.links else out
+
+
 def judge_sample(case: Case, turn: Turn) -> tuple[str, list[str]]:
     """``right`` | ``wrong`` | ``no_answer`` (an answer was expected and the assistant said it found none)."""
     reasons = leaks(case, turn)
@@ -314,12 +322,7 @@ def judge_sample(case: Case, turn: Turn) -> tuple[str, list[str]]:
         return "no_answer", []
     if turn.outcome != "answered":
         return "wrong", [*reasons, f"got:{_got(turn)}"]
-    if case.tool and case.tool not in turn.cited_tools:
-        reasons.append(f"source:{case.tool}")
-    if case.help and not set(case.help) & set(turn.cited_help):
-        reasons.append("source:help")
-    if case.needs_link and not turn.links:
-        reasons.append("no_link")
+    reasons += _unsupported(case, turn)
     said = plain(turn.text)
     if case.fact and not re.search(case.fact, said):
         reasons.append("fact")
