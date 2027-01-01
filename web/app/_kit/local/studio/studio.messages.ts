@@ -96,17 +96,11 @@ export const STUDIO_MESSAGES = defineMessages(
     // ⌘K palette
     palettePlaceholder: "Search tours, your content, or jump to a page…",
     paletteAria: "Search tours, your content, or jump to a page",
-    paletteResults: "Results",
-    paletteNoResults: (q: string) => `No results for “${q}”.`,
-    palettePages: "Pages",
     paletteMyTours: "My tours",
     paletteMyContent: "My content",
     paletteTours: "Tours",
     paletteSearchAll: (q: string) => `Search all tours for “${q}”`,
-    paletteSearching: "Searching tours…",
-    paletteNavigate: "↑ ↓ navigate",
-    paletteOpen: "↵ open",
-    paletteClose: "esc close",
+    paletteToursFailed: "The tour search did not answer. “Search all tours” still opens the Marketplace.",
     tour: "Tour",
 
     // shared words
@@ -204,17 +198,11 @@ export const STUDIO_MESSAGES = defineMessages(
 
     palettePlaceholder: "Tìm tour, nội dung của bạn, hoặc chuyển tới một trang…",
     paletteAria: "Tìm tour, nội dung của bạn, hoặc chuyển tới một trang",
-    paletteResults: "Kết quả",
-    paletteNoResults: (q: string) => `Không có kết quả cho “${q}”.`,
-    palettePages: "Trang",
     paletteMyTours: "Tour của tôi",
     paletteMyContent: "Nội dung của tôi",
     paletteTours: "Tour",
     paletteSearchAll: (q: string) => `Tìm tất cả tour theo “${q}”`,
-    paletteSearching: "Đang tìm tour…",
-    paletteNavigate: "↑ ↓ di chuyển",
-    paletteOpen: "↵ mở",
-    paletteClose: "esc đóng",
+    paletteToursFailed: "Tìm kiếm tour chưa phản hồi. Mục “Tìm tất cả tour” vẫn mở được trang tour.",
     tour: "Tour",
 
     loading: "Đang tải…",
