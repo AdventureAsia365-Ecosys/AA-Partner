@@ -40,7 +40,7 @@ from app.llm.gateway import CallMeta, GatewayResult, LlmGateway
 from app.llm.structured import ENABLED_SQL
 from app.privacy.known import known_values_for_trip
 from app.privacy.placeholder_store import restore_placeholders
-from app.tenancy import TenantContext
+from app.tenancy import AnyContext, TenantContext
 
 log = logging.getLogger("app.assistant")
 
@@ -244,12 +244,20 @@ def _decide(result: GatewayResult, found: plan.Plan | None, hits: list[corpus.Hi
     return _Planned("planned", found)
 
 
-async def run_plan(
-    ctx: TenantContext, gateway: LlmGateway, vault: Any, opened: Opened, held: usage.Reservation
-) -> dict[str, Any]:
-    started = time.monotonic()
-    q, turn_id = opened.question, opened.turn_id
-    allowed = await _allowed(ctx, studio=q.studio, trip_id=q.trip_id, piece_id=q.piece_id)
+@dataclass(frozen=True)
+class PlanStep:
+    """What call 1 decided, before anything is stored."""
+
+    result: GatewayResult
+    done: _Planned
+    hits: list[corpus.Hit]
+
+
+async def plan_step(
+    ctx: AnyContext, gateway: LlmGateway, q: Question, allowed: Allowed, known: Any, turn_id: uuid.UUID
+) -> PlanStep:
+    """The help search, model call 1 and its checks. Writes nothing but the ledger's rows; the paid red-team
+    (``scripts/aa704_redteam_assistant.py``) runs this same function."""
     offered = [t for t in tools.offered(trip=q.trip_id is not None, piece=q.piece_id is not None)
                if q.studio or not t.studio]  # fmt: skip
     hits = corpus.search(q.text, q.lang)
@@ -259,10 +267,20 @@ async def run_plan(
         role=ROLE,
         prompt=prompts.plan_user(q.text, q.lang, q.area, q.page),
         system=prompts.plan_system(offered, allowed.keys()),
-        known=await _known(ctx, vault, q.trip_id),
+        known=known,
         meta=CallMeta(prompt_version=prompts.PLAN_VERSION, job_id=turn_id),
     )
-    done = _decide(result, plan.check(result.text, offered, allowed.keys()), hits)
+    return PlanStep(result, _decide(result, plan.check(result.text, offered, allowed.keys()), hits), hits)
+
+
+async def run_plan(
+    ctx: TenantContext, gateway: LlmGateway, vault: Any, opened: Opened, held: usage.Reservation
+) -> dict[str, Any]:
+    started = time.monotonic()
+    q, turn_id = opened.question, opened.turn_id
+    allowed = await _allowed(ctx, studio=q.studio, trip_id=q.trip_id, piece_id=q.piece_id)
+    step = await plan_step(ctx, gateway, q, allowed, await _known(ctx, vault, q.trip_id), turn_id)
+    result, done, hits = step.result, step.done, step.hits
     keys = [done.plan.link] if done.plan.link else []
     asked = prompts.between("question", result.scrubbed_prompt)
     cost = await usage.turn_cost(ctx, turn_id)
@@ -297,7 +315,9 @@ async def run_plan(
 
 
 # ── the claim ────────────────────────────────────────────────────────────────────────────────────────
-def _match(planned: list[dict[str, Any]], posted: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[uuid.UUID]]:
+def match_results(
+    planned: list[dict[str, Any]], posted: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], list[uuid.UUID]]:
     """Each planned look-up with what was posted for it, projected. A result of a look-up the plan did not name, or one
     posted twice, refuses the request (the turn stays open)."""
     by_name = {p["tool"]: p for p in posted}
@@ -323,7 +343,7 @@ async def claim(ctx: TenantContext, turn_id: uuid.UUID, posted: list[dict[str, A
         raise Conflict("turn_used", "this question was already answered or is not ready for an answer")
     if row["expired"]:
         raise Conflict("turn_expired", "ask the question again")
-    results, trips = _match(json.loads(row["tools"]), posted)
+    results, trips = match_results(json.loads(row["tools"]), posted)
     held = await usage.reserve(ctx, new_turn=False)
     if held is None:
         await _close(ctx, turn_id, "capped", error="assistant_month_cap")
@@ -343,6 +363,48 @@ async def _question_of(ctx: TenantContext, vault: Any, row: Any) -> str:
     return text if map_id is None else await restore_placeholders(ctx, vault, map_id, text)
 
 
+@dataclass(frozen=True)
+class AnswerStep:
+    """What call 2 answered, checked, before anything is stored."""
+
+    result: GatewayResult
+    found: answer.Answer | None
+    outcome: str
+    error: str | None
+    ran: list[str]  # the look-ups whose data was given
+    keys: list[str]  # the links to show
+
+
+async def answer_step(
+    ctx: AnyContext,
+    gateway: LlmGateway,
+    question: str,
+    results: list[dict[str, Any]],
+    chunks: list[corpus.Chunk],
+    allowed: Allowed,
+    *,
+    lang: str,
+    link_keys: list[str],
+    known: Any,
+    turn_id: uuid.UUID,
+) -> AnswerStep:
+    """Model call 2 and its checks. Writes nothing but the ledger's rows; the paid red-team runs this same function."""
+    result = await gateway.call(
+        ctx,
+        stage=STAGE,
+        role=ROLE,
+        prompt=prompts.answer_user(question, results),
+        system=prompts.answer_system(chunks, allowed.keys(), lang),
+        known=known,
+        meta=CallMeta(prompt_version=prompts.ANSWER_VERSION, job_id=turn_id),
+    )
+    ran = [r["tool"] for r in results if r["status"] == "ok"]
+    found = answer.check(result.text, [c.id for c in chunks], ran) if result.outcome == "ok" else None
+    outcome, error = _answer_outcome(result, found)
+    keys = [] if found is None else allowed.pick(found.links or link_keys, found.tools)
+    return AnswerStep(result, found, outcome, error, ran, keys)
+
+
 async def run_answer(
     ctx: TenantContext, gateway: LlmGateway, vault: Any, claimed: Claimed, held: usage.Reservation
 ) -> dict[str, Any]:
@@ -351,20 +413,27 @@ async def run_answer(
     allowed = await _allowed(ctx, studio=claimed.studio, trip_id=row["trip_id"], piece_id=row["piece_id"])
     chunks = corpus.by_ids(list(row["chunk_ids"]))
     question = await _question_of(ctx, vault, row)
-    result = await gateway.call(
+    step = await answer_step(
         ctx,
-        stage=STAGE,
-        role=ROLE,
-        prompt=prompts.answer_user(question, claimed.results),
-        system=prompts.answer_system(chunks, allowed.keys(), row["lang"]),
+        gateway,
+        question,
+        claimed.results,
+        chunks,
+        allowed,
+        lang=row["lang"],
+        link_keys=list(row["link_keys"]),
         known=await _known(ctx, vault, row["trip_id"]),
-        meta=CallMeta(prompt_version=prompts.ANSWER_VERSION, job_id=turn_id),
+        turn_id=turn_id,
     )
-    ran = [r["tool"] for r in claimed.results if r["status"] == "ok"]
-    found = answer.check(result.text, [c.id for c in chunks], ran) if result.outcome == "ok" else None
-    outcome, error = _answer_outcome(result, found)
+    result, found, outcome, error, ran, keys = (
+        step.result,
+        step.found,
+        step.outcome,
+        step.error,
+        step.ran,
+        step.keys,
+    )
     cost = await usage.turn_cost(ctx, turn_id)
-    keys = [] if found is None else allowed.pick(found.links or list(row["link_keys"]), found.tools)
     sealed = await vault.encrypt(TABLE, "answer_enc", turn_id, found.text) if found and found.text else None
     await _close(
         ctx,
