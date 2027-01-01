@@ -15,8 +15,8 @@ STAGE_OUTPUT_CAPS = {
 }
 # AA-704: one stage, two calls of different length (root ADR 0026): the cap goes by the prompt version of the call.
 PROMPT_OUTPUT_CAPS = {
-    "crm-assist-plan-1": ps.ASSISTANT_PLAN_MAX_TOKENS,
-    "crm-assist-answer-1": ps.ASSISTANT_ANSWER_MAX_TOKENS,
+    "crm-assist-plan-2": ps.ASSISTANT_PLAN_MAX_TOKENS,
+    "crm-assist-answer-2": ps.ASSISTANT_ANSWER_MAX_TOKENS,
 }
 
 

@@ -112,12 +112,23 @@ describe("the What's new feed", () => {
 describe("the help topics beyond getting started (R43)", () => {
   it("shows the CRM areas and the links to the public data pages", async () => {
     const html = await help();
-    for (const topic of ["pipeline", "clients", "proposals", "inbox", "tasks"]) {
+    for (const topic of ["pipeline", "newTrip", "clients", "proposals", "inbox", "tasks"]) {
       expect(html).toContain(`data-testid="help-using-${topic}"`);
     }
     expect(html).toContain('data-testid="help-mailbox"'); // the getting-started guides stay
     expect(html).toContain('href="/legal/data"');
     expect(html).toContain('href="/legal/subprocessors"');
     expect(html).toContain('href="/settings/data"');
+  });
+
+  // AA-704: the assistant answers "How do I add a new trip?" from this topic, so its names must be the app's own.
+  it.each(["en", "vi"] as const)("names the New trip buttons and pages as the app does (%s)", (lang) => {
+    const body = MESSAGES[lang]["help.u.newTrip.b"];
+    for (const key of [
+      "newTrip.open", "newTrip.client.new", "newTrip.client.existing", "newTrip.save", "stage.inquiry", "inbox.newClient",
+      "inbox.view.unmatched", "nav.home", "nav.pipeline", "nav.clients", "nav.inbox",
+    ] as const) {
+      expect(body, key).toContain(MESSAGES[lang][key]);
+    }
   });
 });

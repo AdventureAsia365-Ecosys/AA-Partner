@@ -14,6 +14,9 @@ export const helpEn = {
   "help.u.pipeline.t": "The pipeline",
   "help.u.pipeline.b":
     "Every trip is a card on the Pipeline board, in stages from Inquiry to Completed (or Lost or Cancelled). Each card says who the next step is waiting on. Open a card for the trip itself: its travellers, messages and proposal. Inquiries from your website form arrive as new cards.",
+  "help.u.newTrip.t": "Add a new trip",
+  "help.u.newTrip.b":
+    "Choose New trip at the top of Home or Pipeline. Pick New client and type the name (phone and e-mail are optional), or Existing client and find them. Fill in what you know of the trip, tick that the client agreed that you contact them about it, then choose Create trip: the new trip opens and is on the Pipeline at Inquiry. For a client you already have, you can also open the client from Clients and choose New trip there. For a message under Not matched in the Inbox, choose New client and trip. New trip is also in the search at the top of the page (Ctrl K, or Cmd K on a Mac). An inquiry from your website form is added to the Pipeline for you.",
   "help.u.clients.t": "Clients and their details",
   "help.u.clients.b":
     "Every traveller who sends an inquiry becomes a client record your agency controls. Lists show names only: contact details, identity documents and health open on Reveal, and each view is written to your agency's access log (Settings > Access log).",
@@ -48,6 +51,9 @@ export const helpVi: Record<keyof typeof helpEn, string> = {
   "help.u.pipeline.t": "Quy trình bán",
   "help.u.pipeline.b":
     "Mỗi chuyến đi là một thẻ trên bảng Quy trình bán, đi qua các giai đoạn từ Yêu cầu mới tới Hoàn tất (hoặc Không chốt, Đã huỷ). Mỗi thẻ ghi bước tiếp theo đang chờ ai. Mở thẻ để vào chính chuyến đi: khách đi, tin nhắn và báo giá. Yêu cầu từ biểu mẫu trên website của bạn hiện thành thẻ mới.",
+  "help.u.newTrip.t": "Thêm chuyến đi mới",
+  "help.u.newTrip.b":
+    "Bấm Chuyến mới ở đầu Trang chủ hoặc trang Quy trình bán. Chọn Khách mới rồi nhập tên (điện thoại và e-mail không bắt buộc), hoặc chọn Khách đã có rồi tìm khách. Điền những gì bạn đã biết về chuyến đi, đánh dấu ô khách đồng ý để bạn liên hệ về chuyến này, rồi bấm Tạo chuyến: chuyến đi mới mở ra và nằm ở bước Yêu cầu mới trên Quy trình bán. Với khách đã có, bạn cũng có thể mở khách đó từ Khách hàng rồi bấm Chuyến mới. Với tin nhắn ở mục Chưa ghép trong Hộp thư, hãy bấm Khách mới và chuyến đi. Chuyến mới cũng có trong ô tìm kiếm ở đầu trang (Ctrl K, hoặc Cmd K trên máy Mac). Yêu cầu từ biểu mẫu trên website của bạn được tự động thêm vào Quy trình bán.",
   "help.u.clients.t": "Khách hàng và thông tin của khách",
   "help.u.clients.b":
     "Mỗi khách gửi yêu cầu thành một hồ sơ khách hàng do đại lý quản lý. Danh sách chỉ hiện tên: thông tin liên hệ, giấy tờ tuỳ thân và sức khoẻ chỉ hiện khi bấm Xem, và mỗi lần xem được ghi vào nhật ký truy cập của đại lý (Settings > Access log).",

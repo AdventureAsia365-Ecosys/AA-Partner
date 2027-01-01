@@ -26,7 +26,7 @@ import pytest
 
 from app import platform_settings as ps
 from app import tenant_gate
-from app.assistant import service
+from app.assistant import prompts, service
 from app.errors import Conflict, Forbidden, Invalid, NotFound, RateLimited, ServiceError
 from app.llm import agency_ai
 from app.llm.gateway import Completion, LlmGateway, StubProvider
@@ -199,7 +199,7 @@ async def test_a_question_on_a_trip_page_from_plan_to_answer(
             assert "<PERSON_1>" in text and "Grace" not in text and "+84" not in text
     calls = await _owner_fetch(admin, s["tenant"], "SELECT * FROM crm.llm_call")
     ours = [c for c in calls if c["stage"] == "crm_assistant"]
-    assert {c["prompt_version"] for c in ours} == {"crm-assist-plan-1", "crm-assist-answer-1"}
+    assert {c["prompt_version"] for c in ours} == {prompts.PLAN_VERSION, prompts.ANSWER_VERSION}
     assert {c["job_id"] for c in calls} == {row["assistant_turn_id"]}
     assert row["cost_usd"] == sum(c["cost_usd_est"] for c in calls) > 0
     events = await _owner_fetch(admin, s["tenant"], "SELECT * FROM crm.audit_event")
