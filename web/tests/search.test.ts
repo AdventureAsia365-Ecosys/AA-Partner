@@ -14,12 +14,10 @@ import {
   parseConfig,
   noticeOf,
   refusalOf,
-  type SearchConfig,
   type SearchItem,
 } from "@/lib/search";
 import { fetchContentPieces, loadContentPieces, resetContentPieces } from "@/lib/searchContent";
 
-const ON: SearchConfig = { enabled: true, kinds: ["client", "trip"], query_max_chars: 120, min_text_chars: 2, results_per_kind: 5 };
 const T = "00000000-0000-4000-8000-0000000009a1";
 
 function item(meta: SearchItem["meta"] = {}, id = T): SearchItem {

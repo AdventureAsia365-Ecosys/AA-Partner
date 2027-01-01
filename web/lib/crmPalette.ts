@@ -28,13 +28,13 @@ export function pageRows(
 }
 
 const rowsOf = (groups: readonly PaletteGroup[], dict: Dictionary): PaletteRow[] =>
-  groups.flatMap((g) => g.rows.map((row) => ({ ...row, group: dict[`search.kind.${g.kind}`] })));
+  groups.flatMap((g) => g.rows.map((row) => ({ ...row, group: dict[`search.kind.${g.kind}` as MessageKey] })));
 
 /** One answer of POST search, in the words of the page. */
 export function searchAnswer(res: BffResult<SearchResult>, dict: Dictionary, visible: (href: string) => boolean): PaletteAnswer {
   if (!res.ok) {
     const refusal = refusalOf(res.detail);
-    return { refusal: dict[refusal ? `search.refusal.${refusal}` : "search.error"] };
+    return { refusal: refusal ? dict[`search.refusal.${refusal}`] : dict["search.error"] };
   }
   const rows = rowsOf(paletteGroups(res.data, [], dict["search.archived"], visible), dict);
   const notice = noticeOf(res.data);
