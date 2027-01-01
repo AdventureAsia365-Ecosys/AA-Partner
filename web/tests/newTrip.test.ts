@@ -198,6 +198,16 @@ async function openDrawer() {
 }
 
 describe("the New trip drawer", () => {
+  it("keeps the prefilled address when the member looks at existing clients and comes back", async () => {
+    api([]);
+    await mount({ prefill: { email: "mira@guest.example" } });
+    await openDrawer();
+    const kind = (label: string) => [...q("new-trip-client-kind").querySelectorAll("button, input, label")].find((e) => e.textContent?.trim() === label)!;
+    await click(kind(MESSAGES.en["newTrip.client.existing"]));
+    expect(document.querySelector('[data-testid="new-trip-email"]')).toBeNull();
+    await click(kind(MESSAGES.en["newTrip.client.new"]));
+    expect(q<HTMLInputElement>("new-trip-email").value).toBe("mira@guest.example");
+  });
   it("creates a caller's trip from the agency's first source and opens it", async () => {
     const calls = api([{ ok: true, data: { trip_id: TRIP, traveler_id: CLIENT, title: "Asia trip" } }]);
     await mount();

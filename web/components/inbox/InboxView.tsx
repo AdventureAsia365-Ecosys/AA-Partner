@@ -6,6 +6,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { K, RADIUS, SPACE } from "@/app/_kit";
+import { BlockedSenders } from "@/components/inbox/BlockedSenders";
 import { InboxFilters } from "@/components/inbox/InboxFilters";
 import { InboxList } from "@/components/inbox/InboxList";
 import { isSettled, LeftMessages, type LeftItem } from "@/components/inbox/LeftMessages";
@@ -14,7 +15,7 @@ import { LoadErrorRefresh } from "@/components/LoadErrorRefresh";
 import { PageTitle } from "@/components/PageTitle";
 import type { DateLocale } from "@/lib/dates";
 import { t, type Lang } from "@/lib/i18n";
-import { openConversation, openHref, type InboxPage, type InboxQuery, type LeftMessage } from "@/lib/inbox";
+import { managesSenders, openConversation, openHref, type InboxPage, type InboxQuery, type LeftMessage } from "@/lib/inbox";
 import type { SavedReply } from "@/lib/mail";
 
 /** Which conversation is open, read from the URL; opening and closing write it there. */
@@ -24,19 +25,27 @@ function useOpenConversation() {
   const list = useRef<HTMLDivElement>(null);
   const pane = useRef<HTMLDivElement>(null);
   const last = useRef(openId);
+  const removed = useRef<string | null>(null);
   // The keyboard and a screen reader follow into the conversation that was opened, and back to its row in the list.
   useEffect(() => {
     const before = last.current;
     last.current = openId;
     if (openId && openId !== before) pane.current?.focus({ preventScroll: true });
-    if (before && !openId) list.current?.querySelector<HTMLElement>(`[data-conversation="${before}"]`)?.focus();
+    if (!before || openId) return;
+    const row = before === removed.current ? null : list.current?.querySelector<HTMLElement>(`[data-conversation="${before}"]`);
+    (row ?? list.current)?.focus(); // a deleted one has no row a moment later
   }, [openId]);
   const show = (conversationId: string | null) => {
     if (conversationId === openId) return;
     window.history.pushState(null, "", openHref(search.toString(), conversationId));
     if (conversationId) document.documentElement.scrollTop = 0;
   };
-  return { openId, list, pane, show };
+  /** The conversation went to the trash: the pane closes, unless another one has been opened since. */
+  const close = (conversationId: string) => {
+    removed.current = conversationId;
+    if (last.current === conversationId) show(null);
+  };
+  return { openId, list, pane, show, close };
 }
 
 /** The messages still on their way after their conversation was left, and `rev`: the open conversation is read again
@@ -84,18 +93,21 @@ function useLeftMessages(openId: string | null) {
   };
 }
 
-export function InboxView({ query, page, savedReplies, role, lang, locale }: {
+export function InboxView({ query, page, savedReplies, keptDays = null, role, lang, locale }: {
   query: InboxQuery;
   /** Null: the list could not be read. */
   page: InboxPage | null;
   savedReplies: SavedReply[];
+  /** After how many days unmatched e-mail goes to the trash; null: not read, or nothing moves now. */
+  keptDays?: number | null;
   role: string;
   lang: Lang;
   locale: DateLocale;
 }) {
   const router = useRouter();
-  const { openId, list, pane, show } = useOpenConversation();
+  const { openId, list, pane, show, close } = useOpenConversation();
   const { items, rev, drop, dropSettled, left, gone, undo } = useLeftMessages(openId);
+  const [removals, setRemovals] = useState(0); // the blocked senders are read again after a Delete or a Block
   const row = page?.conversations.find((c) => c.conversation_id === openId);
   const openLeft = (conversationId: string) => {
     dropSettled(conversationId); // also when it is the open one already
@@ -109,12 +121,13 @@ export function InboxView({ query, page, savedReplies, role, lang, locale }: {
       </div>
       <LeftMessages items={items} lang={lang} onGone={gone} onDismiss={drop} onUndo={undo} onOpen={openLeft} />
       <div data-inbox="panes">
-        <div data-inbox="list" ref={list}>
+        <div data-inbox="list" ref={list} tabIndex={-1}>
           {page ? (
-            <InboxList page={page} query={query} openId={openId} onOpen={show} lang={lang} locale={locale} />
+            <InboxList page={page} query={query} keptDays={keptDays} openId={openId} onOpen={show} lang={lang} locale={locale} />
           ) : (
             <LoadErrorRefresh what={t(lang, "inbox.what")} testId="inbox-error" />
           )}
+          {query.view === "unmatched" && managesSenders(role) && <BlockedSenders key={removals} lang={lang} locale={locale} />}
         </div>
         <div
           data-inbox="pane"
@@ -131,6 +144,11 @@ export function InboxView({ query, page, savedReplies, role, lang, locale }: {
                   onLeft={left}
                   onSending={() => dropSettled(openId)}
                   onLinked={() => router.refresh()}
+                  onRemoved={(conversationId) => {
+                    close(conversationId);
+                    setRemovals((n) => n + 1);
+                    router.refresh();
+                  }}
                   role={role}
                   savedReplies={savedReplies}
                   lang={lang}

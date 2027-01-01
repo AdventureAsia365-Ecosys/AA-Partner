@@ -61,9 +61,23 @@ export interface NewTripState {
   consent: boolean;
 }
 
-export function emptyNewTrip(client?: { travelerId: string; name: string }): NewTripState {
+/** AA-1333: what is known of a new client before the drawer opens: the contact detail they wrote from, and how they
+ *  reached the agency (a source code or its channel). Not something the member filled in. */
+export interface NewTripPrefill {
+  email?: string;
+  phone?: string;
+  source?: string;
+}
+
+/** The choice the drawer starts on: the one that fits the prefill (its code, else its channel), else the agency's first. */
+export function startSource(sources: TripSourceOption[], prefill?: NewTripPrefill): string {
+  const fits = prefill?.source ? (sources.find((s) => s.code === prefill.source) ?? sources.find((s) => s.channel === prefill.source)) : undefined;
+  return (fits ?? sources[0])?.code ?? "";
+}
+
+export function emptyNewTrip(client?: { travelerId: string; name: string }, prefill?: NewTripPrefill): NewTripState {
   return {
-    client: client ? { kind: "existing", ...client } : { kind: "new", name: "", email: "", phone: "" },
+    client: client ? { kind: "existing", ...client } : { kind: "new", name: "", email: prefill?.email ?? "", phone: prefill?.phone ?? "" },
     source: "",
     destinations: [],
     month: "",
@@ -77,10 +91,10 @@ export function emptyNewTrip(client?: { travelerId: string; name: string }): New
   };
 }
 
-/** AA-1238: something was filled in since the drawer opened. The first source is chosen for the member: no change. */
-export function newTripChanged(state: NewTripState, sources: TripSourceOption[], client?: { travelerId: string; name: string }): boolean {
-  const source = state.source === sources[0]?.code ? "" : state.source;
-  return JSON.stringify({ ...state, source }) !== JSON.stringify(emptyNewTrip(client));
+/** AA-1238: something was filled in since the drawer opened. The source it starts on and a prefill are no change. */
+export function newTripChanged(state: NewTripState, sources: TripSourceOption[], client?: { travelerId: string; name: string }, prefill?: NewTripPrefill): boolean {
+  const source = state.source === startSource(sources, prefill) ? "" : state.source;
+  return JSON.stringify({ ...state, source }) !== JSON.stringify(emptyNewTrip(client, prefill));
 }
 
 function whole(value: string, lo: number, hi: number): number | null {

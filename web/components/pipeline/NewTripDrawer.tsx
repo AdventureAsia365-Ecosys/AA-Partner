@@ -7,7 +7,8 @@
 // client's id: the drawer offers "Use that client" instead of creating a twin. How the client reached the agency is
 // the agency's own list (GET trip-sources: the admin-editable setting crm.intake.member_trip_sources), read when the
 // drawer opens; none picked (or the list not loaded) lets the API take the first. The contact consent the member
-// records starts unticked and saving without it is refused. On success the trip opens.
+// records starts unticked and saving without it is refused. On success the trip opens, or `onCreated` has the ids: the
+// Inbox links the conversation it started from (AA-1333) and stays there.
 // Kit components only (ADR 0016): Drawer, Field, Input, Select, Textarea, Checkbox, SegmentedControl, Button.
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -29,9 +30,11 @@ import {
   newTripBody,
   newTripErrorKey,
   newTripProblem,
+  startSource,
   tripSourceLabel,
   tripSourceOptions,
   type ClientChoice,
+  type NewTripPrefill,
   type NewTripState,
   type TripSourceOption,
 } from "@/lib/newTrip";
@@ -43,19 +46,28 @@ export function NewTripDrawer({
   client,
   size = "md",
   variant = "primary",
+  label,
+  prefill,
+  onCreated,
 }: {
   lang: Lang;
   /** Started from a client profile: the trip is for this client (no client choice in the drawer). */
   client?: { travelerId: string; name: string };
   size?: "sm" | "md";
   variant?: "primary" | "secondary";
+  /** The button's words, when not "New trip". */
+  label?: string;
+  /** What is known of the new client already. */
+  prefill?: NewTripPrefill;
+  /** Given, it gets the new trip and its client, and the page stays. */
+  onCreated?: (made: { trip_id: string; traveler_id: string }) => void;
 }) {
   const router = useRouter();
   const toast = useToast();
   const tr = (key: MessageKey) => t(lang, key);
   const nameRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
-  const [state, setState] = useState<NewTripState>(() => emptyNewTrip(client));
+  const [state, setState] = useState<NewTripState>(() => emptyNewTrip(client, prefill));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
   const [duplicate, setDuplicate] = useState<string | null>(null);
@@ -67,11 +79,11 @@ export function NewTripDrawer({
   const set = (patch: Partial<NewTripState>) => setState((s) => ({ ...s, ...patch }));
   const problem = newTripProblem(state);
   const fixedClient = client !== undefined;
-  const { ifClean, unsavedDialog } = useUnsavedClose(newTripChanged(state, sources, client), { saving: busy, open }); // AA-1238
+  const { ifClean, unsavedDialog } = useUnsavedClose(newTripChanged(state, sources, client, prefill), { saving: busy, open }); // AA-1238
   const close = () => ifClean(() => setOpen(false));
 
   function start() {
-    setState(emptyNewTrip(client));
+    setState(emptyNewTrip(client, prefill));
     setError(null);
     setDuplicate(null);
     setQuery("");
@@ -85,7 +97,7 @@ export function NewTripDrawer({
     if (!res.ok) return; // the choice stays hidden; the API takes the agency's first source
     const options = tripSourceOptions(res.data);
     setSources(options);
-    setState((s) => (s.source || !options.length ? s : { ...s, source: options[0].code }));
+    setState((s) => (s.source || !options.length ? s : { ...s, source: startSource(options, prefill) }));
   }
 
   async function find() {
@@ -107,12 +119,13 @@ export function NewTripDrawer({
     setBusy(true);
     setError(null);
     setDuplicate(null);
-    const res = await bffSend<{ trip_id: string; title: string }>("POST", "trips", newTripBody(state));
+    const res = await bffSend<{ trip_id: string; traveler_id: string; title: string }>("POST", "trips", newTripBody(state));
     setBusy(false);
     if (res.ok) {
       setOpen(false);
       toast.success(fmt(tr("newTrip.created"), { title: res.data.title }));
-      router.push(`/pipeline/${res.data.trip_id}`);
+      if (onCreated) onCreated({ trip_id: res.data.trip_id, traveler_id: res.data.traveler_id });
+      else router.push(`/pipeline/${res.data.trip_id}`);
       return;
     }
     if (res.redirecting) return;
@@ -132,7 +145,7 @@ export function NewTripDrawer({
     <>
       <span data-testid="new-trip-open">
         <Button size={size} variant={variant} onClick={start}>
-          + {tr("newTrip.open")}
+          <OpenLabel lang={lang} label={label} />
         </Button>
       </span>
       <Drawer
@@ -163,6 +176,7 @@ export function NewTripDrawer({
           ) : (
             <ClientPicker
               lang={lang}
+              prefill={prefill}
               client={c}
               nameRef={nameRef}
               onClient={(next) => {
@@ -263,6 +277,10 @@ export function NewTripDrawer({
   );
 }
 
+function OpenLabel({ lang, label }: { lang: Lang; label?: string }) {
+  return <>+ {label ?? t(lang, "newTrip.open")}</>;
+}
+
 /** The client of the trip: a new one by name (phone and e-mail optional), or one found by search. */
 function ClientPicker({
   lang,
@@ -270,6 +288,7 @@ function ClientPicker({
   nameRef,
   onClient,
   search,
+  prefill,
 }: {
   lang: Lang;
   client: ClientChoice;
@@ -277,6 +296,8 @@ function ClientPicker({
   onClient: (next: ClientChoice) => void;
   /** The search box, shown while no existing client is chosen. */
   search: React.ReactNode;
+  /** What a new client starts on: coming back from "existing" keeps the address of the conversation. */
+  prefill?: NewTripPrefill;
 }) {
   const tr = (key: MessageKey) => t(lang, key);
   return (
@@ -284,7 +305,7 @@ function ClientPicker({
       <SegmentedControl<"new" | "existing">
         label={tr("newTrip.client")}
         value={c.kind}
-        onChange={(kind) => onClient(kind === "new" ? { kind: "new", name: "", email: "", phone: "" } : { kind: "existing", travelerId: "", name: "" })}
+        onChange={(kind) => onClient(kind === "new" ? emptyNewTrip(undefined, prefill).client : { kind: "existing", travelerId: "", name: "" })}
         options={[
           { value: "new", label: tr("newTrip.client.new") },
           { value: "existing", label: tr("newTrip.client.existing") },

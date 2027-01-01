@@ -2,115 +2,19 @@
 // AA-1333: the Inbox page: what its URL asks for, a list that shows no more than it may, a conversation read once and
 // only on a click, the reply written in its own conversation, and a message or an unsent text that is never lost when
 // another conversation is opened. Invented names only.
-import { act, createElement } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { InboxView } from "@/components/inbox/InboxView";
-import { MESSAGES } from "@/lib/i18n";
-import { inboxApiQuery, inboxHref, openConversation, openHref, parseInboxQuery, type InboxQuery, type InboxRow } from "@/lib/inbox";
-import { replySubject, type MailMessage } from "@/lib/mail";
-import { clearDraftSaves, DRAFT_WAIT_MS } from "@/lib/draftSaves";
-import { answeredTextDraft, clearTextDrafts, keepTextDraft, readTextDraft, restoreTextDraft, sendingTextDraft } from "@/lib/textDrafts";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { act } from "react";
+import { describe, expect, it, vi } from "vitest";
+import { DRAFT_WAIT_MS } from "@/lib/draftSaves";
+import { inboxApiQuery, inboxHref, openConversation, openHref, parseInboxQuery, type InboxQuery } from "@/lib/inbox";
+import { replySubject } from "@/lib/mail";
+import { answeredTextDraft, keepTextDraft, readTextDraft, restoreTextDraft, sendingTextDraft } from "@/lib/textDrafts";
+import { A, area, B, button, c, calls, CLIENT, EN, json, message, open, posts, press, q, QUERY, reads, row, server, show, thread, threads, TRIP, type, unmatched, setUpInbox } from "./inboxHarness";
+import { nav } from "./inboxNav";
 
-const nav = vi.hoisted(() => ({ search: "", refresh: 0, pushed: [] as string[], render: () => {} }));
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: () => (nav.refresh += 1), push: (href: string) => nav.pushed.push(href), replace: () => {} }),
-  useSearchParams: () => new URLSearchParams(nav.search),
-  usePathname: () => "/inbox",
-}));
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-const EN = MESSAGES.en;
-const A = "1f0e0d0c-0b0a-4908-8706-050403020100";
-const B = "2f0e0d0c-0b0a-4908-8706-050403020100";
-const CLIENT = "3f0e0d0c-0b0a-4908-8706-050403020100";
-const TRIP = "4f0e0d0c-0b0a-4908-8706-050403020100";
-const QUERY: InboxQuery = { view: "needs_reply", mine: false, channel: null, cursor: null };
-
-const row = (over: Partial<InboxRow>): InboxRow => ({
-  conversation_id: A, trip_id: TRIP, traveler_id: CLIENT, channel: "email", last_message_at: "2031-10-26T08:00:00Z", message_count: 2,
-  held_count: 0, last_direction: "in", unmatched: false, needs_reply: true, waiting_since: "2031-10-25T08:00:00Z", client_name: "Mira Oakfield",
-  trip: { title: "Invented Lake Loop", stage: "proposal", start_date: "2031-12-01" }, ...over,
-});
-const message = (over: Partial<MailMessage>): MailMessage => ({
-  message_id: "5f0e0d0c-0b0a-4908-8706-050403020100", direction: "in", status: "received", sender_kind: null, author_member_id: null,
-  subject: "Our lake trip", text: "Can we add a day?", html: null, from: "mira@guest.example", to: [], attachments: [], attachment_notes: [],
-  failure_code: null, imported: false, match_method: null, occurred_at: "2031-10-26T08:00:00Z", sent_at: null, updated_at: "2031-10-26T08:00:00Z",
-  ...over,
-});
-const facts = {
-  client_name: "Mira Oakfield",
-  trip: { title: "Invented Lake Loop", stage: "proposal", start_date: "2031-12-01", end_date: "2031-12-06", closed: false },
-};
-const threads: Record<string, Record<string, unknown>> = {};
-const thread = (id: string, over: Record<string, unknown> = {}) => {
-  threads[id] = { conversation_id: id, trip_id: TRIP, traveler_id: CLIENT, agency_supplier_id: null, channel: "email", messages: [message({})], can_reply: true, facts, ...over };
-};
-const unmatched = { trip_id: null, traveler_id: null, can_reply: false, facts: { client_name: null, trip: null } };
-
-type Call = { method: string; url: string; body: Record<string, unknown> | undefined };
-let calls: Call[] = [];
-let answer: (call: Call) => Response | Promise<Response> | undefined;
-let root: Root;
-let c: HTMLElement;
-const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-const ready = { available: true, reason: null };
-
-beforeEach(() => {
-  calls = [];
-  answer = () => undefined;
-  nav.search = "";
-  nav.refresh = 0;
-  nav.pushed = [];
-  clearTextDrafts();
-  clearDraftSaves();
-  for (const k of Object.keys(threads)) delete threads[k];
-  thread(A);
-  thread(B, { facts: { client_name: "Theo Larkspur", trip: null }, trip_id: null });
-  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
-    const call = { method: init?.method ?? "GET", url, body: init?.body ? JSON.parse(String(init.body)) : undefined };
-    calls.push(call);
-    const own = await answer(call);
-    if (own) return own;
-    if (url.includes("messaging/compose")) return json(200, { traveler_id: CLIENT, channels: { sms: ready, whatsapp: ready }, templates: [] });
-    const id = Object.keys(threads).find((k) => url.endsWith(`conversations/${k}/messages`));
-    if (id) return json(200, threads[id]);
-    return call.method === "GET" ? json(404, { detail: "conversation_not_found" }) : json(202, { conversation_id: A });
-  }));
-  vi.spyOn(window.history, "pushState").mockImplementation((_s, _t, href) => {
-    nav.search = String(href).split("?")[1] ?? "";
-    nav.render();
-  });
-  c = document.createElement("div");
-  document.body.appendChild(c);
-  root = createRoot(c);
-});
-afterEach(() => {
-  act(() => root.unmount());
-  document.body.innerHTML = "";
-  vi.useRealTimers();
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
-});
-
-type Props = { rows?: InboxRow[]; query?: Partial<InboxQuery>; role?: string; next?: string | null };
-async function show({ rows = [row({}), row({ conversation_id: B, client_name: "Theo Larkspur", trip: null, trip_id: null })], query = {}, role = "agent", next = null }: Props = {}) {
-  nav.render = () =>
-    root.render(createElement(InboxView, { query: { ...QUERY, ...query }, page: { conversations: rows, next_cursor: next }, savedReplies: [], role, lang: "en", locale: "en-AU" }));
-  await act(async () => nav.render());
-}
-const q = (id: string) => c.querySelector<HTMLElement>(`[data-testid="${id}"]`);
-const press = (el: Element | null | undefined) => act(async () => (el!.closest("button") as HTMLButtonElement).click());
-const open = (id: string) => press(q(`inbox-${id}`));
-const button = (label: string) => Array.from(c.querySelectorAll("button")).find((b) => b.textContent?.trim() === label);
-const area = () => c.querySelector("textarea") as HTMLTextAreaElement;
-const type = (value: string) =>
-  act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area(), value);
-    area().dispatchEvent(new Event("input", { bubbles: true }));
-  });
-const reads = () => calls.filter((x) => x.method === "GET" && x.url.endsWith("/messages")).map((x) => x.url);
-const posts = (part: string) => calls.filter((x) => x.method === "POST" && x.url.includes(part));
+vi.mock("next/navigation", async () => (await import("./inboxNav")).navigation);
+setUpInbox();
 
 describe("the URL", () => {
   it("reads the filters, and takes an unknown value for the default", () => {
@@ -173,6 +77,15 @@ describe("the list", () => {
   });
 });
 
+describe("the height of the page", () => {
+  it("is what the shell leaves, never the window less a number: the layout's banners stand above it", () => {
+    const css = readFileSync(path.resolve(__dirname, "..", "app", "globals.css"), "utf8");
+    const rules = css.split("}").filter((r) => r.includes("data-inbox"));
+    expect(rules.some((r) => r.includes('[data-kit-shell="column"]:has([data-inbox="page"]'))).toBe(true);
+    expect(rules.filter((r) => /calc\(\s*100d?vh/.test(r))).toEqual([]);
+  });
+});
+
 describe("an open conversation", () => {
   it("is read once, shows the trip beside it, and is answered in place with the subject filled in", async () => {
     await show();
@@ -203,15 +116,15 @@ describe("an open conversation", () => {
     await show();
     await open(A);
     expect(q("inbox-not-found")).not.toBeNull();
-    answer = () => json(503, { detail: "down" });
+    server.answer = () => json(503, { detail: "down" });
     await open(B);
     expect(q("inbox-thread-error")).not.toBeNull();
-    answer = () => undefined;
+    server.answer = () => undefined;
     await press(q("inbox-thread-error")!.querySelector("button"));
     expect(q("inbox-with")!.textContent).toContain("Theo Larkspur");
   });
   it("without a mailbox, a refused message links to the setting and stays on screen", async () => {
-    answer = (x) => (x.method === "POST" ? json(409, { detail: "mailbox_not_connected" }) : undefined);
+    server.answer = (x) => (x.method === "POST" ? json(409, { detail: "mailbox_not_connected" }) : undefined);
     await show();
     await open(A);
     await type("Yes");
@@ -237,7 +150,7 @@ describe("an open conversation", () => {
 describe("linking", () => {
   it("an unmatched thread is linked to a client found by name, and can then be answered", async () => {
     thread(A, unmatched);
-    answer = (x) => {
+    server.answer = (x) => {
       if (x.url.includes("travelers/search")) return json(200, { items: [{ traveler_id: CLIENT, display_name: "Mira Oakfield" }] });
       if (x.url.endsWith("/link")) thread(A, { trip_id: null, facts: { client_name: "Mira Oakfield", trip: null } });
       return undefined;
@@ -258,20 +171,20 @@ describe("linking", () => {
   });
   it("says so when no client fits or the search failed", async () => {
     thread(A, unmatched);
-    answer = (x) => (x.url.includes("travelers/search") ? json(200, { items: [] }) : undefined);
+    server.answer = (x) => (x.url.includes("travelers/search") ? json(200, { items: [] }) : undefined);
     await show();
     await open(A);
     (c.querySelector('input[name="q"]') as HTMLInputElement).value = "Nobody";
     await press(q("inbox-find"));
     expect(c.textContent).toContain(EN["inbox.noClient"]);
-    answer = (x) => (x.url.includes("travelers/search") ? json(503, { detail: "down" }) : undefined);
+    server.answer = (x) => (x.url.includes("travelers/search") ? json(503, { detail: "down" }) : undefined);
     (c.querySelector('input[name="q"]') as HTMLInputElement).value = "Nobody";
     await press(q("inbox-find"));
     expect(c.textContent).toContain(EN["mail.error.other"]);
     expect(c.textContent).not.toContain(EN["inbox.noClient"]);
   });
   it("a client's thread on no trip goes to one of their trips, and what is being written stays", async () => {
-    answer = (x) => {
+    server.answer = (x) => {
       if (x.url.includes(`travelers/${CLIENT}`)) return json(200, { traveler: {}, trips: [{ trip_id: TRIP, title: "Lake walks", stage: "lost", role: "lead" }] });
       if (x.url.endsWith("/link")) thread(B);
       return undefined;
@@ -287,7 +200,7 @@ describe("linking", () => {
     expect(area().value).toBe("Half an answer");
   });
   it("a client without a trip is told to start one", async () => {
-    answer = (x) => (x.url.includes("travelers/") ? json(200, { traveler: {}, trips: [] }) : undefined);
+    server.answer = (x) => (x.url.includes("travelers/") ? json(200, { traveler: {}, trips: [] }) : undefined);
     await show();
     await open(B);
     await press(q("inbox-link-trip"));
@@ -354,7 +267,7 @@ describe("leaving a conversation", () => {
   it("a text whose answer comes after the thread was left is said to be on its way, and is no draft any more", async () => {
     thread(A, { channel: "sms" });
     let reply: (r: Response) => void = () => {};
-    answer = (x) => (x.url.endsWith("messaging/messages") ? new Promise((r) => (reply = r)) : undefined);
+    server.answer = (x) => (x.url.endsWith("messaging/messages") ? new Promise((r) => (reply = r)) : undefined);
     await show();
     await open(A);
     await type("On its way");
@@ -368,7 +281,7 @@ describe("leaving a conversation", () => {
   it("a message refused after its thread was left says so, and its words are kept", async () => {
     thread(A, { channel: "sms" });
     let reply: (r: Response) => void = () => {};
-    answer = (x) => (x.url.endsWith("messaging/messages") ? new Promise((r) => (reply = r)) : undefined);
+    server.answer = (x) => (x.url.endsWith("messaging/messages") ? new Promise((r) => (reply = r)) : undefined);
     await show();
     await open(A);
     await type("Not accepted");
@@ -382,7 +295,7 @@ describe("leaving a conversation", () => {
   });
   it("the last words of an e-mail are saved before its conversation is read again", async () => {
     let saved: (r: Response) => void = () => {};
-    answer = (x) => (x.method === "PUT" ? new Promise((r) => (saved = r)) : undefined);
+    server.answer = (x) => (x.method === "PUT" ? new Promise((r) => (saved = r)) : undefined);
     await show();
     await open(A);
     await type("The last words");
@@ -396,7 +309,7 @@ describe("leaving a conversation", () => {
   it("a save that has begun already is waited for too", async () => {
     vi.useFakeTimers();
     let saved: (r: Response) => void = () => {};
-    answer = (x) => (x.method === "PUT" ? new Promise((r) => (saved = r)) : undefined);
+    server.answer = (x) => (x.method === "PUT" ? new Promise((r) => (saved = r)) : undefined);
     await show();
     await open(A);
     await type("Typed, then a pause");
@@ -410,7 +323,7 @@ describe("leaving a conversation", () => {
   });
   it("a save that does not end offers Retry instead of the older words", async () => {
     vi.useFakeTimers();
-    answer = (x) => (x.method === "PUT" ? new Promise(() => {}) : undefined);
+    server.answer = (x) => (x.method === "PUT" ? new Promise(() => {}) : undefined);
     await show();
     await open(A);
     await type("Slow line");
@@ -421,7 +334,7 @@ describe("leaving a conversation", () => {
     expect(reads().filter((u) => u.includes(A))).toHaveLength(1);
   });
   it("says so when the last words did not get through after their conversation was left", async () => {
-    answer = (x) => (x.method === "PUT" ? json(503, { detail: "unavailable" }) : undefined);
+    server.answer = (x) => (x.method === "PUT" ? json(503, { detail: "unavailable" }) : undefined);
     await show();
     await open(A);
     await type("Written in a tunnel");
@@ -432,7 +345,7 @@ describe("leaving a conversation", () => {
   it("a save that failed while the conversation was open is tried again when it is left", async () => {
     vi.useFakeTimers();
     let down = true;
-    answer = (x) => (down && x.method === "PUT" ? json(503, { detail: "unavailable" }) : undefined);
+    server.answer = (x) => (down && x.method === "PUT" ? json(503, { detail: "unavailable" }) : undefined);
     await show();
     await open(A);
     await type("Second try");
@@ -445,7 +358,7 @@ describe("leaving a conversation", () => {
   it("a late failure of an older save says nothing about a message that has gone", async () => {
     vi.useFakeTimers();
     let saved: (r: Response) => void = () => {};
-    answer = (x) => (x.method === "PUT" ? new Promise((r) => (saved = r)) : undefined);
+    server.answer = (x) => (x.method === "PUT" ? new Promise((r) => (saved = r)) : undefined);
     await show();
     await open(A);
     await type("Gone already");
@@ -457,7 +370,7 @@ describe("leaving a conversation", () => {
   });
   it("a Send whose answer was lost says that the message is on its way when the API has it", async () => {
     let reply: (r: Response) => void = () => {};
-    answer = (x) => {
+    server.answer = (x) => {
       if (x.method === "PUT") return json(409, { detail: "not_a_draft" });
       return x.method === "POST" && x.url === "/bff/messages" ? new Promise((r) => (reply = r)) : undefined;
     };
@@ -471,7 +384,7 @@ describe("leaving a conversation", () => {
   });
   it("a text whose Send is pressed twice goes once", async () => {
     thread(A, { channel: "sms" });
-    answer = (x) => (x.url.endsWith("messaging/messages") ? new Promise(() => {}) : undefined);
+    server.answer = (x) => (x.url.endsWith("messaging/messages") ? new Promise(() => {}) : undefined);
     await show();
     await open(A);
     await type("Once");
@@ -485,7 +398,7 @@ describe("leaving a conversation", () => {
   });
   it("an e-mail on its way when its conversation is opened again is not a draft there", async () => {
     let reply: (r: Response) => void = () => {};
-    answer = (x) => (x.method === "POST" && x.url === "/bff/messages" ? new Promise((r) => (reply = r)) : undefined);
+    server.answer = (x) => (x.method === "POST" && x.url === "/bff/messages" ? new Promise((r) => (reply = r)) : undefined);
     await show();
     await open(A);
     await type("On its way");
@@ -499,7 +412,7 @@ describe("leaving a conversation", () => {
   });
   it("an e-mail refused after its conversation was opened again is there with all its words", async () => {
     let reply: (r: Response) => void = () => {};
-    answer = (x) => {
+    server.answer = (x) => {
       if (x.method === "PUT") thread(A, { messages: [message({}), message({ message_id: "d", status: "draft_autosaved", direction: "out", text: String(x.body?.body) })] });
       return x.method === "POST" && x.url === "/bff/messages" ? new Promise((r) => (reply = r)) : undefined;
     };
@@ -532,7 +445,7 @@ describe("leaving a conversation", () => {
   });
   it("Undo that did not get through can be pressed again", async () => {
     let down = true;
-    answer = (x) => (down && x.url.endsWith("/undo") ? json(503, { detail: "unavailable" }) : undefined);
+    server.answer = (x) => (down && x.url.endsWith("/undo") ? json(503, { detail: "unavailable" }) : undefined);
     await show();
     await open(A);
     await type("Stop this one");
@@ -568,7 +481,7 @@ describe("leaving a conversation", () => {
   it("a reply box that could not be read says so and is read again on Retry", async () => {
     thread(A, { channel: "sms" });
     let down = true;
-    answer = (x) => (down && x.url.includes("messaging/compose") ? json(503, { detail: "unavailable" }) : undefined);
+    server.answer = (x) => (down && x.url.includes("messaging/compose") ? json(503, { detail: "unavailable" }) : undefined);
     await show();
     await open(A);
     expect(q("texts-compose-error")!.textContent).toContain("the reply box");
@@ -601,7 +514,7 @@ describe("leaving a conversation", () => {
   it("a refused text opened from the list and sent again is on its way, with its Undo", async () => {
     thread(A, { channel: "sms" });
     let reply: (r: Response) => void = () => {};
-    answer = (x) => (x.url.endsWith("messaging/messages") ? new Promise((r) => (reply = r)) : undefined);
+    server.answer = (x) => (x.url.endsWith("messaging/messages") ? new Promise((r) => (reply = r)) : undefined);
     await show();
     await open(A);
     await type("Not accepted");
@@ -610,7 +523,7 @@ describe("leaving a conversation", () => {
     await act(async () => reply(json(409, { detail: "template_required" })));
     await open(A);
     expect(left()).toBeNull();
-    answer = () => undefined;
+    server.answer = () => undefined;
     await press(q("texts-send"));
     await open(B);
     const [first, second] = posts("messaging/messages").map((x) => x.body!.message_id);
@@ -634,7 +547,7 @@ describe("leaving a conversation", () => {
     expect(left()!.textContent).toContain("is on its way");
   });
   it("an Undo that came too late says so until the conversation is opened", async () => {
-    answer = (x) => (x.url.endsWith("/undo") ? json(409, { detail: "invented_refusal" }) : undefined);
+    server.answer = (x) => (x.url.endsWith("/undo") ? json(409, { detail: "invented_refusal" }) : undefined);
     await show();
     await open(A);
     await type("Gone");

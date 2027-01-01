@@ -294,6 +294,11 @@ export const BFF_ROUTES: readonly BffRoute[] = [
   { method: "GET", pattern: /^conversations$/, tenant: true, card: "AA-945" },
   { method: "GET", pattern: new RegExp(`^conversations/${UUID}/messages$`), tenant: true, card: "AA-945" },
   { method: "POST", pattern: new RegExp(`^conversations/${UUID}/link$`), tenant: true, card: "AA-945" },
+  // AA-1336: an unmatched e-mail conversation to the trash, its sender blocked; the blocked senders (owner, agent: the API).
+  { method: "DELETE", pattern: new RegExp(`^conversations/${UUID}$`), tenant: true, card: "AA-1336" },
+  { method: "POST", pattern: new RegExp(`^conversations/${UUID}/block-sender$`), tenant: true, card: "AA-1336" },
+  { method: "GET", pattern: /^blocked-senders$/, tenant: true, card: "AA-1336" },
+  { method: "DELETE", pattern: new RegExp(`^blocked-senders/${UUID}$`), tenant: true, card: "AA-1336" },
   { method: "PUT", pattern: new RegExp(`^messages/drafts/${UUID}$`), tenant: true, card: "AA-945" },
   { method: "DELETE", pattern: new RegExp(`^messages/drafts/${UUID}$`), tenant: true, card: "AA-945" },
   { method: "POST", pattern: /^messages$/, tenant: true, card: "AA-945" },

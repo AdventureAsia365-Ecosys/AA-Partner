@@ -3,17 +3,18 @@
 // the whole thread, and the composer of its channel (the trip page's own, components/mail/MessagesPanel.tsx and
 // components/messaging/TextMessagesPanel.tsx). The pane reads the thread once and hands it to the composer, because each
 // read is written to the access log. A member who cannot reply gets a sentence instead of the composer; an unmatched
-// thread gets the client search.
+// thread gets its three results (MatchBox.tsx).
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Badge, Button, EmptyState, K, KitLink, LoadError, SPACE, TYPE } from "@/app/_kit";
-import { LinkTrip, MatchClient } from "@/components/inbox/LinkConversation";
+import { LinkTrip, type Linked } from "@/components/inbox/LinkConversation";
+import { MatchBox } from "@/components/inbox/MatchBox";
 import { MailThread } from "@/components/mail/MessagesPanel";
 import { TextThread } from "@/components/messaging/TextMessagesPanel";
 import { bffSend, type BffResult } from "@/lib/bffClient";
 import { formatDate, type DateLocale } from "@/lib/dates";
 import { draftSaved } from "@/lib/draftSaves";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
-import { isUnmatched, noReplyReason, type LeftMessage, type PaneThread } from "@/lib/inbox";
+import { isUnmatched, latestSender, noReplyReason, type LeftMessage, type PaneThread } from "@/lib/inbox";
 import type { SavedReply, Thread, ThreadFacts } from "@/lib/mail";
 import { isTextChannel } from "@/lib/messaging";
 import { stageLabel } from "@/lib/pipeline";
@@ -32,7 +33,7 @@ function threadName(thread: Thread, supplierName: string | null, lang: Lang): st
     return supplierName ? fmt(t(lang, "inbox.supplier"), { name: supplierName }) : t(lang, "inbox.supplierUnnamed");
   }
   if (!isUnmatched(thread)) return t(lang, "inbox.clientUnnamed");
-  return thread.messages.findLast((m) => m.direction === "in")?.from ?? t(lang, "messages.unknownSender");
+  return latestSender(thread) ?? t(lang, "messages.unknownSender");
 }
 
 function TripFacts({ tripId, trip, lang, locale }: { tripId: string; trip: NonNullable<ThreadFacts["trip"]>; lang: Lang; locale: DateLocale }) {
@@ -47,7 +48,7 @@ function TripFacts({ tripId, trip, lang, locale }: { tripId: string; trip: NonNu
   );
 }
 
-function PaneHeader({ thread, name, lang, locale, onLinked }: { thread: Thread; name: string; lang: Lang; locale: DateLocale; onLinked: (what: "client" | "trip") => void }) {
+function PaneHeader({ thread, name, lang, locale, onLinked }: { thread: Thread; name: string; lang: Lang; locale: DateLocale; onLinked: Linked }) {
   const { traveler_id: client, trip_id: tripId, facts } = thread;
   return (
     <header style={{ display: "grid", gap: SPACE.sm, borderBottom: `1px solid ${K.line}`, paddingBottom: SPACE.md }}>
@@ -61,10 +62,10 @@ function PaneHeader({ thread, name, lang, locale, onLinked }: { thread: Thread; 
 }
 
 /** The composer's place when this member cannot reply; undefined: the composer stands there. */
-function insteadOfComposer(thread: Thread, role: string, lang: Lang, onLinked: (what: "client" | "trip") => void): ReactNode {
+function insteadOfComposer(thread: Thread, { role, lang, locale }: Omit<Reader, "savedReplies">, onLinked: Linked, onRemoved: (conversationId: string) => void): ReactNode {
   const reason = noReplyReason(thread, role);
   if (!reason) return undefined;
-  if (reason === "unmatched") return <MatchClient conversationId={thread.conversation_id} lang={lang} onLinked={onLinked} />;
+  if (reason === "unmatched") return <MatchBox thread={thread} role={role} lang={lang} locale={locale} onLinked={onLinked} onRemoved={onRemoved} />;
   return (
     <p style={{ margin: 0, fontSize: TYPE.small, color: K.muted, borderTop: `1px solid ${K.line}`, paddingTop: SPACE.md }} data-testid="inbox-no-reply">
       {t(lang, `inbox.noReply.${reason}`)}
@@ -88,13 +89,15 @@ function NoThread({ answer, onRetry, lang }: { answer: BffResult<Thread> | null;
   return <LoadError what={t(lang, "inbox.what.thread")} onRetry={onRetry} testId="inbox-thread-error" />;
 }
 
-export function ReadingPane({ conversationId, supplierName, onLeft, onSending, onLinked, role, savedReplies, lang, locale }: Reader & {
+export function ReadingPane({ conversationId, supplierName, onLeft, onSending, onLinked, onRemoved, role, savedReplies, lang, locale }: Reader & {
   conversationId: string;
   /** From the list, when it shows the conversation. */
   supplierName: string | null;
   onLeft: (message: LeftMessage, name: string) => void;
   onSending: () => void;
   onLinked: () => void;
+  /** It went to the trash. */
+  onRemoved: (conversationId: string) => void;
 }) {
   const [answer, setAnswer] = useState<BffResult<Thread> | null>(null);
   const [tick, setTick] = useState(0);
@@ -136,7 +139,7 @@ export function ReadingPane({ conversationId, supplierName, onLeft, onSending, o
           )}
           <Composer
             thread={thread}
-            pane={{ opened: thread, instead: insteadOfComposer(thread, role, lang, afterLink), onLeft: (m) => onLeft(m, name), onSending }}
+            pane={{ opened: thread, instead: insteadOfComposer(thread, { role, lang, locale }, afterLink, onRemoved), onLeft: (m) => onLeft(m, name), onSending }}
             savedReplies={savedReplies}
             lang={lang}
             locale={locale}

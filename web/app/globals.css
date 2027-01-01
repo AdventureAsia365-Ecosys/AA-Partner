@@ -73,21 +73,28 @@ a { color: inherit; }
 }
 
 /* ── The Inbox (AA-1333: components/inbox/InboxView.tsx) ─────────────────────────────────────────────────────────────
-   From 1024 px the list and the open conversation stand side by side, each scrolling on its own in what the window
-   leaves under the top bar. Below that one of them shows: the list, or the conversation over the whole width. The
-   composer is at the foot of the conversation, so it is in view without scrolling the page. */
-[data-inbox="page"] { min-width: 0; }
-[data-inbox="list"], [data-inbox="pane"] { min-width: 0; }
+   From 1024 px the list and the open conversation stand side by side, each scrolling on its own. Below that one of them
+   shows: the list, or the conversation over the whole width. The composer is at the foot of the conversation, in view
+   without scrolling the page: the shell's column is one window high, and the Inbox takes what the top bar, the banners
+   of the layout and the footer leave (no number for them, so one banner more only makes the conversation shorter). In a
+   window too low for the minimum height the page scrolls. */
+[data-inbox="page"], [data-inbox="list"], [data-inbox="pane"] { min-width: 0; }
+[data-inbox="list"] { outline: none; } /* takes the focus when the open conversation is deleted */
 [data-inbox="pane"] { display: flex; flex-direction: column; } /* not inline: the rules below hide it */
 @media (max-width: 1023px) {
   [data-inbox="page"][data-open] [data-inbox="head"],
   [data-inbox="page"][data-open] [data-inbox="list"],
   [data-inbox="page"]:not([data-open]) [data-inbox="pane"] { display: none; }
-  [data-inbox="page"][data-open] { display: flex; flex-direction: column; height: calc(100dvh - 88px); min-height: 420px; }
+  /* !important: the kit ShellFrame sets the column's height inline. */
+  [data-kit-shell="column"]:has([data-inbox="page"][data-open]) { height: 100dvh; min-height: 0 !important; }
+  [data-crm="main"]:has(> [data-inbox="page"][data-open]) { display: flex; flex-direction: column; padding-bottom: 12px; }
+  [data-inbox="page"][data-open] { display: flex; flex-direction: column; flex: 1 1 0; min-height: 420px; }
   [data-inbox="panes"], [data-inbox="pane"] { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 }
 @media (min-width: 1024px) {
-  [data-inbox="page"] { display: flex; flex-direction: column; height: calc(100dvh - 156px); min-height: 480px; }
+  [data-kit-shell="column"]:has([data-inbox="page"]) { height: 100dvh; min-height: 0 !important; }
+  [data-crm="main"]:has(> [data-inbox="page"]) { display: flex; flex-direction: column; padding-bottom: 20px; }
+  [data-inbox="page"] { display: flex; flex-direction: column; flex: 1 1 0; min-height: 480px; }
   [data-inbox="panes"] { display: grid; grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); gap: var(--aa-space-4); flex: 1; min-height: 0; }
   [data-inbox="list"] { overflow-y: auto; }
   [data-inbox="pane"] { min-height: 0; }
