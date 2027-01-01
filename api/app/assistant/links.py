@@ -2,7 +2,8 @@
 
 The model may name a key, never an address. An id comes from the page the member asked on or from a look-up of their own
 tasks. A key of a CRM page is offered only when the member's role shows that tab (:mod:`app.role_tabs`), a key of a
-Content studio page only when the member's studio session is of this agency (the agency web says so).
+Content studio page only when the member's studio session is of this agency (the agency web says so). The studio's AA
+prices need the CRM tab as well: a member without it is told to ask the owner, so no button may say otherwise.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ MAX_LINKS = 3  # technical-constant: buttons that fit under an answer
 class Page:
     path: str
     tab: str | None = None  # app.role_tabs key; None = a Content studio page
+    also_tab: str | None = None  # a Content studio page offered only with this CRM tab too
 
 
 PAGES: dict[str, Page] = {
@@ -49,7 +51,7 @@ PAGES: dict[str, Page] = {
     "studio.dashboard": Page("/portal/dashboard"),
     "studio.marketplace": Page("/portal/tours"),
     "studio.my_tours": Page("/portal/tours/mine"),
-    "studio.aa_prices": Page("/portal/aa-prices"),
+    "studio.aa_prices": Page("/portal/aa-prices", also_tab="aa-tariff"),
     "studio.brand": Page("/portal/brand"),
     "studio.facts": Page("/portal/facts"),
     "studio.content": Page("/portal/content"),
@@ -89,6 +91,8 @@ class Allowed:
     def _ok(self, key: str) -> bool:
         page = PAGES[key]
         if "{trip}" in page.path and self.trip_id is None or "{piece}" in page.path and self.piece_id is None:
+            return False
+        if page.also_tab is not None and page.also_tab not in self.tabs:
             return False
         return self.studio if page.tab is None else page.tab in self.tabs
 
