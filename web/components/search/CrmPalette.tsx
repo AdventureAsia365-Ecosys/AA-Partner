@@ -7,7 +7,7 @@
 
 import { useState } from "react";
 import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import { CommandPalette, useLang, usePaletteActions, type PaletteRow } from "@/app/_kit";
 import { ICONS } from "@/app/_kit/local/AgencySidebar";
@@ -47,15 +47,18 @@ export function CrmPalette({ open, ...props }: Props) {
   );
 }
 
-/** "New trip" from any page: the same drawer as the Pipeline's button. */
+/** "New trip" from any page: the same drawer as the Pipeline's button. Like that one it goes with its page: the shell
+ *  stays when the browser goes Back, so the drawer is open only on the page it was opened on. */
 function NewTripAction({ label }: { label: string }) {
   const lang = useLang();
-  const [open, setOpen] = useState(false);
+  const pathname = usePathname();
+  const [openedOn, setOpenedOn] = useState<string | null>(null);
+  if (openedOn !== null && openedOn !== pathname) setOpenedOn(null);
   usePaletteActions([{
     id: "crm.new-trip", label, keywords: [newTripEn["newTrip.open"], newTripVi["newTrip.open"]],
-    icon: <Plus size={16} />, run: () => setOpen(true),
+    icon: <Plus size={16} />, run: () => setOpenedOn(pathname),
   }]);
-  return open ? <NewTripPanel lang={lang} onClose={() => setOpen(false)} /> : null;
+  return openedOn === pathname ? <NewTripPanel lang={lang} onClose={() => setOpenedOn(null)} /> : null;
 }
 
 const sectionIcon = (section: Section) => {

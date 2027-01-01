@@ -13,8 +13,9 @@ import type { SearchConfig, SearchResult } from "@/lib/search";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const push = vi.fn();
+let here = "/settings";
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/settings",
+  usePathname: () => here,
   useRouter: () => ({ push, replace: () => {}, refresh: () => {}, prefetch: () => {} }),
 }));
 vi.mock("@/components/BellMenu", () => ({ BellMenu: () => null }));
@@ -58,6 +59,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   window.localStorage.clear();
   push.mockClear();
+  here = "/settings";
   pieces.mockReset();
   answers.clear();
   sent.length = 0;
@@ -80,12 +82,14 @@ async function mount({ on = true, content = false, lang = "en", tabs = null }: {
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   roots.push(root);
-  const shell = createElement(Shell, {
+  const shell = {
     dict: MESSAGES[lang], role: "agent", tabs, agencyName: "Lantern Bay Travel", agencyCount: 1, contentStudioHref: null,
     apps: [], locale: lang === "vi" ? "vi-VN" : "en-AU", syntheticBadge: false,
     search: on ? { config: ON, contentEnabled: content, tenantId: TENANT, lang } : null,
-  } as Omit<ShellProps, "children">);
-  await act(async () => root.render(createElement(Lang, { lang, locale: lang === "vi" ? "vi-VN" : "en-AU" }, shell)));
+  } as Omit<ShellProps, "children">;
+  const render = () => act(async () => root.render(createElement(Lang, { lang, locale: lang === "vi" ? "vi-VN" : "en-AU" }, createElement(Shell, shell))));
+  await render();
+  return render;
 }
 
 async function open(): Promise<HTMLInputElement> {
@@ -181,6 +185,24 @@ describe("pages and actions", () => {
     }, { timeout: 15_000 });
     expect($("crm-search-palette")).toBeNull();
     await press("Escape");
+    expect($("new-trip-drawer")).toBeNull();
+  }, 20_000);
+
+  it("closes the untouched New trip drawer when the page changes, and does not bring it back", async () => {
+    const render = await mount();
+    await open();
+    await type("new trip");
+    await press("Enter");
+    vi.useRealTimers();
+    await vi.waitFor(async () => {
+      await act(async () => {});
+      expect($("new-trip-drawer")).not.toBeNull();
+    }, { timeout: 15_000 });
+    here = "/clients"; // browser Back
+    await render();
+    expect($("new-trip-drawer")).toBeNull();
+    here = "/settings";
+    await render();
     expect($("new-trip-drawer")).toBeNull();
   }, 20_000);
 
