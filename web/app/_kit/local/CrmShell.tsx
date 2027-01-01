@@ -14,9 +14,9 @@
 // its backdrop and Esc, the <main>, the footer slot; scroll "document": the page scrolls and the sidebar stays in
 // view); this file is the CRM configuration of it: the sidebar, the topbar and the footer. Buttons are kit
 // IconButtons and colours are K tokens (aa-kit lint, no suppressions).
-// AA-963 (CRM-32, R35): with search on for the agency (`search`, GET /crm/v1/search/config) the search box opens the
-// global search palette (components/search/SearchPalette.tsx; ⌘K / Ctrl K through the ShellFrame palette slot), and
-// a search icon replaces the box on a phone. Off: the box stays a hint ("not switched on yet").
+// AA-963 (CRM-32, R35) / AA-1293: the search box (an icon on a phone) and ⌘K / Ctrl K open the kit command palette
+// (components/search/CrmPalette.tsx): "New trip", the member's tabs and, with search on for the agency (`search`, GET
+// /crm/v1/search/config), its records. Off, it finds pages and actions only, and the box says so.
 // AA-1433: the sidebar shows only the member's tabs (/me `tabs`, lib/nav.ts visibleSections) and the palette drops
 // results that open a hidden tab's page.
 // AA-1450 (AA-1437 part 2): the sidebar and the top bar are the agency's one sidebar and top bar (AgencySidebar.tsx,
@@ -38,10 +38,10 @@ import type { MessageKey } from "@/lib/i18n";
 import { agencyMenu, studioOriginOf } from "@/lib/agencyMenu";
 import { CRM_ADD_ONS_PATH } from "@/lib/addOns";
 import type { AppEntry } from "@/lib/apps";
-import { CONTENT_STUDIO_PATH, GROUP_LABEL, activeSection, hrefVisible, type Role } from "@/lib/nav";
+import { CONTENT_STUDIO_PATH, GROUP_LABEL, activeSection, type Role } from "@/lib/nav";
 import { AssistantAsk } from "@/components/assistant/AssistantAsk";
 import { BellMenu } from "@/components/BellMenu";
-import { SearchPalette } from "@/components/search/SearchPalette";
+import { CrmPalette } from "@/components/search/CrmPalette";
 import { PRODUCT_NAME } from "@/lib/product";
 import { AgencySidebar } from "./AgencySidebar";
 import { AgencyTopbar, type AgencyAccount } from "./AgencyTopbar";
@@ -67,7 +67,7 @@ export interface ShellProps {
   locale: DateLocale;
   /** Dev / test: every agency is synthetic (ADR 0010 decision 3), so the agency card says so. */
   syntheticBadge: boolean;
-  /** AA-963: the global search when it is on for the agency (else null: the box is a hint only). */
+  /** AA-963: the global search when it is on for the agency (else null: the palette has pages and actions only). */
   search?: ShellSearch | null;
   children: React.ReactNode;
 }
@@ -90,7 +90,12 @@ function CrmCrumb({ dict, pathname }: { dict: Dict; pathname: string }) {
   return <Breadcrumb root={group ? dict[group] : ""} title={dict[section.label]} fontSize={12.5} />;
 }
 
-export function SearchBox({ dict, onOpen }: { dict: Dict; onOpen: (() => void) | null }) {
+export function SearchBox({ dict, onOpen, records = true }: {
+  dict: Dict;
+  onOpen: () => void;
+  /** Search is on for the agency; off, the palette has pages and actions only and the box says so. */
+  records?: boolean;
+}) {
   const style = {
     alignItems: "center",
     gap: 8,
@@ -101,14 +106,6 @@ export function SearchBox({ dict, onOpen }: { dict: Dict; onOpen: (() => void) |
     color: K.muted2,
     fontSize: 13,
   } as const;
-  if (!onOpen) {
-    return (
-      <div data-crm="search" title={dict["shell.searchSoon"]} style={style}>
-        <Search size={15} aria-hidden />
-        <span>{dict["shell.search"]}</span>
-      </div>
-    );
-  }
   return (
     <>
       {/* AA-1230 (WCAG 2.5.3 label in name): no aria-label, so the name is the visible text ("Search clients, trips,
@@ -118,12 +115,12 @@ export function SearchBox({ dict, onOpen }: { dict: Dict; onOpen: (() => void) |
       <span data-crm="search" data-testid="crm-search-box">
         <ListButton testId="crm-search-open" onClick={onOpen} style={{ ...style, minWidth: 0, fontWeight: 400 }}>
           <Search size={15} aria-hidden />
-          <span style={{ flex: 1, textAlign: "left" }}>{dict["shell.search"]}</span>
+          <span style={{ flex: 1, textAlign: "left" }}>{dict[records ? "shell.search" : "search.pagesOnly"]}</span>
           <kbd style={{ fontSize: 11, color: K.muted, border: `1px solid ${K.line}`, borderRadius: 6, padding: "1px 6px" }}>Ctrl K</kbd>
         </ListButton>
       </span>
       <span data-crm="search-icon">
-        <IconButton label={dict["search.open"]} onClick={onOpen}>
+        <IconButton label={dict[records ? "search.open" : "search.pagesOnly"]} onClick={onOpen}>
           <Search size={18} />
         </IconButton>
       </span>
@@ -171,26 +168,13 @@ export function CrmShell({ children, locale, search, ...props }: ShellProps) {
             onClose={c.closeDrawer}
           />
         )}
-        palette={
-          search
-            ? (c) => (
-                <SearchPalette
-                  open={c.paletteOpen}
-                  onClose={c.closePalette}
-                  dict={dict}
-                  config={search.config}
-                  contentEnabled={search.contentEnabled}
-                  tenantId={search.tenantId}
-                  lang={search.lang}
-                  visible={(href) => hrefVisible(href, role, tabs)}
-                />
-              )
-            : undefined
-        }
+        palette={(c) => (
+          <CrmPalette open={c.paletteOpen} onClose={c.closePalette} dict={dict} role={role} tabs={tabs} search={search ?? null} />
+        )}
         topbar={(c) => (
           <AgencyTopbar
             lead={<CrmCrumb dict={dict} pathname={pathname} />}
-            search={<SearchBox dict={dict} onOpen={search ? c.openPalette : null} />}
+            search={<SearchBox dict={dict} onOpen={c.openPalette} records={!!search} />}
             bell={<BellMenu dict={dict} />}
             assistant={<AssistantAsk area="crm" owner={role === "owner"} studioOrigin={studioOrigin} />}
             account={account}

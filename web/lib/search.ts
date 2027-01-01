@@ -70,22 +70,6 @@ export function noticeOf(result: SearchResult | null): SearchNotice | null {
   return n && (NOTICES as readonly string[]).includes(n) ? n : null;
 }
 
-/** What the palette knows about one term: a search in flight, its answer, or its refusal. Every state names the term
- * it belongs to, so the answer of an earlier term is never shown (or opened with Enter) for the term typed now. */
-export type SearchStatus =
-  | { kind: "idle" }
-  | { kind: "loading"; term: string }
-  | { kind: "done"; term: string; result: SearchResult }
-  | { kind: "error"; term: string; key: string };
-
-/** The status as it applies to the term in the input now: the state of an earlier term (the debounce has not sent
- * the new one yet) is "loading" when the new term will be searched, "idle" otherwise. Pure. */
-export function statusFor(status: SearchStatus, term: string, cfg: SearchConfig): SearchStatus {
-  const current = term.trim();
-  if (status.kind !== "idle" && status.term === current) return status;
-  return shouldSearch(term, cfg) ? { kind: "loading", term: current } : { kind: "idle" };
-}
-
 /** The config of an agency where search is off (also what a failed config read becomes: fail closed). */
 export const SEARCH_OFF: SearchConfig = { enabled: false, kinds: [], query_max_chars: 0, min_text_chars: 0, results_per_kind: 0 };
 
@@ -163,14 +147,6 @@ export function matchContentPieces(pieces: ContentPieceHit[], term: string, limi
 /** Where a Content piece opens: the studio's My content with the piece (a plain link: another app of the host). */
 export function contentPieceHref(pieceId: string): string {
   return `/portal/content?piece=${encodeURIComponent(pieceId)}`;
-}
-
-/** Whether the palette should ask the API yet (it never sends a term shorter than the platform minimum). */
-export function shouldSearch(term: string, cfg: SearchConfig): boolean {
-  const t = term.trim();
-  if (!cfg.enabled || !t) return false;
-  if (cfg.query_max_chars > 0 && t.length > cfg.query_max_chars) return true; // the API answers query_too_long
-  return t.includes("@") || t.startsWith("+") || t.length >= Math.max(1, cfg.min_text_chars);
 }
 
 /** One row of the palette. `external`: another app of the host (the studio), opened with a full page load. */
