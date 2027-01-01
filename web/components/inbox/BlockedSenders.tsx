@@ -21,12 +21,11 @@ interface BlockedPage {
 
 const small = { margin: 0, fontSize: TYPE.small, color: K.muted } as const;
 
-export function BlockedSenders({ lang, locale }: { lang: Lang; locale: DateLocale }) {
+/** The list while it is open (`page`), what failed, and the two calls. */
+function useBlocked(lang: Lang) {
   const toast = useToast();
-  const hydrated = useHydrated();
   const [page, setPage] = useState<BlockedPage | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [refused, setRefused] = useState(false);
+  const [failed, setFailed] = useState<"read" | "unblock" | null>(null);
   const [busy, setBusy] = useState(false);
   const rows = page?.blocked_senders ?? [];
 
@@ -35,49 +34,68 @@ export function BlockedSenders({ lang, locale }: { lang: Lang; locale: DateLocal
     setBusy(true);
     const res = await bffSend<BlockedPage>("GET", `blocked-senders?offset=${rows.length}`);
     setBusy(false);
-    setFailed(!res.ok);
+    setFailed(res.ok ? null : "read");
     if (res.ok) setPage({ total: res.data.total, blocked_senders: [...rows, ...res.data.blocked_senders] });
   }
 
   async function unblock(row: BlockedSender) {
     setBusy(true);
-    setRefused(false);
     const res = await bffSend("DELETE", `blocked-senders/${row.blocked_sender_id}`);
     setBusy(false);
-    if (!res.ok && res.status !== 404) { // 404: somebody unblocked them a moment ago
-      setRefused(true);
-      return;
-    }
-    setPage({ total: (page?.total ?? 1) - 1, blocked_senders: rows.filter((r) => r.blocked_sender_id !== row.blocked_sender_id) });
+    const done = res.ok || res.status === 404; // 404: somebody unblocked them a moment ago
+    setFailed(done ? null : "unblock");
+    if (!done) return;
+    setPage((old) => old && { total: old.total - 1, blocked_senders: old.blocked_senders.filter((r) => r !== row) });
     toast.success(fmt(t(lang, "inbox.unblocked"), { address: row.sender }));
   }
 
+  return { page, failed, busy, read, unblock, hide: () => setPage(null) };
+}
+
+/** The addresses read so far, and the next ones on a click. */
+function Addresses({ page, busy, onUnblock, onMore, lang, locale }: {
+  page: BlockedPage;
+  busy: boolean;
+  onUnblock: (row: BlockedSender) => void;
+  onMore: () => void;
+  lang: Lang;
+  locale: DateLocale;
+}) {
+  const rows = page.blocked_senders;
+  if (rows.length === 0) return <p role="status" style={small}>{t(lang, "inbox.blockedNone")}</p>;
+  return (
+    <>
+      <ul style={{ margin: 0, padding: 0, display: "grid", gap: SPACE.sm, width: "100%" }}>
+        {rows.map((r) => (
+          <li key={r.blocked_sender_id} style={{ listStyle: "none", display: "flex", gap: SPACE.sm, alignItems: "center", flexWrap: "wrap", fontSize: TYPE.small }}>
+            <span style={{ overflowWrap: "anywhere", minWidth: 0 }}>{r.sender}</span>
+            <span style={{ color: K.muted }}>{formatDate(r.blocked_at.slice(0, 10), locale)}</span>
+            <Button size="sm" disabled={busy} onClick={() => onUnblock(r)} testId={`inbox-unblock-${r.blocked_sender_id}`}
+              aria-label={fmt(t(lang, "inbox.unblockNamed"), { address: r.sender })}>
+              {t(lang, "inbox.unblock")}
+            </Button>
+          </li>
+        ))}
+      </ul>
+      {rows.length < page.total && (
+        <Button size="sm" disabled={busy} onClick={onMore} testId="inbox-blocked-more">{t(lang, "inbox.blockedMore")}</Button>
+      )}
+    </>
+  );
+}
+
+export function BlockedSenders({ lang, locale }: { lang: Lang; locale: DateLocale }) {
+  const hydrated = useHydrated();
+  const { page, failed, busy, read, unblock, hide } = useBlocked(lang);
   return (
     <section aria-label={t(lang, "inbox.blockedList")} data-testid="inbox-blocked" style={{ display: "grid", gap: SPACE.sm, justifyItems: "start" }}>
       <Button size="sm" variant="ghost" disabled={!hydrated || busy} aria-expanded={page !== null} testId="inbox-blocked-open"
-        onClick={() => (page ? setPage(null) : void read())}>
+        onClick={() => (page ? hide() : void read())}>
         {t(lang, page ? "inbox.blockedHide" : "inbox.blockedList")}
       </Button>
-      {failed && <LoadError bare what={t(lang, "inbox.what.blocked")} onRetry={() => void read()} retrying={busy} testId="inbox-blocked-error" />}
-      {page && rows.length === 0 && <p role="status" style={small}>{t(lang, "inbox.blockedNone")}</p>}
-      {rows.length > 0 && (
-        <ul style={{ margin: 0, padding: 0, display: "grid", gap: SPACE.sm, width: "100%" }}>
-          {rows.map((r) => (
-            <li key={r.blocked_sender_id} style={{ listStyle: "none", display: "flex", gap: SPACE.sm, alignItems: "center", flexWrap: "wrap", fontSize: TYPE.small }}>
-              <span style={{ overflowWrap: "anywhere", minWidth: 0 }}>{r.sender}</span>
-              <span style={{ color: K.muted }}>{formatDate(r.blocked_at.slice(0, 10), locale)}</span>
-              <Button size="sm" disabled={busy} onClick={() => void unblock(r)} testId={`inbox-unblock-${r.blocked_sender_id}`}
-                aria-label={fmt(t(lang, "inbox.unblockNamed"), { address: r.sender })}>
-                {t(lang, "inbox.unblock")}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {refused && <p role="alert" style={{ ...small, color: K.danger }}>{t(lang, "inbox.unblockFailed")}</p>}
-      {page && rows.length > 0 && rows.length < page.total && (
-        <Button size="sm" disabled={busy} onClick={() => void read()} testId="inbox-blocked-more">{t(lang, "inbox.blockedMore")}</Button>
-      )}
+      {failed === "read" && <LoadError bare what={t(lang, "inbox.what.blocked")} onRetry={() => void read()} retrying={busy} testId="inbox-blocked-error" />}
+      {page && <Addresses page={page} busy={busy} onUnblock={(r) => void unblock(r)} onMore={() => void read()} lang={lang} locale={locale} />}
+      {failed === "unblock" && <p role="alert" style={{ ...small, color: K.danger }}>{t(lang, "inbox.unblockFailed")}</p>}
     </section>
   );
 }

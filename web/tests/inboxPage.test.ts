@@ -4,120 +4,17 @@
 // another conversation is opened. Invented names only.
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { act, createElement } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ToastProvider } from "@/app/_kit";
-import { InboxView } from "@/components/inbox/InboxView";
-import { MESSAGES } from "@/lib/i18n";
-import { inboxApiQuery, inboxHref, openConversation, openHref, parseInboxQuery, removalRefusal, tripPrefill, type InboxQuery, type InboxRow } from "@/lib/inbox";
-import { matchBff } from "@/lib/bff";
-import { unmatchedKeptDays, type Rule } from "@/lib/lifecycle";
-import { replySubject, type MailMessage } from "@/lib/mail";
-import { clearDraftSaves, DRAFT_WAIT_MS } from "@/lib/draftSaves";
-import { answeredTextDraft, clearTextDrafts, keepTextDraft, readTextDraft, restoreTextDraft, sendingTextDraft } from "@/lib/textDrafts";
+import { act } from "react";
+import { describe, expect, it, vi } from "vitest";
+import { DRAFT_WAIT_MS } from "@/lib/draftSaves";
+import { inboxApiQuery, inboxHref, openConversation, openHref, parseInboxQuery, type InboxQuery } from "@/lib/inbox";
+import { replySubject } from "@/lib/mail";
+import { answeredTextDraft, keepTextDraft, readTextDraft, restoreTextDraft, sendingTextDraft } from "@/lib/textDrafts";
+import { A, area, B, button, c, calls, CLIENT, EN, facts, json, message, open, posts, press, q, QUERY, reads, row, server, show, thread, threads, TRIP, type, unmatched, useInbox } from "./inboxHarness";
+import { nav } from "./inboxNav";
 
-const nav = vi.hoisted(() => ({ search: "", refresh: 0, pushed: [] as string[], render: () => {} }));
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: () => (nav.refresh += 1), push: (href: string) => nav.pushed.push(href), replace: () => {} }),
-  useSearchParams: () => new URLSearchParams(nav.search),
-  usePathname: () => "/inbox",
-}));
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-const EN = MESSAGES.en;
-const A = "1f0e0d0c-0b0a-4908-8706-050403020100";
-const B = "2f0e0d0c-0b0a-4908-8706-050403020100";
-const CLIENT = "3f0e0d0c-0b0a-4908-8706-050403020100";
-const TRIP = "4f0e0d0c-0b0a-4908-8706-050403020100";
-const QUERY: InboxQuery = { view: "needs_reply", mine: false, channel: null, cursor: null };
-
-const row = (over: Partial<InboxRow>): InboxRow => ({
-  conversation_id: A, trip_id: TRIP, traveler_id: CLIENT, channel: "email", last_message_at: "2031-10-26T08:00:00Z", message_count: 2,
-  held_count: 0, last_direction: "in", unmatched: false, needs_reply: true, waiting_since: "2031-10-25T08:00:00Z", client_name: "Mira Oakfield",
-  trip: { title: "Invented Lake Loop", stage: "proposal", start_date: "2031-12-01" }, ...over,
-});
-const message = (over: Partial<MailMessage>): MailMessage => ({
-  message_id: "5f0e0d0c-0b0a-4908-8706-050403020100", direction: "in", status: "received", sender_kind: null, author_member_id: null,
-  subject: "Our lake trip", text: "Can we add a day?", html: null, from: "mira@guest.example", to: [], attachments: [], attachment_notes: [],
-  failure_code: null, imported: false, match_method: null, occurred_at: "2031-10-26T08:00:00Z", sent_at: null, updated_at: "2031-10-26T08:00:00Z",
-  ...over,
-});
-const facts = {
-  client_name: "Mira Oakfield",
-  trip: { title: "Invented Lake Loop", stage: "proposal", start_date: "2031-12-01", end_date: "2031-12-06", closed: false },
-};
-const threads: Record<string, Record<string, unknown>> = {};
-const thread = (id: string, over: Record<string, unknown> = {}) => {
-  threads[id] = { conversation_id: id, trip_id: TRIP, traveler_id: CLIENT, agency_supplier_id: null, channel: "email", messages: [message({})], can_reply: true, facts, ...over };
-};
-const unmatched = { trip_id: null, traveler_id: null, can_reply: false, facts: { client_name: null, trip: null } };
-
-type Call = { method: string; url: string; body: Record<string, unknown> | undefined };
-let calls: Call[] = [];
-let answer: (call: Call) => Response | Promise<Response> | undefined;
-let root: Root;
-let c: HTMLElement;
-const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-const ready = { available: true, reason: null };
-
-beforeEach(() => {
-  calls = [];
-  answer = () => undefined;
-  nav.search = "";
-  nav.refresh = 0;
-  nav.pushed = [];
-  clearTextDrafts();
-  clearDraftSaves();
-  for (const k of Object.keys(threads)) delete threads[k];
-  thread(A);
-  thread(B, { facts: { client_name: "Theo Larkspur", trip: null }, trip_id: null });
-  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
-    const call = { method: init?.method ?? "GET", url, body: init?.body ? JSON.parse(String(init.body)) : undefined };
-    calls.push(call);
-    const own = await answer(call);
-    if (own) return own;
-    if (url.includes("messaging/compose")) return json(200, { traveler_id: CLIENT, channels: { sms: ready, whatsapp: ready }, templates: [] });
-    const id = Object.keys(threads).find((k) => url.endsWith(`conversations/${k}/messages`));
-    if (id) return json(200, threads[id]);
-    return call.method === "GET" ? json(404, { detail: "conversation_not_found" }) : json(202, { conversation_id: A });
-  }));
-  vi.spyOn(window.history, "pushState").mockImplementation((_s, _t, href) => {
-    nav.search = String(href).split("?")[1] ?? "";
-    nav.render();
-  });
-  c = document.createElement("div");
-  document.body.appendChild(c);
-  root = createRoot(c);
-});
-afterEach(() => {
-  act(() => root.unmount());
-  document.body.innerHTML = "";
-  vi.useRealTimers();
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
-});
-
-type Props = { rows?: InboxRow[]; query?: Partial<InboxQuery>; role?: string; next?: string | null; keptDays?: number | null };
-async function show({ rows = [row({}), row({ conversation_id: B, client_name: "Theo Larkspur", trip: null, trip_id: null })], query = {}, role = "agent", next = null, keptDays = null }: Props = {}) {
-  nav.render = () =>
-    root.render(
-      createElement(ToastProvider, null, createElement(InboxView, { query: { ...QUERY, ...query }, page: { conversations: rows, next_cursor: next }, savedReplies: [], keptDays, role, lang: "en", locale: "en-AU" })),
-    );
-  await act(async () => nav.render());
-}
-const q = (id: string) => c.querySelector<HTMLElement>(`[data-testid="${id}"]`);
-const press = (el: Element | null | undefined) => act(async () => (el!.closest("button") as HTMLButtonElement).click());
-const open = (id: string) => press(q(`inbox-${id}`));
-const button = (label: string) => Array.from(c.querySelectorAll("button")).find((b) => b.textContent?.trim() === label);
-const area = () => c.querySelector("textarea") as HTMLTextAreaElement;
-const type = (value: string) =>
-  act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area(), value);
-    area().dispatchEvent(new Event("input", { bubbles: true }));
-  });
-const reads = () => calls.filter((x) => x.method === "GET" && x.url.endsWith("/messages")).map((x) => x.url);
-const posts = (part: string) => calls.filter((x) => x.method === "POST" && x.url.includes(part));
+vi.mock("next/navigation", async () => (await import("./inboxNav")).navigation);
+useInbox();
 
 describe("the URL", () => {
   it("reads the filters, and takes an unknown value for the default", () => {
@@ -219,15 +116,15 @@ describe("an open conversation", () => {
     await show();
     await open(A);
     expect(q("inbox-not-found")).not.toBeNull();
-    answer = () => json(503, { detail: "down" });
+    server.answer = () => json(503, { detail: "down" });
     await open(B);
     expect(q("inbox-thread-error")).not.toBeNull();
-    answer = () => undefined;
+    server.answer = () => undefined;
     await press(q("inbox-thread-error")!.querySelector("button"));
     expect(q("inbox-with")!.textContent).toContain("Theo Larkspur");
   });
   it("without a mailbox, a refused message links to the setting and stays on screen", async () => {
-    answer = (x) => (x.method === "POST" ? json(409, { detail: "mailbox_not_connected" }) : undefined);
+    server.answer = (x) => (x.method === "POST" ? json(409, { detail: "mailbox_not_connected" }) : undefined);
     await show();
     await open(A);
     await type("Yes");
@@ -253,7 +150,7 @@ describe("an open conversation", () => {
 describe("linking", () => {
   it("an unmatched thread is linked to a client found by name, and can then be answered", async () => {
     thread(A, unmatched);
-    answer = (x) => {
+    server.answer = (x) => {
       if (x.url.includes("travelers/search")) return json(200, { items: [{ traveler_id: CLIENT, display_name: "Mira Oakfield" }] });
       if (x.url.endsWith("/link")) thread(A, { trip_id: null, facts: { client_name: "Mira Oakfield", trip: null } });
       return undefined;
@@ -274,20 +171,20 @@ describe("linking", () => {
   });
   it("says so when no client fits or the search failed", async () => {
     thread(A, unmatched);
-    answer = (x) => (x.url.includes("travelers/search") ? json(200, { items: [] }) : undefined);
+    server.answer = (x) => (x.url.includes("travelers/search") ? json(200, { items: [] }) : undefined);
     await show();
     await open(A);
     (c.querySelector('input[name="q"]') as HTMLInputElement).value = "Nobody";
     await press(q("inbox-find"));
     expect(c.textContent).toContain(EN["inbox.noClient"]);
-    answer = (x) => (x.url.includes("travelers/search") ? json(503, { detail: "down" }) : undefined);
+    server.answer = (x) => (x.url.includes("travelers/search") ? json(503, { detail: "down" }) : undefined);
     (c.querySelector('input[name="q"]') as HTMLInputElement).value = "Nobody";
     await press(q("inbox-find"));
     expect(c.textContent).toContain(EN["mail.error.other"]);
     expect(c.textContent).not.toContain(EN["inbox.noClient"]);
   });
   it("a client's thread on no trip goes to one of their trips, and what is being written stays", async () => {
-    answer = (x) => {
+    server.answer = (x) => {
       if (x.url.includes(`travelers/${CLIENT}`)) return json(200, { traveler: {}, trips: [{ trip_id: TRIP, title: "Lake walks", stage: "lost", role: "lead" }] });
       if (x.url.endsWith("/link")) thread(B);
       return undefined;
@@ -303,205 +200,11 @@ describe("linking", () => {
     expect(area().value).toBe("Half an answer");
   });
   it("a client without a trip is told to start one", async () => {
-    answer = (x) => (x.url.includes("travelers/") ? json(200, { traveler: {}, trips: [] }) : undefined);
+    server.answer = (x) => (x.url.includes("travelers/") ? json(200, { traveler: {}, trips: [] }) : undefined);
     await show();
     await open(B);
     await press(q("inbox-link-trip"));
     expect(q("inbox-no-trips")!.textContent).toBe(EN["inbox.noTrips"]);
-  });
-});
-
-describe("an unmatched conversation that is a new client, or nobody", () => {
-  const BLOCK = "6f0e0d0c-0b0a-4908-8706-050403020100";
-  const lost = (over: Partial<InboxRow> = {}) => row({ ...unmatched, unmatched: true, client_name: null, trip: null, sender: "mira@guest.example", ...over });
-  const el = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`); // a dialog stands outside the page
-  const byText = (label: string) => Array.from(document.querySelectorAll("button")).find((b) => b.textContent?.trim() === label);
-  const sent = (method: string) => calls.filter((x) => x.method === method).map((x) => x.url);
-  async function openLost(role = "agent") {
-    thread(A, unmatched);
-    await show({ rows: [lost(), row({ conversation_id: B })], role });
-    await open(A);
-  }
-  async function createTrip() {
-    await press(el("new-trip-open")!.querySelector("button"));
-    await act(async () => {
-      const name = el("new-trip-name") as HTMLInputElement;
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, "Mira Oakfield");
-      name.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    await act(async () => {
-      const box = el("new-trip-consent")!;
-      (box.matches("input") ? box : box.querySelector("input"))!.click();
-    });
-    await act(async () => el("new-trip-form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
-  }
-  const made = (x: Call) => {
-    if (x.url.endsWith("trip-sources")) return json(200, { sources: [{ code: "phone", channel: "phone", label: null }, { code: "email", channel: "email", label: null }] });
-    if (x.method === "POST" && x.url.endsWith("/trips")) return json(201, { trip_id: TRIP, traveler_id: CLIENT, title: "New inquiry" });
-    return undefined;
-  };
-
-  it("becomes a client with a trip: the address is filled in, the consent is not, and the Inbox stays", async () => {
-    answer = (x) => {
-      if (x.url.endsWith("/link")) thread(A);
-      return made(x);
-    };
-    await openLost("assistant");
-    await press(el("new-trip-open")!.querySelector("button"));
-    expect((el("new-trip-email") as HTMLInputElement).value).toBe("mira@guest.example");
-    expect((el("new-trip-name") as HTMLInputElement).value).toBe("");
-    await press(byText(EN["newTrip.cancel"])); // nothing was typed: it closes without a question
-    expect(el("new-trip-form")).toBeNull();
-    await createTrip();
-    expect(posts("/trips")[0].body).toMatchObject({ client: { display_name: "Mira Oakfield", email: "mira@guest.example" }, source: "email", contact_consent: true });
-    expect(posts("/link").map((x) => x.body)).toEqual([{ traveler_id: CLIENT, trip_id: TRIP }]);
-    expect(nav.pushed).toEqual([]);
-    expect(nav.search).toBe(`c=${A}`);
-    expect(q("inbox-trip")!.textContent).toContain("Invented Lake Loop");
-    expect(area()).not.toBeNull();
-  });
-  it("a link that fails after the trip exists is offered again on its own; nothing is created twice", async () => {
-    let down = true;
-    answer = (x) => {
-      if (x.url.endsWith("/link")) {
-        if (down) return json(503, { detail: "down" });
-        thread(A);
-      }
-      return made(x);
-    };
-    await openLost();
-    await createTrip();
-    expect(q("inbox-created")!.textContent).toContain(EN["inbox.createdNotLinked"]);
-    expect(el("new-trip-open")).toBeNull();
-    down = false;
-    await press(q("inbox-link-again"));
-    expect(posts("/trips")).toHaveLength(1);
-    expect(posts("/link").map((x) => x.body)).toEqual([{ traveler_id: CLIENT, trip_id: TRIP }, { traveler_id: CLIENT, trip_id: TRIP }]);
-    expect(q("inbox-created")).toBeNull();
-    expect(q("inbox-trip")).not.toBeNull();
-  });
-  it("Delete puts it in the trash at once, closes it, and Undo brings it back", async () => {
-    answer = (x) => (x.method === "DELETE" ? json(200, { kind: "conversation", id: A, purge_after: "2031-11-25T08:00:00Z" }) : undefined);
-    await openLost();
-    await press(q("inbox-delete"));
-    expect(sent("DELETE")).toEqual([`/bff/conversations/${A}`]);
-    expect(nav.search).toBe("");
-    expect(nav.refresh).toBe(1);
-    expect(document.activeElement).toBe(c.querySelector('[data-inbox="list"]'));
-    expect(document.body.textContent).toContain("You can restore it until 25 Nov 2031");
-    await press(byText(EN["confirm.undo"]));
-    expect(sent("POST")).toEqual([`/bff/trash/conversation/${A}/restore`]);
-    expect(sent("DELETE")).toHaveLength(1);
-    expect(nav.refresh).toBe(2);
-    expect(document.body.textContent).toContain(EN["inbox.undone"]);
-  });
-  it("Block names the address and asks first; Undo restores the conversation and unblocks", async () => {
-    answer = (x) => (x.url.endsWith("/block-sender") ? json(200, { blocked_sender_id: BLOCK, sender: "mira@guest.example", already_blocked: false, purge_after: "2031-11-25T08:00:00Z" }) : undefined);
-    await openLost("owner");
-    await press(q("inbox-block"));
-    expect(document.body.textContent).toContain("Block mira@guest.example?");
-    expect(sent("POST")).toEqual([]);
-    const ask = el("inbox-block-confirm")!;
-    await press(Array.from(ask.querySelectorAll("button")).find((b) => b.textContent?.trim() === EN["inbox.block"]));
-    expect(sent("POST")).toEqual([`/bff/conversations/${A}/block-sender`]);
-    expect(nav.search).toBe("");
-    await press(byText(EN["confirm.undo"]));
-    expect(sent("POST")).toContain(`/bff/trash/conversation/${A}/restore`);
-    expect(sent("DELETE")).toEqual([`/bff/blocked-senders/${BLOCK}`]);
-  });
-  it("Undo keeps a block that was there before, and can be tried again when it did not get through", async () => {
-    let down = true;
-    answer = (x) => {
-      if (x.url.endsWith("/block-sender")) return json(200, { blocked_sender_id: BLOCK, sender: "mira@guest.example", already_blocked: true, purge_after: "2031-11-25T08:00:00Z" });
-      return down && x.url.endsWith("/restore") ? json(503, { detail: "down" }) : undefined;
-    };
-    await openLost();
-    await press(q("inbox-block"));
-    await press(Array.from(el("inbox-block-confirm")!.querySelectorAll("button")).find((b) => b.textContent?.trim() === EN["inbox.block"]));
-    await press(byText(EN["confirm.undo"]));
-    expect(document.body.textContent).toContain(EN["inbox.undoFailed"]);
-    down = false;
-    await press(byText(EN["inbox.undoAgain"]));
-    expect(document.body.textContent).toContain(EN["inbox.undone"]);
-    expect(sent("DELETE")).toEqual([]);
-  });
-  it("a refusal says why and the conversation stays open", async () => {
-    answer = (x) => (x.method === "DELETE" ? json(409, { detail: "legal_hold" }) : undefined);
-    await openLost();
-    await press(q("inbox-delete"));
-    expect(q("inbox-remove-error")!.textContent).toBe(EN["inbox.refused.legal_hold"]);
-    expect(nav.search).toBe(`c=${A}`);
-    expect(removalRefusal(409, "sender_is_client")).toBe("inbox.refused.sender_is_client");
-    expect(removalRefusal(404, "conversation_not_found")).toBe("inbox.notFound");
-    expect(removalRefusal(403, "not_allowed_for_role")).toBe("inbox.refused.role");
-    expect(removalRefusal(0, "network")).toBe("inbox.refused.other");
-  });
-  it("a Delete whose answer comes after another conversation was opened leaves that one open", async () => {
-    let reply: (r: Response) => void = () => {};
-    answer = (x) => (x.method === "DELETE" ? new Promise((r) => (reply = r)) : undefined);
-    await openLost();
-    await press(q("inbox-delete"));
-    await open(B);
-    await act(async () => reply(json(200, { purge_after: "2031-11-25T08:00:00Z" })));
-    expect(nav.search).toBe(`c=${B}`);
-    expect(q("inbox-thread-scroll")).not.toBeNull();
-  });
-  it("an assistant links only; a text message and a mail without a sender cannot be blocked", async () => {
-    await openLost("assistant");
-    expect(q("inbox-find")).not.toBeNull();
-    expect(q("inbox-delete")).toBeNull();
-    expect(q("inbox-block")).toBeNull();
-    await press(q("inbox-back"));
-    thread(A, { ...unmatched, channel: "sms" });
-    await show({ rows: [lost({ channel: "sms" })], role: "owner" });
-    await open(A);
-    expect(q("inbox-delete")).toBeNull();
-    await press(q("inbox-back"));
-    thread(A, { ...unmatched, messages: [message({ from: null })] });
-    await show({ rows: [lost()], role: "owner" });
-    await open(A);
-    expect(q("inbox-delete")).not.toBeNull();
-    expect(q("inbox-block")).toBeNull();
-  });
-  it("the blocked senders are read on a click, by owner and agent, and unblocked one by one", async () => {
-    answer = (x) => (x.method === "GET" && x.url.includes("blocked-senders") ? json(200, { blocked_senders: [{ blocked_sender_id: BLOCK, sender: "ads@offers.example", blocked_at: "2031-10-26T08:00:00Z" }], total: 1 }) : undefined);
-    await show({ rows: [lost()], query: { view: "unmatched" }, role: "assistant" });
-    expect(q("inbox-blocked")).toBeNull();
-    await show({ rows: [lost()], query: { view: "unmatched" } });
-    expect(calls).toEqual([]);
-    await press(q("inbox-blocked-open"));
-    expect(q("inbox-blocked")!.textContent).toContain("ads@offers.example");
-    const was = answer;
-    answer = (x) => (x.method === "DELETE" ? json(503, { detail: "down" }) : was(x));
-    await press(q(`inbox-unblock-${BLOCK}`));
-    expect(q("inbox-blocked")!.textContent).toContain(EN["inbox.unblockFailed"]);
-    answer = was;
-    await press(q(`inbox-unblock-${BLOCK}`));
-    expect(sent("DELETE").at(-1)).toBe(`/bff/blocked-senders/${BLOCK}`);
-    expect(q("inbox-blocked")!.textContent).toContain(EN["inbox.blockedNone"]);
-  });
-  it("a list of blocked senders that cannot be read says so, with Retry", async () => {
-    answer = (x) => (x.url.includes("blocked-senders") ? json(503, { detail: "down" }) : undefined);
-    await show({ rows: [], query: { view: "unmatched" } });
-    await press(q("inbox-blocked-open"));
-    expect(q("inbox-blocked-error")).not.toBeNull();
-    expect(q("inbox-blocked")!.textContent).not.toContain(EN["inbox.blockedNone"]);
-  });
-  it("the list says how long unmatched mail is kept, and nothing while no deletion runs", async () => {
-    const rule: Rule = { code: "unmatched_messages", window: "days", amount: 77, mechanism: "moved_to_trash", enforced_by: "crm_lifecycle", setting: null };
-    expect(unmatchedKeptDays({ rules: [rule], deletion_dry_run: false })).toBe(77);
-    expect(unmatchedKeptDays({ rules: [rule], deletion_dry_run: true })).toBeNull();
-    expect(unmatchedKeptDays({ rules: [], deletion_dry_run: false })).toBeNull();
-    await show({ rows: [lost()], query: { view: "unmatched" }, keptDays: 77 });
-    expect(q("inbox-unmatched-note")!.textContent).toContain("77 days");
-  });
-  it("prefills a number only when it is one, and the BFF lets exactly these four calls through", () => {
-    expect(tripPrefill("sms", "+61000000001")).toEqual({ phone: "+61000000001", source: "phone" });
-    expect(tripPrefill("whatsapp", "AGENT-X")).toEqual({ source: "whatsapp" });
-    expect(tripPrefill(undefined, null)).toEqual({ source: "email" });
-    const allowed: [string, string][] = [["DELETE", `conversations/${A}`], ["POST", `conversations/${A}/block-sender`], ["GET", "blocked-senders"], ["DELETE", `blocked-senders/${A}`]];
-    for (const [method, url] of allowed) expect(matchBff(method, url), `${method} ${url}`).not.toBeNull();
-    for (const [method, url] of [["DELETE", "conversations"], ["POST", "blocked-senders"], ["GET", `conversations/${A}`]]) expect(matchBff(method, url)).toBeNull();
   });
 });
 
@@ -564,7 +267,7 @@ describe("leaving a conversation", () => {
   it("a text whose answer comes after the thread was left is said to be on its way, and is no draft any more", async () => {
     thread(A, { channel: "sms" });
     let reply: (r: Response) => void = () => {};
-    answer = (x) => (x.url.endsWith("messaging/messages") ? new Promise((r) => (reply = r)) : undefined);
+    server.answer = (x) => (x.url.endsWith("messaging/messages") ? new Promise((r) => (reply = r)) : undefined);
     await show();
     await open(A);
     await type("On its way");
@@ -578,7 +281,7 @@ describe("leaving a conversation", () => {
   it("a message refused after its thread was left says so, and its words are kept", async () => {
     thread(A, { channel: "sms" });
     let reply: (r: Response) => void = () => {};
-    answer = (x) => (x.url.endsWith("messaging/messages") ? new Promise((r) => (reply = r)) : undefined);
+    server.answer = (x) => (x.url.endsWith("messaging/messages") ? new Promise((r) => (reply = r)) : undefined);
     await show();
     await open(A);
     await type("Not accepted");
@@ -592,7 +295,7 @@ describe("leaving a conversation", () => {
   });
   it("the last words of an e-mail are saved before its conversation is read again", async () => {
     let saved: (r: Response) => void = () => {};
-    answer = (x) => (x.method === "PUT" ? new Promise((r) => (saved = r)) : undefined);
+    server.answer = (x) => (x.method === "PUT" ? new Promise((r) => (saved = r)) : undefined);
     await show();
     await open(A);
     await type("The last words");
@@ -606,7 +309,7 @@ describe("leaving a conversation", () => {
   it("a save that has begun already is waited for too", async () => {
     vi.useFakeTimers();
     let saved: (r: Response) => void = () => {};
-    answer = (x) => (x.method === "PUT" ? new Promise((r) => (saved = r)) : undefined);
+    server.answer = (x) => (x.method === "PUT" ? new Promise((r) => (saved = r)) : undefined);
     await show();
     await open(A);
     await type("Typed, then a pause");
@@ -620,7 +323,7 @@ describe("leaving a conversation", () => {
   });
   it("a save that does not end offers Retry instead of the older words", async () => {
     vi.useFakeTimers();
-    answer = (x) => (x.method === "PUT" ? new Promise(() => {}) : undefined);
+    server.answer = (x) => (x.method === "PUT" ? new Promise(() => {}) : undefined);
     await show();
     await open(A);
     await type("Slow line");
@@ -631,7 +334,7 @@ describe("leaving a conversation", () => {
     expect(reads().filter((u) => u.includes(A))).toHaveLength(1);
   });
   it("says so when the last words did not get through after their conversation was left", async () => {
-    answer = (x) => (x.method === "PUT" ? json(503, { detail: "unavailable" }) : undefined);
+    server.answer = (x) => (x.method === "PUT" ? json(503, { detail: "unavailable" }) : undefined);
     await show();
     await open(A);
     await type("Written in a tunnel");
@@ -642,7 +345,7 @@ describe("leaving a conversation", () => {
   it("a save that failed while the conversation was open is tried again when it is left", async () => {
     vi.useFakeTimers();
     let down = true;
-    answer = (x) => (down && x.method === "PUT" ? json(503, { detail: "unavailable" }) : undefined);
+    server.answer = (x) => (down && x.method === "PUT" ? json(503, { detail: "unavailable" }) : undefined);
     await show();
     await open(A);
     await type("Second try");
@@ -655,7 +358,7 @@ describe("leaving a conversation", () => {
   it("a late failure of an older save says nothing about a message that has gone", async () => {
     vi.useFakeTimers();
     let saved: (r: Response) => void = () => {};
-    answer = (x) => (x.method === "PUT" ? new Promise((r) => (saved = r)) : undefined);
+    server.answer = (x) => (x.method === "PUT" ? new Promise((r) => (saved = r)) : undefined);
     await show();
     await open(A);
     await type("Gone already");
@@ -667,7 +370,7 @@ describe("leaving a conversation", () => {
   });
   it("a Send whose answer was lost says that the message is on its way when the API has it", async () => {
     let reply: (r: Response) => void = () => {};
-    answer = (x) => {
+    server.answer = (x) => {
       if (x.method === "PUT") return json(409, { detail: "not_a_draft" });
       return x.method === "POST" && x.url === "/bff/messages" ? new Promise((r) => (reply = r)) : undefined;
     };
@@ -681,7 +384,7 @@ describe("leaving a conversation", () => {
   });
   it("a text whose Send is pressed twice goes once", async () => {
     thread(A, { channel: "sms" });
-    answer = (x) => (x.url.endsWith("messaging/messages") ? new Promise(() => {}) : undefined);
+    server.answer = (x) => (x.url.endsWith("messaging/messages") ? new Promise(() => {}) : undefined);
     await show();
     await open(A);
     await type("Once");
@@ -695,7 +398,7 @@ describe("leaving a conversation", () => {
   });
   it("an e-mail on its way when its conversation is opened again is not a draft there", async () => {
     let reply: (r: Response) => void = () => {};
-    answer = (x) => (x.method === "POST" && x.url === "/bff/messages" ? new Promise((r) => (reply = r)) : undefined);
+    server.answer = (x) => (x.method === "POST" && x.url === "/bff/messages" ? new Promise((r) => (reply = r)) : undefined);
     await show();
     await open(A);
     await type("On its way");
@@ -709,7 +412,7 @@ describe("leaving a conversation", () => {
   });
   it("an e-mail refused after its conversation was opened again is there with all its words", async () => {
     let reply: (r: Response) => void = () => {};
-    answer = (x) => {
+    server.answer = (x) => {
       if (x.method === "PUT") thread(A, { messages: [message({}), message({ message_id: "d", status: "draft_autosaved", direction: "out", text: String(x.body?.body) })] });
       return x.method === "POST" && x.url === "/bff/messages" ? new Promise((r) => (reply = r)) : undefined;
     };
@@ -742,7 +445,7 @@ describe("leaving a conversation", () => {
   });
   it("Undo that did not get through can be pressed again", async () => {
     let down = true;
-    answer = (x) => (down && x.url.endsWith("/undo") ? json(503, { detail: "unavailable" }) : undefined);
+    server.answer = (x) => (down && x.url.endsWith("/undo") ? json(503, { detail: "unavailable" }) : undefined);
     await show();
     await open(A);
     await type("Stop this one");
@@ -778,7 +481,7 @@ describe("leaving a conversation", () => {
   it("a reply box that could not be read says so and is read again on Retry", async () => {
     thread(A, { channel: "sms" });
     let down = true;
-    answer = (x) => (down && x.url.includes("messaging/compose") ? json(503, { detail: "unavailable" }) : undefined);
+    server.answer = (x) => (down && x.url.includes("messaging/compose") ? json(503, { detail: "unavailable" }) : undefined);
     await show();
     await open(A);
     expect(q("texts-compose-error")!.textContent).toContain("the reply box");
@@ -811,7 +514,7 @@ describe("leaving a conversation", () => {
   it("a refused text opened from the list and sent again is on its way, with its Undo", async () => {
     thread(A, { channel: "sms" });
     let reply: (r: Response) => void = () => {};
-    answer = (x) => (x.url.endsWith("messaging/messages") ? new Promise((r) => (reply = r)) : undefined);
+    server.answer = (x) => (x.url.endsWith("messaging/messages") ? new Promise((r) => (reply = r)) : undefined);
     await show();
     await open(A);
     await type("Not accepted");
@@ -820,7 +523,7 @@ describe("leaving a conversation", () => {
     await act(async () => reply(json(409, { detail: "template_required" })));
     await open(A);
     expect(left()).toBeNull();
-    answer = () => undefined;
+    server.answer = () => undefined;
     await press(q("texts-send"));
     await open(B);
     const [first, second] = posts("messaging/messages").map((x) => x.body!.message_id);
@@ -844,7 +547,7 @@ describe("leaving a conversation", () => {
     expect(left()!.textContent).toContain("is on its way");
   });
   it("an Undo that came too late says so until the conversation is opened", async () => {
-    answer = (x) => (x.url.endsWith("/undo") ? json(409, { detail: "invented_refusal" }) : undefined);
+    server.answer = (x) => (x.url.endsWith("/undo") ? json(409, { detail: "invented_refusal" }) : undefined);
     await show();
     await open(A);
     await type("Gone");

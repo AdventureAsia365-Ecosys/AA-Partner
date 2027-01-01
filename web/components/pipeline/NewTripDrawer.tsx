@@ -145,7 +145,7 @@ export function NewTripDrawer({
     <>
       <span data-testid="new-trip-open">
         <Button size={size} variant={variant} onClick={start}>
-          + {label ?? tr("newTrip.open")}
+          <OpenLabel lang={lang} label={label} />
         </Button>
       </span>
       <Drawer
@@ -274,6 +274,10 @@ export function NewTripDrawer({
       {unsavedDialog}
     </>
   );
+}
+
+function OpenLabel({ lang, label }: { lang: Lang; label?: string }) {
+  return <>+ {label ?? t(lang, "newTrip.open")}</>;
 }
 
 /** The client of the trip: a new one by name (phone and e-mail optional), or one found by search. */
