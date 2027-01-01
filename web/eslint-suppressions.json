@@ -164,14 +164,6 @@
       "count": 1
     }
   },
-  "app/(crm)/settings/data/page.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 1
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 1
-    }
-  },
   "app/(crm)/suppliers/page.tsx": {
     "aa-kit/no-raw-spacing": {
       "count": 1
@@ -1949,25 +1941,6 @@
     },
     "aa-kit/no-raw-spacing": {
       "count": 12
-    }
-  },
-  "components/settings/DataLifecycleView.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 16
-    },
-    "aa-kit/no-raw-form-control": {
-      "count": 5
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 16
-    }
-  },
-  "components/settings/DataPortabilityView.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 8
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 13
     }
   },
   "components/settings/InclusionLibraryView.tsx": {

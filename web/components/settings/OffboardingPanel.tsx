@@ -1,8 +1,8 @@
 "use client";
 // web/components/settings/OffboardingPanel.tsx — leaving AA Partner (AA-942, card CRM-14): the owner requests the
 // agency's export and erasure, downloads the export, types the agency id to erase, or cancels; an export or deletion
-// request AA raised shows with Confirm / Decline (AA-941, crm-011). Taken out of DataLifecycleView (Settings > Data and
-// privacy) in S299 so the "plan ended" page (app/plan-ended, AA-1189 D6) shows the same panel: every route it calls
+// request AA raised shows with Confirm / Decline (AA-941, crm-011). Its own file (Settings > Data and
+// privacy) since S299 so the "plan ended" page (app/plan-ended, AA-1189 D6) shows the same panel: every route it calls
 // (/lifecycle/offboarding*) stays open after the CRM plan ended, while GET /lifecycle does not, so the page passes the
 // values from GET /lifecycle/offboarding. Writes go through the BFF allow-list (lib/bff.ts).
 import { useRouter } from "next/navigation";

@@ -1,4 +1,4 @@
-// AA-1336: the pages of the trash on Settings > Data and privacy. The page and crmCall are real (only fetch is replaced),
+// AA-1336: the pages of the trash on Settings > Data and privacy > Trash. The page and crmCall are real (only fetch is replaced),
 // so a call the BFF allow-list refuses fails here: a page number written into the path threw and took the whole page.
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
@@ -13,7 +13,7 @@ vi.mock("@/lib/crmContext", () => ({
 }));
 vi.mock("@/lib/serverContext", () => ({ serverContext: async () => ({ session: { at: "x", tid: "t-1" } }) }));
 
-import DataSettingsPage from "@/app/(crm)/settings/data/page";
+import DataTrashPage from "@/app/(crm)/settings/data/trash/page";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -23,7 +23,7 @@ async function calls(searchParams: Record<string, string>): Promise<string[]> {
     urls.push(url);
     return new Response(JSON.stringify({ detail: "down" }), { status: 503 });
   });
-  const page = await DataSettingsPage({ searchParams: Promise.resolve(searchParams) });
+  const page = await DataTrashPage({ searchParams: Promise.resolve(searchParams) });
   renderToString(createElement(ToastProvider, null, page as ReturnType<typeof createElement>));
   return urls.filter((u) => u.includes("/trash"));
 }

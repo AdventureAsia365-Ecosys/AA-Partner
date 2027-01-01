@@ -85,7 +85,7 @@ def test_a_missing_registry_fails(tmp_path: Path) -> None:
         "web/app/(crm)/settings/pricing/page.tsx",
         "web/app/(crm)/payments/page.tsx",
         "web/app/(crm)/commissions/page.tsx",
-        "web/components/settings/DataLifecycleView.tsx",
+        "web/components/settings/DataTrashView.tsx",
         "web/lib/finance.ts",
         "web/lib/retailPricing.ts",
         "web/app/(studio)/legal/privacy/page.tsx",

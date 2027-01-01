@@ -87,7 +87,7 @@ describe("the web", () => {
       // the server page
       ["GET", "add-ons"], ["GET", "data/exports"], ["GET", "data/requests"], ["GET", "lifecycle/offboarding"],
       ["GET", "calendar/connections"],
-      // the browser: AddOnsView, DataPortabilityView, OffboardingPanel, PlanEndedCalendar
+      // the browser: AddOnsView, DataExportsView, DataRequestsView, OffboardingPanel, PlanEndedCalendar
       ["POST", "add-on-requests"], ["POST", "data/exports"], ["POST", `data/exports/${ID}/link`],
       ["POST", "lifecycle/offboarding"], ["POST", `lifecycle/offboarding/${ID}/cancel`],
       ["POST", `lifecycle/offboarding/${ID}/erase`], ["POST", `lifecycle/offboarding/${ID}/accept`],
@@ -108,7 +108,7 @@ describe("the web", () => {
     // the dry-run notice of Settings > Data and privacy shows above the panel when deletions only count
     expect(page).toMatch(/leaving\.data\.deletion_dry_run && \(\s*<p data-testid="data-dry-run"/);
     expect(page).toContain("<CalendarPart");
-    expect(read("components/settings/DataLifecycleView.tsx")).toContain("<OffboardingPanel");
+    expect(read("app/(crm)/settings/data/page.tsx")).toContain("<OffboardingPanel");
   });
 
   it("a live plan reads 'open', never 'open again' (/me cannot tell a renewal from a plan that never ended)", () => {

@@ -25,7 +25,7 @@ vi.mock("@/lib/crmApi", () => ({ crmCall: async () => ({ ok: false, status: 503,
 const { ConnectionsView } = await import("@/components/onboarding/ConnectionsView");
 const { DuplicatesView } = await import("@/components/onboarding/DuplicatesView");
 const { OnboardingChecklist } = await import("@/components/onboarding/OnboardingChecklist");
-const { DataLifecycleView } = await import("@/components/settings/DataLifecycleView");
+const { DataWindowsForm } = await import("@/components/settings/DataWindowsForm");
 const { FormsAdmin, PipelineSettingsPanel } = await import("@/components/pipeline/FormsAdmin");
 const { MessageTemplates } = await import("@/components/settings/MessageTemplates");
 const { SearchBox } = await import("@/app/_kit/local/CrmShell");
@@ -162,18 +162,18 @@ describe("AA-1240: the CRM's last owner-only lines are the kit lock note", () =>
   it("Data and privacy: one lock note at the top of the page for the others, none for the owner", async () => {
     const { default: DataSettingsPage } = await import("@/app/(crm)/settings/data/page");
     page.role = "agent";
-    const agent = renderToString(createElement(ToastProvider, null, await DataSettingsPage({ searchParams: Promise.resolve({}) })));
+    const agent = renderToString(createElement(ToastProvider, null, await DataSettingsPage()));
     expect(agent.split('data-testid="data-owner-only"').length - 1).toBe(1);
     expect(agent).toContain(LOCK_EN);
     page.role = "owner";
-    const owner = renderToString(createElement(ToastProvider, null, await DataSettingsPage({ searchParams: Promise.resolve({}) })));
+    const owner = renderToString(createElement(ToastProvider, null, await DataSettingsPage()));
     expect(owner).not.toContain('data-testid="data-owner-only"');
     expect(owner).not.toContain(LOCK_EN);
   });
 
   it("Data and privacy: an agent reads the trash window and archive setting (fields disabled, no Save)", () => {
     const view = (role: LifecycleView["role"]) =>
-      inLayout("en", createElement(DataLifecycleView, { view: LIFECYCLE(role), trash: { items: [] }, tenantId: "t-1", now: "2026-12-01T00:00:00Z", lang: "en", locale: LOCALE }));
+      inLayout("en", createElement(DataWindowsForm, { view: LIFECYCLE(role), lang: "en" }));
     const agent = view("agent");
     const trash = /<input[^>]*data-testid="data-trash-days"[^>]*>/.exec(agent)?.[0] ?? "";
     expect(trash).toContain('value="9"');

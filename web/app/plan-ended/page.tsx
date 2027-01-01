@@ -17,8 +17,10 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Button, ErrorState, K } from "@/app/_kit";
 import { CenteredCard } from "@/components/CenteredCard";
+import { ReadSection } from "@/components/ReadSection";
 import { AddOnsView } from "@/components/settings/AddOnsView";
-import { DataPortabilityView } from "@/components/settings/DataPortabilityView";
+import { DataExportsView } from "@/components/settings/DataExportsView";
+import { DataRequestsView } from "@/components/settings/DataRequestsView";
 import { type OffboardingAnswer, OffboardingPanel } from "@/components/settings/OffboardingPanel";
 import { PlanEndedCalendar } from "@/components/plan/PlanEndedCalendar";
 import { type AddOnList, loadErrorKey } from "@/lib/addOns";
@@ -49,8 +51,6 @@ function refusedTarget(status: number, detail: string): string | null {
   return null;
 }
 
-const ok = <T,>(r: ApiResult<T> | null): T | null => (r && r.ok ? r.data : null);
-
 /** The owner's part: ask Adventure Asia for the CRM again, take the agency's data out, or leave AA Partner. */
 async function OwnerPart({
   cfg,
@@ -80,7 +80,12 @@ async function OwnerPart({
         <ErrorState message={t(lang, loadErrorKey(addOns.status, addOns.detail))} />
       )}
       <h2 style={heading}>{t(lang, "plan.ended.data")}</h2>
-      <DataPortabilityView exportsView={ok(exportsView)} requestsView={ok(requestsView)} lang={lang} locale={locale} />
+      <ReadSection result={exportsView} what={t(lang, "loadError.dataExports")} testId="data-exports-error">
+        {(d) => <DataExportsView view={d} lang={lang} locale={locale} />}
+      </ReadSection>
+      <ReadSection result={requestsView} what={t(lang, "loadError.dataRequests")} testId="data-requests-error">
+        {(d) => <DataRequestsView view={d} lang={lang} locale={locale} />}
+      </ReadSection>
       <LeavingPart leaving={leaving} tenantId={tenantId} lang={lang} locale={locale} />
     </>
   );

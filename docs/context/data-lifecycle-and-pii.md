@@ -9,8 +9,13 @@
 Design v3 §3.5 "Trash, delete block, archive" (R21, R23, Fix B7), §3.6 retention, §4.10 erasure (Fix B16), V1.
 
 - **Rules** (`app/lifecycle/rules.py`): one row per data class (window, mechanism, enforcing job or card), returned by
-  `GET /crm/v1/lifecycle` and worded on Settings > Data and privacy (`web/app/(crm)/settings/data`, EN default, VI).
+  `GET /crm/v1/lifecycle` and worded on Settings > Data and privacy > Rules (`web/app/(crm)/settings/data/rules`, EN default, VI).
   Codes only from the API; a unit test checks the web has words for every rule and mechanism.
+- **The pages** (AA-1336): Settings > Data and privacy (`/settings/data`) is a hub: a card per page under it (`requests`,
+  `trash`, `exports`, `rules`) with its number or state, then the agency's two windows, AA support access, leaving AA
+  Partner and the public pages (the e-mails link to the hub). The card numbers come from one pure file, `web/lib/dataHub.ts`,
+  out of the same answers the pages read; a failed read is an error on its card, never 0. Requests and exports are the
+  owner's: another role gets the kit lock note and no API call is made. Agents use the trash page (their own items).
 - **One deletion path**: `crm.erase_subject(scope, subject, profile_token, dry_run)` (crm-010) is the only hard delete
   of agency data (scopes trip, traveler, task, note, document, relation, tenant), reached as `crm_eraser` through
   `app/lifecycle/erase.py`. It refuses under a legal hold (CRM10 -> 409 `legal_hold`), a blocked trip (CRM11 ->
@@ -29,7 +34,7 @@ Design v3 §3.5 "Trash, delete block, archive" (R21, R23, Fix B7), §3.6 retenti
   messages with it, and the trash list shows the channel, never the sender or the subject.
   `GET /trash` answers 200 items from `offset`, with `total`: what a person deleted first, then what the daily run moved
   (`deleted_by` `job:…`), so a sweep never hides an own deletion; the page links to the rest (`?trash_from=`).
-  Settings > Data and privacy pages the trash (kit DataTable) and words each removal date by `deletion_dry_run`
+  Settings > Data and privacy > Trash pages the trash (kit DataTable) and words each removal date by `deletion_dry_run`
   ("Would have been removed on …" while deletion is a dry run, `web/lib/lifecycle.ts` `trashPurgeLine`); the exports,
   the data requests (first rows, then "Show all n", `web/lib/fold.ts`) and Settings > Agreements (the New version
   form first, retired versions folded) stay short (AA-1129 S285, S283 audit rows 13 and 14).
@@ -147,7 +152,7 @@ Design v3 §3.5 "Trash, delete block, archive" (R21, R23, Fix B7), §3.6 retenti
   `…_not_exported`).
 - **DRY RUN**: `LIFECYCLE_DRY_RUN` (default true) makes the daily run count only and every owner erasure / offboarding
   erase answer 409 `deletion_dry_run` with the counts.
-- **Portability exports** (AA-967, `/crm/v1/data/exports`, `app/portability/`, web Settings > Data and privacy "Export
+- **Portability exports** (AA-967, `/crm/v1/data/exports`, `app/portability/`, web Settings > Data and privacy > Exports "Export
   your data"): owner only (matrix `agency_export` / `client_export` / `data_settings`, plus the service's owner check
   with a committed `denied` event). Request (whole agency or one client) -> `crm_data_export` -> `ready` with the ZIP's
   SHA-256 shown on the page -> `POST .../link` (a random token, only its SHA-256 stored, 5 minutes, single use) ->
