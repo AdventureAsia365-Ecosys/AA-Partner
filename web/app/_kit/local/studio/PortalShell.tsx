@@ -22,7 +22,7 @@ import NotificationsBell from "@/app/(studio)/portal/_components/NotificationsBe
 import { AgencySidebar, useRoleName } from "../AgencySidebar";
 import { AgencyTopbar, type AgencyAccount } from "../AgencyTopbar";
 import { PortalBottomNav } from "./PortalBottomNav";
-import { PortalCommandPalette } from "./PortalCommandPalette";
+import { StudioPalette } from "./StudioPalette";
 import { NAV_GROUPS, ROUTES } from "./portalNav";
 import { StudioCrumb, StudioSearch } from "./StudioTopbarParts";
 import { STUDIO_MESSAGES } from "./studio.messages";
@@ -133,7 +133,7 @@ function StudioShell({ children }: { children: React.ReactNode }) {
           />
         )}
         bottomNav={(c) => <PortalBottomNav onOpenMore={c.openDrawer} />}
-        palette={(c) => <PortalCommandPalette open={c.paletteOpen} onClose={c.closePalette} onSearchTours={searchTours} />}
+        palette={(c) => <StudioPalette open={c.paletteOpen} onClose={c.closePalette} onSearchTours={searchTours} />}
       >
         {children}
       </ShellFrame>

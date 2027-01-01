@@ -479,7 +479,7 @@
    "id": "web/help.en#inbox",
    "lang": "en",
    "title": "The inbox",
-   "text": "The Inbox lists every e-mail, WhatsApp and SMS conversation of your agency and opens on the ones that wait for a reply. Open one to read the whole thread, see its trip and answer there; you can take a message back for 10 seconds. A message that fits no client is under Not matched: link it to a client first, then answer. An assistant answers only on trips assigned to them."
+   "text": "The Inbox lists every e-mail, WhatsApp and SMS conversation of your agency and opens on the ones that wait for a reply. Open one to read the whole thread, see its trip and answer there; you can take a message back for 10 seconds. A message that fits no client is under Not matched: link it to a client, or make a new client and trip from it, then answer. An e-mail from nobody you know can be deleted, or its sender blocked (the owner and agents). An assistant answers only on trips assigned to them."
   },
   {
    "id": "web/help.en#tasks",
@@ -515,7 +515,7 @@
    "id": "web/help.vi#inbox",
    "lang": "vi",
    "title": "Hộp thư đến",
-   "text": "Hộp thư đến liệt kê mọi cuộc trò chuyện qua e-mail, WhatsApp và SMS của đại lý, và mở ở những cuộc đang chờ trả lời. Mở một cuộc để đọc cả chuỗi tin, xem chuyến đi của nó và trả lời ngay tại đó; bạn có 10 giây để rút lại tin vừa gửi. Tin không khớp khách nào nằm ở mục Chưa ghép: hãy gắn với một khách trước rồi trả lời. Trợ lý chỉ trả lời trên chuyến đi được giao cho mình."
+   "text": "Hộp thư đến liệt kê mọi cuộc trò chuyện qua e-mail, WhatsApp và SMS của đại lý, và mở ở những cuộc đang chờ trả lời. Mở một cuộc để đọc cả chuỗi tin, xem chuyến đi của nó và trả lời ngay tại đó; bạn có 10 giây để rút lại tin vừa gửi. Tin không khớp khách nào nằm ở mục Chưa ghép: hãy gắn với một khách, hoặc tạo khách mới và chuyến đi từ tin đó, rồi trả lời. E-mail của người lạ thì xoá được, hoặc chặn người gửi (chủ đại lý và nhân viên tư vấn). Trợ lý chỉ trả lời trên chuyến đi được giao cho mình."
   },
   {
    "id": "web/help.vi#tasks",

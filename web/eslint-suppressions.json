@@ -658,17 +658,6 @@
       "count": 2
     }
   },
-  "app/_kit/local/studio/PortalCommandPalette.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 8
-    },
-    "aa-kit/no-raw-form-control": {
-      "count": 1
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 13
-    }
-  },
   "app/_kit/local/studio/StudioCard.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 4
@@ -1895,17 +1884,6 @@
     },
     "aa-kit/no-raw-spacing": {
       "count": 4
-    }
-  },
-  "components/search/SearchPalette.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 7
-    },
-    "aa-kit/no-raw-form-control": {
-      "count": 1
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 12
     }
   },
   "components/settings/AccessLogView.tsx": {

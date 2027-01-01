@@ -1,19 +1,18 @@
 "use client";
-// web/components/inbox/LinkConversation.tsx — AA-1333: whose conversation it is, set from the Inbox pane. MatchClient: an
-// unmatched thread is linked to a client found by name or e-mail (the term travels in the POST body, never in the URL:
-// AA-937). LinkTrip: a client's thread that is on no trip goes to one of their trips. Both only add the missing link
-// (POST /conversations/{id}/link) and then have the pane read the conversation again.
+// web/components/inbox/LinkConversation.tsx — AA-1333: the link of a conversation, set from the Inbox pane: useLink adds
+// the missing client or trip (POST /conversations/{id}/link) and then has the pane read the conversation again. LinkTrip:
+// a client's thread that is on no trip goes to one of their trips. An unmatched thread: MatchBox.tsx.
 import { useState } from "react";
-import { Button, Field, Input, K, LoadError, SPACE, TYPE, useHydrated } from "@/app/_kit";
+import { Button, K, LoadError, SPACE, TYPE, useHydrated } from "@/app/_kit";
 import { bffSend } from "@/lib/bffClient";
-import type { ClientProfile, ClientRow, Directory } from "@/lib/clients";
+import type { ClientProfile } from "@/lib/clients";
 import { fmt, t, type Lang, type MessageKey } from "@/lib/i18n";
 import { mailErrorKey } from "@/lib/mail";
 import { stageLabel } from "@/lib/pipeline";
 
-type Linked = (what: "client" | "trip") => void;
+export type Linked = (what: "client" | "trip") => void;
 
-function useLink(conversationId: string, lang: Lang, onLinked: Linked) {
+export function useLink(conversationId: string, lang: Lang, onLinked: Linked) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   async function link(travelerId: string, tripId?: string) {
@@ -27,13 +26,13 @@ function useLink(conversationId: string, lang: Lang, onLinked: Linked) {
   return { error, busy, link };
 }
 
-function Problem({ text }: { text: string | null }) {
+export function Problem({ text }: { text: string | null }) {
   if (!text) return null;
   return <p role="alert" style={{ margin: 0, fontSize: TYPE.small, color: K.danger }}>{text}</p>;
 }
 
 /** What can be linked, one button each; the box scrolls on its own so the pane keeps its height. */
-function Choices({ rows, busy, lang, testId }: {
+export function Choices({ rows, busy, lang, testId }: {
   rows: { id: string; text: string; note?: string; name: string; onLink: () => void }[];
   busy: boolean;
   lang: Lang;
@@ -51,49 +50,6 @@ function Choices({ rows, busy, lang, testId }: {
         </li>
       ))}
     </ul>
-  );
-}
-
-export function MatchClient({ conversationId, lang, onLinked }: { conversationId: string; lang: Lang; onLinked: Linked }) {
-  const hydrated = useHydrated();
-  const [found, setFound] = useState<ClientRow[] | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
-  const { error, busy, link } = useLink(conversationId, lang, onLinked);
-
-  async function search(q: string) {
-    if (!q.trim()) return;
-    const res = await bffSend<Directory>("POST", "travelers/search", { q: q.trim() });
-    setFailed(res.ok ? null : t(lang, mailErrorKey(res.detail) as MessageKey));
-    setFound(res.ok ? res.data.items : null);
-  }
-
-  return (
-    <div style={{ display: "grid", gap: SPACE.sm, borderTop: `1px solid ${K.line}`, paddingTop: SPACE.md }} data-testid="inbox-match">
-      <p style={{ margin: 0, fontSize: TYPE.small, color: K.ink }}>{t(lang, "inbox.noReply.unmatched")}</p>
-      <form action={(data) => void search(String(data.get("q") ?? ""))} style={{ display: "flex", gap: SPACE.sm, flexWrap: "wrap", alignItems: "end" }}>
-        <Field label={t(lang, "inbox.search")} style={{ flex: "1 1 220px" }}>
-          <Input name="q" autoComplete="off" />
-        </Field>
-        <Button type="submit" disabled={!hydrated} testId="inbox-find">
-          {t(lang, "inbox.find")}
-        </Button>
-      </form>
-      <Problem text={failed ?? error} />
-      {found?.length === 0 && <p role="status" style={{ margin: 0, fontSize: TYPE.small, color: K.muted }}>{t(lang, "inbox.noClient")}</p>}
-      {found && found.length > 0 && (
-        <Choices
-          testId="inbox-clients"
-          busy={busy}
-          lang={lang}
-          rows={found.map((r) => ({
-            id: r.traveler_id,
-            text: r.display_name,
-            name: fmt(t(lang, "inbox.linkNamed"), { name: r.display_name }),
-            onLink: () => void link(r.traveler_id),
-          }))}
-        />
-      )}
-    </div>
   );
 }
 

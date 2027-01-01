@@ -14,14 +14,10 @@ import {
   parseConfig,
   noticeOf,
   refusalOf,
-  statusFor,
-  shouldSearch,
-  type SearchConfig,
   type SearchItem,
 } from "@/lib/search";
 import { fetchContentPieces, loadContentPieces, resetContentPieces } from "@/lib/searchContent";
 
-const ON: SearchConfig = { enabled: true, kinds: ["client", "trip"], query_max_chars: 120, min_text_chars: 2, results_per_kind: 5 };
 const T = "00000000-0000-4000-8000-0000000009a1";
 
 function item(meta: SearchItem["meta"] = {}, id = T): SearchItem {
@@ -64,16 +60,6 @@ describe("config", () => {
   it("keeps only the kinds the app knows", () => {
     const cfg = parseConfig({ enabled: true, kinds: ["client", "teleport", "tag"], query_max_chars: 120, min_text_chars: 2, results_per_kind: 5 });
     expect(cfg.kinds).toEqual(["client", "tag"]);
-  });
-
-  it("asks the API only for a term worth sending", () => {
-    expect(shouldSearch("", ON)).toBe(false);
-    expect(shouldSearch("a", ON)).toBe(false);
-    expect(shouldSearch("ab", ON)).toBe(true);
-    expect(shouldSearch("a@", ON)).toBe(true); // the API explains the partial e-mail refusal
-    expect(shouldSearch("+8", ON)).toBe(true);
-    expect(shouldSearch("x".repeat(121), ON)).toBe(true); // the API answers query_too_long
-    expect(shouldSearch("Da Lat", SEARCH_OFF)).toBe(false);
   });
 });
 
@@ -122,19 +108,6 @@ describe("results", () => {
     expect(noticeOf({ ...base, notice: null })).toBeNull();
     expect(noticeOf(base)).toBeNull();
     expect(noticeOf(null)).toBeNull();
-  });
-});
-
-describe("the status of the term typed now", () => {
-  const done = { kind: "done" as const, term: "Da Lat", result: { mode: "text" as const, kinds: [], groups: [] } };
-
-  it("keeps an answer only for its own term", () => {
-    expect(statusFor(done, " Da Lat ", ON)).toBe(done);
-    // typed on, the debounce has not sent the new term: searching, never the previous term's results
-    expect(statusFor(done, "Da Lat x", ON)).toEqual({ kind: "loading", term: "Da Lat x" });
-    expect(statusFor(done, "D", ON)).toEqual({ kind: "idle" }); // too short to send
-    expect(statusFor({ kind: "error", term: "anna@", key: "search.error" }, "anna@x", ON)).toEqual({ kind: "loading", term: "anna@x" });
-    expect(statusFor({ kind: "idle" }, "", ON)).toEqual({ kind: "idle" });
   });
 });
 
