@@ -39,7 +39,8 @@ Design v3 §3.5 "Trash, delete block, archive" (R21, R23, Fix B7), §3.6 retenti
   period. Never a direct erase, never SMS / WhatsApp. It is no deletion, so it is no `due_*` candidate of the growth
   stop (`unmatched_trashed`, and the whole backlog as `unmatched_waiting`); one run moves at most half of
   `crm.retention.lifecycle_growth_floor` per agency (`job.sweep_cap`), so the batch that comes due after the trash
-  window passes the growth stop. Skipped for the pilot agency.
+  window passes the growth stop. Skipped for the pilot agency. `GET /lifecycle` says so (`unmatched_sweep`), and the
+  inbox names the days only when it is true and deletion is not a dry run (`web/lib/lifecycle.ts` `unmatchedKeptDays`).
 - **Delete block**: `crm.trip_commitment` is the ledger the money, signature, commission and AA-line cards write
   (CRM-16/19/23/25/27): `has_money` (paid / claimed invoice, succeeded or refunded payment), `has_signature`,
   `has_commission` (claimed / received), `has_aa_line` (held / confirmed) -> 409 with the first code, every blocker and

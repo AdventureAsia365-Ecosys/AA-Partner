@@ -49,6 +49,7 @@ from app.auth.route_guard import Caller, class_router, current_caller
 from app.db import request_pool
 from app.errors import Forbidden
 from app.lifecycle import offboarding, policy, rules, trash
+from app.lifecycle.pilot import is_pilot
 from app.lifecycle.rules import BACKUP_PURGE_DAYS
 from app.lifecycle.window import accounting_years
 from app.permissions import Action
@@ -186,6 +187,8 @@ async def get_lifecycle(request: Request, caller: CallerDep, tenant_id: TenantDe
             "archive_reasons": [r for r in rules.ARCHIVE_REASONS if r != "auto_inactive"],
             "hold_reasons": list(rules.HOLD_REASONS),
             "deletion_dry_run": _dry_run(request),
+            # AA-1336: false for the pilot agency, whose old unmatched e-mail the daily run leaves alone (step 5).
+            "unmatched_sweep": not await is_pilot(ctx),
             "backup_purge_days": BACKUP_PURGE_DAYS,
             "offboarding_cool_off_hours": int(getattr(request.app.state.settings, "offboarding_cool_off_hours", 0)),
             "role": ctx.member_role,
