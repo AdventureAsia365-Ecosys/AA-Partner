@@ -1,34 +1,37 @@
 // e2e/tests/proposal-builder.spec.ts — AA-949, card CRM-21a (proposal model + day-list builder) on Dev, one synthetic
 // trip. Prepared for e2e-dev.yml (it runs every spec of e2e/tests); NOT run by the lane that wrote it.
-//   1. a prospect submits the inquiry form for Nepal, 6 nights, 2 adults; the owner opens the trip;
+//   1. a prospect submits the inquiry form for Nepal, 6 nights, 2 adults; the agency's agent opens the trip (owners
+//      and agents may do every step of this walk: api/app/permissions.py);
 //   2. Proposal tab > "Start the builder" (USD) -> the builder page: day 0 "Before you go" + 7 days, every Nepal day
 //      in Asia/Kathmandu shown as UTC+05:45 (card E), a Lodging block per night with "Client may swap" on (Fix E1), the
 //      rooms line from the party (Fix B10);
 //   3. AA-1144 (crm-080): an agency item sits on an "Other" block only and is a flight, visa, travel insurance or the
 //      agency fee; a Lodging block's drawer offers no "Agency item". So day 1 gets an Other block "Flights" and "+ Add"
 //      -> Agency item (Flight) twice (sell + net): the first becomes the default; the totals bar shows sell, net and
-//      margin (owner);
+//      margin (owner and agent);
 //   4. card R: a rule "Homestay excludes <the day 2 default>" through the BFF -> 422 option_conflict, nothing written;
 //   5. §11.2: a write with a stale seq (another editor) -> 409 version_conflict {reason: edited}; the UI banner on a
 //      stale page offers Reload;
 //   6. (optional) the AA drawer: with E2ECRMAATOUR set and the AA-947 Booking partner row in place, an AA item is added
-//      from a live quote with the owner's sell (net = Booking's b2b price, availability badge), then "Refresh AA
+//      from a live quote with the agent's sell, above the net (net = Booking's b2b price, availability badge), then "Refresh AA
 //      prices" from the page reports the prices it checked; else a note. AA-1332 (S300 UI audit T5/T6): first the
 //      drawer's TourPicker finds the tour (an "Agency price" badge when AA prices it for agencies) and the live quote
 //      preview shows agency net, AA's RRP, the suggested selling price and the margin before "Add AA item"; the drawer
 //      never shows the generic "Something went wrong";
 //   7. Settings: day 1 date + balance date; Publish v1 -> "Published"; a write to it -> 409 proposal_not_draft;
 //   8. "New version from this" -> working copy v2 (lineage) -> Publish v2 -> v1 replaced;
-//   9. clean-up: the trip goes to the trash (proposals block nothing).
+//   9. the agency's owner, in a session of their own, reads the same net and margin on v2;
+//  10. clean-up: the trip goes to the trash (proposals block nothing).
 // The client-pick conflict of card E (the client swaps on v1 while the agent edits v2) needs the client page of
 // CRM-21b (AA-950); it is covered by api/tests/integration/test_builder_api.py until then.
 //
-// Dev prerequisites: crm-019 applied, the AA-949 API + web deployed. Environment: as lifecycle-thin.spec.ts
-// (E2ECRM, E2ECRMCLIENT, E2ECRMPARTNER, E2ECRMFORMKEY, E2ECRMEMAIL, E2ECRMPASSWORD, E2ECRMTOTP); optional
+// Dev prerequisites: crm-019 applied, the AA-949 API + web deployed. Environment: E2ECRM,
+// E2ECRMCLIENT, E2ECRMPARTNER, E2ECRMFORMKEY, E2ECRMAGENTEMAIL / PASSWORD / TOTP, E2ECRMEMAIL / PASSWORD / TOTP; optional
 // E2ECRMAATOUR (the AA-973 seed tour, step 6).
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import fs from "node:fs";
 import { submitIntake } from "../helpers/intake";
+import { crmUser, missingFor } from "../helpers/identity";
 import { landOnPartner, signIn } from "../helpers/signin";
 import { openTripTab } from "../helpers/trip";
 
@@ -36,9 +39,8 @@ const env = (name: string) => (process.env[name] ?? "").trim().replace(/\/+$/, "
 const CLIENT = env("E2ECRMCLIENT");
 const PARTNER = env("E2ECRMPARTNER");
 const FORM_KEY = env("E2ECRMFORMKEY");
-const EMAIL = env("E2ECRMEMAIL");
-const PASSWORD = (process.env.E2ECRMPASSWORD ?? "").trim();
-const TOTP_SECRET = (process.env.E2ECRMTOTP ?? "").trim();
+const AGENT = crmUser("agent"); // who signs in where: helpers/identity.ts
+const OWNER = crmUser("owner");
 const AA_TOUR = env("E2ECRMAATOUR");
 const SHOTS = "results";
 const RUN = Date.now().toString(36);
@@ -130,23 +132,45 @@ async function addAgencyItem(page: Page, block: Locator, category: "flight" | "v
   await expect(block.getByTestId("builder-option").filter({ hasText: title })).toHaveCount(1, { timeout: 15_000 });
 }
 
+/** The one owner check of this walk: a few requests in a session of their own. */
+async function ownerSeesNet(browser: Browser, proposalId: string, totals: { net_total: string | null; margin_total: string | null }) {
+  expect(totals.net_total, "the agent reads the agency net").not.toBeNull();
+  const context = await browser.newContext();
+  try {
+    const page = await context.newPage();
+    await page.goto(`${PARTNER}/pipeline`);
+    await signIn(page, OWNER);
+    await landOnPartner(page, PARTNER);
+    await page.goto(`${PARTNER}/pipeline`);
+    const me = await bff(page, "GET", "me");
+    expect(me.status).toBe(200);
+    expect(me.body.member_role, "E2ECRMEMAIL must be the agency's owner").toBe("owner");
+    const seen = (await builder(page, proposalId)).totals;
+    expect({ net: seen.net_total, margin: seen.margin_total }).toEqual({ net: totals.net_total, margin: totals.margin_total });
+  } finally {
+    await context.close();
+  }
+}
+
 test.describe("CRM-21a proposal builder on Dev", () => {
   test.skip(process.env.E2ECRM !== "1", "opt-in: run through e2e-dev.yml");
   test.setTimeout(480_000);
   test.beforeAll(() => {
-    for (const [k, v] of Object.entries({ CLIENT, PARTNER, FORM_KEY, EMAIL })) {
+    for (const [k, v] of Object.entries({ CLIENT, PARTNER, FORM_KEY })) {
       if (!v) throw new Error(`missing ${k}`);
     }
+    const missing = [...missingFor("agent"), ...missingFor("owner")];
+    if (missing.length) throw new Error(`missing ${missing.join(", ")}`);
     if (!CLIENT.startsWith("https://") || !PARTNER.startsWith("https://")) throw new Error("origins must be https");
   });
   test.afterEach(async ({ page }, testInfo) => {
     if (testInfo.status !== testInfo.expectedStatus) await shotOnFailure(page, testInfo.title);
   });
 
-  test("skeleton from Stage 1/2, Nepal +05:45, options, card R, version conflict, publish v1 and v2", async ({ page, context }) => {
+  test("skeleton from Stage 1/2, Nepal +05:45, options, card R, version conflict, publish v1 and v2", async ({ page, context, browser }) => {
     // 1. Sign in; the inquiry -> the trip.
     await page.goto(`${PARTNER}/pipeline`);
-    await signIn(page, { email: EMAIL, password: PASSWORD || undefined, totpSecret: TOTP_SECRET || undefined });
+    await signIn(page, AGENT);
     await landOnPartner(page, PARTNER);
     const client = await context.newPage();
     await client.goto(`${CLIENT}/c/f/${FORM_KEY}`);
@@ -280,10 +304,13 @@ test.describe("CRM-21a proposal builder on Dev", () => {
         })}`;
         const preview = await bff(page, "GET", previewPath);
         expect([200, 409], `AA quote preview answered ${preview.status} ${preview.body?.detail ?? ""}`).toContain(preview.status);
+        let sell = 1500;
         if (preview.status === 200) {
           expect(preview.body.currency).toBe("USD");
           expect(typeof preview.body.priced).toBe("boolean");
-          expect("net_amount" in preview.body, "the owner sees the agency net").toBe(true);
+          expect("net_amount" in preview.body, "an agent sees the agency net").toBe(true);
+          // Above the net: an agent cannot publish a sale below cost without the owner (409 discount_needs_approval).
+          sell = Math.max(sell, Math.ceil(Number(preview.body.net_amount ?? 0) * 1.25));
           expect((await builder(page, proposalId)).edit_seq, "a preview writes nothing").toBe(v.edit_seq);
         }
         // AA-1332 (T5): the drawer's TourPicker finds the tour by its title; picking it shows the preview panel.
@@ -308,8 +335,8 @@ test.describe("CRM-21a proposal builder on Dev", () => {
           tour_source_id: AA_TOUR,
           component_id: component.component_id,
           component_kind: component.kind,
-          // The owner prices it now: an AA item without a sell blocks Publish (aa_item_unpriced, design §4.6).
-          sell_amount: "1500.00",
+          // Priced now: an AA item without a sell blocks Publish (aa_item_unpriced, design §4.6).
+          sell_amount: sell.toFixed(2),
           ...(component.kind === "hotel_room" ? { nights: 2 } : {}),
         });
         expect([201, 409], `AA option answered ${added.status} ${added.body?.detail ?? ""}`).toContain(added.status);
@@ -367,7 +394,10 @@ test.describe("CRM-21a proposal builder on Dev", () => {
     expect((await builder(page, proposalId)).status).toBe("superseded");
     await shot(page, "5-v2");
 
-    // 9. Clean-up: the trip goes to the trash.
+    // 9. The agency's owner reads the same version with the same agency net and margin.
+    await ownerSeesNet(browser, v2Id, v2.totals);
+
+    // 10. Clean-up: the trip goes to the trash (an agent deletes their own trips and the ones nobody took).
     const deleted = await bff(page, "DELETE", `trips/${tripId}`);
     expect(deleted.status, `trip delete answered ${deleted.status} ${deleted.body?.detail ?? ""}`).toBe(200);
   });

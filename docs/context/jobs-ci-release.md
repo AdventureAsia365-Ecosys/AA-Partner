@@ -166,5 +166,10 @@ registry the CIS alerts catalogue reads: every check with its setting keys and v
   turns in the group `e2e-studio-user`, because CIS limits requests per minute by agency; the smoke first cancels a
   Visual run still going for the previous deploy (`visual-agency-host`). A job holding `e2e-studio-user` never waits for
   a smoke.
+- Who signs in where in the E2E Dev suite (AA-1470): the table in `e2e/helpers/identity.ts`, checked by
+  `test_e2e_identities.py`. The specs share the existing synthetic members. The API counts requests per member and minute,
+  so a long walk is followed by a spec of another member; files run in alphabetical order, so a file name sets the place.
+  A new spec goes into the table, or Workflow Lint fails. The helpers' unit tests run on a PR that changes `e2e/`
+  (`e2e-unit.yml`).
 - release-please (manifest mode) keeps one release PR; the version is baked into the image and returned by
   `/crm/health`.

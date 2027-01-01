@@ -1,4 +1,4 @@
-// e2e/tests/lifecycle-thin.spec.ts — AA-946, card CRM-18 (thin full lifecycle) Done when (Dev), one synthetic trip:
+// e2e/tests/paid-lifecycle.spec.ts — AA-946, card CRM-18 (thin full lifecycle) Done when (Dev), one synthetic trip:
 //   1. the owner publishes run-unique booking terms, a waiver and an insurance declination (Settings > Agreements;
 //      AA-955: the three make the traveller's e-sign v1 envelope, so the run never depends on what an earlier check
 //      left published on the synthetic agency);
@@ -22,10 +22,11 @@
 // (api/tests/integration/test_lifecycle_api.py), it needs the date to pass.
 // Environment: as slice2-m1m2.spec.ts (E2ECRM, E2ECRMCLIENT, E2ECRMPARTNER, E2ECRMFORMKEY, E2ECRMEMAIL,
 // E2ECRMPASSWORD, E2ECRMTOTP).
+// File name (AA-1470, was lifecycle-thin.spec.ts): this walk can fill the owner's requests for a minute, and the files run
+// in alphabetical order, so the name puts an agent's spec right after it (helpers/identity.ts).
 import { expect, test, type Page } from "@playwright/test";
 import fs from "node:fs";
 import { submitIntake } from "../helpers/intake";
-import { letRateWindowPass } from "../helpers/rate";
 import { landOnPartner, signIn } from "../helpers/signin";
 import { openTripTab, tripMove, tripOpenCancel } from "../helpers/trip";
 
@@ -107,8 +108,6 @@ test.describe("CRM-18 thin full lifecycle on Dev", () => {
     }
     if (!CLIENT.startsWith("https://") || !PARTNER.startsWith("https://")) throw new Error("origins must be https");
   });
-  // This test fills the owner's requests-per-minute allowance; the next spec signs in as the same owner.
-  test.afterAll(letRateWindowPass);
 
   test("proposal accept, mark paid, portal, Stage 3 lock, e-sign v0", async ({ page, context }) => {
     // 1. Agreements.

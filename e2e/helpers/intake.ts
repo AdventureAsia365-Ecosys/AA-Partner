@@ -4,7 +4,7 @@
 // (api/app/settings.py DEFAULT_INTAKE_PER_MINUTE, api/app/ratelimit.py WINDOW_S, api/app/routers/public.py
 // post_submission). Every POST counts, the refused no-consent one too, and the specs of one run share the runner's
 // address: run 40190930352 got 429 ("Too many tries. Please wait a minute and send again.") on slice1 right after
-// lifecycle-thin and slice2-m1m2. The product is right; the suite waits one window plus a margin and sends once more.
+// paid-lifecycle and slice2-m1m2. The product is right; the suite waits one window plus a margin and sends once more.
 // Only the per-address limit (`rate_limited`) is waited out; the per-form hourly quota (`form_rate_limited`) fails.
 import { expect, test, type Page } from "@playwright/test";
 

@@ -1,6 +1,6 @@
 // e2e/tests/client-proposal.spec.ts — AA-950, card CRM-21b (client proposal + accept + hold) on Dev, one synthetic
 // trip. Prepared for e2e-dev.yml (it runs every spec of e2e/tests); NOT run by the lane that wrote it.
-//   1. a prospect submits the inquiry form for Nepal (2 adults); the owner takes the trip, fills Stage 2 in from a call
+//   1. a prospect submits the inquiry form for Nepal (2 adults); the agent takes the trip, fills Stage 2 in from a call
 //      and moves it to Proposal;
 //   2. a day-by-day version through the BFF: day 1 date inside the AA-973 seed contract window (today + 30), a balance
 //      date; AA-1144 (crm-080): the agency's own items sit on an "Other" block and are a flight, visa, travel insurance
@@ -27,22 +27,21 @@
 // a fake Booking (api/tests/integration/test_client_proposal_api.py).
 //
 // Dev prerequisites: crm-021 applied, the AA-950 API + web deployed. Environment: as proposal-builder.spec.ts
-// (E2ECRM, E2ECRMCLIENT, E2ECRMPARTNER, E2ECRMFORMKEY, E2ECRMEMAIL, E2ECRMPASSWORD, E2ECRMTOTP); optional
+// (E2ECRM, E2ECRMCLIENT, E2ECRMPARTNER, E2ECRMFORMKEY, E2ECRMAGENTEMAIL / PASSWORD / TOTP); optional
 // E2ECRMAATOUR (the AA-973 seed tour, with a Booking partner row for the synthetic agency). Dates stay inside the seed
 // contract window (lesson AA-949: a day 120 days out was refused).
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import fs from "node:fs";
 import { submitIntake } from "../helpers/intake";
+import { crmUser, missingFor } from "../helpers/identity";
 import { landOnPartner, signIn } from "../helpers/signin";
-import { openTripTab, tripMarkLost, tripMove } from "../helpers/trip";
+import { openTripTab, takeTrip, tripMarkLost, tripMove } from "../helpers/trip";
 
 const env = (name: string) => (process.env[name] ?? "").trim().replace(/\/+$/, "");
 const CLIENT = env("E2ECRMCLIENT");
 const PARTNER = env("E2ECRMPARTNER");
 const FORM_KEY = env("E2ECRMFORMKEY");
-const EMAIL = env("E2ECRMEMAIL");
-const PASSWORD = (process.env.E2ECRMPASSWORD ?? "").trim();
-const TOTP_SECRET = (process.env.E2ECRMTOTP ?? "").trim();
+const AGENT = crmUser("agent"); // who signs in where: helpers/identity.ts
 const AA_TOUR = env("E2ECRMAATOUR");
 const SHOTS = "results";
 const RUN = Date.now().toString(36);
@@ -125,9 +124,11 @@ test.describe("CRM-21b client proposal on Dev", () => {
   test.skip(process.env.E2ECRM !== "1", "opt-in: run through e2e-dev.yml");
   test.setTimeout(540_000);
   test.beforeAll(() => {
-    for (const [k, v] of Object.entries({ CLIENT, PARTNER, FORM_KEY, EMAIL })) {
+    for (const [k, v] of Object.entries({ CLIENT, PARTNER, FORM_KEY })) {
       if (!v) throw new Error(`missing ${k}`);
     }
+    const missing = missingFor("agent");
+    if (missing.length) throw new Error(`missing ${missing.join(", ")}`);
     if (!CLIENT.startsWith("https://") || !PARTNER.startsWith("https://")) throw new Error("origins must be https");
   });
   test.afterEach(async ({ page }, testInfo) => {
@@ -137,7 +138,7 @@ test.describe("CRM-21b client proposal on Dev", () => {
   test("send, cookie link, Keep / Swap, second device, re-issue, hold and accept, agent view", async ({ page, context, browser }) => {
     // 1. Sign in; the inquiry -> the trip at Proposal.
     await page.goto(`${PARTNER}/pipeline`);
-    await signIn(page, { email: EMAIL, password: PASSWORD || undefined, totpSecret: TOTP_SECRET || undefined });
+    await signIn(page, AGENT);
     await landOnPartner(page, PARTNER);
     const form = await context.newPage();
     await form.goto(`${CLIENT}/c/f/${FORM_KEY}`);
@@ -166,7 +167,7 @@ test.describe("CRM-21b client proposal on Dev", () => {
     const tripUrl = page.url();
     const tripId = tripUrl.split("/").pop()?.split("?")[0] ?? "";
     expect(tripId).toMatch(/^[0-9a-f-]{36}$/);
-    await page.getByTestId("trip-owner").selectOption({ label: "Me" });
+    await takeTrip(page);
     await hydrated(page, "crm-trip");
     await moveTo(page, "qualifying");
     await stageIs(page, "qualifying");

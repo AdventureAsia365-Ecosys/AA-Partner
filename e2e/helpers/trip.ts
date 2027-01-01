@@ -11,6 +11,17 @@ export async function openTripTab(page: Page, tab: TripTabKey): Promise<void> {
   await expect(page.getByTestId(`trip-panel-${tab}`)).toBeVisible();
 }
 
+/**
+ * An agent takes a trip nobody owns yet (an owner picks a name in the owner menu instead). The button goes once it is
+ * theirs. No button = the inquiry form gives its trips to a member (Settings > Forms, default owner).
+ */
+export async function takeTrip(page: Page): Promise<void> {
+  const take = page.getByTestId("crm-trip").getByRole("button", { name: /^take this trip$/i });
+  await expect(take, "an unassigned trip offers Take this trip").toBeVisible({ timeout: 15_000 });
+  await take.click();
+  await expect(take).toHaveCount(0, { timeout: 15_000 });
+}
+
 /** Open the header's More menu (no-op when it is open). */
 export async function openTripMore(page: Page): Promise<void> {
   const list = page.getByTestId("trip-more-list");

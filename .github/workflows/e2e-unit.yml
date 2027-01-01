@@ -1,0 +1,42 @@
+name: E2E helpers
+
+# AA-1470 part 2 (S330): the browser suites of e2e/ run on Dev only, so a PR that changes them is checked here without a
+# browser: the type check of every e2e file and the unit tests of the helpers (e2e/unit/, playwright.unit.config.ts).
+# No secret, no AWS, no Dev. Not a required check. 0 USD: Actions minutes of a public repo.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "e2e/**"
+      - ".github/workflows/e2e-unit.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-unit-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  e2e-unit:
+    name: E2E helpers (types + unit tests)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: e2e
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          package-manager-cache: false
+      # Exact versions in e2e/package.json, no lockfile on purpose (as in e2e-dev.yml). The tests open no browser.
+      - name: Install Playwright
+        run: npm install --no-audit --no-fund --ignore-scripts
+      - name: Type check
+        run: npx tsc --noEmit
+      - name: Unit tests of the helpers
+        run: npx playwright test -c playwright.unit.config.ts
