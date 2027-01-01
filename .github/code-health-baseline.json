@@ -163,7 +163,6 @@
   "web/app/(studio)/portal/_components/marketplace/TourDrawer.tsx::TourDetail": 24,
   "web/app/(studio)/portal/_components/reviewListApi.ts::exportPiece": 14,
   "web/app/(studio)/portal/account/integrations/page.tsx::T11PublishConnectionPage": 23,
-  "web/app/_kit/local/studio/PortalCommandPalette.tsx::Palette.useMemo()": 14,
   "web/app/_kit/local/studio/api.ts::parseOrThrow": 12,
   "web/app/api/auth/tenant-select/route.ts::POST": 12,
   "web/app/bff/[...path]/route.ts::handle": 24,
