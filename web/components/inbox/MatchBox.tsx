@@ -136,7 +136,8 @@ function NotAClient({ thread, sender, onRemoved, lang, locale }: {
     const res = await bffSend<Blocked>("POST", `conversations/${id}/block-sender`);
     setBusy(false);
     if (!res.ok) setError(removalRefusal(res.status, res.detail));
-    else removed(fmt(t(lang, "inbox.blocked"), { address: res.data.sender }), res.data.already_blocked ? null : res.data.blocked_sender_id);
+    // The API blocks the sender of the newest message: say so when that is no longer the address the member confirmed.
+    else removed(fmt(t(lang, res.data.sender.toLowerCase() === address.toLowerCase() ? "inbox.blocked" : "inbox.blockedOther"), { address: res.data.sender, asked: address }), res.data.already_blocked ? null : res.data.blocked_sender_id);
   }
 
   return (
@@ -170,7 +171,11 @@ export function MatchBox({ thread, role, lang, locale, onLinked, onRemoved }: {
   const { error, busy, link } = useLink(thread.conversation_id, lang, onLinked);
   const [created, setCreated] = useState<{ trip_id: string; traveler_id: string } | null>(null);
   const sender = latestSender(thread);
-  const box = { display: "grid", gap: SPACE.sm, borderTop: `1px solid ${K.line}`, paddingTop: SPACE.md } as const;
+  // On a phone under banners the results and buttons can be taller than what is left: the box scrolls, and the messages keep
+  // at least a third of the pane.
+  const box = {
+    display: "grid", gap: SPACE.sm, borderTop: `1px solid ${K.line}`, paddingTop: SPACE.md, minHeight: 0, maxHeight: "66%", overflowY: "auto",
+  } as const;
 
   if (created) {
     return (

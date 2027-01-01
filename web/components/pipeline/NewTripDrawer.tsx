@@ -176,6 +176,7 @@ export function NewTripDrawer({
           ) : (
             <ClientPicker
               lang={lang}
+              prefill={prefill}
               client={c}
               nameRef={nameRef}
               onClient={(next) => {
@@ -287,6 +288,7 @@ function ClientPicker({
   nameRef,
   onClient,
   search,
+  prefill,
 }: {
   lang: Lang;
   client: ClientChoice;
@@ -294,6 +296,8 @@ function ClientPicker({
   onClient: (next: ClientChoice) => void;
   /** The search box, shown while no existing client is chosen. */
   search: React.ReactNode;
+  /** What a new client starts on: coming back from "existing" keeps the address of the conversation. */
+  prefill?: NewTripPrefill;
 }) {
   const tr = (key: MessageKey) => t(lang, key);
   return (
@@ -301,7 +305,7 @@ function ClientPicker({
       <SegmentedControl<"new" | "existing">
         label={tr("newTrip.client")}
         value={c.kind}
-        onChange={(kind) => onClient(kind === "new" ? { kind: "new", name: "", email: "", phone: "" } : { kind: "existing", travelerId: "", name: "" })}
+        onChange={(kind) => onClient(kind === "new" ? emptyNewTrip(undefined, prefill).client : { kind: "existing", travelerId: "", name: "" })}
         options={[
           { value: "new", label: tr("newTrip.client.new") },
           { value: "existing", label: tr("newTrip.client.existing") },

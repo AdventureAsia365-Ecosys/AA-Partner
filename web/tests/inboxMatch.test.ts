@@ -110,6 +110,13 @@ describe("an unmatched conversation that is a new client, or nobody", () => {
     expect(sent("POST")).toContain(`/bff/trash/conversation/${A}/restore`);
     expect(sent("DELETE")).toEqual([`/bff/blocked-senders/${BLOCK}`]);
   });
+  it("says so when a newer message came from another address and that one was blocked", async () => {
+    server.answer = (x) => (x.url.endsWith("/block-sender") ? json(200, { blocked_sender_id: BLOCK, sender: "other@guest.example", already_blocked: false, purge_after: "2031-11-25T08:00:00Z" }) : undefined);
+    await openLost("owner");
+    await press(q("inbox-block"));
+    await press(Array.from(el("inbox-block-confirm")!.querySelectorAll("button")).find((b) => b.textContent?.trim() === EN["inbox.block"]));
+    expect(document.body.textContent).toContain("other@guest.example, so that address is blocked, not mira@guest.example");
+  });
   it("Undo keeps a block that was there before, and can be tried again when it did not get through", async () => {
     let down = true;
     server.answer = (x) => {
