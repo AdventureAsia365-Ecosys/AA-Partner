@@ -86,7 +86,7 @@ def _aa_prices_plan(links: Collection[str]) -> str:
     link = f'the link "{AA_PRICES_KEY}"' if AA_PRICES_KEY in links else "no link"
     return f"""What an AA tour costs this agency, or sells for, is a question the app answers, also for one tour or
    country: no refusal, no look-up, the topic "aa_prices" and {link}.
-   Only what AA itself pays or earns, and who AA's suppliers are, is internal_data."""
+   About a tour's price, only what AA itself pays or earns, and who AA's suppliers are, is internal_data."""
 
 
 def _aa_prices_answer(links: Collection[str], lang: str) -> str:
