@@ -2,6 +2,8 @@
 // AA-1333: the Inbox page: what its URL asks for, a list that shows no more than it may, a conversation read once and
 // only on a click, the reply written in its own conversation, and a message or an unsent text that is never lost when
 // another conversation is opened. Invented names only.
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -170,6 +172,15 @@ describe("the list", () => {
     expect(q("inbox-newest")!.getAttribute("href")).toBe("/inbox?view=all&mine=true&channel=email");
     await press(c.querySelector('[data-kit-filter-chip="mine"]'));
     expect(nav.pushed).toEqual(["/inbox?view=all&channel=email"]);
+  });
+});
+
+describe("the height of the page", () => {
+  it("is what the shell leaves, never the window less a number: the layout's banners stand above it", () => {
+    const css = readFileSync(path.resolve(__dirname, "..", "app", "globals.css"), "utf8");
+    const rules = css.split("}").filter((r) => r.includes("data-inbox"));
+    expect(rules.some((r) => r.includes('[data-kit-shell="column"]:has([data-inbox="page"]'))).toBe(true);
+    expect(rules.filter((r) => /calc\(\s*100d?vh/.test(r))).toEqual([]);
   });
 });
 
