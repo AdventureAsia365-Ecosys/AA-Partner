@@ -19,7 +19,7 @@ import { type Agreement, splitVersions } from "@/lib/proposals";
 import { memberLabel as teamLabel } from "@/lib/team";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }) }));
-const { DataLifecycleView } = await import("@/components/settings/DataLifecycleView");
+const { DataTrashView } = await import("@/components/settings/DataTrashView");
 const { AgreementsView } = await import("@/components/settings/AgreementsView");
 const { AccessLogView } = await import("@/components/settings/AccessLogView");
 const { FoldToggle } = await import("@/components/FoldToggle");
@@ -212,7 +212,7 @@ describe("trash and folded settings lists (rows 13, 14)", () => {
   it("pages a long trash and never says 'Removed for good' on a past date under a dry run", () => {
     const trash = Array.from({ length: 23 }, (_, i) => trashItem(i + 1, "2026-11-08T00:00:00Z"));
     const html = renderToString(
-      createElement(ToastProvider, null, createElement(DataLifecycleView, { view: LIFECYCLE, trash: { items: trash }, tenantId: "t-1", now: "2026-11-19T00:00:00Z", lang: "en", locale: "en-AU" })),
+      createElement(ToastProvider, null, createElement(DataTrashView, { view: LIFECYCLE, trash: { items: trash }, now: "2026-11-19T00:00:00Z", lang: "en", locale: "en-AU" })),
     );
     expect(html).toContain("data-trash-dry-run");
     expect(html).toContain("Would have been removed on 8 Nov 2026");
@@ -223,14 +223,14 @@ describe("trash and folded settings lists (rows 13, 14)", () => {
   it("AA-1336: a trash longer than one page links to the pages before and after", () => {
     const items = Array.from({ length: 200 }, (_, i) => trashItem(i + 1, "2026-11-25T00:00:00Z"));
     const draw = (trash: Parameters<typeof trashPager>[0]) =>
-      renderToString(createElement(ToastProvider, null, createElement(DataLifecycleView, { view: LIFECYCLE, trash, tenantId: "t-1", now: "2026-11-19T00:00:00Z", lang: "en", locale: "en-AU" })));
+      renderToString(createElement(ToastProvider, null, createElement(DataTrashView, { view: LIFECYCLE, trash, now: "2026-11-19T00:00:00Z", lang: "en", locale: "en-AU" })));
     const first = draw({ items, total: 612, offset: 0, limit: 200 });
     expect(first).toContain("Items 1 to 200 of 612.");
-    expect(first).toContain('href="/settings/data?trash_from=200"');
+    expect(first).toContain('href="/settings/data/trash?trash_from=200"');
     expect(first).not.toContain(">Previous</a>");
     const second = draw({ items, total: 612, offset: 200, limit: 200 });
-    expect(second).toContain('href="/settings/data"');
-    expect(second).toContain('href="/settings/data?trash_from=400"');
+    expect(second).toContain('href="/settings/data/trash"');
+    expect(second).toContain('href="/settings/data/trash?trash_from=400"');
     expect(trashPager({ items: items.slice(0, 12), total: 612, offset: 600, limit: 200 })).toEqual({ from: 601, to: 612, total: 612, prev: 400, next: null });
     expect(draw({ items, total: 200, offset: 0, limit: 200 })).not.toContain("data-trash-pages");
     expect(trashPager({ items })).toBeNull(); // an API without the page fields
@@ -239,7 +239,7 @@ describe("trash and folded settings lists (rows 13, 14)", () => {
 
   it("AA-1221: a failed trash read is the kit LoadError, never 'Trash is empty'", () => {
     const html = renderToString(
-      createElement(ToastProvider, null, createElement(DataLifecycleView, { view: LIFECYCLE, trash: null, tenantId: "t-1", now: "2026-11-19T00:00:00Z", lang: "en", locale: "en-AU" })),
+      createElement(ToastProvider, null, createElement(DataTrashView, { view: LIFECYCLE, trash: null, now: "2026-11-19T00:00:00Z", lang: "en", locale: "en-AU" })),
     );
     expect(html).toContain('data-testid="data-trash-error"');
     expect(html).not.toContain(MESSAGES.en["data.trash.empty"]);
@@ -258,9 +258,8 @@ describe("trash and folded settings lists (rows 13, 14)", () => {
     expect(all).toContain('aria-expanded="false"');
     expect(renderToString(createElement(FoldToggle, { total: 8, open: true, onToggle: () => {}, lang: "vi" }))).toContain("Thu gọn");
     expect(renderToString(createElement(FoldToggle, { total: 3, open: false, onToggle: () => {}, lang: "en" }))).toBe("");
-    const portability = read("components/settings/DataPortabilityView.tsx");
-    expect(portability).toContain("fold(exportsList, allExports)");
-    expect(portability).toContain("fold(view.requests, all)");
+    expect(read("components/settings/DataExportsView.tsx")).toContain("fold(exportsList, allExports)");
+    expect(read("components/settings/DataRequestsView.tsx")).toContain("fold(view.requests, all)");
   });
 });
 

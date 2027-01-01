@@ -189,6 +189,13 @@ export function erasureRefusal(detail: string): MessageKey | null {
   return ERASURE_REFUSALS.has(detail) ? (`data.era.refused.${detail}` as MessageKey) : null;
 }
 
+/** Why a write of the exports or the request log was refused, in words. */
+export function portabilityRefusal(detail: string): MessageKey {
+  if (detail === "export_running") return "data.exp.running";
+  if (detail === "deletion_dry_run") return "data.dryRun";
+  return erasureRefusal(detail) ?? "data.error";
+}
+
 /** The outcomes that fit a closing status (the API's lists, never typed by hand). */
 export function outcomesFor(view: RequestsView, status: "done" | "refused" | "withdrawn"): string[] {
   return view.outcomes[status] ?? [];

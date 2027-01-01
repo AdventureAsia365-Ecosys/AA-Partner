@@ -197,11 +197,16 @@ describe("an unmatched conversation that is a new client, or nobody", () => {
   });
   it("the list says how long unmatched mail is kept, and nothing while no deletion runs", async () => {
     const rule: Rule = { code: "unmatched_messages", window: "days", amount: 77, mechanism: "moved_to_trash", enforced_by: "crm_lifecycle", setting: null };
-    expect(unmatchedKeptDays({ rules: [rule], deletion_dry_run: false })).toBe(77);
-    expect(unmatchedKeptDays({ rules: [rule], deletion_dry_run: true })).toBeNull();
-    expect(unmatchedKeptDays({ rules: [], deletion_dry_run: false })).toBeNull();
+    expect(unmatchedKeptDays({ rules: [rule], deletion_dry_run: false, unmatched_sweep: true })).toBe(77);
+    expect(unmatchedKeptDays({ rules: [rule], deletion_dry_run: true, unmatched_sweep: true })).toBeNull();
+    expect(unmatchedKeptDays({ rules: [], deletion_dry_run: false, unmatched_sweep: true })).toBeNull();
+    // the daily run skips the pilot agency; an API that does not say is no promise either
+    expect(unmatchedKeptDays({ rules: [rule], deletion_dry_run: false, unmatched_sweep: false })).toBeNull();
+    expect(unmatchedKeptDays({ rules: [rule], deletion_dry_run: false })).toBeNull();
     await show({ rows: [lost()], query: { view: "unmatched" }, keptDays: 77 });
     expect(q("inbox-unmatched-note")!.textContent).toContain("77 days");
+    await show({ rows: [lost()], query: { view: "unmatched" }, keptDays: null });
+    expect(q("inbox-unmatched-note")!.textContent).not.toContain("trash");
   });
   it("prefills a number only when it is one, and the BFF lets exactly these four calls through", () => {
     expect(tripPrefill("sms", "+61000000001")).toEqual({ phone: "+61000000001", source: "phone" });

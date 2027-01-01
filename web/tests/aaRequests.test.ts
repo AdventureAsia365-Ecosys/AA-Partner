@@ -8,10 +8,10 @@ import { describe, expect, it, vi } from "vitest";
 import { matchBff } from "@/lib/bff";
 import { lockedNotice, type Membership } from "@/lib/crmApi";
 import { MESSAGES, type MessageKey } from "@/lib/i18n";
-import { aaRequestKey, type LifecycleView, type Offboarding, offboardingStep } from "@/lib/lifecycle";
+import { aaRequestKey, type Offboarding, offboardingStep } from "@/lib/lifecycle";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
-const { DataLifecycleView } = await import("@/components/settings/DataLifecycleView");
+const { OffboardingPanel } = await import("@/components/settings/OffboardingPanel");
 
 const ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const TENANT = "6c950969-ae80-4258-ab68-6ed80f2bbe71";
@@ -36,26 +36,9 @@ function off(over: Partial<Offboarding>): Offboarding {
   };
 }
 
-function view(offboarding: Offboarding | null): LifecycleView {
-  return {
-    rules: [],
-    settings: { trash_days: 7, auto_archive_months: 36 },
-    lost_reasons: [],
-    archive_reasons: [],
-    hold_reasons: ["other"],
-    deletion_dry_run: false,
-    backup_purge_days: 30,
-    role: "owner",
-    holds: [],
-    runs: [],
-    archived_inactive: [],
-    offboarding,
-  };
-}
-
 function render(offboarding: Offboarding | null, lang: "en" | "vi" = "en"): string {
   return renderToString(
-    createElement(ToastProvider, null, createElement(DataLifecycleView, { view: view(offboarding), trash: { items: [] }, tenantId: TENANT, now: "2026-11-19T00:00:00Z", lang, locale: "en-AU" })),
+    createElement(ToastProvider, null, createElement(OffboardingPanel, { offboarding, backupPurgeDays: 30, coolOffHours: 0, accountingRecords: [], accountingYears: 10, tenantId: TENANT, lang, locale: "en-AU" })),
   );
 }
 

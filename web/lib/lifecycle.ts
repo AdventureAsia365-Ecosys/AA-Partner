@@ -114,6 +114,9 @@ export interface LifecycleView {
   archive_reasons: string[];
   hold_reasons: string[];
   deletion_dry_run: boolean;
+  /** AA-1336: false when the daily run leaves this agency's unmatched e-mail alone (the pilot agency); absent on an
+   *  older API. */
+  unmatched_sweep?: boolean;
   backup_purge_days: number;
   offboarding_cool_off_hours?: number; // AA-967
   role: "owner" | "agent" | "assistant";
@@ -127,10 +130,10 @@ export interface LifecycleView {
   accounting_retention_years?: number;
 }
 
-/** AA-1336: after how many days without a message unmatched e-mail goes to the trash; null while AA has deletion on a
- *  dry run (nothing moves), or from an API without the rule. */
-export function unmatchedKeptDays(view: Pick<LifecycleView, "rules" | "deletion_dry_run">): number | null {
-  return view.deletion_dry_run ? null : (view.rules.find((r) => r.code === "unmatched_messages")?.amount ?? null);
+/** AA-1336: after how many days without a message unmatched e-mail goes to the trash; null when none goes there by itself
+ *  (AA has deletion on a dry run, or the daily run skips this agency), and when the API does not say that it does. */
+export function unmatchedKeptDays(view: Pick<LifecycleView, "rules" | "deletion_dry_run" | "unmatched_sweep">): number | null {
+  return view.deletion_dry_run || view.unmatched_sweep !== true ? null : (view.rules.find((r) => r.code === "unmatched_messages")?.amount ?? null);
 }
 
 export type TrashKind = "trip" | "traveler" | "task" | "note" | "document" | "conversation";

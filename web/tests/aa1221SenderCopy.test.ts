@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { trashKindLabel } from "@/components/settings/DataLifecycleView";
+import { trashKindLabel } from "@/components/settings/DataTrashView";
 import { MESSAGES } from "@/lib/i18n";
 import { senderLabel } from "@/lib/mail";
 import { plainError } from "@/app/(studio)/portal/_components/studioError";

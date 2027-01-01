@@ -137,6 +137,17 @@ def test_non_owners_see_rules_only_and_cannot_erase(pools: LocalPools, monkeypat
             assert (res.status_code, res.json()["detail"]) == (403, "role_forbidden")
 
 
+@pytest.mark.parametrize(("pilot", "sweep"), [(True, False), (False, True)])
+def test_the_rules_say_whether_old_unmatched_mail_moves_by_itself(
+    pools: LocalPools, monkeypatch: pytest.MonkeyPatch, pilot: bool, sweep: bool
+) -> None:
+    """AA-1336: the daily run skips the pilot agency, so the inbox must not promise it a move to the trash."""
+    app, headers, conn, _ = _client(pools, monkeypatch, role="agent", dry_run=False)
+    conn.on("SELECT is_pilot FROM crm.tenant", pilot)
+    with TestClient(app) as client:
+        assert client.get("/crm/v1/lifecycle", headers=headers).json()["unmatched_sweep"] is sweep
+
+
 def test_erasure_dry_run_then_real(pools: LocalPools, monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[tuple[str, Any]] = []
 

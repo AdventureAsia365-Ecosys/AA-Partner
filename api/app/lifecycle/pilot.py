@@ -45,7 +45,7 @@ from app.jobs.kinds import DATA_EXPORT, PILOT_BACKUP
 from app.jobs.queue import Job
 from app.jobs.worker import Handler
 from app.portability import builder, exports
-from app.tenancy import LifecycleContext, lifecycle_tx
+from app.tenancy import LifecycleContext, TenantContext, lifecycle_tx
 
 log = logging.getLogger(__name__)
 
@@ -56,7 +56,7 @@ HISTORY_DAYS = 30
 IS_PILOT_SQL = "SELECT is_pilot FROM crm.tenant WHERE tenant_id = $1"
 
 
-async def is_pilot(ctx: LifecycleContext) -> bool:
+async def is_pilot(ctx: LifecycleContext | TenantContext) -> bool:
     """True when the context's agency is the pilot agency (read in its own transaction: RLS shows its row only)."""
     return bool(await ctx.conn.fetchval(IS_PILOT_SQL, ctx.tenant_id))
 

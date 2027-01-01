@@ -96,6 +96,11 @@ export const PAGES: VisualPage[] = [
   crm("settings-channels", "/settings/channels"),
   crm("settings-connections", "/settings/connections"),
   crm("settings-data", "/settings/data"),
+  // AA-1336: the pages under Data and privacy.
+  crm("settings-data-requests", "/settings/data/requests"),
+  crm("settings-data-trash", "/settings/data/trash"),
+  crm("settings-data-exports", "/settings/data/exports"),
+  crm("settings-data-rules", "/settings/data/rules"),
   crm("settings-forms", "/settings/forms"),
   crm("settings-import", "/settings/import"),
   crm("settings-mailbox", "/settings/mailbox"),

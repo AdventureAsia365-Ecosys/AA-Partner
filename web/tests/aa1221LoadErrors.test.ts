@@ -150,9 +150,19 @@ describe("Settings", () => {
     expect(errors(html(await Page()))).not.toContain("ai-voices-error");
   });
 
-  it("Data and privacy: a failed support-access read says so instead of hiding the panel", async () => {
+  it("Data and privacy: each card and the support access whose read failed say so, never a 0", async () => {
     const { default: Page } = await import("@/app/(crm)/settings/data/page");
-    expect(errors(html(await Page({ searchParams: Promise.resolve({}) })))).toContain("data-support-error");
+    const markup = html(await Page());
+    expect(errors(markup)).toEqual(["data-card-requests-error", "data-card-trash-error", "data-card-exports-error", "data-card-rules-error", "data-support-error"]);
+    expect(markup).not.toContain("data-kit-kpi-value");
+  });
+
+  it("Data and privacy: a sub-page whose read failed says so", async () => {
+    for (const page of ["requests", "exports", "rules", "trash"]) {
+      const { default: Page } = await import(`../app/(crm)/settings/data/${page}/page.tsx`);
+      const id = page === "trash" ? "data-rules-error" : `data-${page}-error`;
+      expect(errors(html(await Page({ searchParams: Promise.resolve({}) }))), page).toEqual([id]);
+    }
   });
 
   it("Import: a failed history read is not 'no import yet'", async () => {

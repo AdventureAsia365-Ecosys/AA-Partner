@@ -90,6 +90,10 @@ async def test_clean_up_skips_the_pilot_agency(app_pool: asyncpg.Pool, admin: as
         result = await lifecycle_job.build_handler(dry_run=True, keys=keys)(app_pool, LIFECYCLE_JOB)
         assert result["pilot_skipped_count"] == 1
         assert await _runs(admin, pilot_agency["tenant"]) == 1 and await _runs(admin, other["tenant"]) == 1
+        # AA-1336: a member of each agency reads the same marker (GET /lifecycle ``unmatched_sweep``)
+        for agency, marked in ((pilot_agency, True), (other, False)):
+            async with tenant_tx(app_pool, agency["owner"], agency["tenant"]) as ctx:
+                assert await pilot.is_pilot(ctx) is marked
         [run] = await _owner_fetch(admin, pilot_agency["tenant"], "SELECT counts FROM crm.lifecycle_run")
         [other_run] = await _owner_fetch(admin, other["tenant"], "SELECT counts FROM crm.lifecycle_run")
         aa_steps = {"submission_redacted", "llm_call_purged", "membership_inbox_purged", "traveler_auto_archived"}
