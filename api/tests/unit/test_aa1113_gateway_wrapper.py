@@ -81,6 +81,14 @@ ALLOWED: dict[str, dict[str, str]] = {
         "gateway.provider": "dry-run readiness: reports the provider name, read only",
         "gateway._entry_provider": "labels each route entry with the connection key of its ledger row, read only",
     },
+    # S330 (AA-704): the paid round of the agency assistant, run by hand through ECS exec, never by the app. It builds
+    # its own gateway like the process does and asks every question through the live plan and answer steps (.call).
+    "api/scripts/aa704_redteam_assistant.py": {
+        "call build_gateway": "builds its own gateway, as api/app/main.py does; every question goes through .call",
+        "gateway.profiles": "dry-run readiness and the borrowed crm_assistant profile, read only",
+        "gateway.scrubber": "dry-run readiness: reports the PII scrub version, read only",
+        "gateway.provider": "dry-run readiness: refuses to run on the stub provider, read only",
+    },
 }
 
 
