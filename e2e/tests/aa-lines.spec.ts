@@ -1,5 +1,6 @@
 // e2e/tests/aa-lines.spec.ts — AA-947, card CRM-19 (B2B client + AA lines) on Dev, one synthetic trip:
-//   1. a prospect submits the inquiry form; the owner opens the trip;
+//   1. a prospect submits the inquiry form; the agency's agent takes the trip (owners and agents may
+//      do every step of this walk: api/app/permissions.py);
 //   2. Bookings tab > "Add AA item": the AA-973 seed tour (E2ECRMAATOUR) found in the catalog cache, "The whole tour" on
 //      our own date, 2 adults, USD, a sell per person below AA's public "from" price -> the form warns (never blocks);
 //      the ask answers the line as "AA pending" (a quote request), and Booking's quote turns it "AA quoted": cost in USD
@@ -21,30 +22,25 @@
 // (tenant = the CRM agency id, client = the CRM M2M client) and a per-person price hint on the seed plan (else no "from"
 // price exists to warn against). The spec checks both first and fails with what is missing.
 //
-// Environment: as lifecycle-thin.spec.ts (E2ECRM, E2ECRMCLIENT, E2ECRMPARTNER, E2ECRMFORMKEY, E2ECRMEMAIL,
-// E2ECRMPASSWORD, E2ECRMTOTP), plus
+// Environment: E2ECRM, E2ECRMCLIENT, E2ECRMPARTNER, E2ECRMFORMKEY, the agent's E2ECRMAGENTEMAIL,
+// E2ECRMAGENTPASSWORD, E2ECRMAGENTTOTP, plus
 //   E2ECRMAATOUR                  the CIS source_id of the AA-973 seed tour (variable)
 //   E2ECRMASSISTANTEMAIL          (optional, variable) the same agency's assistant e2e user
 //   E2ECRMASSISTANTPASSWORD/TOTP  (optional, secrets) that user's partner-pool password and authenticator secret
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import fs from "node:fs";
 import { submitIntake } from "../helpers/intake";
+import { crmUser, missingFor } from "../helpers/identity";
 import { landOnPartner, signIn } from "../helpers/signin";
-import { openTripTab, tripMarkLost } from "../helpers/trip";
+import { openTripTab, takeTrip, tripMarkLost } from "../helpers/trip";
 
 const env = (name: string) => (process.env[name] ?? "").trim().replace(/\/+$/, "");
 const CLIENT = env("E2ECRMCLIENT");
 const PARTNER = env("E2ECRMPARTNER");
 const FORM_KEY = env("E2ECRMFORMKEY");
-const EMAIL = env("E2ECRMEMAIL");
-const PASSWORD = (process.env.E2ECRMPASSWORD ?? "").trim();
-const TOTP_SECRET = (process.env.E2ECRMTOTP ?? "").trim();
+const AGENT = crmUser("agent"); // who signs in where: helpers/identity.ts
 const AA_TOUR = env("E2ECRMAATOUR");
-const ASSISTANT = {
-  email: env("E2ECRMASSISTANTEMAIL"),
-  password: (process.env.E2ECRMASSISTANTPASSWORD ?? "").trim(),
-  totpSecret: (process.env.E2ECRMASSISTANTTOTP ?? "").trim(),
-};
+const ASSISTANT = crmUser("assistant");
 const SHOTS = "results";
 const RUN = Date.now().toString(36);
 const PROSPECT = { name: `E2E ${RUN} AA lines`, email: `e2e.aalines.${RUN}@example.invalid` };
@@ -186,16 +182,18 @@ test.describe("CRM-19 AA lines on Dev", () => {
   test.skip(process.env.E2ECRM !== "1", "opt-in: run through e2e-dev.yml");
   test.setTimeout(720_000);
   test.beforeAll(() => {
-    for (const [k, v] of Object.entries({ CLIENT, PARTNER, FORM_KEY, EMAIL, AA_TOUR })) {
+    for (const [k, v] of Object.entries({ CLIENT, PARTNER, FORM_KEY, AA_TOUR })) {
       if (!v) throw new Error(`missing ${k}`);
     }
+    const missing = missingFor("agent");
+    if (missing.length) throw new Error(`missing ${missing.join(", ")}`);
     if (!CLIENT.startsWith("https://") || !PARTNER.startsWith("https://")) throw new Error("origins must be https");
   });
 
   test("quote, from-price warning, read-only, hold, Lost with Undo, Lost releases", async ({ page, context, browser }) => {
     // 0. Sign in; the Dev preconditions (Booking partner row, the seed product with a "from" price).
     await page.goto(`${PARTNER}/pipeline`);
-    await signIn(page, { email: EMAIL, password: PASSWORD || undefined, totpSecret: TOTP_SECRET || undefined });
+    await signIn(page, AGENT);
     await landOnPartner(page, PARTNER);
     await page.goto(`${PARTNER}/pipeline`);
     const product = await bff(page, "GET", `aa/products/${encodeURIComponent(AA_TOUR)}?currency=${CURRENCY}`);
@@ -249,7 +247,7 @@ test.describe("CRM-19 AA lines on Dev", () => {
     const tripUrl = page.url();
     const tripId = tripUrl.split("/").pop()?.split("?")[0] ?? "";
     expect(tripId).toMatch(/^[0-9a-f-]{36}$/);
-    await page.getByTestId("trip-owner").selectOption({ label: "Me" });
+    await takeTrip(page);
     await hydrated(page, "crm-trip");
     await stageIs(page, "inquiry");
 

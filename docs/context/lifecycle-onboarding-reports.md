@@ -75,7 +75,7 @@ Design v3 §6.3 CRM-18 (M4 base, M7 manual, M11 base, M12 v0); migration crm-016
 - **Web**: the trip's Proposal tab (`components/proposals/ProposalPanel.tsx`), Settings > Agreements (`components/settings/AgreementsView.tsx`), the client pages
   `/c/p/[token]` (`components/proposals/ProposalPage.tsx`) and `/c/t` (AA-953; `components/portal/PortalPage.tsx`; the
   session cookie never reaches page script; only the `client.*` strings ship, `lib/clientMessages.ts`), BFF lines card
-  AA-946 in `lib/bff.ts`. Dev E2E: `e2e/tests/lifecycle-thin.spec.ts` (portal steps need `PORTAL_OTP_DEV_ECHO`).
+  AA-946 in `lib/bff.ts`. Dev E2E: `e2e/tests/paid-lifecycle.spec.ts` (portal steps need `PORTAL_OTP_DEV_ECHO`).
 - **Portal per person (AA-953, CRM-24a; `app/portal/person.py`, `docs/implementation-notes/AA-953.md`)**:
   - **One link, cookie exchange** (§2.9 rule 1): `/c/t/<token>` (web route) sets `__Secure-aa_portal_link` (Path
     `/crm/public/v1/traveller`) and redirects to `/c/t`; the page talks only to `/crm/public/v1/traveller/*`. The
@@ -135,7 +135,7 @@ Design v3 C-09 "Itinerary (installable, offline)", R16, §2.9 rule 7 (Fix A2), W
   prefix: opaque, stable per link); a signed-in answer adds `link_expires_at` (the link's expiry, `ClientLink.expires_at`)
   and `agency_contact` (`{"email"}` of the agency mailbox the portal mails come from: the trip owner's, else the
   agency's; `null` without one). `api/tests/integration/test_portal_offline_api.py`.
-- Dev E2E: `e2e/tests/lifecycle-thin.spec.ts` step 6b (offline reload, sign-out clears the caches).
+- Dev E2E: `e2e/tests/paid-lifecycle.spec.ts` step 6b (offline reload, sign-out clears the caches).
 
 ## CRM-34 reports + AA insights (AA-966)
 

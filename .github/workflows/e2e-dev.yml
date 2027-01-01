@@ -19,7 +19,7 @@ name: E2E Dev
 # invite test skips with the reason.
 # AA-943 (CRM-15): e2e/tests/slice2-m1m2.spec.ts runs in the same job (stage engine, planning form, call slot, gates,
 # Undo, bulk preview, cancel); it needs crm-012 applied and the AA-943 API + web deployed. Longer job timeout for it.
-# AA-946 (CRM-18): e2e/tests/lifecycle-thin.spec.ts runs in the same job (agreements, proposal accept, mark paid, the
+# AA-946 (CRM-18): e2e/tests/paid-lifecycle.spec.ts runs in the same job (agreements, proposal accept, mark paid, the
 # portal and its Stage 3 lock, e-sign v0); it needs crm-016 applied and the AA-946 API + web deployed; its portal steps
 # need PORTAL_OTP_DEV_ECHO=true on the Dev API (skipped with a note otherwise). Job timeout 25 -> 35 minutes.
 # AA-947 (CRM-19): e2e/tests/aa-lines.spec.ts runs in the same job (Add AA item -> "AA pending" -> quoted with the
@@ -56,6 +56,9 @@ name: E2E Dev
 # AA-1395: e2e/tests/agency-today.spec.ts checks the role strip of each member's Home. Optional: variable
 # E2ECRMAGENTEMAIL with secrets E2ECRMAGENTPASSWORD / E2ECRMAGENTTOTP (an agent: the consultant strip); without them
 # that test skips.
+# AA-1470 part 2 (S330): E2E Dev reuses the members that exist. The table in e2e/helpers/identity.ts says who each spec
+# signs in as: the walks an agent may do (aa-lines, client-proposal, proposal-builder) use the agent above, now required,
+# and a long walk is never followed by a spec of the same member (one worker, files in alphabetical order).
 # AA-1453: e2e/tests/crm-first-studio.spec.ts signs in through the CRM first and opens /home. Its studio test needs an
 # owner WITH a Content studio seat, environment secrets E2ECRMSTUDIOOWNEREMAIL / E2ECRMSTUDIOOWNERPASSWORD /
 # E2ECRMSTUDIOOWNERTOTP (the pilot rehearsal owner, crm/dev/e2e-test-crm/pilot-rehearsal-01-owner; optional variable
