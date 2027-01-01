@@ -1,7 +1,8 @@
 // web/lib/i18nAssistant.ts
 // AA-704 — the words of the agency assistant (components/assistant/*), read through the kit i18n so a CRM page and a
-// Content studio page show the same ones. The AI notice is the kit's (AiNotice). Nothing here says how long questions
-// are kept or that they are deleted: no job deletes them yet (docs/implementation-notes/AA-704.md).
+// Content studio page show the same ones. The AI notice is the kit's (AiNotice, variant "assistant").
+// `storage` is approved wording (tech lead, 01/01/2027); its number is the setting crm.assistant.turn_retention_days, which
+// the purge job reads too (docs/implementation-notes/AA-704.md).
 import { defineMessages } from "@/app/_kit/core/i18n";
 
 export const ASSISTANT_MESSAGES = defineMessages(
@@ -16,6 +17,7 @@ export const ASSISTANT_MESSAGES = defineMessages(
     count: (n: number, max: number) => `${n} of ${max} characters.`,
     keys: "Ctrl + Enter (Cmd + Enter on a Mac) sends. Enter starts a new line.",
     overLimit: (n: number, max: number, over: number) => `${n} of ${max} characters. Shorten it by ${over} to send it.`,
+    storage: (days: number) => `Questions and answers are stored for ${days} days and then deleted automatically, unless the law requires them to be kept longer.`,
     send: "Send",
     sending: "Looking this up",
     loading: "Looking this up. This can take up to a minute.",
@@ -86,6 +88,7 @@ export const ASSISTANT_MESSAGES = defineMessages(
     count: (n: number, max: number) => `${n} trên ${max} ký tự.`,
     keys: "Ctrl + Enter (Cmd + Enter trên máy Mac) để gửi. Enter để xuống dòng.",
     overLimit: (n: number, max: number, over: number) => `${n} trên ${max} ký tự. Rút ngắn ${over} ký tự để gửi được.`,
+    storage: (days: number) => `Câu hỏi và câu trả lời được lưu ${days} ngày rồi tự xoá, trừ khi luật buộc giữ lâu hơn.`,
     send: "Gửi",
     sending: "Đang tìm",
     loading: "Đang tìm câu trả lời. Có thể mất tới một phút.",

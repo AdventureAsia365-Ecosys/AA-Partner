@@ -88,12 +88,12 @@ describe("GET /api/assistant: is there an assistant here", () => {
     return { status: res.status, body: await res.json(), res };
   };
 
-  it("gives the panel what it needs and never the caps or the retention days", async () => {
+  it("gives the panel what it needs and never the caps", async () => {
     upstream({});
     const { status, body, res } = await show("crm");
     expect(status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
-    expect(body).toEqual({ show: true, agency: AGENCY, ai_enabled: true, max_question_chars: 500, turns_left_today: 29 });
+    expect(body).toEqual({ show: true, agency: AGENCY, ai_enabled: true, max_question_chars: 500, turns_left_today: 29, retention_days: 90 });
   });
 
   it.each<[string, Answer]>([
@@ -103,6 +103,7 @@ describe("GET /api/assistant: is there an assistant here", () => {
     ["an API error", refusal(500, "error")],
     ["the API down", "down"],
     ["another shape", ok({ enabled: true })],
+    ["no number of days the questions are kept", ok({ ...CONFIG, retention_days: undefined })],
   ])("%s: hidden", async (_name, config) => {
     const up = upstream({ "GET config": config });
     expect((await show("studio")).body).toEqual({ show: false });

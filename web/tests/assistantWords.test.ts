@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { AI_NOTICE_MESSAGES } from "@/app/_kit/core/aiNotice.messages";
 import { missingTranslations } from "@/app/_kit/core/i18n";
 import { ROUTES } from "@/app/_kit/local/studio/portalNav";
 import { ASSISTANT_STATES } from "@/app/kit-gallery/assistantStates";
@@ -24,12 +25,20 @@ describe("the words", () => {
     for (const k of Object.keys(en) as (keyof typeof en)[]) expect(typeof vi[k], k).toBe(typeof en[k]);
   });
 
-  it("say nothing about how long questions are kept, or that they are deleted", () => {
-    const all = [ASSISTANT_MESSAGES.en, ASSISTANT_MESSAGES.vi].flatMap((m) => Object.values(m)).filter((v) => typeof v === "string").join("\n");
-    expect(all).not.toMatch(/retention|delet|stored|saved for|\bdays\b|xoá|xóa|lưu trữ|\d+ ngày/i);
-    for (const f of ["lib/assistant/client.ts", "components/assistant/AssistantPanel.tsx", "components/assistant/useAssistant.ts"]) {
-      expect(readFileSync(path.resolve(__dirname, "..", f), "utf8")).not.toContain("retention");
+  it("say how long questions are kept in the approved words, with the number of the setting", () => {
+    const { en, vi } = ASSISTANT_MESSAGES;
+    expect(vi.storage(90)).toBe("Câu hỏi và câu trả lời được lưu 90 ngày rồi tự xoá, trừ khi luật buộc giữ lâu hơn.");
+    expect(en.storage(90)).toBe("Questions and answers are stored for 90 days and then deleted automatically, unless the law requires them to be kept longer.");
+    for (const m of [en, vi]) {
+      expect(m.storage(45)).toBe(m.storage(90).replace("90", "45"));
+      // No other text of the panel makes a promise about storage or deletion.
+      const rest = Object.entries(m).filter(([k, v]) => k !== "storage" && typeof v === "string").map(([, v]) => v).join("\n");
+      expect(rest).not.toMatch(/retention|delet|stored|saved for|\bdays\b|xoá|xóa|lưu trữ|\d+ ngày/i);
     }
+  });
+
+  it("tell the person that they ask an AI system, in the approved words", () => {
+    expect(AI_NOTICE_MESSAGES.vi.assistant).toBe("Bạn đang hỏi một hệ thống AI. Câu trả lời có thể sai; hãy kiểm lại trên trang được dẫn.");
   });
 
   it("cover every refusal, look-up and link key of the API", () => {

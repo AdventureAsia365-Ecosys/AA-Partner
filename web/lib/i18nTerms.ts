@@ -2,6 +2,8 @@
 // AA-1033 — the EN / VI strings of the CRM terms of use page (/legal/terms, lib/legal.ts) and its links (shell footer, Settings > AI),
 // spread into lib/i18n.ts (every key exists in both languages: tests/i18n.test.ts).
 //
+// AA-704: "terms.ai.assistant" is approved wording (tech lead, 01/01/2027).
+//
 // Draft: today the page holds the "AI-generated content" section only, modelled on the Content studio terms §3
 // (portal/app/terms/page.tsx). It states what the CRM does (drafts are suggestions, nothing is sent without a person,
 // the F3 scrubber replaces the personal details it knows for the trip and those it detects before text reaches the
@@ -17,7 +19,7 @@
 export const termsEn = {
   "terms.title": "Terms of use",
   "terms.subtitle": "Draft, pending legal review. This version covers the use of AI in the CRM.",
-  "terms.meta": "Draft v0.1 · last updated 26 December 2026",
+  "terms.meta": "Draft v0.1 · last updated 1 January 2027",
   "terms.link": "Terms of use",
   "terms.ai.title": "AI-generated content",
   "terms.ai.drafts":
@@ -28,6 +30,8 @@ export const termsEn = {
     "Before you send, check prices, dates, visa and entry rules, health and safety information against the confirmed quote and your booking terms. The CRM shows this reminder under every AI draft.",
   "terms.ai.binding":
     "What binds your agency and your client is the confirmed quote and the booking terms the client accepts, not an AI draft.",
+  "terms.ai.assistant":
+    "The Q&A assistant uses AI to answer questions about how to use the software and about your agency's data. The assistant does not change data and does not replace professional advice.",
   "terms.ai.models":
     "Drafts are written by AI models of third-party providers, such as Anthropic's Claude, on Amazon Bedrock (Amazon Web Services), called through Adventure Asia's AI gateway on accounts Adventure Asia holds in its own company name. Your agency gets no account or key with these providers. Before text reaches the model, the CRM replaces with placeholders the personal details it knows for the trip's clients and travellers (names, e-mail addresses, phone numbers, passport numbers) and the details it can detect. It may not catch every detail, so do not add personal data a draft does not need.",
   "terms.ai.policies":
@@ -51,7 +55,7 @@ export const termsEn = {
 export const termsVi: Record<keyof typeof termsEn, string> = {
   "terms.title": "Điều khoản sử dụng",
   "terms.subtitle": "Bản nháp, đang chờ rà soát pháp lý. Phiên bản này nói về việc dùng AI trong CRM.",
-  "terms.meta": "Bản nháp v0.1 · cập nhật lần cuối 26 tháng 12 năm 2026",
+  "terms.meta": "Bản nháp v0.1 · cập nhật lần cuối 1 tháng 1 năm 2027",
   "terms.link": "Điều khoản sử dụng",
   "terms.ai.title": "Nội dung do AI tạo",
   "terms.ai.drafts":
@@ -62,6 +66,8 @@ export const termsVi: Record<keyof typeof termsEn, string> = {
     "Trước khi gửi, hãy đối chiếu giá, ngày, quy định visa và nhập cảnh, thông tin sức khỏe và an toàn với báo giá đã xác nhận và điều khoản đặt chỗ của bạn. CRM hiện lời nhắc này dưới mỗi bản nháp AI.",
   "terms.ai.binding":
     "Điều ràng buộc đại lý và khách của bạn là báo giá đã xác nhận và điều khoản đặt chỗ mà khách chấp nhận, không phải bản nháp AI.",
+  "terms.ai.assistant":
+    "Trợ lý hỏi đáp dùng AI để trả lời về cách dùng phần mềm và dữ liệu của đại lý bạn. Trợ lý không thay đổi dữ liệu và không thay cho tư vấn chuyên môn.",
   "terms.ai.models":
     "Bản nháp được viết bởi các mô hình AI của nhà cung cấp bên thứ ba, ví dụ Claude của Anthropic, trên Amazon Bedrock (Amazon Web Services), gọi qua cổng AI của Adventure Asia bằng các tài khoản đứng tên công ty Adventure Asia. Đại lý của bạn không nhận tài khoản hay khóa nào của các nhà cung cấp này. Trước khi văn bản đến mô hình, CRM thay bằng ký hiệu những thông tin cá nhân mà CRM biết về khách và người đi trong chuyến (tên, e-mail, số điện thoại, số hộ chiếu) và những thông tin CRM phát hiện được. CRM có thể không bắt được mọi thông tin, vì vậy đừng thêm dữ liệu cá nhân mà bản nháp không cần.",
   "terms.ai.policies":
@@ -88,6 +94,7 @@ export const AI_TERMS = [
   "terms.ai.information",
   "terms.ai.check",
   "terms.ai.binding",
+  "terms.ai.assistant",
   "terms.ai.models",
   "terms.ai.policies",
   "terms.ai.misuse",

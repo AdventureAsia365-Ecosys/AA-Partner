@@ -27,6 +27,15 @@ describe("CRM terms: AI Schedule v1.0 summary", () => {
     expect(termsVi["terms.ai.models"]).toContain("đứng tên công ty Adventure Asia");
   });
 
+  it("says what the Q&A assistant does and does not do, in the approved words (AA-704)", () => {
+    expect(AI_TERMS).toContain("terms.ai.assistant");
+    expect(termsVi["terms.ai.assistant"]).toBe(
+      "Trợ lý hỏi đáp dùng AI để trả lời về cách dùng phần mềm và dữ liệu của đại lý bạn. Trợ lý không thay đổi dữ liệu và không thay cho tư vấn chuyên môn.");
+    expect(termsEn["terms.ai.assistant"]).toBe(
+      "The Q&A assistant uses AI to answer questions about how to use the software and about your agency's data. The assistant does not change data and does not replace professional advice.");
+    expect([termsEn["terms.meta"], termsVi["terms.meta"]].join()).toMatch(/1 January 2027.*1 tháng 1 năm 2027/);
+  });
+
   it("links the three provider policies", () => {
     expect(AI_PROVIDER_POLICIES.map((p) => p.href)).toEqual([
       "https://www.anthropic.com/legal/aup",

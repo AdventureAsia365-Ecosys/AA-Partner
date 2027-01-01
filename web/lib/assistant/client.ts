@@ -14,6 +14,8 @@ export interface AssistantSetup {
   aiEnabled: boolean;
   maxQuestionChars: number;
   turnsLeftToday: number;
+  /** Days a question and its answer are kept (a setting). */
+  retentionDays: number;
 }
 
 export type AskProblem =
@@ -38,8 +40,9 @@ export async function readSetup(area: AssistantArea): Promise<AssistantSetup | n
     const raw = res.ok ? rec(await res.json()) : null;
     const maxQuestionChars = count(raw?.max_question_chars);
     const turnsLeftToday = count(raw?.turns_left_today);
-    if (raw?.show !== true || typeof raw.agency !== "string" || !maxQuestionChars || turnsLeftToday === undefined) return null;
-    return { agency: raw.agency, aiEnabled: raw.ai_enabled === true, maxQuestionChars, turnsLeftToday };
+    const retentionDays = count(raw?.retention_days);
+    if (raw?.show !== true || typeof raw.agency !== "string" || !maxQuestionChars || turnsLeftToday === undefined || !retentionDays) return null;
+    return { agency: raw.agency, aiEnabled: raw.ai_enabled === true, maxQuestionChars, turnsLeftToday, retentionDays };
   } catch {
     return null;
   }

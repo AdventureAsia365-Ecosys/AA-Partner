@@ -7,7 +7,7 @@ import { IconButton, K, PageFrame } from "@/app/_kit";
 import { AgencyTopbar, type AgencyAccount } from "@/app/_kit/local/AgencyTopbar";
 import { AskButton } from "@/components/assistant/AssistantAsk";
 import { AssistantPanel } from "@/components/assistant/AssistantPanel";
-import { ASSISTANT_STATES, GALLERY_MAX_CHARS, type AssistantState } from "./assistantStates";
+import { ASSISTANT_STATES, GALLERY_MAX_CHARS, GALLERY_RETENTION_DAYS, type AssistantState } from "./assistantStates";
 
 const ACCOUNT: AgencyAccount = {
   name: "Brackenford Trails", detail: "Owner", settings: null, plan: null, switchHref: null, legal: [], locale: "en-AU",
@@ -27,8 +27,8 @@ export function AssistantGallery({ state }: { state: AssistantState }) {
         <p style={{ color: K.muted }}>{state}</p>
       </PageFrame>
       {open && (
-        <AssistantPanel page={shown.page} owner studioOrigin="" maxChars={GALLERY_MAX_CHARS} text={text} onText={setText}
-          phase={shown.phase} onSend={() => {}} onClose={() => setOpen(false)} />
+        <AssistantPanel page={shown.page} owner studioOrigin="" maxChars={GALLERY_MAX_CHARS}
+          retentionDays={GALLERY_RETENTION_DAYS} text={text} onText={setText} phase={shown.phase} onSend={() => {}} onClose={() => setOpen(false)} />
       )}
     </>
   );
