@@ -13,7 +13,6 @@
 // (a full page load: the CRM and the studio load different stylesheets); links inside the page's group use next/link.
 // The titled groups fold through the kit NavGroup + useNavGroups, one scope for both sides (AGENCY_NAV_SCOPE).
 
-import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -22,9 +21,11 @@ import {
   Wallet, X, Zap,
 } from "lucide-react";
 import {
-  IconButton, K, NavGroup, Pressable, TYPE, alpha, sans, space, useHydrated, useMediaQuery, useNavGroups, useSidebarCollapsed, useT,
+  IconButton, K, NavGroup, Pressable, TYPE, alpha, sans, space, useHydrated, useMediaQuery, useNavGroups, useShortcuts,
+  useSidebarCollapsed, useT,
   type Translator,
 } from "@/app/_kit";
+import { KIT_MESSAGES } from "@/app/_kit/core/kit.messages";
 import {
   AGENCY_NAV_SCOPE, appEntryTestId, type AgencyHere, type AgencyMenuGroup, type MenuLinkKind,
 } from "@/lib/agencyMenu";
@@ -38,7 +39,7 @@ import { STUDIO_MESSAGES } from "./studio/studio.messages";
 type StudioT = Translator<typeof STUDIO_MESSAGES.en>;
 type NavT = Translator<typeof NAV_MESSAGES.en>;
 
-const ICONS: Record<IconName, React.ComponentType<{ size?: number }>> = {
+export const ICONS: Record<IconName, React.ComponentType<{ size?: number }>> = {
   home: House, kanban: Kanban, users: Users, inbox: Inbox, check: CircleCheck, plane: Plane, calendar: CalendarDays,
   wallet: Wallet, ticket: Ticket, percent: Percent, chart: ChartColumn, megaphone: Megaphone, truck: Truck,
   book: BookOpen, zap: Zap, studio: Palette, settings: Settings, help: CircleHelp,
@@ -83,14 +84,6 @@ function crmActive(section: Section, pathname: string): boolean {
   return pathname === section.path || pathname.startsWith(`${section.path}/`);
 }
 
-/** `[` toggles the rail, ignored with a modifier or while typing (input / textarea / select / contenteditable). */
-function isRailKey(e: KeyboardEvent): boolean {
-  if (e.key !== "[" || e.metaKey || e.ctrlKey || e.altKey) return false;
-  const el = e.target as HTMLElement | null;
-  return !(el && (TYPING_TAGS.has(el.tagName) || el.isContentEditable));
-}
-const TYPING_TAGS = new Set(["INPUT", "TEXTAREA", "SELECT"]);
-
 /** The hooks of the sidebar's root: the side's test id, and the CRM's data-crm="sidebar" (the phone flows read it). */
 function rootHooks(here: AgencyHere): Record<string, string> {
   return here === "crm" ? { "data-crm": "sidebar", "data-testid": "crm-sidebar" } : { "data-testid": "portal-sidebar" };
@@ -105,15 +98,11 @@ export function AgencySidebar({ here, menu, card, homeHref, counts, drawerOpen, 
   const desktop = useMediaQuery("(min-width: 900px)");
   const rail = collapsed && desktop;
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!isRailKey(e)) return;
-      e.preventDefault();
-      setCollapsed(!collapsed);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [collapsed, setCollapsed]);
+  // `[` toggles the rail (a kit shortcut, AA-1294: also in the `?` list); below 900 px there is no rail to toggle.
+  const general = useT(KIT_MESSAGES)("shortcutsGeneral");
+  useShortcuts(desktop ? [{
+    id: "agency.sidebar", keys: "[", label: t("foldSidebar"), group: general, run: () => setCollapsed(!collapsed),
+  }] : []);
 
   return (
     <aside

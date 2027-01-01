@@ -1897,17 +1897,6 @@
       "count": 4
     }
   },
-  "components/search/SearchPalette.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 7
-    },
-    "aa-kit/no-raw-form-control": {
-      "count": 1
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 12
-    }
-  },
   "components/settings/AccessLogView.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 8

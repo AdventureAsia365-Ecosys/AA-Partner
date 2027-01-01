@@ -361,7 +361,8 @@ studio rules. Deploy Web Dev verifies the studio paths and runs the studio smoke
   sidebar). The account menu holds the plan line (studio) or the role (CRM), Settings, Plan and billing
   (`lib/plan.ts` `planPageHref` on the CRM), Switch agency, sign out, language and the side's legal links (only the
   four actions sit in `role="menu"`; the agency line, language and legal links are beside it, axe S316); the bell is
-  a slot (CRM `BellMenu`, studio `NotificationsBell`), so are the crumb and the search trigger. The layout rules are
+  a slot (CRM `BellMenu`, studio `NotificationsBell`), so are the crumb and the search trigger. `[` folds the
+  sidebar: a kit shortcut, listed under `?` (AA-1294). The layout rules are
   `app/globals.css` (`data-agency` hooks, loaded on both route groups); `studio.css` keeps only the studio's main
   padding, search pill and phone bottom bar. The fold state is one scope, `aa_nav_groups:agency`.
 - **One piece list, one Create workspace** (AA-1338): Create and Publish live inside My Content; the studio menu has no

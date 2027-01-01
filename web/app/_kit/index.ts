@@ -77,6 +77,11 @@ export { NavGroup } from "./core/NavGroup";
 // AA-1008 (S6e): the kit shell frame; the CRM shell (local/CrmShell.tsx) and the studio shell (local/studio/PortalShell.tsx)
 // are configurations of it.
 export { ShellFrame, useShell, type ShellControls } from "./core/ShellFrame";
+// AA-1293 / AA-1294: the command palette, and what a page adds to it and to the `?` list.
+export { CommandPalette, type CommandPaletteProps } from "./core/CommandPalette";
+export type { PaletteAction, PaletteAnswer, PaletteRow, PaletteSource } from "./core/commandPalette";
+export type { Shortcut } from "./core/shortcuts";
+export { usePaletteActions, useShortcuts } from "./core/useShortcuts";
 export { useHydrated } from "./core/useHydrated";
 // AA-1036 (R3): the kit UI-language catalogue (core/i18n.ts) and its React bindings (core/useI18n.ts), first used by
 // the Content studio (message files `*.messages.ts` next to its components). The language itself is this app's one
