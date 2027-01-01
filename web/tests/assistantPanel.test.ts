@@ -17,7 +17,7 @@ await import("@/components/assistant/AssistantPanel"); // loaded once here, so t
 const EN = ASSISTANT_MESSAGES.en;
 const TRIP = "00000000-0000-4000-8000-0000000704c1";
 const PIECE = "00000000-0000-4000-8000-0000000704c2";
-const SETUP = { show: true, agency: AGENCY, ai_enabled: true, max_question_chars: 20, turns_left_today: 5 };
+const SETUP = { show: true, agency: AGENCY, ai_enabled: true, max_question_chars: 20, turns_left_today: 5, retention_days: 45 };
 const Q = "What is overdue?";
 
 const roots: Root[] = [];
@@ -128,6 +128,8 @@ describe("the question", () => {
   it("opens with the box focused; Escape closes it, gives the focus back and keeps the text", async () => {
     api(SETUP);
     await openPanel();
+    expect(el("assistant-notice")!.textContent).toContain("You are asking an AI system.");
+    expect(el("assistant-storage")!.textContent).toContain("stored for 45 days");
     expect(document.activeElement).toBe(box());
     type("half a question");
     act(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
@@ -233,7 +235,8 @@ describe("the answer", () => {
     expect([...text.querySelectorAll("p")].map((p) => p.textContent)).toEqual(["First part.", "Second part."]);
     expect([text.dataset.aiGenerated, text.dataset.aiGenerator, text.dataset.aiGeneratedAt]).toEqual(["true", "crm-test", "2026-01-05T08:00:00Z"]);
     expect(el("assistant-ai-badge")).not.toBeNull();
-    expect(el("assistant-ai-notice")).not.toBeNull();
+    expect(el("assistant-ai-notice")!.textContent).toBe("You are asking an AI system. Its answers can be wrong; check them on the page it cites.");
+    expect(el("assistant-storage")!.textContent).toContain("stored for 45 days");
     expect(el("assistant-notice")).toBeNull();
     const hrefs = (id: string) => [...el(id)!.querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href")]);
     expect(hrefs("assistant-sources")).toEqual([["Tasks and automations", "/help#using-tasks"]]);

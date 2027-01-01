@@ -27,7 +27,7 @@ async function answerHere(page: Page): Promise<Record<string, unknown>[]> {
   const asked: Record<string, unknown>[] = [];
   await page.route("**/api/assistant*", async (route) => {
     if (route.request().method() !== "POST") {
-      return route.fulfill({ json: { show: true, agency: AGENCY, ai_enabled: true, max_question_chars: 500, turns_left_today: 5 } });
+      return route.fulfill({ json: { show: true, agency: AGENCY, ai_enabled: true, max_question_chars: 500, turns_left_today: 5, retention_days: 90 } });
     }
     asked.push(route.request().postDataJSON() as Record<string, unknown>);
     return route.fulfill({

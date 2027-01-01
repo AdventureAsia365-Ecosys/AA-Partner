@@ -37,7 +37,7 @@ export function AssistantResult({ question, turn, pageTripId, place }: {
           style={{ margin: 0, fontSize: TYPE.body, fontWeight: 600, color: K.ink }}>
           {title}
         </h3>
-        {turn.outcome === "answered" && <AiNotice form="badge" testId="assistant-ai-badge" />}
+        {turn.outcome === "answered" && <AiNotice variant="assistant" form="badge" testId="assistant-ai-badge" />}
       </div>
       <p style={small}>{t("youAsked")}: {question}</p>
       {turn.outcome === "answered" && <AnswerText turn={turn} />}
@@ -58,7 +58,7 @@ function AnswerText({ turn }: { turn: Answered }) {
         style={{ display: "grid", gap: SPACE.sm, padding: SPACE.md, border: `1px solid ${K.line}`, borderRadius: 8, background: K.bg, color: K.body }}>
         {turn.text.split(/\n{2,}/).map((part, i) => <p key={i} style={wrap}>{part}</p>)}
       </div>
-      <AiNotice lang={lang} testId="assistant-ai-notice" />
+      <AiNotice variant="assistant" lang={lang} testId="assistant-ai-notice" />
     </>
   );
 }

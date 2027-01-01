@@ -14,6 +14,8 @@ export interface AssistantSetup {
   aiEnabled: boolean;
   maxQuestionChars: number;
   turnsLeftToday: number;
+  /** Days a question and its answer are kept (a setting). */
+  retentionDays: number;
 }
 
 export type AskProblem =
@@ -31,15 +33,21 @@ export function questionLength(text: string): number {
   return [...text.normalize("NFC").trim()].length;
 }
 
+/** The route's answer as the panel uses it, or null: not shown, or a value is missing. */
+function setupOf(raw: Record<string, unknown> | null): AssistantSetup | null {
+  if (raw?.show !== true || typeof raw.agency !== "string") return null;
+  const maxQuestionChars = count(raw.max_question_chars);
+  const turnsLeftToday = count(raw.turns_left_today);
+  const retentionDays = count(raw.retention_days);
+  if (!maxQuestionChars || turnsLeftToday === undefined || !retentionDays) return null;
+  return { agency: raw.agency, aiEnabled: raw.ai_enabled === true, maxQuestionChars, turnsLeftToday, retentionDays };
+}
+
 /** What the button needs, or null: the assistant is not shown (off, no CRM role, an error, another shape). */
 export async function readSetup(area: AssistantArea): Promise<AssistantSetup | null> {
   try {
     const res = await fetch(`${PATH}?area=${area}`, { credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json" } });
-    const raw = res.ok ? rec(await res.json()) : null;
-    const maxQuestionChars = count(raw?.max_question_chars);
-    const turnsLeftToday = count(raw?.turns_left_today);
-    if (raw?.show !== true || typeof raw.agency !== "string" || !maxQuestionChars || turnsLeftToday === undefined) return null;
-    return { agency: raw.agency, aiEnabled: raw.ai_enabled === true, maxQuestionChars, turnsLeftToday };
+    return res.ok ? setupOf(rec(await res.json())) : null;
   } catch {
     return null;
   }

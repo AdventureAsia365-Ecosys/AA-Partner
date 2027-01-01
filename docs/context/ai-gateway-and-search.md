@@ -242,6 +242,10 @@ from help text and from ten read-only look-ups. It never writes and never acts.
   `crm.retention.assistant_dry_run` (crm-114, seeded on) is on, and for the first run after the number of days changed.
   A turn under a legal hold (agency, trip, or a client of the trip) is kept and counted; the DM-7.2 growth stop applies.
   Erasing a trip or client and offboarding an agency remove turns on their own, without this job.
+- **What the panel tells the member** (approved wording, `web/lib/i18nAssistant.ts`): the kit `AiNotice` variant
+  `assistant` above the first question and under each answer, and how long questions are kept, with the number of
+  `crm.assistant.turn_retention_days` (`GET /api/assistant`; no valid number = the assistant stays hidden). The sentence is
+  true only while the purge deletes, so it goes live before the assistant is switched on for an agency.
 - **Staff view**: `GET /crm/staff/v1/assistant/usage?month=YYYY-MM&by=month|day` (group `crm-ops` only,
   `app/assistant/staff_view.py`, page `/staff/assistant`): per agency the questions by outcome and their cost, the
   month's spend against its cap, and the purge's last run. No text, member, trip or page; one `assistant_usage_list`

@@ -18,6 +18,8 @@ export interface AssistantPanelProps {
   owner: boolean;
   studioOrigin: string;
   maxChars: number;
+  /** Days a question and its answer are kept. */
+  retentionDays: number;
   text: string;
   onText: (text: string) => void;
   phase: Phase;
@@ -74,8 +76,9 @@ function Question(props: QuestionProps) {
       <p style={quiet}>{t("intro")}</p>
       {about && <p data-testid="assistant-about" style={{ ...quiet, color: K.body, fontWeight: 600 }}>{about}</p>}
       {/* One notice at a time: above the box until an answer is shown, then under the answer. */}
-      {!answered && <AiNotice lang={lang} testId="assistant-notice" />}
+      {!answered && <AiNotice variant="assistant" lang={lang} testId="assistant-notice" />}
       <QuestionForm {...props} />
+      <p data-testid="assistant-storage" style={{ ...quiet, fontSize: TYPE.caption }}>{t("storage", props.retentionDays)}</p>
     </>
   );
 }

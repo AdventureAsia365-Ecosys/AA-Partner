@@ -358,7 +358,7 @@ async def test_redteam_asst_cross_agency_studio_no_studio_look_up_without_the_sa
     assert seen[False]["tools"] == ["whoami"] and seen[True]["tools"] == ["studio_quota", "whoami"]
     posted = [{"tool": "studio_quota", "status": "ok", "data": {"rewrites_used": 9}}]
     with pytest.raises(Invalid) as err:  # and a result of it is not taken either
-        service._match([{"tool": "whoami", "args": {}}], posted)
+        service.match_results([{"tool": "whoami", "args": {}}], posted)
     assert err.value.code == "tool_not_planned"
 
 

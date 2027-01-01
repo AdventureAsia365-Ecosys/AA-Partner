@@ -17,7 +17,7 @@ const el = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${
 
 it("says that the panel could not be opened, with Reload", async () => {
   vi.stubGlobal("fetch", vi.fn(async () =>
-    Response.json({ show: true, agency: AGENCY, ai_enabled: true, max_question_chars: 500, turns_left_today: 5 })));
+    Response.json({ show: true, agency: AGENCY, ai_enabled: true, max_question_chars: 500, turns_left_today: 5, retention_days: 90 })));
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   await act(async () => root.render(createElement(AssistantAsk, { area: "crm", owner: true, studioOrigin: "" })));
   await act(async () => el("assistant-open")!.click());

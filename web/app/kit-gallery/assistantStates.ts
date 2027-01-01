@@ -50,6 +50,7 @@ export const ASSISTANT_STATES = {
 
 export type AssistantState = keyof typeof ASSISTANT_STATES;
 export const GALLERY_MAX_CHARS = 500; // technical-constant: demo data, the real limit comes from the config
+export const GALLERY_RETENTION_DAYS = 90; // technical-constant: demo data, the real number comes from the config
 
 export function assistantState(value: unknown): AssistantState | null {
   return typeof value === "string" && Object.hasOwn(ASSISTANT_STATES, value) ? (value as AssistantState) : null;

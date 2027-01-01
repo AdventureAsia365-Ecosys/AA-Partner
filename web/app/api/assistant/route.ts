@@ -1,6 +1,7 @@
 // web/app/api/assistant/route.ts
 // AA-704 (root ADR 0026) — the agency assistant's one route for the browser.
-//   GET  ?area=crm|studio          -> {show: false} or {show, agency, ai_enabled, max_question_chars, turns_left_today}.
+//   GET  ?area=crm|studio          -> {show: false} or {show, agency, ai_enabled, max_question_chars, turns_left_today,
+//        retention_days}.
 //        Fail closed: no agency, not a CRM member, a switched-off assistant or any error is {show: false}. On a studio
 //        page the studio must be the one of the session's agency too.
 //   POST {question, lang, page, agency} -> the closed turn (lib/assistant/run.ts): plan, look-ups and answer run here,
@@ -59,6 +60,7 @@ export async function GET(req: NextRequest) {
     ai_enabled: config.data.aiEnabled,
     max_question_chars: config.data.maxQuestionChars,
     turns_left_today: config.data.turnsLeftToday,
+    retention_days: config.data.retentionDays,
   };
   return area === "crm" ? json(shown) : onStudioPage(req, session.tid, shown);
 }

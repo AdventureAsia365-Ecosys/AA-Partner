@@ -48,6 +48,7 @@ export function AssistantAsk({ area, owner, studioOrigin }: {
           owner={owner}
           studioOrigin={studioOrigin}
           maxChars={a.setup.maxQuestionChars}
+          retentionDays={a.setup.retentionDays}
           text={a.text}
           onText={a.setText}
           phase={a.phase}
