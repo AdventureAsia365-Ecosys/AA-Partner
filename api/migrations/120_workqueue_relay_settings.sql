@@ -1,8 +1,8 @@
--- Migration crm-NEXT_crm: AA-1390 (root ADR 0025 decision 6.7) — the switch and the limits of the CRM relay,
+-- Migration crm-120: AA-1390 (root ADR 0025 decision 6.7) — the switch and the limits of the CRM relay,
 -- GET /crm/staff/v1/today/peers: the AA staff console asking CIS and Booking for the open-item counts of the signed-in
 -- person. Five keys beside the serve side's three of crm-098: crm.ops.workqueue.relay_*.
 --
--- Owner: AA-Partner (api/migrations/NEXT_crm_workqueue_relay_settings.sql). AA-CIS-Infra db/migrations/crm/ holds the
+-- Owner: AA-Partner (api/migrations/120_workqueue_relay_settings.sql). AA-CIS-Infra db/migrations/crm/ holds the
 -- byte copy Migration Apply runs. The number is assigned at ship (tools/github/mig_number.py).
 --
 -- Why: the relay's switch and limits are administrator-edited settings, never constants. Turning it OFF is one action
@@ -21,7 +21,7 @@
 --        crm.ops.workqueue.relay_stale_max_s   int   900   (0-900 seconds an older count may show on a failure)
 --        crm.ops.workqueue.relay_timeout_ms    int   2000  (500-3000 milliseconds, one total limit per app)
 --        crm.ops.workqueue.relay_max_parallel  int   8     (1-32 calls to one app at once, per ECS task)
---   2. Register crm-NEXT_crm.
+--   2. Register crm-120.
 --
 -- Behaviour on apply: none for running code (the reader serves the compiled defaults, the same values, until a value
 -- is approved).
@@ -45,14 +45,14 @@ SET LOCAL statement_timeout = '1min';
 DO $$
 BEGIN
     IF current_user <> 'crm_owner' THEN
-        RAISE EXCEPTION 'crm-NEXT_crm: must run as crm_owner (Migration Apply live-owner switch), runs as %', current_user;
+        RAISE EXCEPTION 'crm-120: must run as crm_owner (Migration Apply live-owner switch), runs as %', current_user;
     END IF;
     IF NOT EXISTS (SELECT 1 FROM shared.schema_versions WHERE version = 'crm-064') THEN
-        RAISE EXCEPTION 'crm-NEXT_crm: crm-064 (the settings registry) lands first';
+        RAISE EXCEPTION 'crm-120: crm-064 (the settings registry) lands first';
     END IF;
     IF EXISTS (SELECT 1 FROM shared.schema_versions
-                WHERE version = 'crm-NEXT_crm' AND description NOT LIKE 'AA-1390 workqueue relay settings:%') THEN
-        RAISE EXCEPTION 'crm-NEXT_crm: the key crm-NEXT_crm is already held by another migration (not AA-1390): renumber one';
+                WHERE version = 'crm-120' AND description NOT LIKE 'AA-1390 workqueue relay settings:%') THEN
+        RAISE EXCEPTION 'crm-120: the key crm-120 is already held by another migration (not AA-1390): renumber one';
     END IF;
 END $$;
 
@@ -88,12 +88,12 @@ BEGIN
                        'crm.ops.workqueue.relay_timeout_ms',
                        'crm.ops.workqueue.relay_max_parallel')
            AND app = 'crm' AND area = 'ops' AND approval = 'single' AND scope_kind = 'platform' AND enforced) <> 5 THEN
-        RAISE EXCEPTION 'crm-NEXT_crm: the workqueue relay settings are not the settings of this file';
+        RAISE EXCEPTION 'crm-120: the workqueue relay settings are not the settings of this file';
     END IF;
 END $$;
 
 INSERT INTO shared.schema_versions (version, applied_at, description)
-VALUES ('crm-NEXT_crm', now(), 'AA-1390 workqueue relay settings: the switch and the limits of GET /crm/staff/v1/today/peers')
+VALUES ('crm-120', now(), 'AA-1390 workqueue relay settings: the switch and the limits of GET /crm/staff/v1/today/peers')
 ON CONFLICT (version) DO NOTHING;
 
 COMMIT;

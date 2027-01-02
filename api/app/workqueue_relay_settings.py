@@ -1,5 +1,5 @@
 """The switch and the limits of the CRM relay (AA-1390, root ADR 0025 decision 6.7): the staff console asking CIS and
-Booking what waits for the signed-in person there. Five admin settings, ``crm.ops.workqueue.relay_*`` (crm-NEXT_crm, CIS
+Booking what waits for the signed-in person there. Five admin settings, ``crm.ops.workqueue.relay_*`` (crm-120, CIS
 Platform > Settings, CRM tab), with the bounds and values of the CIS (591) and Booking (bk-113) relays. The serve side
 has its own (:mod:`app.auth.workqueue_guard`).
 
@@ -22,7 +22,7 @@ from app.auth import workqueue_guard as wg
 
 log = logging.getLogger(__name__)
 
-# technical-constant: (low, high, seeded value) of each limit, the bounds of crm-NEXT_crm (root ADR 0025 6.7)
+# technical-constant: (low, high, seeded value) of each limit, the bounds of crm-120 (root ADR 0025 6.7)
 FRESH_S = (10, 300, 60)
 STALE_MAX_S = (0, 900, 900)
 TIMEOUT_MS = (500, 3000, 2000)

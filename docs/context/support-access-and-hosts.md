@@ -106,7 +106,7 @@ ADR 0006b decision 6). Decisions: `docs/implementation-notes/AA-1019.md`.
   `request.state.workforce` after every check, for this class only; `Caller` still holds no token. It is sent to two
   fixed origins, without redirects, and never logged or cached. An answer is kept per person and sign-in (60 s), a last
   one is shown as old for up to 15 min, each app is asked once at a time per person. Five settings
-  `crm.ops.workqueue.relay_*` (crm-NEXT_crm); off when the settings were never read or the last read failed, and outside
+  `crm.ops.workqueue.relay_*` (crm-120); off when the settings were never read or the last read failed, and outside
   dev / test / local until Phase B (`PHASE_B_LIVE`). The answer is 200 with one state per app, whatever the apps do.
   Web: `components/staff/StaffPeers.tsx` holds the one read per console load (Refresh and Retry read again, never
   polled), which starts after the CRM's own rows; `lib/peerRows.ts` turns it into rows, sources and the menu's totals

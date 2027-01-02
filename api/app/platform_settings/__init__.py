@@ -217,7 +217,7 @@ STAFF_BREAKGLASS_MAX_MINUTES = "crm.staff_console.breakglass_max_minutes"  # AA-
 WORKQUEUE_SERVE_ENABLED = "crm.ops.workqueue.serve_enabled"
 WORKQUEUE_SERVE_PER_MINUTE = "crm.ops.workqueue.serve_per_minute"
 WORKQUEUE_SERVE_PER_CLIENT_PER_MINUTE = "crm.ops.workqueue.serve_per_client_per_minute"
-# AA-1390 (crm-NEXT_crm): the switch and limits of the relay GET /crm/staff/v1/today/peers, which asks CIS and Booking
+# AA-1390 (crm-120): the switch and limits of the relay GET /crm/staff/v1/today/peers, which asks CIS and Booking
 # for the same counts; read by app/workqueue_relay_settings.py.
 WORKQUEUE_RELAY_ENABLED = "crm.ops.workqueue.relay_enabled"
 WORKQUEUE_RELAY_FRESH_S = "crm.ops.workqueue.relay_fresh_s"

@@ -1,4 +1,4 @@
-"""AA-1390, crm-NEXT_crm (a contract settings seed shipped with its reader) on PostgreSQL with the RDS role shape: the
+"""AA-1390, crm-120 (a contract settings seed shipped with its reader) on PostgreSQL with the RDS role shape: the
 five settings of the counts relay exist with their defaults and bounds, platform scope, single approval, enforced; the
 compiled defaults the reader serves before a value is approved are the same; the file is registered and runs again as a
 no-op."""
@@ -16,8 +16,8 @@ from tests.integration.conftest import OWNER
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
-MIGRATION = Path(__file__).resolve().parents[2] / "migrations" / "NEXT_crm_workqueue_relay_settings.sql"
-VERSION_SQL = "SELECT count(*) FROM shared.schema_versions WHERE version = 'crm-NEXT_crm'"
+MIGRATION = Path(__file__).resolve().parents[2] / "migrations" / "120_workqueue_relay_settings.sql"
+VERSION_SQL = "SELECT count(*) FROM shared.schema_versions WHERE version = 'crm-120'"
 EXPECTED = {
     ps.WORKQUEUE_RELAY_ENABLED: (True, None, None, "high"),
     ps.WORKQUEUE_RELAY_FRESH_S: (60, 10, 300, "low"),
