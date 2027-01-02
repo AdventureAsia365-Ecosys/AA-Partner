@@ -1505,6 +1505,86 @@
     "example": "Với mặc định 300, staff CIS cộng lại được tải số đếm CRM 300 lần một phút (mỗi task CRM)."
    }
   },
+  "crm.ops.workqueue.relay_enabled": {
+   "en": {
+    "what": "Whether the AA staff console of the CRM asks CIS and Booking how many items wait for the signed-in person there. Only counts come back.",
+    "raise": "On: a person who also works in CIS or Booking sees, on the staff console's Today, how many items wait for them there (for example supplier bills to approve), each with a link to the list, and the total of each app in the Apps menu.",
+    "lower": "Off: the CRM sends nothing to the other apps, Today shows CRM work only and the Apps menu shows plain links without numbers. Nothing else changes.",
+    "when": "Keep it on in Dev. Turn it off at once if the CIS or Booking numbers look wrong, or while a security question about the sign-in being sent to those apps is open.",
+    "example": "With the default on, a person with Booking access sees \"Booking: Supplier bills to approve\" with its number on the staff console. Switched off, that line is gone."
+   },
+   "vi": {
+    "what": "Khu vực nhân viên AA trong CRM có hỏi CIS và Booking bao nhiêu việc đang chờ người đang đăng nhập hay không. Chỉ nhận về con số.",
+    "raise": "Bật: người cũng làm việc trong CIS hoặc Booking thấy trên Today của khu vực nhân viên số việc đang chờ họ bên đó (ví dụ hóa đơn nhà cung cấp cần duyệt), mỗi dòng có link tới danh sách, và tổng số của từng app trong menu Ứng dụng.",
+    "lower": "Tắt: CRM không gửi gì tới các app khác, Today chỉ hiện việc của CRM và menu Ứng dụng chỉ còn link, không có số. Phần còn lại không đổi.",
+    "when": "Giữ bật trên Dev. Tắt ngay nếu số của CIS hoặc Booking có vẻ sai, hoặc khi còn một câu hỏi bảo mật chưa xong về việc gửi đăng nhập sang các app đó.",
+    "example": "Với mặc định bật, người có quyền Booking thấy dòng \"Booking: HĐ nhà cung cấp cần duyệt\" kèm con số ở khu vực nhân viên. Khi tắt, dòng đó biến mất."
+   }
+  },
+  "crm.ops.workqueue.relay_fresh_s": {
+   "en": {
+    "what": "How long the numbers from CIS and Booking are reused in the AA staff console before the CRM asks again.",
+    "raise": "The other apps are asked less often; a number can lag longer behind a decision just made there.",
+    "lower": "The numbers follow the other apps more closely; those apps answer more requests, and a person who refreshes often can meet their limit.",
+    "when": "Lower it if people say a number is behind after they finish work in CIS or Booking; raise it if one of those apps is busy.",
+    "example": "With the default of 60, a bill approved in Booking leaves the number in the staff console at the latest one minute later, on the next load or refresh."
+   },
+   "vi": {
+    "what": "Các con số từ CIS và Booking được dùng lại ở khu vực nhân viên AA bao lâu trước khi CRM hỏi lần nữa.",
+    "raise": "Các app kia bị hỏi ít hơn; con số có thể trễ lâu hơn sau một quyết định vừa làm bên đó.",
+    "lower": "Con số bám sát các app kia hơn; các app đó phải trả lời nhiều hơn, và người hay bấm làm mới có thể chạm giới hạn của chúng.",
+    "when": "Hạ khi mọi người nói con số còn cũ sau khi họ làm xong việc bên CIS hoặc Booking; nâng khi một trong hai app đang tải cao.",
+    "example": "Với mặc định 60, một hóa đơn duyệt xong bên Booking rời khỏi con số ở khu vực nhân viên chậm nhất một phút sau, ở lần mở hoặc làm mới kế tiếp."
+   }
+  },
+  "crm.ops.workqueue.relay_stale_max_s": {
+   "en": {
+    "what": "How old the last numbers from CIS or Booking may be and still show in the AA staff console while that app does not answer.",
+    "raise": "A short outage of the other app is less visible; people may act on an older number, which always carries its time.",
+    "lower": "The page says sooner that the app did not answer; with 0 it never shows an old number.",
+    "when": "Lower it if an old number misled someone; keep the default otherwise.",
+    "example": "With the default of 900, numbers taken at 09:00 stay until 09:15 marked \"last checked 09:00\" while Booking is down; after that the page says Booking did not answer."
+   },
+   "vi": {
+    "what": "Khi CIS hoặc Booking không trả lời, các con số lần cuối được phép cũ tới bao nhiêu giây mà vẫn hiện ở khu vực nhân viên AA.",
+    "raise": "App kia gián đoạn ngắn ít bị thấy hơn; mọi người có thể nhìn một con số cũ hơn, luôn kèm giờ đã đếm.",
+    "lower": "Trang báo sớm hơn là app đó không trả lời; với 0 thì không bao giờ hiện số cũ.",
+    "when": "Hạ khi một con số cũ làm ai đó hiểu sai; ngoài ra giữ mặc định.",
+    "example": "Với mặc định 900, số đếm lúc 09:00 còn hiện tới 09:15 kèm giờ kiểm tra 09:00 khi Booking ngừng; sau đó trang báo Booking không trả lời."
+   }
+  },
+  "crm.ops.workqueue.relay_timeout_ms": {
+   "en": {
+    "what": "How long the AA staff console waits for the numbers from CIS or Booking before it goes on without them.",
+    "raise": "A slow answer still arrives; the CIS and Booking lines of the page take longer to settle when one of them is down.",
+    "lower": "The page settles sooner; a normal but slow answer is cut more often and shows as not answered.",
+    "when": "Raise it if the page often says an app did not answer while that app works; lower it if the page feels slow.",
+    "example": "With the default of 2000, the CRM waits two seconds at most; the CRM work on the page is already there."
+   },
+   "vi": {
+    "what": "Khu vực nhân viên AA chờ các con số từ CIS hoặc Booking bao lâu trước khi bỏ qua.",
+    "raise": "Câu trả lời chậm vẫn kịp tới; phần CIS và Booking trên trang lâu ổn định hơn khi một trong hai app ngừng.",
+    "lower": "Trang ổn định nhanh hơn; câu trả lời bình thường nhưng chậm bị cắt nhiều hơn và hiện là không trả lời.",
+    "when": "Nâng khi trang hay báo một app không trả lời dù app đó vẫn chạy; hạ khi trang có vẻ chậm.",
+    "example": "Với mặc định 2000, CRM chờ nhiều nhất hai giây; việc của CRM trên trang đã hiện sẵn từ trước."
+   }
+  },
+  "crm.ops.workqueue.relay_max_parallel": {
+   "en": {
+    "what": "How many people's numbers the CRM may ask one other app for at the same moment, per CRM task.",
+    "raise": "More people can open the staff console at once without waiting; CIS and Booking get a larger burst.",
+    "lower": "The other apps are protected from a burst; when many people open the page together some see that an app did not answer.",
+    "when": "Raise it when the team grows and the page says an app did not answer at busy moments; lower it if CIS or Booking slows down then.",
+    "example": "With the default of 8, the ninth person who opens the staff console in the same instant waits until one of the first eight is answered."
+   },
+   "vi": {
+    "what": "CRM được hỏi một app khác số việc của bao nhiêu người cùng lúc, tính cho mỗi task CRM.",
+    "raise": "Nhiều người mở khu vực nhân viên cùng lúc hơn mà không phải chờ; CIS và Booking nhận một đợt yêu cầu lớn hơn.",
+    "lower": "Các app kia được bảo vệ khỏi đợt dồn; khi nhiều người mở trang cùng lúc, vài người thấy một app không trả lời.",
+    "when": "Nâng khi đội lớn lên và trang báo một app không trả lời vào giờ cao điểm; hạ khi CIS hoặc Booking chậm đi lúc đó.",
+    "example": "Với mặc định 8, người thứ chín mở khu vực nhân viên cùng một khoảnh khắc phải chờ tới khi một trong tám người đầu được trả lời."
+   }
+  },
   "crm.retention.growth_factor": {
    "en": {
     "what": "How many times the previous run's count a live retention run may delete before it stops. Both daily CRM retention runs (the agency data lifecycle, agency by agency, and the audit partition drop) count first; above this multiple and above their floor they delete nothing and AA operations get an e-mail.",

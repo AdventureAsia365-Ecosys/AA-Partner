@@ -33,8 +33,11 @@ The guard, in order:
    ``unverified`` bucket (review round 3: a fresh uuid per request opened a fresh count and could evict every real
    member's counter from the limiter's table). So one identity has at most (its agencies + 1) counts.
 
-Then the route gets a :class:`Caller` (no e-mail or name: ids only, plus the ``e2e_read_only`` flag of the Dev-only
-E2E CIS admin, :mod:`app.auth.e2e_staff`). Tenant membership is not checked here: the agency
+AA-1390: on the staff class only, and only after every check passed, the verified ``(principal, token)`` pair is put
+on ``request.state.workforce`` for the counts relay (:mod:`app.workqueue_peers`), which forwards the person's own token.
+
+Then the route gets a :class:`Caller` (no token, e-mail or name: ids only, plus the ``e2e_read_only`` flag of the
+Dev-only E2E CIS admin, :mod:`app.auth.e2e_staff`). Tenant membership is not checked here: the agency
 routes open :func:`app.tenancy.tenant_tx`, which checks it.
 """
 
@@ -51,7 +54,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app import tenant_gate
 from app.auth import admin_mfa, e2e_staff, pilot_fence
-from app.auth.identity_config import WORKFORCE, Identity, RouteClass
+from app.auth.identity_config import STAFF, WORKFORCE, Identity, RouteClass
 from app.auth.identity_verifier import AuthUnavailable, InvalidToken, MultiIssuerVerifier
 from app.session_revocation import token_session
 from app.settings import DEV_ONLY_ENVIRONMENTS
@@ -184,6 +187,9 @@ def guard_for(route_class: RouteClass) -> Callable[..., Awaitable[Caller]]:
         if route_class.name == "agency":
             _member_rate_limit(request, caller)
         request.state.caller = caller
+        if route_class.name == STAFF.name:
+            # AA-1390 (root ADR 0025 6.2): the token verified above, read by app.workqueue_peers only, never logged.
+            request.state.workforce = (principal, credentials.credentials)
         return caller
 
     guard.route_class = route_class  # type: ignore[attr-defined] — read by the route-coverage test
