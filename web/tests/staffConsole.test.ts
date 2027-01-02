@@ -309,6 +309,7 @@ describe("the staff BFF", () => {
   // carries the Lax staff cookie but cannot send the console header.
   const SAMPLE_PATHS: Record<string, string> = {
     today: "today", // AA-1340
+    "today\\/peers": "today/peers", // AA-1390
     "ops-releases": "ops-releases",
     "aa-extra-nights": "aa-extra-nights", // AA-1144 (B11)
     "assistant\\/usage": "assistant/usage", // AA-704

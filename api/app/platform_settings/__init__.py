@@ -217,6 +217,13 @@ STAFF_BREAKGLASS_MAX_MINUTES = "crm.staff_console.breakglass_max_minutes"  # AA-
 WORKQUEUE_SERVE_ENABLED = "crm.ops.workqueue.serve_enabled"
 WORKQUEUE_SERVE_PER_MINUTE = "crm.ops.workqueue.serve_per_minute"
 WORKQUEUE_SERVE_PER_CLIENT_PER_MINUTE = "crm.ops.workqueue.serve_per_client_per_minute"
+# AA-1390 (crm-120): the switch and limits of the relay GET /crm/staff/v1/today/peers, which asks CIS and Booking
+# for the same counts; read by app/workqueue_relay_settings.py.
+WORKQUEUE_RELAY_ENABLED = "crm.ops.workqueue.relay_enabled"
+WORKQUEUE_RELAY_FRESH_S = "crm.ops.workqueue.relay_fresh_s"
+WORKQUEUE_RELAY_STALE_MAX_S = "crm.ops.workqueue.relay_stale_max_s"
+WORKQUEUE_RELAY_TIMEOUT_MS = "crm.ops.workqueue.relay_timeout_ms"
+WORKQUEUE_RELAY_MAX_PARALLEL = "crm.ops.workqueue.relay_max_parallel"
 
 # The platform ranges of the agency-owner settings: (new-agency default, lowest an owner may pick, highest). The
 # registry service refuses a change that would break min <= default <= max (422 range_inconsistent);
@@ -459,6 +466,12 @@ async def loaded(pool: Any) -> bool:
     """False while this process never read the approved values: every read then serves a compiled default. Tries one
     read first. A last good snapshot counts as loaded."""
     return READER._snapshot is not None or await READER.refresh(force=True, pool=pool)
+
+
+def confirmed() -> bool:
+    """False while the values in force are not what the database holds: it was never read, or the last read failed (the
+    compiled defaults or the last good snapshot are then served). For a switch that must be off when in doubt."""
+    return READER._snapshot is not None and READER.last_error is None
 
 
 async def _refresh_forever(get_pool: Callable[[], Awaitable[Any]]) -> None:

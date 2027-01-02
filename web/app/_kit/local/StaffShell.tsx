@@ -4,6 +4,7 @@
 // deployment, the sections the staff member's groups open, language, theme, sign-out of the staff console) over the kit PageFrame. Deliberately not the agency CrmShell:
 // no agency, no agency sidebar, no Content studio link, and its sign-out posts to /staff/auth/sign-out (the agency
 // session on the same host is left alone). Every value comes from the server; the shell holds no state but the theme.
+// AA-1390: `appsMenu` is the one slot of the Apps menu (components/staff/StaffAppsMenu.tsx), filled by the layout.
 // S309 UAT (axe color-contrast): the title is brand text, so it takes the kit's text token accentDeep (5.83:1 on the
 // light card, the dark theme's light gold on the dark card), never the accent (#db9628 on white is 2.49:1); the lint
 // rule no-accent-text guards the staff console (eslint.config.mjs).
@@ -46,6 +47,7 @@ export function StaffShell({
   groups,
   locale,
   environment,
+  appsMenu,
   children,
 }: {
   dict: Dict;
@@ -53,6 +55,7 @@ export function StaffShell({
   locale: DateLocale;
   /** The deployment's environment (WebConfig.environment): every one but prod shows its name as a badge. */
   environment: Environment;
+  appsMenu?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const pathname = usePathname() ?? "/staff";
@@ -110,6 +113,7 @@ export function StaffShell({
           </nav>
           <span style={{ flex: 1 }} />
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            {appsMenu}
             <LocaleSwitch locale={locale} label={dict["shell.language"]} next={pathname} compact />
             <ThemeButton label={dict["shell.theme"]} />
             <form action="/staff/auth/sign-out" method="post">

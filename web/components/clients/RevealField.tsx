@@ -27,7 +27,7 @@ const select: React.CSSProperties = {
 };
 
 /** Read by a screen reader, not drawn. */
-const srOnly: React.CSSProperties = { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0, 0, 0, 0)", whiteSpace: "nowrap", border: 0 };
+export const srOnly: React.CSSProperties = { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0, 0, 0, 0)", whiteSpace: "nowrap", border: 0 };
 
 /** Focus the control under a test id after the next render, unless the person moved the focus elsewhere meanwhile. */
 function useFocusNext() {

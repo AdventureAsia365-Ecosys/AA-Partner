@@ -28,7 +28,7 @@ from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 
 from app import platform_settings as ps
-from app import tenant_gate
+from app import tenant_gate, workqueue_peers
 from app.audit_export.archive import AuditArchive, build_audit_archive
 from app.auth import identity_config
 from app.auth.ci import GithubDeployVerifier
@@ -119,6 +119,7 @@ from app.routers import (
     staff_assistant,
     staff_ops,
     staff_today,
+    staff_today_peers,
     studio_aa_prices,
     studio_tripplanner,
     support_access,
@@ -159,6 +160,7 @@ def create_app(
     mail_runtime: MailRuntime | None | object = _UNSET,
     booking_client: BookingClient | None | object = _UNSET,
     messaging_runtime: MessagingRuntime | None | object = _UNSET,
+    workqueue_relay: workqueue_peers.Relay | None = None,
 ) -> FastAPI:
     settings = settings or load_settings()
     db = db or Database(settings)
@@ -277,6 +279,7 @@ def create_app(
             # the last 5-minute tick, including by the job the worker just finished, go out before the pool closes.
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(sampler.flush_events(), timeout=OPS_FLUSH_ON_STOP_TIMEOUT_S)
+        await app.state.workqueue_relay.aclose()
         await app.state.db.close()
 
     app = FastAPI(
@@ -334,6 +337,8 @@ def create_app(
     # AA-1139: TripPlanner's planner routes for the module page (the lead pull's origin and M2M client; None without
     # TRIPPLANNER_API_URL / M2M_CLIENT: the page shows usage, leads and the key as not available).
     app.state.tp_planner = build_tp_leads(settings, tokens)
+    # AA-1390: the counts of CIS and Booking for the staff Today (its cache and HTTP client; no call until a page asks).
+    app.state.workqueue_relay = workqueue_relay or workqueue_peers.Relay(settings)
     app.state.messaging_runtime = messaging_runtime
     # AA-958: one dispatcher sender, e-mail through the AA-945 mail sender, SMS / WhatsApp through the agency's Twilio.
     app.state.dispatch_sender = ChannelSender(
@@ -437,6 +442,7 @@ def create_app(
     app.include_router(staff_ops.router)
     app.include_router(staff_assistant.router)  # AA-704: the usage of the agency assistant, counts and cost
     app.include_router(staff_today.router)  # AA-1340: what waits on this staff member, counts only
+    app.include_router(staff_today_peers.router)  # AA-1390: the same for this person in CIS and Booking
     app.include_router(ops_release.router)
     app.include_router(travel_ops.router)  # AA-1070: departure roster, vouchers, PDFs, rooming, passports, visas
     app.include_router(commissions.router)

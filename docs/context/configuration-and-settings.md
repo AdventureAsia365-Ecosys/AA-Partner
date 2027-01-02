@@ -37,6 +37,9 @@ secret `MAIL_OAUTH` (`crm/<env>/mail-oauth`, mapped only once it has a value), a
 for the synthetic Dev agencies that have no mailbox), and the AI gateway (AA-964) `CRM_LLM_PROVIDER` (default `stub`),
 `CRM_LLM_MODEL_ID`, `CRM_LLM_USD_PER_MTOK_IN` / `CRM_LLM_USD_PER_MTOK_OUT`, `CRM_LLM_REGION`, `CRM_LLM_ROLE_ARN`,
 `CRM_LLM_ACC1_ROLE_ARN` / `CRM_LLM_ACC1_EXTERNAL_ID` (AA-1138: the acc1 connection of a `bedrock_acc1` route entry),
+`WORKQUEUE_PEER_CIS_ORIGIN` / `WORKQUEUE_PEER_BOOKING_ORIGIN` (AA-1390: the APIs the staff console's Today asks for
+counts; only `https://<name>` of the ecosystem zone is accepted; not set on Dev, the code defaults apply; empty outside
+dev / test / local = not asked),
 while the draft output cap, the AI calls per agency per minute, the AI budget ceiling and the public / intake / form /
 member rate limits are admin-editable settings (AA-1096 L4; their env vars were retired by crm-068, AA-1096 l5;
 section "Admin-editable platform settings"); on Dev, AA-CIS-Infra

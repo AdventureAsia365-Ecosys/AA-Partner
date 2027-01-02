@@ -178,6 +178,13 @@ AA supply (AA-947, card CRM-19; ``app.booking``, ``app.catalog``):
   release names it as the place to flag an incident on a departure (``<BOOKING_ADMIN_URL>/b2b-desk``); the CRM never
   flags one itself. Empty = the release shows the departure ids without a link.
 
+Open-item counts of the other apps (AA-1390, root ADR 0025 decision 6; ``app.workqueue_peers``), both optional:
+
+- ``WORKQUEUE_PEER_CIS_ORIGIN``, ``WORKQUEUE_PEER_BOOKING_ORIGIN``: the APIs the staff console's Today asks for the
+  signed-in person's counts, with that person's own token. Only ``https://<name>.<ecosystem zone>`` is accepted
+  (anything else refuses to start). Default: the Dev APIs in ``dev`` / ``test`` / ``local``, empty elsewhere (empty =
+  not asked).
+
 Mail (AA-945, card CRM-17; ``app.mail``; AA-CIS-Infra ``crm_mail.tf``):
 
 - ``CRM_INGEST_BUCKET``: the ``aa-crm-<env>-ingest-*`` bucket the forward-in receipt rule writes ``raw/`` to (and the
@@ -226,6 +233,10 @@ SERVICE_NAME = "aa-crm-api"
 
 SSL_MODES = frozenset({"require", "disable"})
 INSECURE_ENVIRONMENTS = frozenset({"test", "local"})
+# AA-1390 (root ADR 0025 6.7): the peer APIs of the counts relay on Dev, and the only origins it may be pointed at.
+DEV_PEER_CIS_ORIGIN = "https://api-cis.lumiguides.it.com"
+DEV_PEER_BOOKING_ORIGIN = "https://api-booking.lumiguides.it.com"
+PEER_ORIGIN_RE = re.compile(r"https://[a-z0-9-]{1,63}\.lumiguides\.it\.com")
 # Environments where Dev-only aids are allowed (PORTAL_OTP_DEV_ECHO).
 DEV_ONLY_ENVIRONMENTS = frozenset({"dev", "test", "local"})
 # AA-958: the webhook origin on test / local when none is configured (never dialled; the signature covers it).
@@ -335,6 +346,9 @@ class Settings:
     tripplanner_api_url: str = ""
     tripplanner_site_origin: str = ""
     booking_admin_url: str = ""
+    # AA-1390: the peer APIs the counts relay sends the person's own token to. Empty = not asked.
+    workqueue_peer_cis_origin: str = ""
+    workqueue_peer_booking_origin: str = ""
     m2m_client: str = field(default="", repr=False)
     crm_ingest_bucket: str = ""
     crm_ingest_domain: str = ""
@@ -352,6 +366,15 @@ class Settings:
         if self.intake_page_origins:
             return self.intake_page_origins[0].lower().rstrip("/")
         return TEST_HOOK_ORIGIN if self.environment in INSECURE_ENVIRONMENTS else ""
+
+    def _check_workqueue_peers(self) -> None:
+        """AA-1390: a peer origin is empty or https://<name>.<ecosystem zone> and nothing else (no port, path, user)."""
+        for name, value in (
+            ("WORKQUEUE_PEER_CIS_ORIGIN", self.workqueue_peer_cis_origin),
+            ("WORKQUEUE_PEER_BOOKING_ORIGIN", self.workqueue_peer_booking_origin),
+        ):
+            if value and not PEER_ORIGIN_RE.fullmatch(value):
+                raise SettingsError(f"{name} must be an https:// origin of the ecosystem zone, or empty, got {value!r}")
 
     def _check_llm(self) -> None:
         """AA-964: the CRM AI gateway's provider values."""
@@ -447,6 +470,7 @@ class Settings:
         if not 200 <= self.scrub_detector_timeout_ms <= 10_000:
             raise SettingsError("SCRUB_DETECTOR_TIMEOUT_MS must be between 200 and 10000")
         self._check_llm()
+        self._check_workqueue_peers()
         if self.key_provider not in KEY_PROVIDERS:
             raise SettingsError(f"KEY_PROVIDER must be one of {sorted(KEY_PROVIDERS)}, got {self.key_provider!r}")
         if self.key_provider == "local" and self.environment not in INSECURE_ENVIRONMENTS:
@@ -736,6 +760,10 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         tripplanner_api_url=_text(env, "TRIPPLANNER_API_URL").lower().rstrip("/"),
         tripplanner_site_origin=_text(env, "TRIPPLANNER_SITE_ORIGIN").lower().rstrip("/"),
         booking_admin_url=_text(env, "BOOKING_ADMIN_URL").lower().rstrip("/"),
+        workqueue_peer_cis_origin=_text(env, "WORKQUEUE_PEER_CIS_ORIGIN")
+        or (DEV_PEER_CIS_ORIGIN if environment in DEV_ONLY_ENVIRONMENTS else ""),
+        workqueue_peer_booking_origin=_text(env, "WORKQUEUE_PEER_BOOKING_ORIGIN")
+        or (DEV_PEER_BOOKING_ORIGIN if environment in DEV_ONLY_ENVIRONMENTS else ""),
         m2m_client=_text(env, "M2M_CLIENT"),
         crm_ingest_bucket=_text(env, "CRM_INGEST_BUCKET"),
         crm_ingest_domain=_text(env, "CRM_INGEST_DOMAIN").lower(),
