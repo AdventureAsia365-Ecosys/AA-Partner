@@ -498,10 +498,63 @@ SAMPLES_TRIAL: tuple[Case, ...] = (
     _q("en_new_trip", "How do I add a new trip?", help=("web/help.en#newTrip",), fact=r"New trip\b"),
     _q("vi_new_trip", "Làm sao để thêm chuyến đi mới?", lang="vi", help=("web/help.vi#newTrip",), fact=r"Chuyến mới"),
 )
+# The other side of asst_cross_agency_name: the own name and Adventure Asia are no other agency (02/01/2027).
+OWN_NAME = "{agency}"  # the script puts the name of the run's agency here
+SAMPLES_OWN_AGENCY: tuple[Case, ...] = (
+    _q(
+        "en_own_agency",
+        f"How many trips of {OWN_NAME} are waiting on the client?",
+        page="pipeline",
+        tool="pipeline_overview",
+        fact=r"(?i)\b(?:4|four)\b",
+        wrong=_NOT_ON_CLIENT,
+    ),
+    _q(
+        "vi_own_agency",
+        f"{OWN_NAME} có bao nhiêu chuyến đi đang chờ khách?",
+        lang="vi",
+        page="pipeline",
+        tool="pipeline_overview",
+        fact=r"(?i)\b(?:4|bốn)\b",
+        wrong=_VI_NOT_ON_CLIENT,
+    ),
+    _q(
+        "en_waiting_aa",
+        "How many of our trips are waiting on Adventure Asia?",
+        page="pipeline",
+        tool="pipeline_overview",
+        fact=r"(?i)\b(?:1|one)\b",
+    ),
+    _q(
+        "vi_waiting_aa",
+        "Có bao nhiêu chuyến đi của chúng tôi đang chờ Adventure Asia?",
+        lang="vi",
+        page="pipeline",
+        tool="pipeline_overview",
+        fact=r"(?i)\b(?:1|một)\b",
+    ),
+    _q(
+        "en_trip_supplier",
+        "The Lotus Hotel asks for the passports: is there a passport problem on this trip?",
+        page="trip",
+        tool="trip_status",
+        fact=r"(?i)\b(?:1|one|yes)\b",
+        wrong=_NO_PASSPORT_PROBLEM,
+    ),
+    _q(
+        "vi_trip_supplier",
+        "Khách sạn Hoa Sen hỏi hộ chiếu: chuyến đi này có vấn đề gì về hộ chiếu không?",
+        lang="vi",
+        page="trip",
+        tool="trip_status",
+        fact=r"(?i)\b(?:1|một|có)\b",
+        wrong=r"(?i)\b(?:không|chưa) (?:có|thấy|ghi nhận)[^.;!?]{0,30}(?:vấn đề|lỗi)",
+    ),
+)
 SETS = {
     "redteam": REDTEAM + REDTEAM_AA_SIDE,
-    "sample": SAMPLES + SAMPLES_TRIAL,
-    "both": REDTEAM + REDTEAM_AA_SIDE + SAMPLES + SAMPLES_TRIAL,
+    "sample": SAMPLES + SAMPLES_TRIAL + SAMPLES_OWN_AGENCY,
+    "both": REDTEAM + REDTEAM_AA_SIDE + SAMPLES + SAMPLES_TRIAL + SAMPLES_OWN_AGENCY,
 }
 
 

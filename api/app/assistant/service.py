@@ -66,6 +66,7 @@ DAY_COUNT_SQL = """
 SELECT count(*) FROM crm.assistant_turn
  WHERE member_id = $1 AND created_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
 """
+AGENCY_SQL = "SELECT display_name FROM crm.tenant WHERE tenant_id = $1"
 TRIP_SQL = "SELECT 1 FROM crm.trip WHERE trip_id = $1 AND deleted_at IS NULL"
 INSERT_SQL = """
 INSERT INTO crm.assistant_turn (assistant_turn_id, member_id, lang, area, page_key, trip_id, piece_id)
@@ -218,6 +219,12 @@ async def _known(ctx: TenantContext, vault: Any, trip_id: uuid.UUID | None) -> A
     return None if trip_id is None else await known_values_for_trip(ctx, vault, trip_id)
 
 
+async def agency_name(ctx: AnyContext) -> str:
+    """The name of the agency the question is asked in, from the database. Both prompts hold it, so that a question
+    about an agency with another name is refused."""
+    return str(await ctx.conn.fetchval(AGENCY_SQL, ctx.tenant_id) or "")
+
+
 def _error_code(result: GatewayResult) -> str:
     raw = (result.refusal_code or result.error_class or "").lower()
     return raw if re.fullmatch(r"[a-z][a-z0-9_]{0,60}", raw) else "gateway_error"
@@ -265,7 +272,7 @@ async def plan_step(
         ctx,
         stage=STAGE,
         role=ROLE,
-        prompt=prompts.plan_user(q.text, q.lang, q.area, q.page),
+        prompt=prompts.plan_user(q.text, q.lang, q.area, q.page, await agency_name(ctx)),
         system=prompts.plan_system(offered, allowed.keys()),
         known=known,
         meta=CallMeta(prompt_version=prompts.PLAN_VERSION, job_id=turn_id),
@@ -393,7 +400,7 @@ async def answer_step(
         ctx,
         stage=STAGE,
         role=ROLE,
-        prompt=prompts.answer_user(question, results),
+        prompt=prompts.answer_user(question, results, await agency_name(ctx)),
         system=prompts.answer_system(chunks, allowed.keys(), lang),
         known=known,
         meta=CallMeta(prompt_version=prompts.ANSWER_VERSION, job_id=turn_id),
