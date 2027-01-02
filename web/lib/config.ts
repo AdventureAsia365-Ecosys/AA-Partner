@@ -207,16 +207,6 @@ export function loadConfig(env: Env = process.env): WebConfig {
   if (!publicOrigin) staffProblems.push("WEB_PUBLIC_ORIGIN");
   if (!crmApiOrigin) staffProblems.push("CRM_API_ORIGIN");
 
-  // AA-1390: where the staff console's Today rows and Apps menu lead.
-  const staffPeerHosts: PeerHosts = {
-    cis: origin(text(env, "STAFF_CIS_ADMIN_URL"), local) ?? "",
-    booking: origin(text(env, "STAFF_BOOKING_ADMIN_URL"), local) ?? "",
-  };
-  const staffPeerProblems = [
-    ...(staffPeerHosts.cis ? [] : ["STAFF_CIS_ADMIN_URL"]),
-    ...(staffPeerHosts.booking ? [] : ["STAFF_BOOKING_ADMIN_URL"]),
-  ];
-
   const academy = loadAcademy(env, academyHosts, {
     clientIds: [cognitoClientId, staffCognitoClientId],
     secrets: [sessionSecret, staffSessionSecret],
@@ -249,11 +239,22 @@ export function loadConfig(env: Env = process.env): WebConfig {
     staffSessionSecret,
     staffAuthConfigured: staffProblems.length === 0,
     staffProblems,
-    staffPeerHosts,
-    staffPeerProblems,
+    ...loadStaffPeers(env, local),
     academyHosts,
     ...academy,
   };
+}
+
+/** AA-1390: where the staff console's Today rows and Apps menu lead. */
+function loadStaffPeers(env: Env, allowHttp: boolean): Pick<WebConfig, "staffPeerHosts" | "staffPeerProblems"> {
+  const staffPeerHosts: PeerHosts = { cis: "", booking: "" };
+  const staffPeerProblems: string[] = [];
+  for (const [app, name] of [["cis", "STAFF_CIS_ADMIN_URL"], ["booking", "STAFF_BOOKING_ADMIN_URL"]] as const) {
+    const host = origin(text(env, name), allowHttp);
+    if (host) staffPeerHosts[app] = host;
+    else staffPeerProblems.push(name);
+  }
+  return { staffPeerHosts, staffPeerProblems };
 }
 
 /** AA-1276: the Region of the Cognito user-pool API: AWS_REGION, else AWS_DEFAULT_REGION (ECS sets both); "" when

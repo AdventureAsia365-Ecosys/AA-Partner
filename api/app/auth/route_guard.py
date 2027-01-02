@@ -55,7 +55,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app import tenant_gate
 from app.auth import admin_mfa, e2e_staff, pilot_fence
 from app.auth.identity_config import STAFF, WORKFORCE, Identity, RouteClass
-from app.auth.identity_verifier import AuthUnavailable, InvalidToken, MultiIssuerVerifier
+from app.auth.identity_verifier import AuthUnavailable, InvalidToken, MultiIssuerVerifier, Principal
 from app.session_revocation import token_session
 from app.settings import DEV_ONLY_ENVIRONMENTS
 
@@ -114,6 +114,13 @@ class Caller:
 
 def _unauthorized(detail: str) -> HTTPException:
     return HTTPException(status_code=401, detail=detail, headers={"WWW-Authenticate": "Bearer"})
+
+
+def _keep_staff_token(request: Request, route_class: RouteClass, principal: Principal, token: str) -> None:
+    """AA-1390 (root ADR 0025 6.2): the token the guard just verified, kept for the STAFF class only; read by
+    ``app.workqueue_peers`` only, never logged."""
+    if route_class.name == STAFF.name:
+        request.state.workforce = (principal, token)
 
 
 def guard_for(route_class: RouteClass) -> Callable[..., Awaitable[Caller]]:
@@ -187,9 +194,7 @@ def guard_for(route_class: RouteClass) -> Callable[..., Awaitable[Caller]]:
         if route_class.name == "agency":
             _member_rate_limit(request, caller)
         request.state.caller = caller
-        if route_class.name == STAFF.name:
-            # AA-1390 (root ADR 0025 6.2): the token verified above, read by app.workqueue_peers only, never logged.
-            request.state.workforce = (principal, credentials.credentials)
+        _keep_staff_token(request, route_class, principal, credentials.credentials)
         return caller
 
     guard.route_class = route_class  # type: ignore[attr-defined] — read by the route-coverage test
