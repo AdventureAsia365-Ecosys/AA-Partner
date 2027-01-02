@@ -9,7 +9,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Button, K, RADIUS, SPACE, TEXT } from "@/app/_kit";
 import { bellPanelPlacement } from "@/lib/bell";
 import { fmt, t, type Lang } from "@/lib/i18n";
-import { peerMenu, type PeerMenuEntry } from "@/lib/peerRows";
+import { peerMenu } from "@/lib/peerRows";
 import { useStaffPeers, type StaffPeersValue } from "./StaffPeers";
 
 type Placement = ReturnType<typeof bellPanelPlacement>;
@@ -25,10 +25,9 @@ function panelStyle(placement: Placement): CSSProperties {
   return { ...box, zIndex: 30, overflow: "hidden", borderRadius: RADIUS.lg, border: `1px solid ${K.line}`, background: K.card, boxShadow: K.elev2 };
 }
 
-/** What the link adds to its name (the app): the number in words, and that it opens in a new tab. */
-function entryHint({ total }: PeerMenuEntry, lang: Lang): string {
-  const waiting = total === null ? t(lang, "staff.apps.unknown") : fmt(t(lang, "staff.apps.waiting"), { n: total ?? 0 });
-  return [...(total === undefined ? [] : [waiting]), t(lang, "staff.apps.newTab")].join(", ");
+/** The number in words, read out instead of the figure. */
+function waitingText(total: number | null, lang: Lang): string {
+  return total === null ? t(lang, "staff.apps.unknown") : fmt(t(lang, "staff.apps.waiting"), { n: total });
 }
 
 function AppRows({ peers, lang }: { peers: StaffPeersValue; lang: Lang }) {
@@ -44,15 +43,18 @@ function AppRows({ peers, lang }: { peers: StaffPeersValue; lang: Lang }) {
             href={entry.href}
             target="_blank"
             rel="noopener noreferrer"
-            title={entryHint(entry, lang)}
+            title={t(lang, "staff.apps.newTab")}
             data-testid={`staff-apps-${entry.app}`}
             style={{ ...ROW, color: K.body, textDecoration: "none" }}
           >
             <span style={{ flex: 1 }}>{t(lang, `staff.apps.${entry.app}`)}</span>
             {entry.total !== undefined && (
-              <span aria-hidden data-testid={`staff-apps-count-${entry.app}`} style={{ color: K.ink, fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
-                {entry.total ?? "–"}
-              </span>
+              <>
+                <span aria-hidden data-testid={`staff-apps-count-${entry.app}`} style={{ color: K.ink, fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
+                  {entry.total ?? "–"}
+                </span>
+                <span className="sr-only">{waitingText(entry.total, lang)}</span>
+              </>
             )}
             <ExternalLink size={14} aria-hidden style={{ flexShrink: 0, color: K.muted }} />
           </a>

@@ -57,6 +57,11 @@ async def _read(key: str) -> Any:
         return None
 
 
+def _refused(key: str) -> bool:
+    """A stored value that breaks its definition was dropped and the default served: not what was stored, so off."""
+    return ps.resolve(key).refused is not None
+
+
 def _confirmed() -> bool:
     """The settings came from the database (tests have none: no process of a real environment runs as ``test``)."""
     return os.environ.get("ENVIRONMENT") == "test" or ps.confirmed()
@@ -65,7 +70,7 @@ def _confirmed() -> bool:
 async def current(environment: str) -> RelayValues:
     """The values in force. Never raises: a fault is the switch off."""
     dev = (environment or "").strip().lower() in wg.DEV_ENVIRONMENTS
-    on = await _read(ps.WORKQUEUE_RELAY_ENABLED) is True
+    on = await _read(ps.WORKQUEUE_RELAY_ENABLED) is True and not _refused(ps.WORKQUEUE_RELAY_ENABLED)
     return RelayValues(
         enabled=on and _confirmed() and (dev or wg.PHASE_B_LIVE),
         fresh_s=_clamped(await _read(ps.WORKQUEUE_RELAY_FRESH_S), FRESH_S),

@@ -110,3 +110,21 @@ async def test_off_until_the_database_was_read_and_after_a_failed_read(monkeypat
     assert (await rs.current("dev")).enabled is False  # also inside the window before the next try
     pool.rows, now.now = [], now.now + 31
     assert (await rs.current("dev")).enabled is True
+
+
+@pytest.mark.asyncio
+async def test_a_stored_switch_that_is_not_a_bool_is_off_not_the_default(monkeypatch) -> None:
+    monkeypatch.setenv("ENVIRONMENT", "dev")
+    reader = type(ps.READER)(ps.load_definitions(), key_prefix="crm.", schema="crm", clock=Clock())
+    monkeypatch.setattr(ps, "READER", reader)
+    pool = _Pool()
+    row = {
+        "key": ps.WORKQUEUE_RELAY_ENABLED,
+        "value_text": '"off"',
+        "tenant_id": None,
+        "version": 2,
+        "effective_from": None,
+    }
+    pool.rows = [row]
+    reader.install(pool)
+    assert (await rs.current("dev")).enabled is False

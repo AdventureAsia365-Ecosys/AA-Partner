@@ -241,9 +241,9 @@ describe("the Apps menu", () => {
     expect(byTest(box, "staff-apps")!.getAttribute("aria-expanded")).toBe("true");
     expect(byTest(box, "staff-apps-crm")!.textContent).toContain("You are here");
     expect(byTest(box, "staff-apps-count-cis")!.textContent).toBe("2");
-    expect(byTest(box, "staff-apps-cis")!.title).toBe("2 waiting for you, opens in a new tab");
+    expect(byTest(box, "staff-apps-cis")!.textContent).toContain("2 waiting for you");
     expect(byTest(box, "staff-apps-count-booking")!.textContent).toBe("–");
-    expect(byTest(box, "staff-apps-booking")!.title).toBe("Number waiting: not known, opens in a new tab");
+    expect(byTest(box, "staff-apps-booking")!.textContent).toContain("Number waiting: not known");
     const link = byTest(box, "staff-apps-booking") as HTMLAnchorElement;
     expect([link.href, link.target, link.rel]).toEqual(["https://booking.example.test/today", "_blank", "noopener noreferrer"]);
     await press(box, "staff-apps");

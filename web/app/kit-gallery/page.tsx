@@ -8,7 +8,7 @@
 // the visual job's self-test opens both and must fail on each, which proves both overflow assertions work.
 // AA-704: `?assistant=<state>` shows the assistant's button in the agency top bar and its panel in that state
 // (assistantStates.ts) instead of the kit: the assistant is off for every agency, so no signed-in run can capture it. `?staff=assistant`
-// shows the staff view of its use `?staff=today` the staff Today block and `?staff=apps` the staff console with its Apps menu open (the staff console has no signed-in run in CI).
+// shows the staff view of its use, `?staff=today` the staff Today block and `?staff=apps` the staff console with its Apps menu open (the staff console has no signed-in run in CI).
 import { notFound } from "next/navigation";
 import { AssistantGallery } from "./AssistantGallery";
 import { assistantState } from "./assistantStates";
