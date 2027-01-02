@@ -8,13 +8,13 @@
 // the visual job's self-test opens both and must fail on each, which proves both overflow assertions work.
 // AA-704: `?assistant=<state>` shows the assistant's button in the agency top bar and its panel in that state
 // (assistantStates.ts) instead of the kit: the assistant is off for every agency, so no signed-in run can capture it. `?staff=assistant`
-// shows the staff view of its use and `?staff=today` the staff Today block (the staff console has no signed-in run in CI).
+// shows the staff view of its use `?staff=today` the staff Today block and `?staff=apps` the staff console with its Apps menu open (the staff console has no signed-in run in CI).
 import { notFound } from "next/navigation";
 import { AssistantGallery } from "./AssistantGallery";
 import { assistantState } from "./assistantStates";
 import { GalleryView } from "./GalleryView";
 import { StaffAssistantGallery } from "./StaffAssistantGallery";
-import { StaffTodayGallery } from "./StaffTodayGallery";
+import { StaffAppsGallery, StaffTodayGallery } from "./StaffTodayGallery";
 
 export const dynamic = "force-dynamic";
 
@@ -25,5 +25,6 @@ export default async function KitGalleryPage({ searchParams }: { searchParams: P
   if (state) return <AssistantGallery state={state} />;
   if (staff === "assistant") return <StaffAssistantGallery />;
   if (staff === "today") return <StaffTodayGallery />;
+  if (staff === "apps") return <StaffAppsGallery />;
   return <GalleryView plant={plant === "overflow" || plant === "frame" ? plant : null} />;
 }

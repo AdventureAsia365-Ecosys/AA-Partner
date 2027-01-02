@@ -74,7 +74,9 @@ ADR 0006b decision 6). Decisions: `docs/implementation-notes/AA-1019.md`.
 - **Configuration** (task environment, AA-CIS-Infra `crm_web.tf`): `STAFF_COGNITO_DOMAIN`, `STAFF_COGNITO_CLIENT_ID`, and
   from the web secret `STAFF_COGNITO_CLIENT_SECRET` (`staff_cognito_client_secret`), `STAFF_SESSION_SECRET`
   (`staff_session_secret`). Any missing = the console says it is not set up; `/healthz` reports `staff_auth_configured`
-  and the web post-deploy verify requires it.
+  and the web post-deploy verify requires it. AA-1390: `STAFF_CIS_ADMIN_URL`, `STAFF_BOOKING_ADMIN_URL` (admin origins);
+  one missing or malformed = that app is left out of Today and the Apps menu, its name is logged once
+  (`crm_web_staff_peer_host_missing`), sign-in is unaffected.
 - **Pages** (kit only: `app/_kit/local/StaffShell.tsx` over `PageFrame`, DataTable, Field controls, ConfirmModal; EN with
   VI in `web/lib/i18nStaff.ts`): `/staff` (Today, both groups), `/staff/ops`, `/staff/ops/<agency>/<trip>`, `/staff/assistant` (AA-704, `crm-ops`), `/staff/support`,
   `/staff/support/<agency>`, `/staff/support/<agency>/trips/<trip>` (sections above).
@@ -98,6 +100,19 @@ ADR 0006b decision 6). Decisions: `docs/implementation-notes/AA-1019.md`.
   names its filter from the board's answer (not the URL) and offers "Show all"; `/staff/ops#extra-nights` is the open
   requests; `/staff/support` puts the agencies nobody has started on first and lists the caller's live emergency
   sessions above the form.
+- **CIS and Booking on Today, and the Apps menu (AA-1390, root ADR 0025 decision 6)**: `GET /crm/staff/v1/today/peers`
+  (`app/routers/staff_today_peers.py`, `app/workqueue_peers.py`) asks both apps for the signed-in person's counts
+  (`workqueue.counts.v1`) with the person's own verified `crm-staff` token: the STAFF guard keeps it on
+  `request.state.workforce` after every check, for this class only; `Caller` still holds no token. It is sent to two
+  fixed origins, without redirects, and never logged or cached. An answer is kept per person and sign-in (60 s), a last
+  one is shown as old for up to 15 min, each app is asked once at a time per person. Five settings
+  `crm.ops.workqueue.relay_*` (crm-NEXT_crm); off when the settings were never read or the last read failed, and outside
+  dev / test / local until Phase B (`PHASE_B_LIVE`). The answer is 200 with one state per app, whatever the apps do.
+  Web: `components/staff/StaffPeers.tsx` holds the one read per console load (Refresh and Retry read again, never
+  polled), which starts after the CRM's own rows; `lib/peerRows.ts` turns it into rows, sources and the menu's totals
+  (names and paths follow the workqueue registry, tested); `components/staff/StaffAppsMenu.tsx` is the menu. An unknown
+  count is never 0: the row says "not available", the source "could not refresh", the menu "–". An app that answers
+  `none` is left out. Links open the other app in a new tab. CIS and Booking show no CRM number: the CRM serves none yet.
 - **Dev E2E staff user**: AA-CIS-Infra `tools/identity/crm_dev_identity.py e2e-staff` (root ADR 0006a A10c), synthetic
   agencies only and never the pilot agency, current or former (route classes table). AA-1086 G9: on Dev every agency
   is created synthetic, the pilot included, so `crm_entitlement_pull` clears `is_synthetic` for good the first time it
