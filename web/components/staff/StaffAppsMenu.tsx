@@ -10,6 +10,7 @@ import { Button, K, RADIUS, SPACE, TEXT } from "@/app/_kit";
 import { bellPanelPlacement } from "@/lib/bell";
 import { fmt, t, type Lang } from "@/lib/i18n";
 import { peerMenu } from "@/lib/peerRows";
+import { srOnly } from "@/components/clients/RevealField";
 import { useStaffPeers, type StaffPeersValue } from "./StaffPeers";
 
 type Placement = ReturnType<typeof bellPanelPlacement>;
@@ -53,7 +54,7 @@ function AppRows({ peers, lang }: { peers: StaffPeersValue; lang: Lang }) {
                 <span aria-hidden data-testid={`staff-apps-count-${entry.app}`} style={{ color: K.ink, fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
                   {entry.total ?? "–"}
                 </span>
-                <span className="sr-only">{waitingText(entry.total, lang)}</span>
+                <span style={srOnly}>{waitingText(entry.total, lang)}</span>
               </>
             )}
             <ExternalLink size={14} aria-hidden style={{ flexShrink: 0, color: K.muted }} />
