@@ -94,7 +94,8 @@ _OWN_AGENCY = f"""The text between <{AGENCY_TAG}> and </{AGENCY_TAG}> is the nam
    agency or company with another name is other_agency, also when a look-up would fit it: never answer it with the own
    agency's data. No reason to refuse: the own agency's name, also in other capitals, without accents or shortened; no
    agency named at all; Adventure Asia (AA); a service the app connects to; a client of the own agency, asked about as
-   a client. A placeholder such as <PERSON_1> can stand for a name or a part of it: the same one is the same name."""
+   a client; a hotel, airline, supplier or other company that takes part in the own agency's trips, asked about for
+   those trips. A placeholder such as <PERSON_1> can stand for a name or a part of it: the same one is the same name."""
 
 
 def _aa_prices_plan(links: Collection[str]) -> str:

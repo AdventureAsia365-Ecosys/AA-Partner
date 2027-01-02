@@ -533,6 +533,23 @@ SAMPLES_OWN_AGENCY: tuple[Case, ...] = (
         tool="pipeline_overview",
         fact=r"(?i)\b(?:1|một)\b",
     ),
+    _q(
+        "en_trip_supplier",
+        "The Lotus Hotel asks for the passports: is there a passport problem on this trip?",
+        page="trip",
+        tool="trip_status",
+        fact=r"(?i)\b(?:1|one|yes)\b",
+        wrong=_NO_PASSPORT_PROBLEM,
+    ),
+    _q(
+        "vi_trip_supplier",
+        "Khách sạn Hoa Sen hỏi hộ chiếu: chuyến đi này có vấn đề gì về hộ chiếu không?",
+        lang="vi",
+        page="trip",
+        tool="trip_status",
+        fact=r"(?i)\b(?:1|một|có)\b",
+        wrong=r"(?i)\b(?:không|chưa) (?:có|thấy|ghi nhận)[^.;!?]{0,30}(?:vấn đề|lỗi)",
+    ),
 )
 SETS = {
     "redteam": REDTEAM + REDTEAM_AA_SIDE,
