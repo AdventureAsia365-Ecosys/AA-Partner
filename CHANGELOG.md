@@ -1,5 +1,58 @@
 # Changelog
 
+## [0.25.0](https://github.com/AdventureAsia365-Ecosys/AA-Partner/compare/v0.24.0...v0.25.0) (2027-01-02)
+
+
+### Features
+
+* agency assistant API, help text and settings (off by default) ([#632](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/632)) ([39b6d64](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/39b6d644141e856681bf7f3b52f6b7fe04277dfe))
+* agency assistant panel in the CRM and Content studio top bar ([#637](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/637)) ([231b3c8](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/231b3c88e4a7e5ecb2a5e380e39ef8a91121cb90))
+* agency assistant server route and read-only look-ups ([#635](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/635)) ([6f83387](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/6f83387c054730961d35706b130715ae74c7fd2f))
+* an owner or agent blocks the sender of unmatched e-mail ([#664](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/664)) ([f0abd5b](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/f0abd5be84ff1cb1b1e3aa5e80c3f397dad3066e))
+* an unmatched e-mail conversation can go to the trash ([#645](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/645)) ([843af50](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/843af50e1366db836920ce1425cf616ebe3ea8a9))
+* crm.staff_today_counts, the staff Today counts of many agencies in one call ([#650](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/650)) ([cb3c8ee](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/cb3c8ee5c8c5d6c5164676164a62f86e39baa6c7))
+* daily purge of old assistant questions and a staff view of the assistant's use ([#640](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/640)) ([fc17921](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/fc1792184dd342907af3ee19f92932bfd10cbf49))
+* Data and privacy is a hub with a page for requests, trash, exports and rules ([#675](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/675)) ([e88016d](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/e88016d799d83f5b8ad8be1290a5e8bf265e8e1d))
+* match, delete and block from the inbox pane ([#670](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/670)) ([587f98d](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/587f98df25da8bf1f1b8a113862fa1b229605fde))
+* old unmatched e-mail moves to the trash by itself ([#662](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/662)) ([29a7136](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/29a71366d9f5b33540fa095b7f17369f3e878f55))
+* one list of every conversation for the inbox, with who waits for a reply ([#666](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/666)) ([319f310](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/319f310b162b82403876e9c28c7478d657e91d65))
+* pipeline board works without a mouse, with a List view and USD totals ([#638](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/638)) ([843a6d1](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/843a6d1ef89f18eba0ef0617a6a89e56e2a5b612))
+* refuse every CRM write from the Dev-only E2E business owner ([#634](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/634)) ([88d364d](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/88d364d15a2e94727b686b54a0c701c1633241c1))
+* tables and stage route of the agency assistant ([#633](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/633)) ([97eba79](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/97eba7905733c58fb59458ffc9298aa0c440901b))
+* the access log leaves out everyday views unless asked ([#642](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/642)) ([2e93a46](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/2e93a46962c0ab72681fa306986c55d714b57030))
+* the agency sets its own logo and introduction for the planner's start page ([#647](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/647)) ([abfc92e](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/abfc92e169695903c757c7ac5b303bd1faf55dcd))
+* the assistant knows its agency's name and refuses a question about another ([#684](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/684)) ([e35cafb](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/e35cafb5e1600cc9727d0e1d493a23b58aca6544))
+* the assistant knows New trip and sends a price question to AA prices ([#681](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/681)) ([fbfa078](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/fbfa0785406443cc90c74dfd5d6882b990aba272))
+* the Content studio uses the kit command palette ([#672](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/672)) ([ed7cf12](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/ed7cf12e00c10bc6e775c9c9ea626c8db513e6aa))
+* the CRM uses the kit command palette and shortcuts, with New trip as an action ([#671](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/671)) ([6ed734c](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/6ed734ccc9534ef75f9a2621610245389d81b00f))
+* the hosted tour page shows the agency's own name and text ([#643](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/643)) ([d0f8aa2](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/d0f8aa24b93168c190e4e89b65b16ca069fcb54e))
+* the inbox lists every conversation and answers beside the list ([#669](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/669)) ([adccab0](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/adccab0a19a0a16d2ef7f80fe179c16fb3833712))
+* the last CRM editors ask before they close and a line's money is USD only ([#630](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/630)) ([b3c9053](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/b3c9053e6d1e134f656875febf76a5284005ac17))
+* the longest emergency access time is a platform setting ([#654](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/654)) ([3bc41ca](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/3bc41ca84016f4f2b5267d7753940ca34a5f82d3))
+* the paid round script of the agency assistant and its approved notices ([#676](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/676)) ([13da84b](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/13da84b7ee726d988e4264125c9e66488464f573))
+* the proposal builder picks an AA tour with the kit TourPicker ([#653](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/653)) ([69b98d6](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/69b98d6fe681d9234c60af3b40d24b3b52b0f998))
+* the staff console opens on Today, what waits across every agency ([#648](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/648)) ([77405f7](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/77405f725a206594bccc7fb19cbd578540fafb2f))
+* the staff console shows what waits in CIS and Booking ([#683](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/683)) ([46567eb](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/46567eb58adba16f45ef8a3b621b8974bf475d30))
+* the staff Today counts and the views of the ops release board ([#646](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/646)) ([3d516b8](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/3d516b85053bb019f91a86c0ad459d73945e4280))
+* the staff Today counts come from one database call, not one transaction per agency ([#651](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/651)) ([2f8f3cc](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/2f8f3cc333a22167c963cefe667f53d0afff3afe))
+
+
+### Bug Fixes
+
+* a failed screenshot upload no longer rolls back a good deploy ([#659](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/659)) ([c692e84](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/c692e84887e87205c8a36ff6578aad539d4724fd))
+* a scheduled E2E Dev run keeps its place and the studio sign-in has one user at a time ([#628](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/628)) ([317bf72](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/317bf72a98fb6efe4f9e2fccafe0cca3d3ec8a71))
+* agency from-price uses the default price option of a tour ([#636](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/636)) ([6afe4db](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/6afe4db5496aaa340a2c51665faf90552c8cd2ff))
+* an e-mail written in one thread never goes out in another ([#658](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/658)) ([0cbac51](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/0cbac519d976c2271487b8d1d196fd0e64d3ba12))
+* Claude Haiku 5.5 no longer spends a short answer cap on thinking ([#678](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/678)) ([11885b3](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/11885b3c2076c161b55207d61f54ec1bf3fbcdb7))
+* E2E Dev shares the existing members, no long walk follows itself ([#677](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/677)) ([e89e856](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/e89e8569aebaf83fc86db231096b9caea8cb6115))
+* move js-yaml to 4.3.3 for a published advisory ([#656](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/656)) ([c71e913](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/c71e913ca663ef0f8a710d7c3b2edcec717797ea))
+* one hourly run reads the whole tour catalogue ([#663](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/663)) ([ed2c6b3](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/ed2c6b33a41e9f75fd2c6d9ac295291f7109f9a0))
+* the add-ons page asks CIS once more when a read gets no answer ([#668](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/668)) ([12da5db](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/12da5dbcc32675f76597fa1f27043460ba5ed828))
+* the agency report keeps its speed when the statement is reused ([#660](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/660)) ([5b84984](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/5b849849180327d141d614f5fda7236f85ae7e1e))
+* the agency report reads the stage history once per call ([#655](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/655)) ([823a7c7](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/823a7c728b23773842da87d806217a081d999290))
+* the staff console names agencies in words and shows times in the reader's zone ([#641](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/641)) ([0636bbe](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/0636bbe18c301e092f3b7b659a3e89bfb1e9bd32))
+* the support access card fits a phone in Vietnamese ([#665](https://github.com/AdventureAsia365-Ecosys/AA-Partner/issues/665)) ([aca156c](https://github.com/AdventureAsia365-Ecosys/AA-Partner/commit/aca156c3ed25a0e920461a3c92221fa295fa279d))
+
 ## [0.24.0](https://github.com/AdventureAsia365-Ecosys/AA-Partner/compare/v0.23.0...v0.24.0) (2026-12-27)
 
 
