@@ -33,6 +33,8 @@ export const STAFF_API_PREFIX = "/crm/staff/v1";
 export const STAFF_BFF_ROUTES: readonly StaffBffRoute[] = [
   // AA-1340: the Today page (counts, times and links over every agency; no audit event).
   { method: "GET", pattern: /^today$/, groups: ANY, card: "AA-1340" },
+  // AA-1390: what waits for the person in CIS and Booking, counted by them (one read per console load, never polled).
+  { method: "GET", pattern: /^today\/peers$/, groups: ANY, card: "AA-1390" },
   // S-02 ops release (AA-956 API): the board, one release (counted and audited), the watermarked manifest.
   { method: "GET", pattern: /^ops-releases$/, groups: OPS, card: "AA-1019" },
   // AA-1144 (B11): the open requests of every agency for extra hotel nights (no personal data).

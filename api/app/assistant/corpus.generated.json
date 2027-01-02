@@ -59,7 +59,7 @@
    "id": "docs/guides/crm-runbook.md#receive-inquiries",
    "lang": "en",
    "title": "CRM guide: Receive inquiries",
-   "text": "1. Settings › Inquiry forms › Inquiry forms and embed code, then New form.\n2. Copy the embed code onto your website, or share the form link.\n3. Each inquiry appears on Pipeline in the Inquiry column. A repeat inquiry from the same person joins the open trip."
+   "text": "1. Settings › Inquiry forms › Inquiry forms and embed code, then New form.\n2. Copy the embed code onto your website, or share the form link.\n3. Each inquiry appears on Pipeline in the Inquiry column. A repeat inquiry from the same person joins the open trip.\n4. For an inquiry by phone, in person or by message, choose New trip at the top of Home or Pipeline, pick New client or Existing client, then Create trip. For a message under Not matched in the Inbox, choose New client and trip."
   },
   {
    "id": "docs/guides/crm-runbook.md#work-a-trip-from-inquiry-to-booking",
@@ -203,7 +203,7 @@
    "id": "docs/guides/crm-runbook.vi.md#nhận-yêu-cầu",
    "lang": "vi",
    "title": "Hướng dẫn CRM: Nhận yêu cầu",
-   "text": "1. Settings › Inquiry forms › Inquiry forms and embed code, rồi New form.\n2. Copy mã nhúng vào website của bạn, hoặc chia sẻ đường link biểu mẫu.\n3. Mỗi yêu cầu hiện trên Pipeline ở cột Inquiry. Yêu cầu lặp lại từ cùng một người được gộp vào chuyến đi đang mở."
+   "text": "1. Settings › Inquiry forms › Inquiry forms and embed code, rồi New form.\n2. Copy mã nhúng vào website của bạn, hoặc chia sẻ đường link biểu mẫu.\n3. Mỗi yêu cầu hiện trên Pipeline ở cột Inquiry. Yêu cầu lặp lại từ cùng một người được gộp vào chuyến đi đang mở.\n4. Với yêu cầu qua điện thoại, gặp trực tiếp hoặc tin nhắn, chọn New trip ở đầu Home hoặc Pipeline, chọn New client hoặc Existing client, rồi Create trip. Với tin nhắn ở mục Not matched trong Inbox, chọn New client and trip."
   },
   {
    "id": "docs/guides/crm-runbook.vi.md#xử-lý-một-chuyến-đi-từ-yêu-cầu-tới-đặt-chỗ",

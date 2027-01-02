@@ -240,6 +240,7 @@ THIRD_PARTY = frozenset(
         "cryptography",
         "faker",
         "fastapi",
+        "httpx",  # AA-1390: the counts relay only (app/workqueue_peers.py)
         "jwt",
         "phonenumbers",
         "pydantic",

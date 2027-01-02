@@ -14,6 +14,8 @@ phonenumberslite==9.0.40
 # with cognito-idp AdminDeleteSoftwareToken (the authenticator reset, app/members/directory.py).
 boto3==1.43.82
 botocore==1.43.82
+# The relay to the other apps' open-item counts (AA-1390, app/workqueue_peers.py); its only user.
+httpx==0.28.1
 # JSON logs + request ids (app/observability): structlog renders stdlib and structlog calls as one JSON line.
 structlog==25.5.0
 # Error tracking, same SDK as AA-CIS-App and AA-Booking; off unless SENTRY_DSN is set.

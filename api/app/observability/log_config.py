@@ -104,6 +104,9 @@ def configure_logging(settings: Settings, stream: IO[str] | None = None, level: 
         lg = logging.getLogger(name)
         lg.handlers.clear()
         lg.propagate = True
+    # AA-1390: httpx writes an INFO line per call; the relay logs its own (app.workqueue_peers).
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
     # The request-id middleware writes one `request_completed` line per request instead of uvicorn's access log.
     access = logging.getLogger("uvicorn.access")
     access.handlers.clear()

@@ -29,6 +29,9 @@
 //                                the agency session key (shared with the Content studio) can never open one
 //                                Any staff value missing = the staff console is off (its pages say so); the agency
 //                                app is unaffected.
+//   STAFF_CIS_ADMIN_URL    https://<CIS admin host>           AA-1390: the apps the staff console's Today and Apps menu
+//   STAFF_BOOKING_ADMIN_URL  https://<Booking admin host>      open. Missing or malformed = that app is left out there and
+//                                                              its name is logged once; staff sign-in is unaffected.
 //   WEB_ACADEMY_HOSTS      comma list of AA Academy hosts     AA-1105 (root ADR 0022 decisions 2 and 6): academy.<zone>,
 //                                                              a second alias of the agency distribution. The web serves
 //                                                              ONLY the academy pages there (lib/hosts.ts) and refuses
@@ -59,6 +62,8 @@
 //                          password).
 //   ENVIRONMENT            dev | stg | prod | test | local
 //   APP_VERSION, GIT_SHA   baked into the image, echoed by /healthz
+
+import type { PeerHosts } from "./peerRows";
 
 export type Environment = "dev" | "stg" | "prod" | "test" | "local";
 
@@ -104,6 +109,10 @@ export interface WebConfig {
   staffAuthConfigured: boolean;
   /** What is missing for the staff console (names only). */
   staffProblems: string[];
+  /** AA-1390: the admin origins the staff console links to ("" = not configured: that app is left out). */
+  staffPeerHosts: PeerHosts;
+  /** The admin origins that are missing or malformed (names only); never a reason to refuse staff sign-in. */
+  staffPeerProblems: string[];
   /** AA-1105: the AA Academy hosts (WEB_ACADEMY_HOSTS), never also a partner or client host. */
   academyHosts: string[];
   /** AA-1105: the academy's WORKFORCE sign-in (academy-web client) and its own cookie key. */
@@ -230,9 +239,22 @@ export function loadConfig(env: Env = process.env): WebConfig {
     staffSessionSecret,
     staffAuthConfigured: staffProblems.length === 0,
     staffProblems,
+    ...loadStaffPeers(env, local),
     academyHosts,
     ...academy,
   };
+}
+
+/** AA-1390: where the staff console's Today rows and Apps menu lead. */
+function loadStaffPeers(env: Env, allowHttp: boolean): Pick<WebConfig, "staffPeerHosts" | "staffPeerProblems"> {
+  const staffPeerHosts: PeerHosts = { cis: "", booking: "" };
+  const staffPeerProblems: string[] = [];
+  for (const [app, name] of [["cis", "STAFF_CIS_ADMIN_URL"], ["booking", "STAFF_BOOKING_ADMIN_URL"]] as const) {
+    const host = origin(text(env, name), allowHttp);
+    if (host) staffPeerHosts[app] = host;
+    else staffPeerProblems.push(name);
+  }
+  return { staffPeerHosts, staffPeerProblems };
 }
 
 /** AA-1276: the Region of the Cognito user-pool API: AWS_REGION, else AWS_DEFAULT_REGION (ECS sets both); "" when
@@ -311,7 +333,12 @@ let cached: WebConfig | null = null;
 
 /** The process configuration (read once). */
 export function config(): WebConfig {
-  if (cached === null) cached = loadConfig();
+  if (cached === null) {
+    cached = loadConfig();
+    if (cached.staffAuthConfigured && cached.staffPeerProblems.length > 0) {
+      console.warn(JSON.stringify({ event: "crm_web_staff_peer_host_missing", names: cached.staffPeerProblems }));
+    }
+  }
   return cached;
 }
 

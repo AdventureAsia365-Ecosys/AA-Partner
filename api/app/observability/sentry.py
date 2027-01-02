@@ -191,6 +191,8 @@ def init_sentry(settings: Settings, service: str = "api") -> bool:
         max_request_body_size="never",
         traces_sample_rate=TRACES_SAMPLE_RATE,
         profiles_sample_rate=PROFILES_SAMPLE_RATE,
+        # AA-1390: the httpx integration starts by itself: no outbound call carries sentry-trace or baggage.
+        trace_propagation_targets=[],
         before_send=before_send,
         before_send_transaction=before_send_transaction,
         before_breadcrumb=before_breadcrumb,

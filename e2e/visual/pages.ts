@@ -54,6 +54,8 @@ export const PAGES: VisualPage[] = [
   ...ASSISTANT_STATES.map(assistant),
   { slug: "staff-assistant", route: "/kit-gallery", path: "/kit-gallery?staff=assistant", auth: "public", gallery: true },
   { slug: "staff-today", route: "/kit-gallery", path: "/kit-gallery?staff=today", auth: "public", gallery: true },
+  // AA-1390: the staff console frame with its Apps menu open (demo counts of CIS and Booking).
+  { slug: "staff-apps", route: "/kit-gallery", path: "/kit-gallery?staff=apps", auth: "public", gallery: true },
   { slug: "selftest-document", route: "/kit-gallery", path: "/kit-gallery?plant=overflow", auth: "public", gallery: true, selftest: "document" },
   { slug: "selftest-frame", route: "/kit-gallery", path: "/kit-gallery?plant=frame", auth: "public", gallery: true, selftest: "frame" },
   // app/not-found.tsx (no page.tsx of its own): a signed-out visit to an unknown path goes to the sign-in instead.
